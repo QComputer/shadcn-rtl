@@ -36,7 +36,10 @@ export async function verifyNativeInstall({ browser, origin, manifest, startPath
     evidence.browser = (await cdp.send("Browser.getVersion")).product;
     // Install from a real visited storefront in the persistent profile.
     // Earlier worker tests use isolated contexts and do not seed this profile.
-    const installPage = await browser.contexts()[0].newPage();
+    const existingContext = browser.contexts()[0];
+    const installContext = existingContext ?? await browser.newContext();
+    const ownsInstallContext = !existingContext;
+    const installPage = await installContext.newPage();
     await installPage.bringToFront();
     await installPage.addInitScript(() => {
       window.__pwaDiagnostics = [];
@@ -89,6 +92,7 @@ export async function verifyNativeInstall({ browser, origin, manifest, startPath
       evidence.workerErrors=workerDiagnostics;
       await workerCdp.detach();
       await installPage.close();
+      if (ownsInstallContext) await installContext.close();
     }
     installed.set(manifestId, cdp);
     evidence.installCommand = "SUCCEEDED";

@@ -14,6 +14,7 @@ on:
       - scripts/build/**
       - scripts/e2e/seed-button-variants-rsc-fixtures.mjs
       - tests/e2e/tenant-pwa-branding-ci.mjs
+      - scripts/e2e/tenant-pwa-https-proxy.mjs
   workflow_dispatch:
 
 permissions:
@@ -133,6 +134,24 @@ jobs:
           echo 'runtime startup did not apply migrations'
       - name: Install Chromium for container browser acceptance
         run: pnpm exec playwright install --with-deps chromium
+      - name: Start task-local HTTPS proxy for verified tenant-domain auth
+        run: |
+          mkdir -p /tmp/bb-tenant-pwa-tls
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout /tmp/bb-tenant-pwa-tls/key.pem \
+            -out /tmp/bb-tenant-pwa-tls/cert.pem \
+            -subj '/CN=*.pwa-ci.localhost' \
+            -addext 'subjectAltName=DNS:*.pwa-ci.localhost'
+          sudo env \
+            TENANT_PWA_HTTPS_KEY=/tmp/bb-tenant-pwa-tls/key.pem \
+            TENANT_PWA_HTTPS_CERT=/tmp/bb-tenant-pwa-tls/cert.pem \
+            TENANT_PWA_HTTPS_UPSTREAM_PORT=3000 \
+            node scripts/e2e/tenant-pwa-https-proxy.mjs >/tmp/bb-tenant-pwa-https-proxy.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --insecure https://tenant-alpha.pwa-ci.localhost/fa/shop >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent --show-error --insecure https://tenant-alpha.pwa-ci.localhost/fa/shop >/dev/null
       - name: Exercise real container pagination and server-safe button routes
         env:
           BUTTON_VARIANTS_BASE_URL: http://127.0.0.1:3000
@@ -143,6 +162,7 @@ jobs:
           PWA_EXTERNAL_RUNTIME: "1"
           PWA_EXTERNAL_RUNTIME_PORT: "3000"
           PWA_ENABLED: "true"
+          PWA_TENANT_HTTPS_PROXY_READY: "1"
           PWA_BROWSER_ARTIFACTS: artifacts/runflare-docker-pwa
         run: node tests/e2e/tenant-pwa-branding-ci.mjs
       - name: Assert runtime remains active and capture bounded container logs
@@ -154,6 +174,7 @@ jobs:
       - name: Stop the synthetic runtime container
         if: always()
         run: |
+          sudo pkill -f '[t]enant-pwa-https-proxy.mjs' >/dev/null 2>&1 || true
           docker rm --force bazarbaaz-runflare-runtime >/dev/null 2>&1 || true
           docker volume rm bazarbaaz-runflare-runtime-storage >/dev/null 2>&1 || true
       - name: Upload container browser evidence

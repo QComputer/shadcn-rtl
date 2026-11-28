@@ -32,6 +32,8 @@ const hosts = {
   alpha: "tenant-alpha.pwa-ci.localhost",
   beta: "tenant-beta.pwa-ci.localhost",
   gamma: "tenant-gamma.pwa-ci.localhost",
+  delta: "tenant-delta.pwa-ci.localhost",
+  epsilon: "tenant-epsilon.pwa-ci.localhost",
   inactive: "tenant-inactive.pwa-ci.localhost",
   unverified: "tenant-unverified.pwa-ci.localhost",
   incomplete: "tenant-incomplete.pwa-ci.localhost",
@@ -262,10 +264,14 @@ async function verifySameOriginPathCustomerAccess({ browser, first, second, orig
   const username = `pwa-path-customer-${runId}-${suffix}`.toLowerCase();
   const email = `${username}@example.invalid`;
   const password = randomBytes(24).toString("base64url");
+  const tenantHttpsReady = process.env.PWA_TENANT_HTTPS_PROXY_READY === "1";
+  if (externalRuntime) assert.equal(tenantHttpsReady, true, "production browser acceptance requires the synthetic verified-domain HTTPS proxy");
+  const firstOrigin = `https://${hosts.delta}`;
+  const secondOrigin = `https://${hosts.epsilon}`;
   const user = await prisma.user.create({
     data: { name: username, email, password: await bcrypt.hash(password, 12), role: "CUSTOMER", emailVerified: new Date(), firstName: "Synthetic", lastName: suffix, isActive: true },
   });
-  const context = await browser.newContext();
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     await prisma.emailVerification.create({ data: {
       userId: user.id,
@@ -276,62 +282,118 @@ async function verifySameOriginPathCustomerAccess({ browser, first, second, orig
     } });
     const page = await context.newPage();
     const checks = [];
-    for (const tenant of [first, second]) {
-      const profilePath = `/fa/${tenant.slug}/shop/profile`;
-      const login = new URL("/fa/login", origin);
-      login.searchParams.set("callbackUrl", profilePath);
-      if (tenant === first) {
-        await page.goto(login.toString(), { waitUntil: "domcontentloaded" });
-        await page.locator("#username").fill(username);
-        await page.locator("#password").fill(password);
-        await page.locator('button[type="submit"]').click();
-        await page.getByText("نام کاربری یا رمز عبور اشتباه است", { exact: true }).waitFor({ state: "visible" });
-        assert.equal(new URL(page.url()).pathname, "/fa/login", "platform-origin password login cannot create a customer session without a verified tenant domain");
-        const rejectedSession = await page.evaluate(async () => {
-          const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
-          return { status: response.status, body: await response.json().catch(() => ({})) };
-        });
-        assert.equal(rejectedSession.status, 401, "the rejected path-only login leaves no authenticated customer session");
-        for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(rejectedSession.body, key), false);
-        checks.push({ slug: tenant.slug, customerLoginBoundary: "PLATFORM_ORIGIN_DENIED", privateProfile: "UNAUTHENTICATED" });
+    if (tenantHttpsReady) {
+      const login = new URL("/fa/login", firstOrigin);
+      login.searchParams.set("callbackUrl", "/fa/shop/profile");
+      await page.goto(login.toString(), { waitUntil: "domcontentloaded" });
+      await page.locator("#username").fill(username);
+      await page.locator("#password").fill(password);
+      await page.locator('button[type="submit"]').click();
+      try {
+        await page.waitForURL((url) => url.origin === firstOrigin && url.pathname === "/fa/shop/profile", { waitUntil: "domcontentloaded", timeout: 15000 });
+      } catch (error) {
+        const diagnostic = await page.evaluate(() => ({
+          url: location.href,
+          title: document.title,
+          text: document.body?.innerText?.slice(0, 1200) ?? "",
+          alerts: [...document.querySelectorAll('[role="alert"], [aria-live]')].map((node) => node.textContent?.trim()).filter(Boolean).slice(0, 8),
+        })).catch(() => ({ url: page.url(), title: "unavailable", text: "", alerts: [] }));
+        throw new Error(`Verified tenant-domain customer login did not reach its own profile: ${JSON.stringify(diagnostic)}; ${String(error?.message || error)}`);
       }
-      await page.goto(new URL(profilePath, origin).toString(), { waitUntil: "domcontentloaded" });
-      const currentUrl = new URL(page.url());
-      assert.equal(currentUrl.origin, origin, "path tenant navigation stays on the same origin");
-      assert.equal(currentUrl.pathname, profilePath, "the tenant profile resolves at the requested path");
-      await page.getByRole("heading", { name: tenant.name, exact: true }).waitFor();
-      const profileBody = await page.locator("body").innerText();
-      assert.ok(!profileBody.includes(username) && !profileBody.includes(email), "public path tenant profile does not expose the synthetic customer's private identity");
+      await page.getByRole("heading", { name: first.name, exact: true }).waitFor();
       const ownProfile = await page.evaluate(async () => {
         const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
         return { status: response.status, body: await response.json().catch(() => ({})) };
       });
-      assert.equal(ownProfile.status, 401, "path-only tenant profile remains private without verified-domain customer authentication");
-      for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(ownProfile.body, key), false);
-      const publicOrganization = await page.evaluate(async (slug) => {
-        const response = await fetch(`/api/public/organizations/${encodeURIComponent(slug)}`, { cache: "no-store" });
+      assert.equal(ownProfile.status, 200, "verified tenant-domain customer login creates a session");
+      assert.equal(ownProfile.body.id, user.id);
+      assert.equal(ownProfile.body.email, email);
+      checks.push({ slug: first.slug, customerLogin: "PASSED_VERIFIED_TENANT_DOMAIN", authenticatedUserId: ownProfile.body.id });
+
+      const checkoutPath = "/fa/shop/checkout";
+      await page.goto(new URL(checkoutPath, firstOrigin).toString(), { waitUntil: "domcontentloaded" });
+      await page.locator("[data-empty-cart]").waitFor({ state: "visible" });
+      const authenticatedCheckoutBody = await page.locator("body").innerText();
+      assert.doesNotMatch(authenticatedCheckoutBody, /برای ثبت نهایی سفارش در این نسخه وارد حساب شوید/,
+        "authenticated tenant checkout remains available without a mandatory login gate");
+      assert.equal(await page.getByRole("button", { name: "ثبت سفارش", exact: true }).count(), 0,
+        "an empty authenticated cart cannot submit an order");
+      const checkoutSession = await page.evaluate(async () => {
+        const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
         return { status: response.status, body: await response.json().catch(() => ({})) };
-      }, tenant.slug);
-      assert.equal(publicOrganization.status, 200);
-      const organization = publicOrganization.body.organization || publicOrganization.body;
-      assert.equal(organization.slug, tenant.slug);
-      assert.equal(organization.name, tenant.name);
-      checks.push({ slug: tenant.slug, profilePath, renderedOrganization: tenant.name, privateProfile: "DENIED", noCustomerDataLeak: true });
-      if (tenant === first) {
-        const checkoutPath = `/fa/${tenant.slug}/shop/checkout`;
-        await page.goto(new URL(checkoutPath, origin).toString(), { waitUntil: "domcontentloaded" });
-        await page.locator("[data-empty-cart]").waitFor({ state: "visible" });
-        const checkoutBody = await page.locator("body").innerText();
-        assert.doesNotMatch(checkoutBody, /برای ثبت نهایی سفارش در این نسخه وارد حساب شوید/,
-          "guest Shop checkout remains available without a mandatory login gate");
-        assert.equal(await page.getByRole("button", { name: "ثبت سفارش", exact: true }).count(), 0,
-          "an empty guest cart cannot submit an order");
-        checks.push({ slug: tenant.slug, checkoutPath, guestCheckout: "PASSED", noOrderSubmission: true });
-      }
+      });
+      assert.equal(checkoutSession.status, 200, "the verified tenant customer session survives checkout");
+      assert.equal(checkoutSession.body.id, user.id);
+      checks.push({ slug: first.slug, checkoutPath, authenticatedCheckout: "PASSED", noOrderSubmission: true });
+
+      await page.goto(new URL("/fa/shop/profile", secondOrigin).toString(), { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: second.name, exact: true }).waitFor();
+      const secondTenantText = await page.locator("body").innerText();
+      assert.ok(!secondTenantText.includes(username) && !secondTenantText.includes(email), "the second tenant domain does not expose the first tenant customer's identity");
+      const secondProfile = await page.evaluate(async () => {
+        const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
+        return { status: response.status, body: await response.json().catch(() => ({})) };
+      });
+      assert.equal(secondProfile.status, 401, "a customer session is not shared across tenant domains");
+      for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(secondProfile.body, key), false);
+      checks.push({ slug: second.slug, customerSessionBoundary: "DENIED_CROSS_TENANT", noCustomerDataLeak: true });
+
+      const firstCookies = await context.cookies(firstOrigin);
+      const secondCookies = await context.cookies(secondOrigin);
+      assert.ok(firstCookies.some(({ name }) => /session-token$/i.test(name)), "verified tenant login stores a host-scoped session cookie");
+      assert.ok(!secondCookies.some(({ name }) => /session-token$/i.test(name)), "the second tenant receives no first-tenant session cookie");
     }
-    const cookieMetadata = (await context.cookies(origin)).map(({ name, domain, path, httpOnly, secure, sameSite }) => ({ name, domain, path, httpOnly, secure, sameSite }));
-    assert.ok(!cookieMetadata.some(({ name }) => /session-token$/i.test(name)), "a rejected path-only customer login leaves no authentication cookie");
-    return { status: "PASSED", origin, sharedOriginCookieStorage: true, cookieMetadata, checks, note: "Path-based tenant pages remain public, customer identity stays private, and platform-origin password login fails closed without a verified tenant domain." };
+    const platformPage = await context.newPage();
+    await platformPage.goto(new URL("/fa/login", origin).toString(), { waitUntil: "domcontentloaded" });
+    await platformPage.locator("#username").fill(username);
+    await platformPage.locator("#password").fill(password);
+    await platformPage.locator('button[type="submit"]').click();
+    await platformPage.getByText("نام کاربری یا رمز عبور اشتباه است", { exact: true }).waitFor({ state: "visible" });
+    const platformSession = await platformPage.evaluate(async () => {
+      const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
+      return { status: response.status, body: await response.json().catch(() => ({})) };
+    });
+    assert.equal(platformSession.status, 401, "untrusted platform-origin customer login is rejected");
+    for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(platformSession.body, key), false);
+    checks.push({ platformOrigin: origin, customerLoginBoundary: "PLATFORM_ORIGIN_DENIED", privateProfile: "UNAUTHENTICATED" });
+
+    for (const tenant of [first, second]) {
+      const profilePath = `/fa/${tenant.slug}/shop/profile`;
+      await page.goto(new URL(profilePath, origin).toString(), { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: tenant.name, exact: true }).waitFor();
+      const pathTenantBody = await page.locator("body").innerText();
+      assert.ok(!pathTenantBody.includes(username) && !pathTenantBody.includes(email), "path tenant profile does not expose synthetic customer identity");
+      const pathProfile = await page.evaluate(async () => {
+        const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
+        return { status: response.status, body: await response.json().catch(() => ({})) };
+      });
+      assert.equal(pathProfile.status, 401, "path-only profile is private without a verified customer domain");
+      for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(pathProfile.body, key), false);
+      checks.push({ slug: tenant.slug, profilePath, privateProfile: "DENIED", noCustomerDataLeak: true });
+    }
+
+    const anonymousContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const anonymousPage = await anonymousContext.newPage();
+      const guestCheckoutPath = `/fa/${first.slug}/shop/checkout`;
+      await anonymousPage.goto(new URL(guestCheckoutPath, origin).toString(), { waitUntil: "domcontentloaded" });
+      await anonymousPage.locator("[data-empty-cart]").waitFor({ state: "visible" });
+      const guestCheckoutBody = await anonymousPage.locator("body").innerText();
+      assert.doesNotMatch(guestCheckoutBody, /برای ثبت نهایی سفارش در این نسخه وارد حساب شوید/,
+        "anonymous guest checkout remains available without a mandatory login gate");
+      assert.equal(await anonymousPage.getByRole("button", { name: "ثبت سفارش", exact: true }).count(), 0,
+        "an empty guest cart cannot submit an order");
+      const anonymousProfile = await anonymousPage.evaluate(async () => {
+        const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
+        return { status: response.status, body: await response.json().catch(() => ({})) };
+      });
+      assert.equal(anonymousProfile.status, 401);
+      for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(anonymousProfile.body, key), false);
+      checks.push({ slug: first.slug, checkoutPath: guestCheckoutPath, guestCheckout: "PASSED", noOrderSubmission: true });
+    } finally {
+      await anonymousContext.close();
+    }
+    return { status: "PASSED", tenantDomainAuthentication: tenantHttpsReady ? "VERIFIED" : "NOT_CONFIGURED_FOR_LOCAL_RUN", firstOrigin, secondOrigin, platformOrigin: origin, checks, note: "The hosted production-container path proves verified-domain sign-in and checkout; platform-only customer login remains denied, cross-tenant data remains isolated, and anonymous guest checkout succeeds." };
   } finally {
     await context.close();
     await prisma.user.deleteMany({ where: { id: user.id, name: username, email } });
@@ -479,6 +541,7 @@ try {
   });
   const delta = await createTenant({
     suffix: "delta",
+    host: hosts.delta,
     label: "آکا شوز مسیر",
     shortName: "آکا مسیر",
     retailTheme: "FASHION",
@@ -494,6 +557,7 @@ try {
   });
   const epsilon = await createTenant({
     suffix: "epsilon",
+    host: hosts.epsilon,
     label: "برند آزمایشی مسیر",
     shortName: "آزمایشی",
     retailTheme: "ELECTRONICS",
@@ -541,7 +605,7 @@ try {
   const launchOptions = {
     headless: process.env.PWA_HEADED !== "1",
     ...(existsSync(chromeExecutable) ? { executablePath: chromeExecutable } : {}),
-    args: ["--no-proxy-server"],
+    args: ["--no-proxy-server", ...(process.env.PWA_TENANT_HTTPS_PROXY_READY === "1" ? ["--ignore-certificate-errors"] : [])],
   };
   if (localPwaAcceptance && process.env.PWA_HEADED === "1") {
     nativeProfileDirectory = path.resolve(os.tmpdir(), `bb-pwa-r6-${runId}`);

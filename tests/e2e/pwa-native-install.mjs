@@ -32,6 +32,7 @@ export async function verifyNativeInstall({ browser, origin, manifest, startPath
   const startUrl = new URL(startPath ?? manifest.start_url, origin).href;
   const evidence = { label, manifestId, startUrl, status: "NOT_VERIFIED", android: "NOT_TESTED" };
   let target;
+  let launchTargetId;
   try {
     evidence.browser = (await cdp.send("Browser.getVersion")).product;
     // Install from a real visited storefront in the persistent profile.
@@ -86,6 +87,8 @@ export async function verifyNativeInstall({ browser, origin, manifest, startPath
       await installPage.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
       evidence.installationPageWorker = "ACTIVE_AND_CONTROLLING";
       await cdp.send("PWA.install", { manifestId, installUrlOrBundleUrl: startUrl });
+      installed.set(manifestId, cdp);
+      evidence.installCommand = "SUCCEEDED";
     } finally {
       evidence.installPageDiagnostics = await installPage.evaluate(async () => ({url:location.href,secure:isSecureContext,ready:document.readyState,manifest:document.querySelector('link[rel="manifest"]')?.href,registrations:await navigator.serviceWorker.getRegistrations().then(rows=>rows.map(row=>row.scope)), scripts:[...document.scripts].filter(s=>s.src).length, events:window.__pwaDiagnostics, enabled:document.documentElement.innerHTML.match(/\\"enabled\\":(true|false)/g)?.slice(-5)})).catch(() => null);
       evidence.pageErrors=pageErrors;
@@ -94,8 +97,6 @@ export async function verifyNativeInstall({ browser, origin, manifest, startPath
       await installPage.close();
       if (ownsInstallContext) await installContext.close();
     }
-    installed.set(manifestId, cdp);
-    evidence.installCommand = "SUCCEEDED";
     evidence.osAppState = await cdp.send("PWA.getOsAppState", { manifestId });
     await cdp.send("PWA.changeAppUserSettings", { manifestId, displayMode: "standalone" });
     evidence.userDisplayMode = "standalone";
@@ -106,6 +107,7 @@ export async function verifyNativeInstall({ browser, origin, manifest, startPath
     };
     browser.contexts()[0].on("page",watchNativePage);
     const launched = await cdp.send("PWA.launch", { manifestId });
+    launchTargetId = launched.targetId;
     evidence.targetId = launched.targetId;
     // A launch may return a tab target ID while Playwright exposes its child
     // page target. Match an actual standalone window, never an ordinary tab.
@@ -192,7 +194,13 @@ export async function verifyNativeInstall({ browser, origin, manifest, startPath
       assert.doesNotMatch(await appPage.locator("body").innerText(), /Loading chunk .* failed|خطایی رخ داد/);
       evidence.offlineReconnect = "PASSED";
     } else evidence.offlineReconnect = "NOT_VERIFIED_TARGET_NOT_EXPOSED_AS_PAGE";
-    evidence.coexistingManifestIds = [...installed.keys()];
+    // Query Chrome for each previously installed app; a local bookkeeping map
+    // alone cannot establish that the browser still has both registrations.
+    evidence.coexistingManifestIds = [];
+    for (const installedId of installed.keys()) {
+      await cdp.send("PWA.getOsAppState", { manifestId: installedId });
+      evidence.coexistingManifestIds.push(installedId);
+    }
     evidence.status = "INSTALLED_AND_LAUNCHED_STANDALONE";
   } catch (error) {
     evidence.reason = String(error.message).slice(0, 600);
@@ -200,6 +208,23 @@ export async function verifyNativeInstall({ browser, origin, manifest, startPath
     evidence.status = unavailable ? "INSTALL_MECHANISM_UNAVAILABLE" : evidence.installCommand ? "APPLICATION_ASSERTION_FAILED" : "INSTALL_FAILED";
   } finally {
     await target?.close().catch(() => {});
+    if (launchTargetId) {
+      try {
+        const result = await cdp.send("Target.closeTarget", { targetId: launchTargetId });
+        assert.equal(result.success, true, "the launched app target must close");
+        for (let i = 0; i < 40; i++) {
+          const { targetInfos } = await cdp.send("Target.getTargets");
+          if (!targetInfos.some(({ targetId }) => targetId === launchTargetId)) break;
+          assert.notEqual(i, 39, "the launched app target must disappear");
+          await delay(250);
+        }
+        evidence.appShutdown = "PASSED";
+      } catch (error) {
+        evidence.appShutdown = "FAILED";
+        evidence.shutdownReason = String(error.message).slice(0, 300);
+        evidence.status = "APPLICATION_ASSERTION_FAILED";
+      }
+    }
     if (!installed.has(manifestId)) await cdp.detach();
   }
   return evidence;
@@ -208,7 +233,13 @@ export async function verifyNativeInstall({ browser, origin, manifest, startPath
 export async function cleanupNativeInstalls() {
   const evidence = [];
   for (const [manifestId, cdp] of installed) {
-    try { await cdp.send("PWA.uninstall", { manifestId }); evidence.push({ manifestId, cleanup: "PASSED" }); }
+    try {
+      await cdp.send("PWA.uninstall", { manifestId });
+      let absent = false;
+      try { await cdp.send("PWA.getOsAppState", { manifestId }); } catch { absent = true; }
+      assert.ok(absent, "uninstalled application must no longer have OS app state");
+      evidence.push({ manifestId, cleanup: "PASSED" });
+    }
     catch (error) { evidence.push({ manifestId, cleanup: "FAILED", reason: String(error.message).slice(0, 300) }); }
     finally { await cdp.detach().catch(() => {}); }
   }

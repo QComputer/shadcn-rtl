@@ -14,6 +14,9 @@ on:
       - scripts/build/**
       - scripts/e2e/seed-button-variants-rsc-fixtures.mjs
       - tests/e2e/tenant-pwa-branding-ci.mjs
+      - tests/e2e/pwa-native-install.mjs
+      - tests/e2e/pwa-worker-acceptance.mjs
+      - tests/e2e/pwa-account-acceptance.mjs
       - scripts/e2e/tenant-pwa-https-proxy.mjs
   workflow_dispatch:
 
@@ -164,7 +167,14 @@ jobs:
           PWA_ENABLED: "true"
           PWA_TENANT_HTTPS_PROXY_READY: "1"
           PWA_BROWSER_ARTIFACTS: artifacts/runflare-docker-pwa
-        run: node tests/e2e/tenant-pwa-branding-ci.mjs
+          PWA_HEADED: "1"
+          CHROME_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: |
+          test -x "$CHROME_EXECUTABLE_PATH"
+          "$CHROME_EXECUTABLE_PATH" --version | tee /tmp/bb-pwa-chrome-version.txt
+          grep -Eq "^Google Chrome 158\." /tmp/bb-pwa-chrome-version.txt
+          command -v xvfb-run
+          xvfb-run -a node tests/e2e/tenant-pwa-branding-ci.mjs
       - name: Assert runtime remains active and capture bounded container logs
         if: always()
         run: |

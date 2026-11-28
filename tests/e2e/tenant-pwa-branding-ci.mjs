@@ -577,6 +577,36 @@ try {
       maskable512: `${gammaAssetRoot}/maskable-512.png`,
     },
   });
+  const pathAlpha = await createTenant({
+    suffix: "path-alpha",
+    label: "آکا شوز مسیر",
+    shortName: "آکا مسیر",
+    retailTheme: "FASHION",
+    logoUrl: "/brand/tenants/aka-shoes/brand/aka-shoes-logo-square-brand-1024.png",
+    assets: {
+      favicon: "/brand/tenants/aka-shoes/browser/favicon.ico",
+      apple: "/brand/tenants/aka-shoes/pwa/apple-touch-icon-180.png",
+      icon192: "/brand/tenants/aka-shoes/pwa/icon-192x192.png",
+      icon512: "/brand/tenants/aka-shoes/pwa/icon-512x512.png",
+      maskable192: "/brand/tenants/aka-shoes/pwa/maskable-192x192.png",
+      maskable512: "/brand/tenants/aka-shoes/pwa/maskable-512x512.png",
+    },
+  });
+  const pathGamma = await createTenant({
+    suffix: "path-gamma",
+    label: "برند آزمایشی مسیر",
+    shortName: "آزمایشی",
+    retailTheme: "ELECTRONICS",
+    logoUrl: `${gammaAssetRoot}/icon-192.png`,
+    assets: {
+      favicon: `${gammaAssetRoot}/icon-192.png`,
+      apple: `${gammaAssetRoot}/apple-180.png`,
+      icon192: `${gammaAssetRoot}/icon-192.png`,
+      icon512: `${gammaAssetRoot}/icon-512.png`,
+      maskable192: `${gammaAssetRoot}/maskable-192.png`,
+      maskable512: `${gammaAssetRoot}/maskable-512.png`,
+    },
+  });
   await createTenant({ suffix: "broken", host: hosts.broken, label: "Unavailable assets", assets: {
     favicon: `${gammaAssetRoot}/icon-192.png`, apple: `${gammaAssetRoot}/apple-180.png`, icon192: `${gammaAssetRoot}/icon-192.png`, icon512: `${gammaAssetRoot}/missing-512.png`, maskable192: `${gammaAssetRoot}/maskable-192.png`, maskable512: `${gammaAssetRoot}/maskable-512.png`,
   } });
@@ -613,7 +643,7 @@ try {
     ...(existsSync(chromeExecutable) ? { executablePath: chromeExecutable } : {}),
     args: ["--no-proxy-server", ...(process.env.PWA_TENANT_HTTPS_PROXY_READY === "1" ? ["--ignore-certificate-errors"] : [])],
   };
-  if (localPwaAcceptance && process.env.PWA_HEADED === "1") {
+  if (process.env.PWA_HEADED === "1") {
     nativeProfileDirectory = path.resolve(os.tmpdir(), `bb-pwa-r6-${runId}`);
     assert.equal(existsSync(nativeProfileDirectory), false, "native install testing requires a fresh task-only Chrome profile");
     const context = await chromium.launchPersistentContext(nativeProfileDirectory, launchOptions);
@@ -656,10 +686,18 @@ try {
   assert.equal((await manifestFor(hosts.gamma)).manifest.name, "برند آزمایشی سوم", "branding refresh does not contaminate the other tenant");
   await prisma.organizationBranding.update({ where: { organizationId: alpha.id }, data: { displayName: "آکا شوز" } });
   assert.equal((await manifestFor(hosts.alpha)).manifest.name, "آکا شوز", "restored synthetic branding is immediately served");
+  // A verified domain is canonical; path-only tenants below have no domain.
+  for (const [tenant, host] of process.env.PWA_TENANT_HTTPS_PROXY_READY === "1" ? [[delta, hosts.delta], [epsilon, hosts.epsilon]] : []) {
+    const page = await browser.newPage({ ignoreHTTPSErrors: true });
+    try {
+      await page.goto(`http://localhost:${port}/fa/${tenant.slug}/shop`, { waitUntil: "domcontentloaded" });
+      assert.equal(new URL(page.url()).origin, `https://${host}`, "verified tenant path redirects to its canonical HTTPS origin");
+    } finally { await page.close(); }
+  }
   const pathManifests = [];
   for (const tenant of [
-    { org: delta, logoPath: "aka-shoes/brand/aka-shoes-logo-square-brand-1024.png", expectedName: "آکا شوز مسیر" },
-    { org: epsilon, logoPath: "__pwa-ci-generic/icon-192.png", expectedName: "برند آزمایشی مسیر" },
+    { org: pathAlpha, logoPath: "aka-shoes/brand/aka-shoes-logo-square-brand-1024.png", expectedName: "آکا شوز مسیر" },
+    { org: pathGamma, logoPath: "__pwa-ci-generic/icon-192.png", expectedName: "برند آزمایشی مسیر" },
   ]) {
     const response = await responseFor("localhost", `/api/public/v1/organizations/${encodeURIComponent(tenant.org.slug)}/pwa-manifest?locale=fa&entry=retail`);
     assert.equal(response?.status, 200, `tenant path manifest resolves for ${tenant.expectedName}`);
@@ -818,8 +856,8 @@ try {
   nativeInstallEvidence.push(await verifyNativeInstall({ browser, origin: `http://${hosts.alpha}:${port}`, manifest: alphaManifest, startPath: alphaManifest.start_url, artifactDir, label: "alpha-custom-host" }));
   nativeInstallEvidence.push(await verifyNativeInstall({ browser, origin: `http://${hosts.gamma}:${port}`, manifest: gammaResult.manifest, startPath: gammaResult.manifest.start_url, artifactDir, label: "gamma-custom-host" }));
   const platformPathOrigin = `http://localhost:${port}`;
-  const alphaPathManifest = pathManifests.find(({ slug }) => slug === delta.slug)?.manifest;
-  const gammaPathManifest = pathManifests.find(({ slug }) => slug === epsilon.slug)?.manifest;
+  const alphaPathManifest = pathManifests.find(({ slug }) => slug === pathAlpha.slug)?.manifest;
+  const gammaPathManifest = pathManifests.find(({ slug }) => slug === pathGamma.slug)?.manifest;
   assert.ok(alphaPathManifest && gammaPathManifest, "two persisted tenant path manifests are required for same-origin installation");
   assert.notEqual(alphaPathManifest.id, gammaPathManifest.id, "path tenants must have distinct install identities");
   assert.notEqual(alphaPathManifest.scope, gammaPathManifest.scope, "path tenants must have distinct app scopes");
@@ -834,7 +872,7 @@ try {
     assert.deepEqual(pathApps[0].coexistingManifestIds.filter((id) => id.startsWith(platformPathOrigin)), [pathApps[0].manifestId], "the first same-origin install is registered under its own identity");
     assert.deepEqual(pathApps[1].coexistingManifestIds.filter((id) => id.startsWith(platformPathOrigin)).sort(), pathApps.map(({ manifestId }) => manifestId).sort(), "the second same-origin install coexists with the first under a distinct identity");
   }
-  assert.ok(nativeInstallEvidence.every(({ status }) => status !== "APPLICATION_ASSERTION_FAILED" && status !== "INSTALL_FAILED"), "supported native installations must pass application assertions");
+  assert.ok(nativeInstallEvidence.every(({ status, offlineReconnect, appShutdown }) => status === "INSTALLED_AND_LAUNCHED_STANDALONE" && offlineReconnect === "PASSED" && appShutdown === "PASSED"), "every native installation and offline reconnect must be verified");
 
   const faviconEvidence = [];
   for (const [host, expectedSegment] of [[hosts.alpha, "aka-shoes"], [hosts.beta, "restaurant-13"]]) {

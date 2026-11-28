@@ -11,20 +11,28 @@ if (!Number.isInteger(listenPort) || listenPort < 1 || listenPort > 65535 ||
   throw new Error("Tenant PWA HTTPS proxy requires valid ports and task-local TLS key/certificate paths");
 }
 
+// This fixture proxy must never serve arbitrary tenants or non-loopback clients.
+const allowedHosts = new Set(["alpha", "beta", "gamma", "delta", "epsilon", "inactive", "unverified", "incomplete", "unknown", "broken"].map(name => `tenant-${name}.pwa-ci.localhost`));
+
 const server = https.createServer({ key: readFileSync(keyPath), cert: readFileSync(certPath) }, (request, response) => {
   const host = String(request.headers.host || "").toLowerCase();
-  if (!/^[a-z0-9-]+\.pwa-ci\.localhost$/.test(host)) {
+  const sni = String(request.socket.servername || "").toLowerCase();
+  if (!allowedHosts.has(host) || sni !== host) {
     response.writeHead(421, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
     response.end("Unknown synthetic tenant host");
     return;
   }
 
+  const headers = Object.fromEntries(Object.entries(request.headers).filter(([name]) => {
+    const lower = name.toLowerCase();
+    return lower !== "forwarded" && lower !== "x-real-ip" && !lower.startsWith("x-forwarded-") && !lower.startsWith("x-bazar-") && !lower.startsWith("x-bazarbaaz-") && !lower.startsWith("x-internal-");
+  }));
   const upstream = http.request({
     hostname: "127.0.0.1",
     port: upstreamPort,
     method: request.method,
     path: request.url,
-    headers: { ...request.headers, host, "x-forwarded-host": host, "x-forwarded-proto": "https" },
+    headers: { ...headers, host, "x-forwarded-host": host, "x-forwarded-proto": "https" },
   }, (upstreamResponse) => {
     response.writeHead(upstreamResponse.statusCode || 502, upstreamResponse.headers);
     upstreamResponse.pipe(response);
@@ -36,6 +44,6 @@ const server = https.createServer({ key: readFileSync(keyPath), cert: readFileSy
   request.pipe(upstream);
 });
 
-server.listen(listenPort, "0.0.0.0", () => {
+server.listen(listenPort, "127.0.0.1", () => {
   process.stdout.write(`Synthetic tenant TLS proxy listening on ${listenPort}\n`);
 });

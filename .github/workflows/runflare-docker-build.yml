@@ -18,6 +18,7 @@ on:
       - tests/e2e/pwa-worker-acceptance.mjs
       - tests/e2e/pwa-account-acceptance.mjs
       - scripts/e2e/tenant-pwa-https-proxy.mjs
+      - tests/e2e/tenant-pwa-https-proxy.test.mjs
   workflow_dispatch:
 
 permissions:
@@ -72,6 +73,8 @@ jobs:
         run: |
           node scripts/e2e/prepare-tenant-pwa-fixtures.mjs
           node scripts/e2e/seed-button-variants-rsc-fixtures.mjs seed
+      - name: Verify isolated HTTPS proxy boundaries
+        run: node --test tests/e2e/tenant-pwa-https-proxy.test.mjs
       - name: Build the deterministic container without publishing
         run: >-
           docker buildx build --load --tag bazarbaaz-runflare-ci:${GITHUB_SHA}

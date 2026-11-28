@@ -357,19 +357,25 @@ async function verifySameOriginPathCustomerAccess({ browser, first, second, orig
     for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(platformSession.body, key), false);
     checks.push({ platformOrigin: origin, customerLoginBoundary: "PLATFORM_ORIGIN_DENIED", privateProfile: "UNAUTHENTICATED" });
 
-    for (const tenant of [first, second]) {
-      const profilePath = `/fa/${tenant.slug}/shop/profile`;
-      await page.goto(new URL(profilePath, origin).toString(), { waitUntil: "domcontentloaded" });
-      await page.getByRole("heading", { name: tenant.name, exact: true }).waitFor();
-      const pathTenantBody = await page.locator("body").innerText();
-      assert.ok(!pathTenantBody.includes(username) && !pathTenantBody.includes(email), "path tenant profile does not expose synthetic customer identity");
-      const pathProfile = await page.evaluate(async () => {
-        const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
-        return { status: response.status, body: await response.json().catch(() => ({})) };
-      });
-      assert.equal(pathProfile.status, 401, "path-only profile is private without a verified customer domain");
-      for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(pathProfile.body, key), false);
-      checks.push({ slug: tenant.slug, profilePath, privateProfile: "DENIED", noCustomerDataLeak: true });
+    const pathAnonymousContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const pathAnonymousPage = await pathAnonymousContext.newPage();
+      for (const tenant of [first, second]) {
+        const profilePath = `/fa/${tenant.slug}/shop/profile`;
+        await pathAnonymousPage.goto(new URL(profilePath, origin).toString(), { waitUntil: "domcontentloaded" });
+        await pathAnonymousPage.getByRole("heading", { name: tenant.name, exact: true }).waitFor();
+        const pathTenantBody = await pathAnonymousPage.locator("body").innerText();
+        assert.ok(!pathTenantBody.includes(username) && !pathTenantBody.includes(email), "path tenant profile does not expose synthetic customer identity");
+        const pathProfile = await pathAnonymousPage.evaluate(async () => {
+          const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
+          return { status: response.status, body: await response.json().catch(() => ({})) };
+        });
+        assert.equal(pathProfile.status, 401, "path-only profile is private without a verified customer domain");
+        for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(pathProfile.body, key), false);
+        checks.push({ slug: tenant.slug, profilePath, privateProfile: "DENIED", noCustomerDataLeak: true });
+      }
+    } finally {
+      await pathAnonymousContext.close();
     }
 
     const anonymousContext = await browser.newContext({ ignoreHTTPSErrors: true });

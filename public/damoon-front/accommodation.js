@@ -2,6 +2,11 @@ import { accommodationCategories, roomForLocale, roomForPath } from "./content.j
 import { publishedDamoonTours, tourViewerMarkup } from "./virtual-tour.js";
 import { damoonPhysicalCategorySummary, damoonPrintedTariffs } from "./real-accommodation-data.js";
 
+const editorialSlugBySourceCode = Object.freeze({
+  single: "single", double: "double", twin: "twin", triple_suite: "triple_suite",
+  quad_suite: "quad_suite", quint_suite: "quint_suite", royal: "royal", vip: "vip",
+});
+
 const copy = {
   fa: {
     listingLead: "گروه‌های اقامتی هتل دامون را ببینید و برای انتخاب مناسب برنامه‌تان با پذیرش هماهنگ کنید.",
@@ -76,7 +81,7 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
         const title = sourceListing ? sourceCategoryTitle(item, locale) : roomForLocale(item.slug, locale).title;
         const href = stayHref(`/rooms/${detailSlug}`);
         const coordinateHref = stayHref(`/contact?room=${encodeURIComponent(item.code || item.slug)}`);
-        return `<article class="accommodation-card" data-accommodation-category="${escapeHtml(item.code || item.slug)}" ${sourceListing ? "data-damoon-source-category" : ""}>
+        return `<article class="accommodation-card" data-accommodation-category="${escapeHtml(item.code || item.slug)}" ${sourceListing ? `data-damoon-source-category data-accommodation-editorial-slug="${escapeHtml(editorialSlugBySourceCode[item.code])}"` : ""}>
           <figure class="accommodation-card__image">
             <img src="${escapeHtml(presentationRoom?.image || "/damoon-front/assets/room-concept-1.webp")}" alt="" loading="${index ? "lazy" : "eager"}">
             <figcaption>${escapeHtml(ui.concept)}</figcaption>
@@ -107,12 +112,13 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
   const roomTours = publishedDamoonTours().filter((tour) =>
     tour.representation !== "CONCEPTUAL_PREVIEW" && tour.roomSlugs.includes(slug));
   const generalAmenities = ui.generalText;
-  return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(sourceCategories[0]?.code || category.slug)}"` : sourceCategories.length ? `data-accommodation-category="${escapeHtml(sourceCategories[0].code)}"` : ""} ${sourceCategories.length ? "data-damoon-source-category" : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
+  const editorialCategorySlug = sourceCategories.length ? editorialSlugBySourceCode[sourceCategories[0].code] : null;
+  return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(sourceCategories[0]?.code || category.slug)}"` : sourceCategories.length ? `data-accommodation-category="${escapeHtml(sourceCategories[0].code)}"` : ""} ${sourceCategories.length ? `data-damoon-source-category data-accommodation-editorial-slug="${escapeHtml(editorialCategorySlug)}"` : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
     <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true)}<h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${sourceCategoryDetails}${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
     <section class="accommodation-detail__layout" aria-label="${escapeHtml(room.title)}">
       <div class="accommodation-gallery" data-accommodation-gallery>
         <button class="accommodation-gallery__main" type="button" data-accommodation-image="0" aria-label="${escapeHtml(`${ui.imageOpen}: ${room.title}`)}"><img src="${escapeHtml(heroImage)}" alt=""><span>${escapeHtml(ui.concept)}</span></button>
-        <div class="accommodation-gallery__thumbs"><button type="button" data-accommodation-image="1" aria-label="${escapeHtml(`${ui.imageOpen}: ${ui.lobbyLabel}`)}"><img src="/damoon-front/assets/lobby-concept.webp" alt="" loading="lazy"><span>${escapeHtml(ui.lobbyLabel)}</span></button></div>
+        <div class="accommodation-gallery__thumbs" data-accommodation-thumbs><button type="button" data-accommodation-image="1" aria-label="${escapeHtml(`${ui.imageOpen}: ${ui.lobbyLabel}`)}"><img src="/damoon-front/assets/lobby-concept.webp" alt="" loading="lazy"><span>${escapeHtml(ui.lobbyLabel)}</span></button></div>
         <a class="accommodation-link" href="${escapeHtml(stayHref(`/virtual-tour?room=${encodeURIComponent(slug)}`))}">${escapeHtml(ui.generalTour)}</a>
       </div>
       <aside class="accommodation-coordination"><h2>${escapeHtml(ui.coordination)}</h2><p>${escapeHtml(ui.coordinationText)}</p><div class="accommodation-coordination__actions"><a class="button button--primary" href="tel:${escapeHtml(site.phone)}">${escapeHtml(ui.call)} <bdi>${escapeHtml(site.phoneDisplay)}</bdi></a><a class="accommodation-link" href="${escapeHtml(stayHref(`/contact?room=${encodeURIComponent(coordinationCategory)}`))}">${escapeHtml(ui.contact)}</a></div><p class="accommodation-coordination__note">${escapeHtml(ui.requestOnly)}</p><div class="accommodation-times"><h3>${escapeHtml(ui.timings)}</h3><p>${escapeHtml(ui.checkIn)} <span aria-hidden="true">·</span> ${escapeHtml(ui.checkOut)}</p></div></aside>
@@ -123,14 +129,69 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
   </div>`;
 }
 
-/** Apply only published locale-specific labels and counts to stable local cards. */
-export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa") {
+/** Project approved editorial fields onto the immutable source-backed category fallback. */
+export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa", roomGalleries = []) {
   if (!root || !Array.isArray(catalog?.categories)) return false;
   const categories = new Map();
   for (const category of catalog.categories) {
-    if (!category || typeof category.slug !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(category.slug)) continue;
-    if (typeof category.title !== "string" || !category.title.trim() || !Number.isSafeInteger(category.count) || category.count < 0) continue;
+    if (!category || typeof category.slug !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(category.slug)) continue;
+    if (category.visible !== false && (typeof category.title !== "string" || !category.title.trim())) continue;
+    if (category.visible !== false && category.order !== undefined && (!Number.isSafeInteger(category.order) || category.order < 0)) continue;
     categories.set(category.slug, category);
+  }
+  const galleryByCategory = new Map((Array.isArray(roomGalleries) ? roomGalleries : [])
+    .filter((group) => typeof group?.categorySlug === "string" && Array.isArray(group.items))
+    .map((group) => [group.categorySlug, group.items.filter((item) => typeof item?.src === "string" && item.src.startsWith("/api/hotel/v1/website/media/") && typeof item.altText === "string")]));
+  const sourceCards = [
+    ...(root.matches?.("[data-damoon-source-category], .home-source-room[data-home-category]") ? [root] : []),
+    ...root.querySelectorAll("[data-damoon-source-category], .home-source-room[data-home-category]"),
+  ];
+  const projectedOrder = new Map();
+  for (const card of sourceCards) {
+    const sourceCode = card.dataset.accommodationCategory || card.dataset.homeCategory;
+    const editorialSlug = card.dataset.accommodationEditorialSlug || editorialSlugBySourceCode[sourceCode];
+    const category = editorialSlug ? categories.get(editorialSlug) : undefined;
+    if (!category) continue; // Keep static reviewed content when no editorial entry is published.
+    if (category.visible === false) { card.hidden = true; continue; }
+    const title = card.querySelector("[data-accommodation-title]") || card.querySelector(".home-source-room strong");
+    if (title && typeof category.title === "string" && category.title.trim()) {
+      const count = title.querySelector("small");
+      if (count && title.firstChild?.nodeType === Node.TEXT_NODE) title.firstChild.textContent = category.title;
+      else title.textContent = category.title;
+    }
+    const description = card.querySelector("[data-accommodation-description]");
+    if (description && typeof category.description === "string" && category.description.trim()) description.textContent = category.description;
+    const media = galleryByCategory.get(editorialSlug) ?? [];
+    const mainButton = card.querySelector("[data-accommodation-image='0']");
+    const mainImage = mainButton?.querySelector("img") || (card.matches(".home-source-room") ? card.querySelector("img") : card.querySelector(".accommodation-card__image img"));
+    const preferredHero = media.find((item) => item.slot === "HERO_DESKTOP") || media.find((item) => item.slot === "GALLERY");
+    if (mainImage && preferredHero) {
+      mainImage.src = preferredHero.src;
+      mainImage.alt = preferredHero.altText;
+      mainImage.removeAttribute("loading");
+      const concept = mainButton?.querySelector("span") || card.querySelector(".home-source-room__concept") || card.querySelector(".accommodation-card__image figcaption");
+      if (concept) concept.hidden = true;
+      if (mainButton) { mainButton.setAttribute("aria-label", preferredHero.altText); mainButton.dataset.caption = ""; }
+    }
+    const thumbs = card.querySelector("[data-accommodation-thumbs]");
+    if (thumbs) {
+      const items = media.filter((item) => item.slot === "GALLERY" && item.src !== preferredHero?.src);
+      if (items.length) thumbs.replaceChildren(...items.map((item, index) => {
+        const button = document.createElement("button");
+        button.type = "button"; button.dataset.accommodationImage = String(index + 1); button.dataset.caption = ""; button.setAttribute("aria-label", item.altText);
+        const image = document.createElement("img"); image.src = item.src; image.alt = item.altText; image.loading = "lazy";
+        button.append(image);
+        return button;
+      }));
+    }
+    card.hidden = false;
+    if (Number.isSafeInteger(category.order)) projectedOrder.set(card, category.order);
+  }
+  const sourceParents = new Set(sourceCards.map((card) => card.parentElement).filter(Boolean));
+  for (const parent of sourceParents) {
+    const ordered = [...parent.children].filter((card) => projectedOrder.has(card));
+    ordered.sort((left, right) => projectedOrder.get(left) - projectedOrder.get(right));
+    for (const card of ordered) parent.append(card);
   }
   const cards = [
     ...(root.matches?.("[data-accommodation-category]:not([data-damoon-source-category])") ? [root] : []),
@@ -142,7 +203,7 @@ export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa")
     const title = card.querySelector("[data-accommodation-title]");
     const description = card.querySelector("[data-accommodation-description]");
     const count = card.querySelector("[data-accommodation-count]");
-    if (title) title.textContent = category.title;
+    if (title && typeof category.title === "string" && category.title.trim()) title.textContent = category.title;
     if (description && typeof category.description === "string") description.textContent = category.description;
     if (count) count.textContent = t(locale).categoryCount(category.count);
     const amenities = card.querySelector("[data-accommodation-amenities]");
@@ -165,8 +226,11 @@ export function wireAccommodation(root) {
     if (trigger) {
       const image = dialog.querySelector("[data-accommodation-dialog-image]");
       const caption = dialog.querySelector("[data-accommodation-dialog-caption]");
-      image.src = trigger.querySelector("img").src;
-      caption.textContent = trigger.querySelector("span").textContent;
+      const triggerImage = trigger.querySelector("img");
+      image.src = triggerImage.src;
+      image.alt = triggerImage.alt;
+      caption.textContent = Object.hasOwn(trigger.dataset, "caption") ? trigger.dataset.caption : trigger.querySelector("span")?.textContent ?? "";
+      caption.hidden = !caption.textContent;
       opener = trigger;
       dialog.showModal();
       return;

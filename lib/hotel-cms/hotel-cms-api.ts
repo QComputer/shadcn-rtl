@@ -28,7 +28,7 @@ export type HotelCmsPreview = {
   status: HotelCmsRevisionStatus;
   pageKey: string;
   content: HotelWebsiteContent;
-  media: Array<{ imageId: string; src: string; scope: "PROPERTY" | "ROOM_CATEGORY"; roomTypeId: string | null; slot: string; sortOrder: number; altText: Record<string, string> }>;
+  media: Array<{ imageId: string; src: string; scope: "PROPERTY" | "ROOM_CATEGORY"; roomTypeId: string | null; categorySlug: string | null; slot: string; sortOrder: number; altText: Record<string, string> }>;
 };
 export type HotelCmsAvailableMedia = { imageId: string; src: string; filename: string; mimeType: string; createdAt: string };
 export type HotelCmsHistory = {

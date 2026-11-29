@@ -9,7 +9,8 @@ import {
   HotelWebsiteContentAuthorizationError,
   HotelWebsiteContentValidationError,
 } from "@/lib/hotel/content/hotel-website-content.service";
-import { createHotelWebsiteDraftSchema } from "@/lib/hotel/content/hotel-website-contract";
+import { createHotelWebsiteDraftSchema, hotelWebsiteContentSchema } from "@/lib/hotel/content/hotel-website-contract";
+import { isDamoonSourceAccommodation, isValidDamoonSourceCatalog } from "@/lib/hotel/content/damoon-source-accommodation";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
@@ -134,16 +135,30 @@ export class HotelWebsiteManagementService {
   }
 
   private async verifyMedia(tx: Tx, scope: Scope, revisionId: string) {
-    const associations = await tx.hotelWebsiteMediaAssociation.findMany({ where: { organizationId: scope.organizationId, propertyId: scope.propertyId, revisionId }, orderBy: [{ scope: "asc" }, { roomTypeId: "asc" }, { slot: "asc" }, { sortOrder: "asc" }, { id: "asc" }] });
+    const associations = await tx.hotelWebsiteMediaAssociation.findMany({ where: { organizationId: scope.organizationId, propertyId: scope.propertyId, revisionId }, orderBy: [{ scope: "asc" }, { roomTypeId: "asc" }, { categorySlug: "asc" }, { slot: "asc" }, { sortOrder: "asc" }, { id: "asc" }] });
     const ids = [...new Set(associations.map((item) => item.imageId))];
     const images = ids.length ? await tx.image.findMany({ where: { id: { in: ids }, organizationId: scope.organizationId, access: "PUBLIC" }, select: { id: true, filename: true, url: true, mimeType: true } }) : [];
     const eligible = new Map(images.filter(isEligibleImage).map((image) => [image.id, image]));
     if (eligible.size !== ids.length) throw new HotelWebsiteContentAuthorizationError("Revision contains media that is no longer eligible for Hotel website publication");
+    const sourceCategoryAssociations = associations.filter((association) => association.categorySlug != null);
+    if (sourceCategoryAssociations.length) {
+      const [property, revision] = await Promise.all([
+        tx.hotelProperty.findFirst({ where: { id: scope.propertyId, organizationId: scope.organizationId }, select: { slug: true, organization: { select: { slug: true } } } }),
+        tx.hotelWebsiteContentRevision.findFirst({ where: { id: revisionId, organizationId: scope.organizationId, propertyId: scope.propertyId }, select: { content: true } }),
+      ]);
+      const parsed = revision ? hotelWebsiteContentSchema.safeParse(revision.content) : null;
+      const catalog = parsed?.success ? parsed.data.accommodationCatalog : undefined;
+      if (!property || !isDamoonSourceAccommodation(property.organization.slug, property.slug) || !catalog || !isValidDamoonSourceCatalog(catalog) ||
+          sourceCategoryAssociations.some((association) => !catalog.categories.some((category) => category.slug === association.categorySlug))) {
+        throw new HotelWebsiteContentAuthorizationError("Source-category media must match a Damoon category in the same revision");
+      }
+    }
     for (const association of associations) {
       if (association.scope === "ROOM_CATEGORY") {
-        if (!association.roomTypeId) throw new HotelWebsiteContentAuthorizationError("Room media has no room category");
-        const room = await tx.hotelRoomType.findFirst({ where: { id: association.roomTypeId, organizationId: scope.organizationId, propertyId: scope.propertyId, isActive: true, deletedAt: null }, select: { id: true } });
-        if (!room) throw new HotelWebsiteContentAuthorizationError("Revision references an inactive or foreign room category");
+        if (association.roomTypeId) {
+          const room = await tx.hotelRoomType.findFirst({ where: { id: association.roomTypeId, organizationId: scope.organizationId, propertyId: scope.propertyId, isActive: true, deletedAt: null }, select: { id: true } });
+          if (!room) throw new HotelWebsiteContentAuthorizationError("Revision references an inactive or foreign room category");
+        } else if (!association.categorySlug) throw new HotelWebsiteContentAuthorizationError("Room media has no room category");
       }
       if (!eligible.has(association.imageId)) throw new HotelWebsiteContentAuthorizationError("Revision media is no longer eligible");
     }
@@ -199,7 +214,7 @@ export class HotelWebsiteManagementService {
       const revision = await tx.hotelWebsiteContentRevision.findFirst({ where: { id: revisionId, ...scope }, include: { page: { select: { pageKey: true } } } });
       if (!revision) throw new HotelWebsiteManagementNotFoundError("Content revision not found");
       const media = await this.verifyMedia(tx, scope, revisionId);
-      return { mode: "PREVIEW" as const, locale, revisionId: revision.id, revisionNumber: revision.revisionNumber, status: revision.status, pageKey: revision.page.pageKey, content: revision.content, media: media.map(({ association, image }) => ({ imageId: image.id, src: image.url, scope: association.scope, roomTypeId: association.roomTypeId, slot: association.slot, sortOrder: association.sortOrder, altText: association.altText })) };
+      return { mode: "PREVIEW" as const, locale, revisionId: revision.id, revisionNumber: revision.revisionNumber, status: revision.status, pageKey: revision.page.pageKey, content: revision.content, media: media.map(({ association, image }) => ({ imageId: image.id, src: image.url, scope: association.scope, roomTypeId: association.roomTypeId, categorySlug: association.categorySlug, slot: association.slot, sortOrder: association.sortOrder, altText: association.altText })) };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 

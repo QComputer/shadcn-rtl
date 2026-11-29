@@ -15,6 +15,8 @@ RUN pnpm install --frozen-lockfile
 
 FROM dependencies AS build
 # Git metadata is retained only in this stage for source revision and CI-gate checks.
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
 COPY . .
 # Prisma loads its configuration during compilation. These unreachable,
 # non-secret values exist only in the build stage; runtime must supply its own.

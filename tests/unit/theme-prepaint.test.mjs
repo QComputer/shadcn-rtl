@@ -49,4 +49,9 @@ describe("CSP-compatible theme prepaint bootstrap", () => {
     assert.doesNotMatch(layout, /dangerouslySetInnerHTML/);
     assert.match(proxy, /script-src 'self'/);
   });
+
+  it("closes the theme menu after selecting a radio option", async () => {
+    const switcher = await readFile(new URL("../../components/ui/theme-switcher.tsx", import.meta.url), "utf8");
+    assert.match(switcher, /<DropdownMenuRadioItem\s+key=\{option\.value\}\s+value=\{option\.value\}\s+closeOnClick/);
+  });
 });

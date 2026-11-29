@@ -69,6 +69,7 @@ export function ThemeSwitcher({ align = "start", sideOffset = 4 }: ThemeSwitcher
             <DropdownMenuRadioItem
               key={option.value}
               value={option.value}
+              closeOnClick
               className="flex items-center gap-2"
             >
               {option.icon}

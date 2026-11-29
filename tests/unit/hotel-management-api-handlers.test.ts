@@ -62,7 +62,7 @@ test("all four handlers invoke the accepted service operations", async () => {
   calls.length = 0;
   assert.equal((await propertyPost.POST(req({ slug: "main", name: "Main" }), { params: Promise.resolve({ id: "org1" }) })).status, 201);
   assert.equal((await propertyPatch.PATCH(req({ name: "Updated" }), { params: Promise.resolve({ id: "org1", propertyId: "property-1" }) })).status, 200);
-  assert.equal((await roomTypePost.POST(req({ slug: "standard", name: "Standard", maxAdults: 2, maxOccupancy: 2, beds: [{ kind: "queen" }] }), { params: Promise.resolve({ id: "org1", propertyId: "property-1" }) })).status, 201);
+  assert.equal((await roomTypePost.POST(req({ slug: "standard", name: "Standard", maxAdults: 2, maxOccupancy: 2, beds: [{ kind: "queen", count: 1 }] }), { params: Promise.resolve({ id: "org1", propertyId: "property-1" }) })).status, 201);
   assert.equal((await roomTypePatch.PATCH(req({ name: "Updated" }), { params: Promise.resolve({ id: "org1", propertyId: "property-1", roomTypeId: "room-type-1" }) })).status, 200);
   assert.deepEqual(calls, ["createProperty", "updateProperty", "createRoomType", "updateRoomType"]);
 });

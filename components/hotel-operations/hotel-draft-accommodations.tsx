@@ -19,6 +19,9 @@ import {
 const labels = {
   en: {
     title: "Draft accommodations", warning: "These records are provisional. They do not appear on the guest site or count toward bookable inventory.",
+    counts: (pending: number, promoted: number) => `${pending} pending · ${promoted} promoted`, search: "Search code or category", noMatches: "No drafts match this search.",
+    facts: "Verified facts", adults: "adults", children: "children", total: "total occupancy", estimates: "Estimated guests",
+    promotionCaveat: "Complete details do not guarantee booking availability or promotion.",
     loading: "Loading drafts…", empty: "There are no active drafts.", unavailable: "Drafts could not be loaded.",
     retry: "Reload drafts", create: "New draft", edit: "Edit", archive: "Archive", cancel: "Cancel", save: "Save draft",
     confirmArchive: "Archive this draft?", archived: "Draft archived.", saved: "Draft saved.",
@@ -33,6 +36,9 @@ const labels = {
   },
   fa: {
     title: "پیش‌نویس واحدهای اقامتی", warning: "این اطلاعات موقت هستند. در سایت مهمان نمایش داده نمی‌شوند و در ظرفیت قابل رزرو محاسبه نمی‌شوند.",
+    counts: (pending: number, promoted: number) => `${pending} در انتظار · ${promoted} ارتقایافته`, search: "جست‌وجوی کد یا دسته‌بندی", noMatches: "پیش‌نویسی با این جست‌وجو پیدا نشد.",
+    facts: "اطلاعات تأییدشده", adults: "بزرگسال", children: "کودک", total: "ظرفیت کل", estimates: "مهمان تخمینی",
+    promotionCaveat: "کامل بودن اطلاعات، دسترس‌پذیری برای رزرو یا ارتقا را تضمین نمی‌کند.",
     loading: "در حال بارگیری پیش‌نویس‌ها…", empty: "پیش‌نویس فعالی وجود ندارد.", unavailable: "بارگیری پیش‌نویس‌ها انجام نشد.",
     retry: "بارگیری دوباره", create: "پیش‌نویس جدید", edit: "ویرایش", archive: "بایگانی", cancel: "انصراف", save: "ذخیره پیش‌نویس",
     confirmArchive: "این پیش‌نویس بایگانی شود؟", archived: "پیش‌نویس بایگانی شد.", saved: "پیش‌نویس ذخیره شد.",
@@ -47,6 +53,9 @@ const labels = {
   },
   ar: {
     title: "مسودات وحدات الإقامة", warning: "هذه السجلات مؤقتة. لا تظهر للضيوف ولا تُحتسب ضمن الوحدات القابلة للحجز.",
+    counts: (pending: number, promoted: number) => `${pending} قيد الانتظار · ${promoted} تمت ترقيتها`, search: "البحث بالرمز أو الفئة", noMatches: "لا توجد مسودات تطابق البحث.",
+    facts: "البيانات المؤكدة", adults: "بالغون", children: "أطفال", total: "السعة الإجمالية", estimates: "الضيوف التقديريون",
+    promotionCaveat: "اكتمال التفاصيل لا يضمن توفر الحجز أو الترقية.",
     loading: "جارٍ تحميل المسودات…", empty: "لا توجد مسودات نشطة.", unavailable: "تعذّر تحميل المسودات.",
     retry: "إعادة تحميل المسودات", create: "مسودة جديدة", edit: "تعديل", archive: "أرشفة", cancel: "إلغاء", save: "حفظ المسودة",
     confirmArchive: "هل تريد أرشفة هذه المسودة؟", archived: "تمت أرشفة المسودة.", saved: "تم حفظ المسودة.",
@@ -145,6 +154,7 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
   const [confirmPhysicalRoomCode, setConfirmPhysicalRoomCode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean; conflict?: boolean } | null>(null);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -300,6 +310,11 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
   }
 
   const form = editor?.form;
+  const pendingCount = drafts?.filter((draft) => !draft.promotedRoomId).length ?? 0;
+  const promotedCount = drafts?.length ? drafts.length - pendingCount : 0;
+  const query = search.trim().toLowerCase();
+  const visibleDrafts = drafts?.filter((draft) => draft.id === archive?.id || `${draft.temporaryCode} ${draft.category}`.toLowerCase().includes(query)) ?? [];
+  const displayFact = (value: number | null) => value === null ? text.unknown : value;
   return (
     <section dir={locale === "en" ? "ltr" : "rtl"} className="space-y-4 rounded-xl border bg-card p-4" aria-labelledby="hotel-draft-accommodations">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -307,6 +322,12 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
         {drafts && !editor && !archive && !promotionDraft && <Button type="button" onClick={() => openEditor()}>{text.create}</Button>}
       </div>
       <p className="rounded-md bg-muted p-3 text-sm">{text.warning}</p>
+      {drafts && <>
+        <p className="text-sm font-medium" role="status">{text.counts(pendingCount, promotedCount)}</p>
+        <label className="block space-y-1 text-sm"><span>{text.search}</span>
+          <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+        </label>
+      </>}
       {loadError && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{loadError}</p>
         <Button type="button" variant="outline" onClick={reloadDrafts}>{text.retry}</Button></div>}
       {!drafts && !loadError && <p role="status" className="text-sm">{text.loading}</p>}
@@ -356,8 +377,8 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
         loading={promotionLoading} loadError={promotionError} roomTypeId={promotionRoomTypeId} physicalRoomCode={physicalRoomCode}
         confirmed={confirmPhysicalRoomCode} busy={busy} onRoomType={setPromotionRoomTypeId} onCode={setPhysicalRoomCode}
         onConfirmation={setConfirmPhysicalRoomCode} onSubmit={promote} onCancel={() => { setPromotionDraft(null); setPromotionRoomTypes(null); setMessage(null); }} />}
-      {!!drafts?.length && <ul className="divide-y rounded-md border">
-        {drafts.map((draft) => <li key={draft.id} className="space-y-2 p-3">
+      {!!drafts?.length && (visibleDrafts.length ? <ul className="divide-y rounded-md border">
+        {visibleDrafts.map((draft) => <li key={draft.id} className="space-y-2 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 break-words"><bdi className="font-medium">{draft.temporaryCode}</bdi> · {draft.category}</div>
             <DraftPromotionStatus text={text} promotedRoomId={draft.promotedRoomId} promotedAt={draft.promotedAt} roomCode={promotedRoomCodes[draft.id]} />
@@ -367,6 +388,12 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
               <Button type="button" variant="outline" size="sm" disabled={busy || !!editor || !!archive || !!promotionDraft} onClick={() => openPromotion(draft)}>{text.promote}</Button>
             </div>}
           </div>
+          <p className="text-sm text-muted-foreground">
+            {text.facts}: {text.adults} {displayFact(draft.maxAdults)} · {text.children} {displayFact(draft.maxChildren)} · {text.total} {displayFact(draft.maxOccupancy)} · {text.beds}: {draft.beds?.length ? draft.beds.map((bed) => `${bed.type} × ${bed.count}`).join(", ") : text.unknown}
+          </p>
+          {(draft.estimatedMinGuests !== null || draft.estimatedMaxGuests !== null) && <p className="text-sm text-muted-foreground">
+            {text.estimates}: {displayFact(draft.estimatedMinGuests)}–{displayFact(draft.estimatedMaxGuests)}
+          </p>}
           {draft.description && <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{draft.description}</p>}
           {archive?.id === draft.id && <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-medium">{text.confirmArchive}</p>
@@ -376,7 +403,8 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setArchive(null); setMessage(null); }}>{text.cancel}</Button>
           </div>}
         </li>)}
-      </ul>}
+      </ul> : <p className="text-sm text-muted-foreground">{text.noMatches}</p>)}
+      {!!drafts?.length && <p className="text-xs text-muted-foreground">{text.promotionCaveat}</p>}
     </section>
   );
 }

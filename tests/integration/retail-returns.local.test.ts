@@ -53,7 +53,7 @@ it("keeps customer requests tenant-scoped and changes stock only for merchant-in
 
     await prisma.order.update({ where: { id: orderId }, data: { status: "PENDING" } });
     await assert.rejects(() => submitCustomerRetailReturnRequest({ owner: customerId, organizationSlug: slug, orderNumber,
-      reason: "Before handover", items: [{ orderItemId: itemId, quantity: 1 }] }), error => error instanceof ApiError && error.status === 409);
+      reason: "Before handover", items: [{ orderItemId: itemId, quantity: 1 }] }), /Return requests are available after the order is recorded as handed over/);
     await prisma.order.update({ where: { id: orderId }, data: { status: "DELIVERED" } });
     const customer = await getCustomerRetailReturns(customerId, slug, orderNumber);
     assert.equal(customer.available, true);
@@ -71,7 +71,7 @@ it("keeps customer requests tenant-scoped and changes stock only for merchant-in
     const otherTenantContext = { organizationId: otherOrgId, organizationSlug: otherSlug, actorUserId: adminId, role: "ADMIN" as const };
     assert.equal((await listMerchantRetailReturns(otherTenantContext)).length, 0);
     await assert.rejects(() => reviewMerchantRetailReturn({ context: otherTenantContext, actorUserId: adminId, requestId, action: "APPROVE", note: "Cross tenant" }),
-      (error: unknown) => error instanceof ApiError && error.status === 404);
+      /Return request not found/);
     await reviewMerchantRetailReturn({ context: tenantContext, actorUserId: adminId, requestId, action: "APPROVE", note: "Reviewed by synthetic merchant" });
     assert.equal((await prisma.productVariant.findUniqueOrThrow({ where: { id: variantId } })).inventory, 4, "approval alone must not change stock");
     await reviewMerchantRetailReturn({ context: tenantContext, actorUserId: adminId, requestId, action: "COMPLETE", items: [
@@ -97,7 +97,7 @@ it("keeps customer requests tenant-scoped and changes stock only for merchant-in
     assert.equal(customerAfter.items[0]?.remainingQuantity, 2);
     await assert.rejects(() => reviewMerchantRetailReturn({ context: tenantContext, actorUserId: adminId, requestId: requestId!, action: "COMPLETE", items: [
       { orderItemId: itemId, receivedQuantity: 1, restockQuantity: 1 },
-    ] }), error => error instanceof ApiError && error.status === 409);
+    ] }), /already been completed/);
   } finally {
     if (requestId) await prisma.auditLog.deleteMany({ where: { organizationId: orgId } });
     await prisma.auditLog.deleteMany({ where: { organizationId: { in: [orgId, otherOrgId] } } });

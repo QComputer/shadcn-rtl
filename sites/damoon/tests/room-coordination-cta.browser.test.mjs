@@ -133,6 +133,23 @@ test("room cards offer accessible request-only coordination and preserve stay de
       await page.locator("[data-theme-toggle]").click();
       assert.notEqual(await homeCategories.first().evaluate((element) => getComputedStyle(element).backgroundColor), cardSurface, `${locale} category cards adapt to dark theme`);
       await page.locator("[data-theme-toggle]").click();
+      if (locale === "fa") {
+        await page.goto(`${base}/fa/rooms/royal-apartment?${query}`, { waitUntil: "domcontentloaded" });
+        const sourceTourHref = await page.locator('.accommodation-gallery a[href*="/virtual-tour"]').getAttribute("href");
+        const tourUrl = new URL(sourceTourHref, base);
+        assert.equal(tourUrl.searchParams.get("room"), "royal-apartment", "the general tour link keeps the selected source category");
+        for (const [key, value] of Object.entries({ checkIn: "2027-05-10", checkOut: "2027-05-13", adults: "2", guests: "2", children: "1", childAges: "7" })) {
+          assert.equal(tourUrl.searchParams.get(key), value, `room-to-tour navigation keeps ${key}`);
+        }
+        await page.goto(tourUrl.href, { waitUntil: "domcontentloaded" });
+        const contactTourLink = new URL(await page.locator('.page-hero__actions a[href*="/contact"]').getAttribute("href"), base);
+        assert.equal(contactTourLink.searchParams.get("room"), "royal-apartment", "the tour reception action keeps the category code");
+        assert.equal(contactTourLink.searchParams.get("checkIn"), "2027-05-10", "the tour reception action keeps the selected dates");
+        const returnTourLink = new URL(await page.locator('.page-hero__actions a[href*="/rooms/royal-apartment"]').getAttribute("href"), base);
+        assert.equal(returnTourLink.pathname, "/fa/rooms/royal-apartment", "the tour return action preserves the category context in its path");
+        assert.equal(returnTourLink.searchParams.get("checkIn"), "2027-05-10", "the tour return action keeps the selected dates");
+        assert.equal(returnTourLink.searchParams.get("children"), "1", "the tour return action keeps the guest count");
+      }
     }
     for (const failure of [
       { status: 503, contentType: "application/json", body: JSON.stringify({ error: "WEBSITE_DISABLED", message: "Not published" }) },

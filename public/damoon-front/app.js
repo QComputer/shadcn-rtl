@@ -36,7 +36,7 @@ function stayHref(href) {
   if (room && normalizePath(target.pathname) === '/contact' && !target.searchParams.has('room')) target.searchParams.set('room', room);
   return target.pathname + target.search + target.hash;
 }
-const link = (href, label, className = "") => `<a class="${className}" href="${routeHref(href)}">${safeText(label)}</a>`;
+const link = (href, label, className = "") => `<a class="${className}" href="${stayHref(href)}">${safeText(label)}</a>`;
 function languageHref(code) {
   const path = normalizePath(window.location.pathname);
   const prefix = code === "fa" ? "" : `/${code}`;

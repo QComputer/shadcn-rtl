@@ -143,18 +143,20 @@ test("published source-category media follows its same-revision visible category
 test("direct source-category media requests require a visible same-revision Damoon category", async () => {
   const category = { slug: "single", kind: "ROOM", order: 0, visible: true, count: 3, title: { fa: "یک‌تخته", en: "Single", ar: "مفردة" } };
   const read = (visible: boolean, organizationSlug = "damoon-hotel") => {
-    const tx = txWith();
     const association = {
       propertyId: "property-a", scope: "ROOM_CATEGORY", roomTypeId: null, categorySlug: "single", image: image(),
       page: { property: { slug: "damoon-hotel", organization: { slug: organizationSlug } } },
       revision: { content: { ...content, accommodationCatalog: { totalRooms: 3, totalSuites: 0, categories: [{ ...category, visible }] } } },
     };
-    tx.hotelWebsiteMediaAssociation = {
-      findFirst: async ({ where }: { where: Prisma.HotelWebsiteMediaAssociationWhereInput }) => {
-        assert.deepEqual(where.revision, { status: "APPROVED", publications: { some: { organizationId: "org-a", revokedAt: null, page: { pageKey: "HOME" } } } });
-        return association;
+    const tx = {
+      ...txWith(),
+      hotelWebsiteMediaAssociation: {
+        findFirst: async ({ where }: { where: Prisma.HotelWebsiteMediaAssociationWhereInput }) => {
+          assert.deepEqual(where.revision, { status: "APPROVED", publications: { some: { organizationId: "org-a", revokedAt: null, page: { pageKey: "HOME" } } } });
+          return association;
+        },
       },
-    } as unknown as Prisma.TransactionClient["hotelWebsiteMediaAssociation"];
+    } as unknown as Prisma.TransactionClient;
     return getPublishedHotelWebsiteMedia({ host: "damoon-hotel.ir", associationId: "category-image", db: dbFor(tx) });
   };
   assert.deepEqual(await read(true), { url: "/uploads/hotel.jpg", filename: "hotel.jpg", mimeType: "image/jpeg" });

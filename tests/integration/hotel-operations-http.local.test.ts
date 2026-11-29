@@ -631,14 +631,20 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await roomTypeForm.getByLabel("Adults").fill("2");
   await roomTypeForm.getByLabel("Children").fill("1");
   await roomTypeForm.getByLabel("Max occupancy").fill("3");
-  await roomTypeForm.getByLabel("Bed type").selectOption("queen");
-  await roomTypeForm.getByLabel("Count").fill("1");
+  const addBed = roomTypeForm.getByRole("button", { name: "Add bed", exact: true });
+  await addBed.click();
+  await roomTypeForm.getByLabel("Bed type").first().selectOption("queen");
+  await roomTypeForm.getByLabel("Count", { exact: true }).first().fill("1");
+  await addBed.click();
+  await roomTypeForm.getByLabel("Bed type").last().selectOption("single");
+  await roomTypeForm.getByLabel("Count", { exact: true }).last().fill("1");
   await roomTypeForm.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByText(`${uiName} (${uiSlug})`, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const persistedUiType = await db.hotelRoomType.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, slug: uiSlug } });
   assert.ok(persistedUiType, "UI submission must create a persisted room type");
   assert.equal(persistedUiType.name, uiName);
   assert.equal(persistedUiType.maxOccupancy, 3);
+  assert.deepEqual(persistedUiType.beds, [{ kind: "queen", count: 1 }, { kind: "single", count: 1 }]);
 
   stage = "browser-create-and-attach-room-type-amenity";
   const uiAmenityKey = `ui-amenity-${suffix.slice(0, 8)}`;
@@ -673,6 +679,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.getByText(`${uiName} (${uiSlug})`, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const persistedAfterReload = await db.hotelRoomType.findFirst({ where: { id: persistedUiType.id, organizationId: orgAId, propertyId: propertyAId } });
   assert.ok(persistedAfterReload, "UI-created room type must survive a full browser reload");
+  assert.deepEqual(persistedAfterReload.beds, persistedUiType.beds, "editing amenities preserves the complete bed configuration");
   assert.deepEqual(pageErrors, [], "Hotel operations page must not raise browser runtime errors");
 
   stage = "browser-policy-and-rate-plan-configuration";

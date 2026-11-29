@@ -33,6 +33,8 @@ const eslintConfig = defineConfig([
     "coverage/**",
     "playwright-report/**",
     "test-results/**",
+    // Vendored Leaflet distribution is third-party minified code, not project source.
+    "public/damoon-front/vendor/**",
     "public/uploads/**",
     "uploads/**",
     "next-env.d.ts",

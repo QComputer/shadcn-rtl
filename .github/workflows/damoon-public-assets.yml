@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/damoon-public-assets.yml'
       - 'sites/damoon/**'
+      - 'lib/damoon-public-route.ts'
       - 'public/damoon-front/**'
       - 'package.json'
       - 'pnpm-lock.yaml'

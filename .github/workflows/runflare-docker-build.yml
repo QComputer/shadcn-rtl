@@ -79,9 +79,7 @@ jobs:
         run: >-
           docker buildx build --load --tag bazarbaaz-runflare-ci:${GITHUB_SHA}
           --cache-from type=gha --cache-to type=gha,mode=max
-          --build-arg DATABASE_URL --build-arg DIRECT_URL
           --build-arg NEXT_TELEMETRY_DISABLED
-          --secret id=nextauth_secret,env=NEXTAUTH_SECRET
           --file Dockerfile .
       - name: Review image size, layers, runtime files, and secret boundaries
         run: |

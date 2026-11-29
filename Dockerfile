@@ -13,11 +13,13 @@ RUN pnpm install --frozen-lockfile
 FROM dependencies AS build
 # Git metadata is retained only in this stage for source revision and CI-gate checks.
 COPY . .
-ARG DATABASE_URL
-ARG DIRECT_URL
+# Prisma loads its configuration during compilation. These unreachable,
+# non-secret values exist only in the build stage; runtime must supply its own.
+ARG DATABASE_URL=postgresql://build:build@127.0.0.1:1/build
+ARG DIRECT_URL=postgresql://build:build@127.0.0.1:1/build
 ARG NEXT_TELEMETRY_DISABLED=1
 RUN --mount=type=secret,id=nextauth_secret \
-    NEXTAUTH_SECRET="$(cat /run/secrets/nextauth_secret)" RUNFLARE_ENFORCE_LOCKFILE=1 pnpm run build
+    NEXTAUTH_SECRET="$(if [ -r /run/secrets/nextauth_secret ]; then cat /run/secrets/nextauth_secret; else printf '%s' 'build-only-not-a-runtime-secret'; fi)" RUNFLARE_ENFORCE_LOCKFILE=1 pnpm run build
 RUN pnpm prune --prod
 
 FROM base AS runtime

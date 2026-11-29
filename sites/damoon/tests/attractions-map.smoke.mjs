@@ -81,14 +81,15 @@ test("all attraction list/detail aliases render responsively in fa/en/ar with no
       assert.ok(tileRequests.every(url => new URL(url).hostname === "tile.openstreetmap.org" && new URL(url).pathname.endsWith(".png")), "tiles use the exact OSM hostname");
       if (locale === "fa" && prefix === "" && width === 390) {
         await page.setViewportSize({ width: 1440, height: 900 });
-        const paletteColors = [];
-        for (const palette of ["hermes", "forest", "wood"]) {
-          await page.locator(`button[data-palette="${palette}"]`).click();
-          assert.equal(await page.locator("html").getAttribute("data-palette"), palette);
-          paletteColors.push(await page.locator(".damoon-attractions").evaluate(element => getComputedStyle(element).backgroundColor));
+        const brandColors = [];
+        for (const brand of ["A", "D"]) {
+          await page.locator(`button[data-brand-choice="${brand}"]`).click();
+          assert.equal(await page.locator("html").getAttribute("data-brand"), brand);
+          assert.equal(await page.locator("html").getAttribute("data-palette"), "hermes");
+          brandColors.push(await page.locator(".damoon-attractions").evaluate(element => getComputedStyle(element).backgroundColor));
         }
-        assert.equal(new Set(paletteColors).size, 3, "each existing palette changes attractions colors");
-        const lightColor = paletteColors.at(-1);
+        assert.equal(new Set(brandColors).size, 2, "the two approved brand systems render distinct attractions colors");
+        const lightColor = brandColors.at(-1);
         await page.locator("[data-theme-toggle]").click();
         assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
         assert.notEqual(await page.locator(".damoon-attractions").evaluate(element => getComputedStyle(element).backgroundColor), lightColor);

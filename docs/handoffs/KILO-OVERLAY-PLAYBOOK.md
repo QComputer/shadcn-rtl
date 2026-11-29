@@ -9,7 +9,7 @@ Scope: BazarBaaz platform, QComputer/shadcn-rtl. Hotel-specific gates below are 
 
 ## 1. Delivery contract
 
-Speed is the primary delivery priority. Ship cohesive functional increments using existing architecture, tests and CI. Avoid unnecessary local builds, dependency downloads, repeated historical audits, separate routine documentation PRs and long conversational summaries. Do not trade away tenant isolation, authorization, inventory/financial correctness, integrity of authored source, or production boundaries.
+Minimize total token consumption per accepted deliverable while preserving correctness, Production safety and practical delivery speed. Use deterministic shell operations first. Use the installed, verified Kilo Auto Free model for suitable routine work. If CLI configuration, authentication or model discovery prevents Auto Free use, record the limitation and proceed with shell or bounded Luna delegation. Ship cohesive increments using existing architecture, tests and CI. Retain tenant isolation, authorization, inventory and financial correctness, and independent final review.
 
 The Main Development Agent owns analysis, architecture, source, tests, overlay generation and independent acceptance. Kilo Code executes the supplied package, focused checks, Git and CI operations; it does not redesign, write substitute code, change feature flags or weaken assertions unless the Main Agent explicitly provides a new scope. The owner directs product priorities and authorizes production operations. A new agent reads this playbook, AGENTS.md, the active platform handoff, and relevant module roadmap/status before proceeding.
 

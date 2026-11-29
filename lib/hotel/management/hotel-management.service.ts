@@ -11,6 +11,7 @@ import { authorizeHotelBookingActor } from "@/lib/hotel/services/booking-context
 import { isDamoonDemoOrganizationSlug } from "@/lib/hotel/services/damoon-demo-booking";
 import { ApiError } from "@/lib/api-guards";
 import { HOTEL_MAINTENANCE_SCHEMA_NOT_READY, isMissingHotelMaintenanceTableError } from "@/lib/hotel/services/hotel-maintenance-schema";
+import { operationalRoomBedsSchema } from "@/lib/hotel/validation/management-contracts";
 
 export type HotelManagementPrincipal = {
   readonly userId: string;
@@ -360,7 +361,8 @@ export class HotelManagementService {
   async createRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, input: { propertyId: string; slug: string; name: string; description?: string; localizedContent?: LocalizedContent; maxAdults: number; maxChildren?: number; maxOccupancy: number; beds: Prisma.InputJsonValue }) {
     await this.authorize(principal, scope);
     assertInteger(input.maxAdults, "maxAdults", 1); assertInteger(input.maxChildren ?? 0, "maxChildren"); assertInteger(input.maxOccupancy, "maxOccupancy", 1);
-    if (input.maxOccupancy < input.maxAdults) throw new HotelManagementValidationError("maxOccupancy cannot be below maxAdults");
+    if (input.maxOccupancy < input.maxAdults || input.maxOccupancy < (input.maxChildren ?? 0)) throw new HotelManagementValidationError("Occupancy is below configured limits");
+    if (!operationalRoomBedsSchema.safeParse(input.beds).success) throw new HotelManagementValidationError("Invalid room bed configuration");
     assertText(input.name, "Room type name"); assertLocalizedContent(input.localizedContent);
     const property = await this.db.hotelProperty.findFirst({ where: { id: input.propertyId, organizationId: scope.organizationId } });
     if (!property) throw new HotelManagementAuthorizationError("Property is outside the organization scope");
@@ -369,6 +371,7 @@ export class HotelManagementService {
 
   async updateRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomTypeId: string, patch: { name?: string; description?: string | null; localizedContent?: LocalizedContent; maxAdults?: number; maxChildren?: number; maxOccupancy?: number; beds?: Prisma.InputJsonValue; isActive?: boolean }) {
     await this.authorize(principal, scope); if (patch.name !== undefined) assertText(patch.name, "Room type name"); assertLocalizedContent(patch.localizedContent);
+    if (patch.beds !== undefined && !operationalRoomBedsSchema.safeParse(patch.beds).success) throw new HotelManagementValidationError("Invalid room bed configuration");
     for (const [key, value] of Object.entries({ maxAdults: patch.maxAdults, maxChildren: patch.maxChildren, maxOccupancy: patch.maxOccupancy })) if (value !== undefined) assertInteger(value, key, key === "maxChildren" ? 0 : 1);
     return this.db.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${roomTypeId} AND "organizationId"=${scope.organizationId} FOR UPDATE`);

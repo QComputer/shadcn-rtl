@@ -14,7 +14,7 @@ CREATE TABLE "OrganizationIntegrationCredential" (
   CONSTRAINT "OrganizationIntegrationCredential_key_check" CHECK ("credentialKey" ~ '^[A-Za-z][A-Za-z0-9_.:-]{0,79}$'),
   CONSTRAINT "OrganizationIntegrationCredential_key_version_check" CHECK ("keyVersion" BETWEEN 1 AND 999),
   CONSTRAINT "OrganizationIntegrationCredential_iv_check" CHECK (length("iv") = 16),
-  CONSTRAINT "OrganizationIntegrationCredential_tag_check" CHECK (length("authTag") = 22),
+  CONSTRAINT "OrganizationIntegrationCredential_tag_check" CHECK (length("authTag") = 24),
   CONSTRAINT "OrganizationIntegrationCredential_integration_fkey" FOREIGN KEY ("integrationId", "organizationId") REFERENCES "OrganizationIntegration"("id", "organizationId") ON DELETE CASCADE ON UPDATE CASCADE
 );
 CREATE UNIQUE INDEX "OrganizationIntegrationCredential_integration_key_key" ON "OrganizationIntegrationCredential"("integrationId", "credentialKey");

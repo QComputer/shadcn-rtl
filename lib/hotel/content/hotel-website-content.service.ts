@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { OrganizationCapabilityKey, Prisma, type PrismaClient } from "@prisma/client";
 import { prisma as defaultPrisma } from "@/lib/db-runtime";
 import { createHotelWebsiteDraftSchema, type HotelWebsiteContent, type HotelWebsiteMediaAssociationInput } from "@/lib/hotel/content/hotel-website-contract";
+import { isDamoonSourceAccommodation, isValidDamoonSourceCatalog } from "@/lib/hotel/content/damoon-source-accommodation";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -33,10 +34,11 @@ export function createHotelWebsiteRevisionHash(content: HotelWebsiteContent, med
   const orderedMedia = [...media].sort((left, right) =>
     left.scope.localeCompare(right.scope) ||
     (left.roomTypeId ?? "").localeCompare(right.roomTypeId ?? "") ||
+    (left.categorySlug ?? "").localeCompare(right.categorySlug ?? "") ||
     left.slot.localeCompare(right.slot) ||
     left.sortOrder - right.sortOrder ||
     left.imageId.localeCompare(right.imageId),
-  );
+  ).map(({ categorySlug, ...item }) => categorySlug ? { ...item, categorySlug } : item);
   return createHash("sha256").update(canonicalJson({ content, media: orderedMedia })).digest("hex");
 }
 
@@ -69,8 +71,19 @@ export async function createHotelWebsiteDraftRevisionInTransaction(tx: Prisma.Tr
       if (!membership) throw new HotelWebsiteContentAuthorizationError("Active organization manager membership is required");
     }
 
-    const property = await tx.hotelProperty.findFirst({ where: { id: input.propertyId, organizationId: input.organizationId, isActive: true, deletedAt: null }, select: { id: true } });
+    const property = await tx.hotelProperty.findFirst({ where: { id: input.propertyId, organizationId: input.organizationId, isActive: true, deletedAt: null }, select: { id: true, slug: true } });
     if (!property) throw new HotelWebsiteContentAuthorizationError("Property is outside the active organization scope");
+
+    const sourceProperty = isDamoonSourceAccommodation(organization.slug, property.slug);
+    const catalog = parsed.data.content.accommodationCatalog;
+    if (sourceProperty && !isValidDamoonSourceCatalog(catalog)) {
+      throw new HotelWebsiteContentValidationError("Damoon source category identity, kind and counts are fixed. Manage operational facts in PMS.");
+    }
+    const categorySlugs = [...new Set(parsed.data.media.flatMap((media) => media.categorySlug ? [media.categorySlug] : []))];
+    if (categorySlugs.length > 0) {
+      if (!sourceProperty) throw new HotelWebsiteContentAuthorizationError("Source-category media is supported only by the Damoon website");
+      if (categorySlugs.some((slug) => !catalog?.categories.some((category) => category.slug === slug))) throw new HotelWebsiteContentValidationError("Source-category media must reference a category in the same revision");
+    }
 
     const imageIds = [...new Set(parsed.data.media.map((media) => media.imageId))];
     if (imageIds.length > 0) {
@@ -120,6 +133,7 @@ export async function createHotelWebsiteDraftRevisionInTransaction(tx: Prisma.Tr
           imageId: media.imageId,
           scope: media.scope,
           roomTypeId: media.roomTypeId,
+          categorySlug: media.categorySlug,
           slot: media.slot,
           sortOrder: media.sortOrder,
           altText: media.altText as Prisma.InputJsonValue,

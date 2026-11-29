@@ -13,6 +13,13 @@ const sectionSchema = z.discriminatedUnion("kind", [
   z.object({ key: z.string(), order: z.number().int(), visible: z.boolean(), kind: z.literal("FEATURE_LIST"), heading: z.string().nullable(), items: z.array(z.object({ key: z.string(), label: z.string().nullable(), description: z.string().nullable().optional() }).strict()) }).strict(),
   z.object({ key: z.string(), order: z.number().int(), visible: z.boolean(), kind: z.literal("FAQ"), heading: z.string().nullable(), items: z.array(z.object({ question: z.string().nullable(), answer: z.string().nullable() }).strict()) }).strict(),
 ]);
+const accommodationCategorySchema = z.object({
+  slug: z.string(), kind: z.enum(["ROOM", "SUITE"]), order: z.number().int().nonnegative(), count: z.number().int().nonnegative(), visible: z.boolean().optional(),
+  title: z.string().nullable().optional(), description: z.string().nullable().optional(), amenities: z.array(z.string().nullable()).optional(), capacitySpecification: z.string().nullable().optional(),
+}).strict();
+const galleryGroupSchema = z.object({ roomTypeSlug: z.string().optional(), categorySlug: z.string().optional(), items: z.array(mediaSchema) }).strict().superRefine((value, context) => {
+  if (Boolean(value.roomTypeSlug) === Boolean(value.categorySlug)) context.addIssue({ code: "custom", message: "A room gallery must target exactly one operational room type or source category" });
+});
 
 export const publishedHotelWebsiteResponseSchema = z.object({
   mode: z.literal("PUBLISHED"),
@@ -25,9 +32,10 @@ export const publishedHotelWebsiteResponseSchema = z.object({
     introduction: z.object({ heading: z.string().nullable().optional(), body: z.string().nullable() }).strict(),
     sections: z.array(sectionSchema),
     contact: z.object({ phone: z.string().optional(), email: z.string().email().optional() }).strict(),
+    accommodationCatalog: z.object({ totalRooms: z.number().int().nonnegative(), totalSuites: z.number().int().nonnegative(), categories: z.array(accommodationCategorySchema) }).strict().optional(),
   }).strict(),
   propertyGallery: z.array(mediaSchema),
-  roomGalleries: z.array(z.object({ roomTypeSlug: z.string(), items: z.array(mediaSchema) }).strict()),
+  roomGalleries: z.array(galleryGroupSchema),
 }).strict();
 
 export const unpublishedHotelWebsiteResponseSchema = z.object({

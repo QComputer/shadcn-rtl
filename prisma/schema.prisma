@@ -5739,6 +5739,7 @@ model HotelWebsiteMediaAssociation {
   imageId        String
   scope          HotelWebsiteMediaScope
   roomTypeId     String?
+  categorySlug   String?
   sortOrder      Int
   slot           String                 @default("GALLERY")
   altText        Json
@@ -5750,7 +5751,8 @@ model HotelWebsiteMediaAssociation {
   property HotelProperty               @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
   roomType HotelRoomType?              @relation(fields: [roomTypeId, propertyId], references: [id, propertyId], onDelete: Cascade)
 
-  @@index([organizationId, propertyId, revisionId, scope, roomTypeId, sortOrder])
+  @@index([organizationId, propertyId, revisionId, scope, roomTypeId, sortOrder], map: "HotelWebsiteMediaAssociation_organizationId_propertyId_revi_idx")
+  @@index([organizationId, propertyId, revisionId, scope, categorySlug, sortOrder], map: "HotelWebsiteMediaAssociation_category_scope_idx")
   @@index([imageId, organizationId])
 }
 

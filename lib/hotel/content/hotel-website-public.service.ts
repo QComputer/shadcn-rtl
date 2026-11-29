@@ -3,8 +3,9 @@ import "server-only";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma as defaultPrisma } from "@/lib/db-runtime";
 import { CANONICAL_PLATFORM_HOST, normalizeDomainHost } from "@/lib/custom-domain-routing";
-import { hotelWebsiteContentSchema } from "@/lib/hotel/content/hotel-website-contract";
+import { hotelWebsiteContentSchema, type HotelWebsiteContent } from "@/lib/hotel/content/hotel-website-contract";
 import { hotelWebsitePublicContentSchema } from "@/lib/hotel/content/hotel-website-public-contract";
+import { damoonSourceCategoryFacts, damoonSourceCategoryTotals, isDamoonSourceAccommodation } from "@/lib/hotel/content/damoon-source-accommodation";
 import { isCurrentHotelPublicationApproved } from "@/lib/hotel/services/hotel-publication.service";
 import type { HotelPublicLocale } from "@/lib/hotel/public-api-contract";
 
@@ -115,42 +116,56 @@ function safeBeds(value: Prisma.JsonValue): Array<{ kind: "single" | "double" | 
   return result.length === value.length ? result : undefined;
 }
 
-function safeContent(value: Prisma.JsonValue, locale: HotelPublicLocale) {
+type EditorialCatalog = HotelWebsiteContent["accommodationCatalog"];
+const damoonSourceSlugs = new Set(damoonSourceCategoryFacts.map((fact) => fact.slug));
+
+function visibleDamoonSourceSlugs(catalog: EditorialCatalog) {
+  return new Set(catalog?.categories.filter(({ slug, visible }) => visible && damoonSourceSlugs.has(slug)).map(({ slug }) => slug));
+}
+
+function publishedAccommodationCatalog(catalog: EditorialCatalog, locale: HotelPublicLocale, damoon: boolean) {
+  if (damoon) {
+    const editorial = new Map(catalog?.categories.map((category) => [category.slug, category]));
+    const categories = damoonSourceCategoryFacts.map((fact) => {
+      const draft = editorial.get(fact.slug);
+      const visible = draft?.visible ?? true;
+      return {
+        ...fact,
+        order: draft?.order ?? fact.order,
+        visible,
+        ...(visible && draft ? { title: localizedScalar(draft.title, locale), description: localizedScalar(draft.description ?? null, locale) } : {}),
+      };
+    }).sort((left, right) => left.order - right.order);
+    return { ...damoonSourceCategoryTotals, categories };
+  }
+
+  if (!catalog) return undefined;
+  const categories = catalog.categories.flatMap((category) => {
+    const title = localizedScalar(category.title, locale);
+    if (!category.visible || title === null) return [];
+    return [{
+      slug: category.slug, kind: category.kind, order: category.order, count: category.count, title,
+      ...(category.description ? { description: localizedScalar(category.description, locale) } : {}),
+      ...(category.amenities ? { amenities: category.amenities.map((item) => localizedScalar(item, locale)) } : {}),
+      ...(category.capacitySpecification ? { capacitySpecification: localizedScalar(category.capacitySpecification, locale) } : {}),
+    }];
+  }).sort((left, right) => left.order - right.order);
+  return { totalRooms: catalog.totalRooms, totalSuites: catalog.totalSuites, categories };
+}
+
+function safeContent(value: Prisma.JsonValue, locale: HotelPublicLocale, damoon: boolean) {
   const parsed = hotelWebsiteContentSchema.safeParse(value);
   if (!parsed.success) return null;
-  const localized = localize(parsed.data as unknown as Prisma.JsonValue, locale) as Record<string, unknown>;
+  const { accommodationCatalog: _catalog, ...localized } = localize(parsed.data as unknown as Prisma.JsonValue, locale) as Record<string, unknown>;
   const sections = Array.isArray(localized.sections) ? localized.sections.filter((section): section is Record<string, unknown> => Boolean(section && typeof section === "object" && !Array.isArray(section) && (section as Record<string, unknown>).visible === true)).sort((left, right) => Number(left.order) - Number(right.order)) : [];
-  const rawCatalog = localized.accommodationCatalog;
-  const accommodationCatalog = rawCatalog && typeof rawCatalog === "object" && !Array.isArray(rawCatalog)
-    ? {
-        ...(rawCatalog as Record<string, unknown>),
-        categories: Array.isArray((rawCatalog as Record<string, unknown>).categories)
-          ? ((rawCatalog as Record<string, unknown>).categories as unknown[])
-              .filter((category): category is Record<string, unknown> => {
-                if (!category || typeof category !== "object" || Array.isArray(category)) return false;
-                const candidate = category as Record<string, unknown>;
-                return candidate.visible === true && typeof candidate.title === "string";
-              })
-              .map((category) => ({
-                slug: category.slug,
-                kind: category.kind,
-                order: category.order,
-                count: category.count,
-                title: category.title,
-                ...(typeof category.description === "string" || category.description === null ? { description: category.description } : {}),
-                ...(Array.isArray(category.amenities) ? { amenities: category.amenities } : {}),
-                ...(typeof category.capacitySpecification === "string" || category.capacitySpecification === null ? { capacitySpecification: category.capacitySpecification } : {}),
-              }))
-              .sort((left, right) => Number(left.order) - Number(right.order))
-          : [],
-      }
-    : undefined;
-  return hotelWebsitePublicContentSchema.safeParse({
+  const accommodationCatalog = publishedAccommodationCatalog(parsed.data.accommodationCatalog, locale, damoon);
+  const content = hotelWebsitePublicContentSchema.safeParse({
     ...localized,
     sections,
     ...(accommodationCatalog ? { accommodationCatalog } : {}),
     contact: { phone: parsed.data.contact.phone, email: parsed.data.contact.email },
   }).data ?? null;
+  return { content, sourceMediaSlugs: damoon ? visibleDamoonSourceSlugs(parsed.data.accommodationCatalog) : undefined };
 }
 
 async function findCurrentPublication(tx: Tx, organizationId: string, propertyId: string) {
@@ -176,6 +191,7 @@ async function findCurrentPublication(tx: Tx, organizationId: string, propertyId
               id: true,
               scope: true,
               roomTypeId: true,
+              categorySlug: true,
               slot: true,
               sortOrder: true,
               altText: true,
@@ -192,14 +208,16 @@ async function findCurrentPublication(tx: Tx, organizationId: string, propertyId
 async function activeProperty(tx: Tx, organizationId: string, propertySlug: string) {
   return tx.hotelProperty.findFirst({
     where: { organizationId, slug: propertySlug, isActive: true, deletedAt: null },
-    select: { id: true, slug: true },
+    select: { id: true, slug: true, organization: { select: { slug: true } } },
   });
 }
 
-function eligibleMedia(publication: NonNullable<Awaited<ReturnType<typeof findCurrentPublication>>>, organizationId: string) {
+function eligibleMedia(publication: NonNullable<Awaited<ReturnType<typeof findCurrentPublication>>>, organizationId: string, visibleSourceCategories?: ReadonlySet<string>) {
   return publication.revision.media.filter((item) =>
     isEligibleHotelWebsiteImage(item.image, organizationId) &&
-    (item.scope !== "ROOM_CATEGORY" || Boolean(item.roomType?.isActive && !item.roomType.deletedAt && item.roomTypeId === item.roomType.id)),
+    (item.scope !== "ROOM_CATEGORY" ||
+      (item.roomTypeId !== null && Boolean(item.roomType?.isActive && !item.roomType.deletedAt && item.roomTypeId === item.roomType.id)) ||
+      (item.categorySlug && visibleSourceCategories?.has(item.categorySlug))),
   );
 }
 
@@ -225,17 +243,24 @@ async function getPublishedHotelWebsiteInTransaction(tx: Tx, input: Parameters<t
     const publication = await findCurrentPublication(tx, tenant.organizationId, property.id);
     if (!publication) return { mode: "UNPUBLISHED" as const, locale: input.locale, propertySlug: property.slug, content: null, propertyGallery: [], roomGalleries: [] };
 
-    const media = eligibleMedia(publication, tenant.organizationId);
+    const damoon = isDamoonSourceAccommodation(property.organization?.slug, property.slug);
+    const publishedContent = safeContent(publication.revision.content, input.locale, damoon);
+    if (!publishedContent?.content) return null;
+    const { content, sourceMediaSlugs } = publishedContent;
+    const media = eligibleMedia(publication, tenant.organizationId, sourceMediaSlugs);
     const roomTypes = await tx.hotelRoomType.findMany({ where: { organizationId: tenant.organizationId, propertyId: property.id, isActive: true, deletedAt: null }, select: { id: true } });
     const approvedRoomIds = new Set<string>();
     for (const room of roomTypes) {
       if (await dependencies.isRoomApproved({ organizationId: tenant.organizationId, propertyId: property.id, resourceType: "ROOM_TYPE", resourceId: room.id, scope: "availability" }, tx)) approvedRoomIds.add(room.id);
     }
     const propertyGallery = serializeGallery(media, "PROPERTY", input.locale, input.organizationSlug);
-    const roomGalleries = [...new Set(media.flatMap((item) => item.roomTypeId && approvedRoomIds.has(item.roomTypeId) && item.roomType?.slug ? [item.roomType.slug] : []))]
+    const roomTypeGalleries = [...new Set(media.flatMap((item) => item.roomTypeId && approvedRoomIds.has(item.roomTypeId) && item.roomType?.slug ? [item.roomType.slug] : []))]
       .map((roomTypeSlug) => ({ roomTypeSlug, items: serializeGallery(media.filter((item) => item.roomType?.slug === roomTypeSlug), "ROOM_CATEGORY", input.locale, input.organizationSlug) }));
-    const content = safeContent(publication.revision.content, input.locale);
-    if (!content) return null;
+    const categoryOrder = new Map(content.accommodationCatalog?.categories.map((category) => [category.slug, category.order]) ?? []);
+    const categoryGalleries = [...new Set(media.flatMap((item) => item.categorySlug && sourceMediaSlugs?.has(item.categorySlug) ? [item.categorySlug] : []))]
+      .sort((left, right) => (categoryOrder.get(left) ?? Number.MAX_SAFE_INTEGER) - (categoryOrder.get(right) ?? Number.MAX_SAFE_INTEGER) || left.localeCompare(right))
+      .map((categorySlug) => ({ categorySlug, items: serializeGallery(media.filter((item) => item.categorySlug === categorySlug), "ROOM_CATEGORY", input.locale, input.organizationSlug) }));
+    const roomGalleries = [...roomTypeGalleries, ...categoryGalleries];
     return { mode: "PUBLISHED" as const, locale: input.locale, propertySlug: property.slug, revisionNumber: publication.revision.revisionNumber, content, propertyGallery, roomGalleries };
 }
 
@@ -293,10 +318,19 @@ export async function getPublishedHotelWebsiteMedia(input: { host: string | null
         page: { property: { isActive: true, deletedAt: null, organization: { isActive: true, deletedAt: null, vertical: "HOTEL" } } },
         revision: { status: "APPROVED", publications: { some: { organizationId: tenant.organizationId, revokedAt: null, page: { pageKey: "HOME" } } } },
       },
-      select: { propertyId: true, roomTypeId: true, image: { select: { id: true, organizationId: true, access: true, filename: true, url: true, mimeType: true } }, roomType: { select: { isActive: true, deletedAt: true } }, scope: true },
+      select: { propertyId: true, roomTypeId: true, categorySlug: true, image: { select: { id: true, organizationId: true, access: true, filename: true, url: true, mimeType: true } }, roomType: { select: { isActive: true, deletedAt: true } }, page: { select: { property: { select: { slug: true, organization: { select: { slug: true } } } } } }, revision: { select: { content: true } }, scope: true },
     });
-    if (!association || (association.scope === "ROOM_CATEGORY" && (!association.roomType?.isActive || association.roomType.deletedAt)) || !isEligibleHotelWebsiteImage(association.image, tenant.organizationId)) return null;
-    if (association.scope === "ROOM_CATEGORY" && (!association.roomTypeId || !(await isCurrentHotelPublicationApproved({ organizationId: tenant.organizationId, propertyId: association.propertyId, resourceType: "ROOM_TYPE", resourceId: association.roomTypeId, scope: "availability" }, tx)))) return null;
+    if (!association || !isEligibleHotelWebsiteImage(association.image, tenant.organizationId)) return null;
+    if (association.scope === "ROOM_CATEGORY") {
+      if (association.roomTypeId && (!association.roomType?.isActive || association.roomType.deletedAt || !(await isCurrentHotelPublicationApproved({ organizationId: tenant.organizationId, propertyId: association.propertyId, resourceType: "ROOM_TYPE", resourceId: association.roomTypeId, scope: "availability" }, tx)))) return null;
+      if (association.categorySlug) {
+        const property = association.page?.property;
+        if (!property || !isDamoonSourceAccommodation(property.organization.slug, property.slug)) return null;
+        const content = hotelWebsiteContentSchema.safeParse(association.revision.content);
+        if (!content.success || !visibleDamoonSourceSlugs(content.data.accommodationCatalog).has(association.categorySlug)) return null;
+      }
+      if (!association.roomTypeId && !association.categorySlug) return null;
+    }
     return { url: association.image.url, filename: association.image.filename!, mimeType: association.image.mimeType! };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }

@@ -30,7 +30,7 @@ const editorialSectionSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const hotelWebsiteAccommodationCategorySchema = z.object({
-  slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  slug: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/),
   kind: z.enum(["ROOM", "SUITE"]),
   order: z.number().int().safe().min(0).max(1000),
   visible: z.boolean(),
@@ -96,12 +96,13 @@ export const hotelWebsiteMediaAssociationInputSchema = z.object({
   imageId: z.string().trim().min(1).max(128),
   scope: z.enum(["PROPERTY", "ROOM_CATEGORY"]),
   roomTypeId: z.string().trim().min(1).max(128).nullable(),
+  categorySlug: z.string().regex(/^[a-z0-9][a-z0-9_]{0,63}$/).nullable().optional(),
   slot: z.enum(["GALLERY", "HERO_DESKTOP", "HERO_MOBILE"]).default("GALLERY"),
   sortOrder: z.number().int().safe().min(0).max(1000),
   altText: hotelWebsiteLocalizedTextSchema,
 }).strict().superRefine((value, context) => {
-  if (value.scope === "PROPERTY" && value.roomTypeId !== null) context.addIssue({ code: "custom", path: ["roomTypeId"], message: "Property media cannot reference a room category" });
-  if (value.scope === "ROOM_CATEGORY" && value.roomTypeId === null) context.addIssue({ code: "custom", path: ["roomTypeId"], message: "Room-category media requires a room type" });
+  if (value.scope === "PROPERTY" && (value.roomTypeId !== null || value.categorySlug != null)) context.addIssue({ code: "custom", path: ["roomTypeId"], message: "Property media cannot reference a room category" });
+  if (value.scope === "ROOM_CATEGORY" && (value.roomTypeId === null) === (value.categorySlug == null)) context.addIssue({ code: "custom", path: ["categorySlug"], message: "Room-category media requires exactly one operational room type or source category" });
 });
 
 export const createHotelWebsiteDraftSchema = z.object({
@@ -110,7 +111,8 @@ export const createHotelWebsiteDraftSchema = z.object({
 }).strict().superRefine(({ media }, context) => {
   const orders = new Set<string>();
   for (const item of media) {
-    const key = `${item.scope}:${item.roomTypeId ?? "property"}:${item.slot}:${item.sortOrder}`;
+    const target = item.categorySlug ? `source:${item.categorySlug}` : `property-or-room:${item.roomTypeId ?? ""}`;
+    const key = `${item.scope}:${target}:${item.slot}:${item.sortOrder}`;
     if (orders.has(key)) context.addIssue({ code: "custom", path: ["media"], message: "Gallery order must be unique within each scope and slot" });
     orders.add(key);
   }
@@ -119,13 +121,17 @@ export const createHotelWebsiteDraftSchema = z.object({
 export type HotelWebsiteContent = z.infer<typeof hotelWebsiteContentSchema>;
 export type HotelWebsiteMediaAssociationInput = z.infer<typeof hotelWebsiteMediaAssociationInputSchema>;
 
+const galleryGroupSchema = z.object({ roomTypeSlug: z.string().optional(), categorySlug: z.string().optional(), items: z.array(z.object({ src: z.string().startsWith("/api/"), altText: hotelWebsiteLocalizedTextSchema, sortOrder: z.number().int().safe().min(0) }).strict()) }).strict().superRefine((value, context) => {
+  if (Boolean(value.roomTypeSlug) === Boolean(value.categorySlug)) context.addIssue({ code: "custom", message: "A room gallery must target exactly one operational room type or source category" });
+});
+
 export const hotelWebsitePublishedPageSchema = z.object({
   mode: z.literal("PUBLISHED"),
   locale: z.enum(["fa", "en", "ar"]),
   propertySlug: z.string(),
   content: hotelWebsiteContentSchema,
   propertyGallery: z.array(z.object({ src: z.string().startsWith("/api/"), altText: hotelWebsiteLocalizedTextSchema, sortOrder: z.number().int().safe().min(0) }).strict()),
-  roomGalleries: z.array(z.object({ roomTypeSlug: z.string(), items: z.array(z.object({ src: z.string().startsWith("/api/"), altText: hotelWebsiteLocalizedTextSchema, sortOrder: z.number().int().safe().min(0) }).strict()) }).strict()),
+  roomGalleries: z.array(galleryGroupSchema),
 }).strict();
 
 export const hotelWebsiteDraftPreviewSchema = z.object({
@@ -135,7 +141,7 @@ export const hotelWebsiteDraftPreviewSchema = z.object({
   revisionNumber: z.number().int().positive(),
   content: hotelWebsiteContentSchema,
   propertyGallery: z.array(z.object({ src: z.string().startsWith("/api/"), altText: hotelWebsiteLocalizedTextSchema, sortOrder: z.number().int().safe().min(0) }).strict()),
-  roomGalleries: z.array(z.object({ roomTypeSlug: z.string(), items: z.array(z.object({ src: z.string().startsWith("/api/"), altText: hotelWebsiteLocalizedTextSchema, sortOrder: z.number().int().safe().min(0) }).strict()) }).strict()),
+  roomGalleries: z.array(galleryGroupSchema),
 }).strict();
 
 export type HotelWebsitePublishedPage = z.infer<typeof hotelWebsitePublishedPageSchema>;

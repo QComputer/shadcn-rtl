@@ -15,6 +15,7 @@ const copy = {
     imageOpen: "بزرگ‌نمایی تصویر مفهومی", close: "بستن تصویر",
     crumbsHome: "خانه", crumbsRooms: "اتاق‌ها و سوئیت‌ها", related: "گروه‌های دیگر را هم ببینید",
     sourceCount: (count) => `${new Intl.NumberFormat("fa-IR").format(count)} واحد طبق شناسه‌های منبع؛ موجودی شبانه نیست`, sourceUnknown: "ظرفیت، تخت‌ها، امکانات و موجودی جاری را از پذیرش تأیید کنید.",
+    tariffsHeading: "مبالغ درج‌شده در نرخ‌نامهٔ چاپی", tariffsValidity: "نرخ‌نامهٔ چاپی اعتبار خود را از ۱ آبان ۱۴۰۵ تا اطلاع ثانوی اعلام می‌کند.", tariffDisclaimer: "این ارقام فقط بازنشر نرخ‌نامهٔ چاپی به ریال هستند. واحد قیمت‌گذاری، شرایط اعمال، شمول مالیات و امکان معامله تأیید نشده‌اند؛ با این مبالغ رزرو یا فروش آنلاین انجام نمی‌شود. پیش از سفر، نرخ و امکان اقامت را از پذیرش تأیید کنید.", currency: "ریال",
   },
   en: {
     listingLead: "Explore Damoon Hotel’s accommodation categories and contact reception to find an option for your plans.",
@@ -28,6 +29,7 @@ const copy = {
     imageOpen: "Enlarge concept image", close: "Close image",
     crumbsHome: "Home", crumbsRooms: "Rooms and suites", related: "Explore other categories",
     sourceCount: (count) => `${count} source-listed units; not nightly availability`, sourceUnknown: "Confirm capacity, beds, amenities, and current availability with reception.",
+    tariffsHeading: "Amounts shown on the printed tariff sheet", tariffsValidity: "The printed sheet states validity from 1 Aban 1405 until further notice.", tariffDisclaimer: "These figures reproduce the printed tariff in IRR for information only. The pricing unit, application terms, tax inclusion, and transaction eligibility are unconfirmed. Online booking or sale at these amounts is unavailable. Confirm rates and stay availability with reception before travel.", currency: "IRR",
   },
   ar: {
     listingLead: "تعرّف على فئات الإقامة في فندق دامون وتواصل مع الاستقبال لاختيار ما يناسب خطتك.",
@@ -41,6 +43,7 @@ const copy = {
     imageOpen: "تكبير الصورة التصورية", close: "إغلاق الصورة",
     crumbsHome: "الرئيسية", crumbsRooms: "الغرف والأجنحة", related: "استكشف الفئات الأخرى",
     sourceCount: (count) => `${new Intl.NumberFormat("ar").format(count)} وحدات بحسب المصدر؛ ليس توافراً ليلياً`, sourceUnknown: "يرجى تأكيد السعة والأسرة والمرافق والتوفر الحالي مع الاستقبال.",
+    tariffsHeading: "المبالغ الواردة في قائمة الأسعار المطبوعة", tariffsValidity: "تذكر القائمة المطبوعة أن صلاحيتها تبدأ في 1 آبان 1405 وحتى إشعار آخر.", tariffDisclaimer: "هذه الأرقام نقلٌ لقائمة الأسعار المطبوعة بالريال الإيراني للعلم فقط. وحدة التسعير وشروط التطبيق وشمول الضرائب وأهلية تنفيذ المعاملة غير مؤكدة. لا يتاح الحجز أو البيع عبر الإنترنت بهذه المبالغ. يرجى تأكيد الأسعار وإمكانية الإقامة مع الاستقبال قبل السفر.", currency: "ريال إيراني",
   },
 };
 
@@ -61,7 +64,9 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
   const ui = t(locale);
   const localizedRooms = accommodationCategories.map(({ slug }) => roomForLocale(slug, locale));
   const sourceListing = locale === "fa" || locale === "en" || locale === "ar";
-  const verifiedPersianSource = locale === "fa" ? `<section class="accommodation-general" lang="fa" dir="rtl" data-damoon-printed-tariffs><div><h2>مبالغ درج‌شده در نرخ‌نامهٔ چاپی</h2><p>مبالغ به ریال و عین متن منبع هستند؛ نرخ‌نامه از ۱ آبان ۱۴۰۵ تا اطلاع ثانوی اعتبار درج‌شده دارد.</p></div><div><ul>${damoonPrintedTariffs.map((item) => `<li><strong>${escapeHtml(item.label)}</strong>: ${escapeHtml(new Intl.NumberFormat("fa-IR").format(BigInt(item.amountIrr)))} ریال</li>`).join("")}</ul><p class="accommodation-muted">اعمال این مبالغ، شرایط اقامت و شمول مالیات برای فروش آنلاین تأیید نشده است. این اطلاعات برای اطلاع‌رسانی است؛ نرخ و امکان رزرو را پیش از سفر از پذیرش تأیید کنید. رزرو و فروش آنلاین با این مبالغ فعال نیست.</p></div></section>` : "";
+  const tariffLocale = locale === "ar" ? "ar" : locale === "en" ? "en" : "fa-IR";
+  const tariffLabel = (item) => locale === "ar" ? item.labelAr : locale === "en" ? item.labelEn : item.label;
+  const printedTariffs = `<section class="accommodation-general" lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}" data-damoon-printed-tariffs><div><h2>${escapeHtml(ui.tariffsHeading)}</h2><p>${escapeHtml(ui.tariffsValidity)}</p></div><div><ul>${damoonPrintedTariffs.map((item) => `<li><strong>${escapeHtml(tariffLabel(item))}</strong>: <bdi>${escapeHtml(new Intl.NumberFormat(tariffLocale).format(BigInt(item.amountIrr)))}</bdi> ${escapeHtml(ui.currency)}</li>`).join("")}</ul><p class="accommodation-muted">${escapeHtml(ui.tariffDisclaimer)}</p></div></section>`;
   if (path === "/rooms") {
     return `<div class="accommodation-page accommodation-listing" lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
       <header class="accommodation-heading">${breadcrumb(ui.crumbsRooms, locale, routeHref, escapeHtml)}<h1>${escapeHtml(page?.title || ui.crumbsRooms)}</h1><p>${escapeHtml(ui.listingLead)}</p></header>
@@ -84,7 +89,7 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
           </div>
         </article>`;
       }).join("")}</div>
-      ${verifiedPersianSource}
+      ${printedTariffs}
       ${bookingSlot()}
     </div>`;
   }
@@ -94,11 +99,15 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
   const { slug, image: heroImage } = room;
   const category = accommodationCategories.find((item) => item.slug === slug);
   const sourceCategories = damoonPhysicalCategorySummary.filter((item) => item.detailSlug === slug);
+  const relatedRooms = sourceCategories.length
+    ? [...new Set(damoonPhysicalCategorySummary.map((item) => item.detailSlug))].map((detailSlug) => roomForLocale(detailSlug, locale)).filter(Boolean)
+    : localizedRooms;
+  const coordinationCategory = sourceCategories[0]?.code || slug;
   const sourceCategoryDetails = sourceCategories.length ? `<div class="accommodation-card__count" data-accommodation-count><ul>${sourceCategories.map((item) => `<li>${escapeHtml(sourceCategoryTitle(item, locale))}: ${escapeHtml(ui.sourceCount(item.count))}</li>`).join("")}</ul><p>${escapeHtml(ui.sourceUnknown)}</p></div>` : "";
   const roomTours = publishedDamoonTours().filter((tour) =>
     tour.representation !== "CONCEPTUAL_PREVIEW" && tour.roomSlugs.includes(slug));
   const generalAmenities = ui.generalText;
-  return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(category.slug)}"` : ""} ${sourceCategories.length ? "data-damoon-source-category" : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
+  return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(sourceCategories[0]?.code || category.slug)}"` : sourceCategories.length ? `data-accommodation-category="${escapeHtml(sourceCategories[0].code)}"` : ""} ${sourceCategories.length ? "data-damoon-source-category" : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
     <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true)}<h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${sourceCategoryDetails}${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
     <section class="accommodation-detail__layout" aria-label="${escapeHtml(room.title)}">
       <div class="accommodation-gallery" data-accommodation-gallery>
@@ -106,10 +115,10 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
         <div class="accommodation-gallery__thumbs"><button type="button" data-accommodation-image="1" aria-label="${escapeHtml(`${ui.imageOpen}: ${ui.lobbyLabel}`)}"><img src="/damoon-front/assets/lobby-concept.webp" alt="" loading="lazy"><span>${escapeHtml(ui.lobbyLabel)}</span></button></div>
         <a class="accommodation-link" href="${escapeHtml(stayHref(`/virtual-tour?room=${encodeURIComponent(slug)}`))}">${escapeHtml(ui.generalTour)}</a>
       </div>
-      <aside class="accommodation-coordination"><h2>${escapeHtml(ui.coordination)}</h2><p>${escapeHtml(ui.coordinationText)}</p><div class="accommodation-coordination__actions"><a class="button button--primary" href="tel:${escapeHtml(site.phone)}">${escapeHtml(ui.call)} <bdi>${escapeHtml(site.phoneDisplay)}</bdi></a><a class="accommodation-link" href="${escapeHtml(stayHref(`/contact?room=${encodeURIComponent(slug)}`))}">${escapeHtml(ui.contact)}</a></div><p class="accommodation-coordination__note">${escapeHtml(ui.requestOnly)}</p><div class="accommodation-times"><h3>${escapeHtml(ui.timings)}</h3><p>${escapeHtml(ui.checkIn)} <span aria-hidden="true">·</span> ${escapeHtml(ui.checkOut)}</p></div></aside>
+      <aside class="accommodation-coordination"><h2>${escapeHtml(ui.coordination)}</h2><p>${escapeHtml(ui.coordinationText)}</p><div class="accommodation-coordination__actions"><a class="button button--primary" href="tel:${escapeHtml(site.phone)}">${escapeHtml(ui.call)} <bdi>${escapeHtml(site.phoneDisplay)}</bdi></a><a class="accommodation-link" href="${escapeHtml(stayHref(`/contact?room=${encodeURIComponent(coordinationCategory)}`))}">${escapeHtml(ui.contact)}</a></div><p class="accommodation-coordination__note">${escapeHtml(ui.requestOnly)}</p><div class="accommodation-times"><h3>${escapeHtml(ui.timings)}</h3><p>${escapeHtml(ui.checkIn)} <span aria-hidden="true">·</span> ${escapeHtml(ui.checkOut)}</p></div></aside>
     </section>
     <div class="accommodation-detail__after">${bookingSlot()}${roomTours.length ? `<section class="accommodation-tour"><h2>${escapeHtml(locale === "fa" ? "تور این گروه اقامتی" : locale === "ar" ? "جولة فئة الإقامة" : "Tour this room category")}</h2>${roomTours.map((tour) => tourViewerMarkup(tour, `${room.title} · ${tour.id}`, undefined, locale)).join("")}</section>` : ""}<section class="accommodation-general"><div><h2>${escapeHtml(ui.general)}</h2></div><div><p>${escapeHtml(generalAmenities)}</p><p class="accommodation-muted">${escapeHtml(ui.askRoom)}</p><a class="accommodation-link" href="${escapeHtml(stayHref("/facilities"))}">${escapeHtml(locale === "fa" ? "آشنایی با امکانات هتل" : locale === "ar" ? "تعرّف على مرافق الفندق" : "Explore hotel facilities")}</a></div></section></div>
-    <section class="accommodation-related"><h2>${escapeHtml(ui.related)}</h2><div>${localizedRooms.filter((other) => other.slug !== slug).map((other) => { const href = stayHref(`/rooms/${other.slug}`); return `<a href="${escapeHtml(href)}">${escapeHtml(other.title)} <span aria-hidden="true">↗</span></a>`; }).join("")}</div><a class="accommodation-back" href="${escapeHtml(stayHref("/rooms"))}">← ${escapeHtml(ui.allRooms)}</a></section>
+    <section class="accommodation-related"><h2>${escapeHtml(ui.related)}</h2><div>${relatedRooms.filter((other) => other.slug !== slug).map((other) => { const href = stayHref(`/rooms/${other.slug}`); return `<a href="${escapeHtml(href)}">${escapeHtml(other.title)} <span aria-hidden="true">↗</span></a>`; }).join("")}</div><a class="accommodation-back" href="${escapeHtml(stayHref("/rooms"))}">← ${escapeHtml(ui.allRooms)}</a></section>
     <dialog class="accommodation-lightbox" data-accommodation-dialog aria-label="${escapeHtml(ui.concept)}"><button type="button" class="accommodation-lightbox__close" data-accommodation-close>${escapeHtml(ui.close)}</button><img data-accommodation-dialog-image src="${escapeHtml(heroImage)}" alt=""><p data-accommodation-dialog-caption>${escapeHtml(ui.concept)}</p></dialog>
   </div>`;
 }

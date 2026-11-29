@@ -20,6 +20,8 @@ const PUBLIC_PATHS = new Set([
   "/rooms/fourth-floor-suite",
   "/rooms/single",
   "/rooms/double",
+  "/rooms/twin",
+  "/rooms/royal-apartment",
   "/rooms/suite",
   "/rooms/suite-3-bed",
   "/rooms/suite-4-5-bed",

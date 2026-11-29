@@ -148,3 +148,12 @@
 ## بازگشایی پذیرش بصری D1
 
 پس از رد ظاهر v45 توسط صاحب پروژه، لندینگ طبق دو مرجع بازسازی شد. پذیرش عملکرد محلی نهایی ۱۸۱/۱۸۱ موفق است؛ نتیجهٔ بصری و حدود آن در `DESIGN-REFERENCE-REBUILD-2026-10-28.md` ثبت شد. PR #41 ادغام و RunFlare v46 با main `4f0eb5d` فعال شد؛ پذیرش عمومی ۲۰۱/۲۰۱ با exitCode=0 و cleanup=PASSED موفق است. گزارش `DELIVERY-2026-10-29.md` و تصاویر عمومی ثبت شدند. پذیرش عملکرد قبلی، پذیرش ظاهر فرض نمی‌شود.
+
+
+### DAMOON-REAL-DATA-01 — staging reconciliation candidate
+
+The management-provided 31-unit and eight-tariff source supersedes the historical assumed classification. The local guarded importer stages exact source records, proposes unmatched physical codes and hypothetical draft supersession, and reconciles only explicitly verified, dependency-free matching physical records. No categories, prices, publication or sale are activated. Remaining: independent review of physical identity and external VTour dependencies, CI and production release authorization before any real operation.
+
+### DAMOON-REAL-DATA-02 — controlled production import and public transcription
+
+Owner authorization now permits a separate production import path. The continuation adds tenant/property-scoped source records for all physical identifiers and exact IRR amounts, kept distinct from assignable HotelRoom and sellable rate-plan records. Unknown attributes remain null in source snapshots; bookability and tariff transaction eligibility remain disabled. The public room listing now presents all eight reviewed physical categories and exact source counts in Persian, English and Arabic; the Persian page shows printed IRR amounts with a pending-terms disclaimer. Source-backed cards are insulated from stale CMS category overrides. Record import, verification, publication and bookability counts separately after deployment; source code or CI is not live evidence.

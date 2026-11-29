@@ -12,6 +12,10 @@ async function freePort() {
   return port;
 }
 
+function normalizeDigits(value) {
+  return value.replace(/[۰-۹٠-٩]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(digit) % 10));
+}
+
 test("room cards offer accessible request-only coordination and preserve stay details in fa/en/ar", { timeout: 60000 }, async () => {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -48,20 +52,22 @@ test("room cards offer accessible request-only coordination and preserve stay de
     const page = await context.newPage();
     const query = new URLSearchParams({ checkIn: "2027-05-10", checkOut: "2027-05-13", adults: "2", guests: "2", children: "1", childAges: "7" });
 
-    const categories = ["single", "double", "suite-3-person", "suite-4-person", "suite-5-person"];
+    const categories = ["single", "double", "twin", "triple_suite", "quad_suite", "quint_suite", "royal", "vip"];
+    const counts = [3, 9, 8, 6, 2, 1, 1, 1];
     for (const locale of ["fa", "en", "ar"]) {
       await page.goto(`${base}/${locale}/rooms?${query}`, { waitUntil: "domcontentloaded" });
       const cards = page.locator(".accommodation-card");
-      assert.equal(await cards.count(), 5, `${locale} shows the five selected categories`);
-      await page.waitForFunction((activeLocale) => document.querySelector('[data-accommodation-category="single"] [data-accommodation-title]')?.textContent === `Published single ${activeLocale}`, locale);
+      assert.equal(await cards.count(), 8, `${locale} shows all eight source-backed categories`);
+      await page.waitForFunction(() => document.querySelector('[data-accommodation-category="single"] [data-accommodation-title]')?.textContent, null);
       for (let index = 0; index < categories.length; index += 1) {
         const category = categories[index];
-        const card = cards.nth(index);
+        const card = page.locator(`.accommodation-card[data-accommodation-category="${category}"]`);
         const cta = card.locator(`.accommodation-card__coordinate[href*="room=${category}"]`);
         assert.equal(await cta.count(), 1, `${locale} renders a coordination link for ${category}`);
         assert.ok(await cta.getAttribute("aria-label"), `${locale} ${category} link has an accessible name`);
         assert.ok((await cta.boundingBox())?.height >= 44, `${locale} ${category} link meets the 44px touch target`);
-        assert.ok(await card.locator(".accommodation-card__count").innerText(), `${locale} displays the owner-selected category count`);
+        assert.ok(normalizeDigits(await card.locator(".accommodation-card__count").innerText()).includes(String(counts[index])), `${locale} displays the exact source count for ${category}`);
+        assert.equal(await card.getAttribute("data-damoon-source-category"), "", `${locale} source category is protected from stale CMS overrides`);
         const requestUrl = new URL(await cta.getAttribute("href"), base);
         assert.equal(requestUrl.pathname, `/${locale}/contact`, `${locale} link stays in locale`);
         assert.equal(requestUrl.searchParams.get("room"), category, `${locale} selection is retained`);
@@ -75,8 +81,10 @@ test("room cards offer accessible request-only coordination and preserve stay de
       const englishHref = new URL(await languageLinks.filter({ hasText: "English" }).getAttribute("href"), base);
       assert.equal(englishHref.searchParams.get("checkIn"), "2027-05-10", `${locale} language switch preserves stay context`);
       await page.goto(`${base}/${locale}/rooms/suite-3-person?${query}`, { waitUntil: "domcontentloaded" });
-      await page.waitForFunction((activeLocale) => document.querySelector('[data-accommodation-category="suite-3-person"] [data-accommodation-title]')?.textContent === `Published suite-3-person ${activeLocale}`, locale);
-      assert.match(await page.locator("[data-accommodation-count]").innerText(), /6/);
+      await page.locator('.accommodation-detail[data-damoon-source-category]').waitFor({ state: "visible" });
+      const detailTitle = await page.locator("[data-accommodation-title]").innerText();
+      assert.notEqual(detailTitle, `Published suite-3-person ${locale}`, `${locale} stale CMS content cannot replace reviewed detail category`);
+      assert.ok(normalizeDigits(await page.locator("[data-accommodation-count]").innerText()).includes("6"), `${locale} detail preserves the source count`);
     }
     for (const failure of [
       { status: 503, contentType: "application/json", body: JSON.stringify({ error: "WEBSITE_DISABLED", message: "Not published" }) },
@@ -85,8 +93,8 @@ test("room cards offer accessible request-only coordination and preserve stay de
       cmsFailureResponse = failure;
       await page.goto(`${base}/fa/rooms?${query}`, { waitUntil: "domcontentloaded" });
       const fallbackCards = page.locator(".accommodation-card");
-      assert.equal(await fallbackCards.count(), 5, `CMS ${failure.contentType} failure retains the bundled five-category fallback`);
-      for (const count of [3, 17, 6, 3, 2]) assert.ok((await fallbackCards.allInnerTexts()).some((text) => text.includes(String(count))), `fallback retains approved category count ${count}`);
+      assert.equal(await fallbackCards.count(), 8, `CMS ${failure.contentType} failure retains all eight bundled source categories`);
+      for (const count of counts) assert.ok((await fallbackCards.allInnerTexts()).some((text) => normalizeDigits(text).includes(String(count))), `fallback retains reviewed source count ${count}`);
       assert.match(await fallbackCards.first().locator(".accommodation-card__actions p").innerText(), /request|رزرو|طلب|تأیید|تأكيد/iu, "fallback remains request-only");
     }
     cmsFailureResponse = null;

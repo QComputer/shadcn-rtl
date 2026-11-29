@@ -434,6 +434,7 @@ async function retailStorefrontEvidence({ host, path, name, logoPath, screenshot
     await brandLink.waitFor({ state: "visible" });
     const brand = brandLink.locator('img[alt=""]');
     await brand.waitFor({ state: "visible" });
+    await brand.evaluate((element) => element.decode());
     const image = await brand.evaluate((element) => ({ src: element.getAttribute("src"), complete: element.complete, width: element.naturalWidth, height: element.naturalHeight }));
     assert.ok(image.src?.includes(logoPath), `correct tenant logo on Retail storefront: ${image.src}`);
     assert.equal(image.complete, true);

@@ -7,6 +7,33 @@ import { checkoutOrderOwner, type RetailCheckoutOwner } from "@/lib/retail/check
 import type { TenantContext } from "@/lib/tenant-context";
 
 const MAX_STOCK = 1_000_000_000;
+const transactionApiErrorStatuses = new Map<string, number>([
+  ["Order not found.", 404],
+  ["Return request not found.", 404],
+  ["Return requests are available after the order is recorded as handed over.", 409],
+  ["One or more selected items are not part of this order.", 400],
+  ["Requested quantity exceeds the quantity not already recorded as returned.", 409],
+  ["A return request is already awaiting store review.", 409],
+  ["This return request has already been completed.", 409],
+  ["This return request has already been reviewed.", 409],
+  ["Approve this return before recording received goods.", 409],
+  ["Record receipt and inspection for every requested order item exactly once.", 400],
+  ["Record at least one item physically received, or decline the request if no goods were returned.", 409],
+  ["Received quantity cannot exceed the customer request.", 409],
+  ["This item has no stock variant; it can be received but not automatically restocked.", 409],
+  ["A stock variant is no longer active in this store.", 409],
+  ["A stock variant does not match its purchased item.", 409],
+  ["Restock quantity exceeds the supported inventory limit.", 409],
+]);
+
+function rethrowTransactionApiError(error: unknown): never {
+  if (error instanceof ApiError) throw error;
+  if (error instanceof Error) {
+    const status = transactionApiErrorStatuses.get(error.message);
+    if (status) throw new ApiError(status, error.message);
+  }
+  throw error;
+}
 export const customerReturnRequestInput = z.object({
   reason: z.string().trim().min(5).max(500),
   items: z.array(z.object({ orderItemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(1000) }).strict()).min(1).max(30),
@@ -118,7 +145,7 @@ export async function submitCustomerRetailReturnRequest(input: { owner: RetailCh
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new ApiError(409, "A return request is already awaiting store review.");
-    throw error;
+    rethrowTransactionApiError(error);
   }
 }
 
@@ -145,7 +172,8 @@ export async function reviewMerchantRetailReturn(input: { context: TenantContext
   const parsed = merchantReturnActionInput.safeParse({ action: input.action,
     ...(input.note === undefined ? {} : { note: input.note }), ...(input.items === undefined ? {} : { items: input.items }) });
   if (!parsed.success) throw new ApiError(400, "Return reconciliation details are invalid.");
-  return prisma.$transaction(async tx => {
+  try {
+    return await prisma.$transaction(async tx => {
     const initial = await tx.retailReturnRequest.findFirst({ where: { id: input.requestId, organizationId: input.context.organizationId },
       select: { orderId: true } });
     if (!initial) throw new ApiError(404, "Return request not found.");
@@ -217,5 +245,8 @@ export async function reviewMerchantRetailReturn(input: { context: TenantContext
         restockedUnits: lines.reduce((sum, item) => sum + item.restockQuantity, 0) } } });
     // Payment/refund status is intentionally untouched; a return request is physical inventory evidence only.
     return { id: request.id, status: "COMPLETED" as const };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    rethrowTransactionApiError(error);
+  }
 }

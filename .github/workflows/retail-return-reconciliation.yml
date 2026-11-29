@@ -44,6 +44,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://retail_returns@127.0.0.1:55437/retail_returns_acceptance?schema=public
       DIRECT_URL: postgresql://retail_returns@127.0.0.1:55437/retail_returns_acceptance?schema=public
+      DATABASE_RUNTIME_ADAPTER: postgresql
       LOCAL_PRISMA_EXPECTED_PORT: "55437"
       RETAIL_RETURNS_EXPECTED_DATABASE: retail_returns_acceptance
       RETAIL_RETURNS_PG_ACCEPTANCE: "1"

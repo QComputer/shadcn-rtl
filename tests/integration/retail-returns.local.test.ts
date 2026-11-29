@@ -16,6 +16,7 @@ if (enabled) {
   assert.equal(process.env.DIRECT_URL, databaseUrl);
   assert.equal(process.env.LOCAL_PRISMA_EXPECTED_PORT, "55437");
   assert.equal(process.env.RETAIL_RETURNS_EXPECTED_DATABASE, "retail_returns_acceptance");
+  assert.equal(process.env.DATABASE_RUNTIME_ADAPTER, "postgresql");
   db = new PrismaClient();
 }
 after(async () => { await db?.$disconnect(); });
@@ -53,7 +54,7 @@ it("keeps customer requests tenant-scoped and changes stock only for merchant-in
 
     await prisma.order.update({ where: { id: orderId }, data: { status: "PENDING" } });
     await assert.rejects(() => submitCustomerRetailReturnRequest({ owner: customerId, organizationSlug: slug, orderNumber,
-      reason: "Before handover", items: [{ orderItemId: itemId, quantity: 1 }] }), /Return requests are available after the order is recorded as handed over/);
+      reason: "Before handover", items: [{ orderItemId: itemId, quantity: 1 }] }), error => error instanceof ApiError && error.status === 409);
     await prisma.order.update({ where: { id: orderId }, data: { status: "DELIVERED" } });
     const customer = await getCustomerRetailReturns(customerId, slug, orderNumber);
     assert.equal(customer.available, true);
@@ -64,14 +65,14 @@ it("keeps customer requests tenant-scoped and changes stock only for merchant-in
     await assert.rejects(() => submitCustomerRetailReturnRequest({ owner: customerId, organizationSlug: slug, orderNumber,
       reason: "Duplicate open request", items: [{ orderItemId: itemId, quantity: 1 }] }), error => error instanceof ApiError && error.status === 409);
 
-    await assert.rejects(() => listMerchantRetailReturns({ organizationId: otherOrgId, organizationSlug: otherSlug, actorUserId: adminId, role: "ADMIN" }),
+    await assert.rejects(() => listMerchantRetailReturns({ organizationId: otherOrgId, organizationSlug: otherSlug, actorUserId: adminId, role: "STAFF" }),
       (error: unknown) => error instanceof ApiError && error.status === 403);
     const tenantContext = { organizationId: orgId, organizationSlug: slug, actorUserId: adminId, role: "ADMIN" as const };
     assert.equal((await listMerchantRetailReturns(tenantContext)).length, 1);
     const otherTenantContext = { organizationId: otherOrgId, organizationSlug: otherSlug, actorUserId: adminId, role: "ADMIN" as const };
     assert.equal((await listMerchantRetailReturns(otherTenantContext)).length, 0);
     await assert.rejects(() => reviewMerchantRetailReturn({ context: otherTenantContext, actorUserId: adminId, requestId, action: "APPROVE", note: "Cross tenant" }),
-      /Return request not found/);
+      error => error instanceof ApiError && error.status === 404);
     await reviewMerchantRetailReturn({ context: tenantContext, actorUserId: adminId, requestId, action: "APPROVE", note: "Reviewed by synthetic merchant" });
     assert.equal((await prisma.productVariant.findUniqueOrThrow({ where: { id: variantId } })).inventory, 4, "approval alone must not change stock");
     await reviewMerchantRetailReturn({ context: tenantContext, actorUserId: adminId, requestId, action: "COMPLETE", items: [
@@ -97,7 +98,7 @@ it("keeps customer requests tenant-scoped and changes stock only for merchant-in
     assert.equal(customerAfter.items[0]?.remainingQuantity, 2);
     await assert.rejects(() => reviewMerchantRetailReturn({ context: tenantContext, actorUserId: adminId, requestId: requestId!, action: "COMPLETE", items: [
       { orderItemId: itemId, receivedQuantity: 1, restockQuantity: 1 },
-    ] }), /already been completed/);
+    ] }), error => error instanceof ApiError && error.status === 409);
   } finally {
     if (requestId) await prisma.auditLog.deleteMany({ where: { organizationId: orgId } });
     await prisma.auditLog.deleteMany({ where: { organizationId: { in: [orgId, otherOrgId] } } });

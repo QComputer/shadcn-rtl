@@ -38,3 +38,12 @@ The migration is intended for the isolated R4 Preview branch first. Applying it 
 ## Boundaries
 
 No external search engine, carrier, payment, recovery, notification or recommendation provider is added. Organization-wide facet counts are deliberately stable while filters change. Search uses bounded parameterized PostgreSQL queries; index changes should follow measured catalog scale rather than speculative schema work.
+
+The checked-in Leaflet distribution under `public/damoon-front/vendor/` is third-party code and is excluded from project ESLint. Application source remains linted; the vendor bundle is not edited to satisfy project-specific rules.
+
+## PR200 acceptance refresh — 2026-11-29
+
+- PR200 remains based on current `main` (`ba0f2303a612e6f4b6366489345d4e4c5a5f9216`); the feature commit is unchanged.
+- The prior exact-head RunFlare TypeScript and focused-regressions checks passed. The reported full-repository lint error came from the unchanged vendored Leaflet bundle (`@typescript-eslint/no-this-alias`).
+- `eslint.config.mjs` now excludes only `public/damoon-front/vendor/**` as third-party code. The vendor file itself is unchanged; full local `pnpm lint` exits successfully with the repository's existing warnings (1001 warnings, 0 errors).
+- New hosted checks are required for the updated PR head. No tenant, catalog, checkout, payment or database behavior changed in this lint correction.

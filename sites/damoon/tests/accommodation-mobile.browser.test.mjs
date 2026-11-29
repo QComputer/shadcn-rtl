@@ -40,8 +40,9 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
     for (const locale of ["fa", "en", "ar"]) {
-      const response = await page.goto(`${baseUrl}/${locale}/rooms/vip-suite`, { waitUntil: "networkidle" });
+      const response = await page.goto(`${baseUrl}/${locale}/rooms/vip-suite`, { waitUntil: "domcontentloaded" });
       assert.equal(response?.status(), 200, `${locale} room page loads`);
+      await page.locator(".accommodation-gallery__main").waitFor({ state: "visible" });
       assert.equal(await page.locator(".accommodation-page").getAttribute("dir"), locale === "en" ? "ltr" : "rtl");
 
       const gallery = page.locator(".accommodation-gallery__main");
@@ -69,8 +70,9 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
       assert.equal(await themeToggle.getAttribute("aria-pressed"), "false", `${locale} light mode is restored`);
     }
 
-    await page.goto(`${baseUrl}/fa/gallery`, { waitUntil: "networkidle" });
+    await page.goto(`${baseUrl}/fa/gallery`, { waitUntil: "domcontentloaded" });
     const galleryTiles = page.locator(".gallery-tile");
+    await galleryTiles.first().waitFor({ state: "visible" });
     assert.ok(await galleryTiles.count() > 0, "public gallery contains its approved conceptual set");
     for (const width of [360, 390, 640, 768, 1024]) {
       await page.setViewportSize({ width, height: 844 });

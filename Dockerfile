@@ -1,6 +1,9 @@
 # Deterministic RunFlare Docker-service fallback. Update pinned base only with review.
 FROM node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS base
 
+RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 
@@ -19,7 +22,7 @@ ARG DATABASE_URL=postgresql://build:build@127.0.0.1:1/build
 ARG DIRECT_URL=postgresql://build:build@127.0.0.1:1/build
 ARG NEXT_TELEMETRY_DISABLED=1
 RUN --mount=type=secret,id=nextauth_secret \
-    NEXTAUTH_SECRET="$(if [ -r /run/secrets/nextauth_secret ]; then cat /run/secrets/nextauth_secret; else printf '%s' 'build-only-not-a-runtime-secret'; fi)" RUNFLARE_ENFORCE_LOCKFILE=1 pnpm run build
+    NEXTAUTH_SECRET="$(if [ -r /run/secrets/nextauth_secret ]; then cat /run/secrets/nextauth_secret; else printf '%s' 'build-only-not-a-runtime-secret'; fi)" RUNFLARE_ENFORCE_LOCKFILE=1 RUNFLARE_SKIP_DUPLICATE_TYPECHECK=0 pnpm run build
 RUN pnpm prune --prod
 
 FROM base AS runtime

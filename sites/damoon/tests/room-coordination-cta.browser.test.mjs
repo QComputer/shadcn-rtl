@@ -13,7 +13,7 @@ async function freePort() {
 }
 
 function normalizeDigits(value) {
-  return value.replace(/[۰-۹٠-٩]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(digit) % 10));
+  return value.replace(/[۰-۹٠-٩]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩".indexOf(digit) % 10)).replace(/\D/g, "");
 }
 
 test("room cards offer accessible request-only coordination and preserve stay details in fa/en/ar", { timeout: 60000 }, async () => {
@@ -54,6 +54,7 @@ test("room cards offer accessible request-only coordination and preserve stay de
 
     const categories = ["single", "double", "twin", "triple_suite", "quad_suite", "quint_suite", "royal", "vip"];
     const counts = [3, 9, 8, 6, 2, 1, 1, 1];
+    const detailRoutes = ["single", "double", "twin", "suite-3-person", "suite-4-person", "suite-5-person", "royal-apartment", "vip-suite"];
     for (const locale of ["fa", "en", "ar"]) {
       await page.goto(`${base}/${locale}/rooms?${query}`, { waitUntil: "domcontentloaded" });
       const cards = page.locator(".accommodation-card");
@@ -85,6 +86,32 @@ test("room cards offer accessible request-only coordination and preserve stay de
       const detailTitle = await page.locator("[data-accommodation-title]").innerText();
       assert.notEqual(detailTitle, `Published suite-3-person ${locale}`, `${locale} stale CMS content cannot replace reviewed detail category`);
       assert.ok(normalizeDigits(await page.locator("[data-accommodation-count]").innerText()).includes("6"), `${locale} detail preserves the source count`);
+      await page.goto(`${base}/${locale}/rooms?${query}`, { waitUntil: "domcontentloaded" });
+      const tariffs = page.locator("[data-damoon-printed-tariffs]");
+      await tariffs.waitFor({ state: "visible" });
+      assert.equal(await tariffs.getAttribute("lang"), locale, `${locale} tariff section is correctly localized`);
+      for (const amount of ["26950000", "39785746", "56056000", "68878810", "80286206", "232732500", "138120000", "11351340"]) {
+        assert.ok(normalizeDigits(await tariffs.innerText()).includes(amount), `${locale} prints exact source IRR amount ${amount}`);
+      }
+      assert.match(await tariffs.innerText(), /transaction eligibility|transaction|معامله|تداول|أهلية/iu, `${locale} says tariffs do not establish transaction eligibility`);
+      assert.match(await tariffs.innerText(), /online|آنلاین|الإنترنت/iu, `${locale} keeps the tariff list informational`);
+      for (let index = 0; index < detailRoutes.length; index += 1) {
+        const route = detailRoutes[index];
+        await page.goto(`${base}/${locale}/rooms/${route}?${query}`, { waitUntil: "domcontentloaded" });
+        const detail = page.locator(".accommodation-detail[data-damoon-source-category]");
+        await detail.waitFor({ state: "visible" });
+        assert.equal(await detail.getAttribute("lang"), locale, `${locale} ${route} page language is correct`);
+        assert.equal(await detail.getAttribute("dir"), locale === "en" ? "ltr" : "rtl", `${locale} ${route} page direction is correct`);
+        assert.ok(normalizeDigits(await detail.locator("[data-accommodation-count]").innerText()).includes(String(counts[index])), `${locale} ${route} preserves its exact source category count`);
+        const contactHref = new URL(await detail.locator('.accommodation-coordination__actions a[href*="/contact"]').getAttribute("href"), base);
+        assert.equal(contactHref.searchParams.get("room"), categories[index], `${locale} ${route} keeps its source category identity for reception`);
+        assert.match(await detail.locator(".accommodation-coordination__note").innerText(), /request|رزرو|طلب|تأیید|تأكيد/iu, `${locale} ${route} stays request-only`);
+        assert.equal(await page.locator(".accommodation-related > div a").count(), 7, `${locale} ${route} links to the other seven distinct source categories`);
+      }
+      await page.goto(`${base}/${locale}/rooms/vip-suite`, { waitUntil: "domcontentloaded" });
+      assert.equal(await page.locator(".accommodation-detail").getAttribute("data-accommodation-category"), "vip", `${locale} keeps the established VIP detail URL mapped to the VIP source category`);
+      await page.goto(`${base}/${locale}/rooms/double`, { waitUntil: "domcontentloaded" });
+      assert.equal(await page.locator(".accommodation-detail").getAttribute("data-accommodation-category"), "double", `${locale} keeps the established double detail URL mapped to double`);
     }
     for (const failure of [
       { status: 503, contentType: "application/json", body: JSON.stringify({ error: "WEBSITE_DISABLED", message: "Not published" }) },

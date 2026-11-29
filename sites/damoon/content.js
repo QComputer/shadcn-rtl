@@ -38,7 +38,9 @@ export const accommodationCategories = [
 
 export const rooms = [
   ...accommodationCategories,
-  { slug: "vip-suite", title: "گروه سوئیت VIP", description: "پیوند قدیمی گروه VIP برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/assets/room-concept-2.webp" },
+  { slug: "twin", title: "اتاق دوتخته توئین", count: 8, description: "گروه اتاق دوتخته توئین برای هماهنگی درخواست؛ چیدمان واحد را پذیرش تأیید می‌کند.", image: "/assets/room-concept-2.webp" },
+  { slug: "royal-apartment", title: "آپارتمان رویال", description: "گروه آپارتمان رویال برای هماهنگی درخواست؛ جزئیات واحد، ظرفیت و امکانات را از پذیرش بپرسید.", image: "/assets/room-concept-2.webp" },
+  { slug: "vip-suite", title: "سوئیت یک‌خوابه VIP", description: "گروه سوئیت یک‌خوابه VIP برای هماهنگی درخواست؛ جزئیات واحد، ظرفیت و امکانات را از پذیرش بپرسید.", image: "/assets/room-concept-2.webp" },
   { slug: "standard-room", title: "گروه اتاق استاندارد", description: "پیوند قدیمی گروه اتاق استاندارد برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/assets/room-concept-1.webp" },
   { slug: "studio-suite", title: "گروه سوئیت استودیو", description: "پیوند قدیمی گروه سوئیت استودیو برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },
   { slug: "suite", title: "گروه سوئیت", description: "پیوند قدیمی گروه سوئیت برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },

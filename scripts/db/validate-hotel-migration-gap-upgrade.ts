@@ -100,7 +100,8 @@ async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaP
     [...POST_GAP_MIGRATIONS, ...POST_PR192_MIGRATIONS, ...POST_PLATFORM_MIGRATIONS],
     "guest-profile, waitlist, proof, ownership, recovery and Damoon import migrations must remain in release order before independent platform migrations",
   );
-  assert.deepEqual(lineage.afterPr192, POST_PR192_MIGRATIONS, "the PR192 lineage must be followed by proof, ownership, recovery and Damoon import");
+  assert.deepEqual(lineage.afterPr192, [...POST_PR192_MIGRATIONS, ...POST_PLATFORM_MIGRATIONS],
+    "the pinned PR192 Hotel/Damoon lineage must remain ordered before independent platform migrations");
 
   for (const name of pendingNames) {
     assert.ok(migrationNames.includes(name), `Expected pending migration ${name} is missing from source`);

@@ -2,6 +2,13 @@
 
 Updated: 2026-11-20. Acceptance evidence belongs to the exact source SHA and environment that produced it.
 
+## Retail/payments continuation (2026-11-29)
+
+- Theme selector fix delivered as PR203 from `codex/retail-storefront-theme-fix`; desktop/mobile Persian RTL acceptance passed on the local production build, and exact-head RunFlare TypeScript plus focused regressions passed. Vercel deployment is suspended under the existing exception. See [delivery handoff](../handoffs/BB-RETAIL-PAYMENTS-DELIVERY-06.md).
+- PR200 refreshed on `336e0c63f38fba4c77330a1e52dbd9451b1728a3`; exact-head RunFlare TypeScript (`46237240490`) and focused regressions (`46237240479`) passed. Its vendor ESLint issue was corrected by excluding the bundled Leaflet vendor directory. Vercel deployment remains suspended; Agent 1 owns merge/release sequencing.
+- Combined Hotel/SnappPay candidate remains separately published at `dd1435f7e661a16b8b46141977f553042f3c0dff`; Agent 1 directed that PR197 remain independent for release. SnappPay remains disabled pending contract and Stage acceptance.
+- Tenant credential vault is delivered on `codex/payment-credential-vault` and open as PR204 at head `4ab929b02db31b17d259247c19d22b55691ddcbd` (functional source `1b42fd8d6b55ab4233d35d7885ce52e057e6edfa`). All exact-head TypeScript, focused regressions, Retail browser/PostgreSQL, migration-gap rehearsal, and Hotel/request-to-reception/PostgreSQL gates passed; Vercel deployment remains blocked under the known suspended-preview exception. No merge/deployment is claimed. Do not configure live provider keys or activate providers through this change. Local authenticated credential CRUD remains unverified because the shared DB fixture has out-of-branch migration history.
+
 | Order | Milestone | Acceptance gate | Status |
 |---|---|---|---|
 | 1 | Hotel Damoon Phase 1 owner acceptance | Owner live acceptance, audited Production `HOTEL_BOOKING` state, active tenant/property, and exact-SHA technical acceptance | **`HOTEL_PHASE1_CLOSED`** — see [final closure record](../hotel/HOTEL-PHASE1-FINAL-CLOSURE-2026-11-16.md) |

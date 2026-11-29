@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { RefreshCw, WalletCards } from "lucide-react";
 import { appPath } from "@/lib/app-base-path";
+import Link from "next/link";
 
 type Locale = "fa" | "en";
 type CashMode = "COUNTER" | "PICKUP" | "COURIER";
@@ -21,12 +22,13 @@ export function RetailPaymentSettings({ locale }: { locale: Locale }) {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [organizationId, setOrganizationId] = useState("");
   const load = useCallback(async () => {
     setLoading(true); setError(""); setNotice("");
-    try { const response = await fetch(appPath("/api/dashboard/retail/payment-settings"), { credentials: "same-origin", cache: "no-store" }); const data = await response.json(); if (!response.ok) throw new Error("load"); setSettings({ ...defaults, ...data.settings, paymentDeadlinesMinutes: { ...defaults.paymentDeadlinesMinutes, ...data.settings?.paymentDeadlinesMinutes }, cashModes: Array.isArray(data.settings?.cashModes) ? data.settings.cashModes : [] }); }
+    try { const response = await fetch(appPath("/api/dashboard/retail/payment-settings"), { credentials: "same-origin", cache: "no-store" }); const data = await response.json(); if (!response.ok) throw new Error("load"); setOrganizationId(typeof data.organizationId === "string" ? data.organizationId : ""); setSettings({ ...defaults, ...data.settings, paymentDeadlinesMinutes: { ...defaults.paymentDeadlinesMinutes, ...data.settings?.paymentDeadlinesMinutes }, cashModes: Array.isArray(data.settings?.cashModes) ? data.settings.cashModes : [] }); }
     catch { setError(t.error); } finally { setLoading(false); }
   }, [t.error]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void Promise.resolve().then(load); }, [load]);
   function toggleMode(mode: CashMode) { setSettings(current => ({ ...current, cashModes: current.cashModes.includes(mode) ? current.cashModes.filter(item => item !== mode) : [...current.cashModes, mode] })); }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setError(""); setNotice("");
@@ -36,7 +38,7 @@ export function RetailPaymentSettings({ locale }: { locale: Locale }) {
   const input = "w-full rounded-lg border bg-background px-3 py-2 text-sm";
   const switcher = (key: "bankTransferEnabled" | "cashEnabled" | "inotiUssdEnabled", label: string) => <label key={key} className="flex items-center gap-3 rounded-lg border p-3 text-sm"><input type="checkbox" checked={settings[key]} onChange={event => setSettings(current => ({ ...current, [key]: event.target.checked }))} />{label}</label>;
   return <main className="space-y-6 p-4 lg:p-6" dir={locale === "en" ? "ltr" : "rtl"} lang={locale}>
-    <header className="flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-2xl font-bold tracking-tight">{t.title}</h1><p className="mt-1 text-sm text-muted-foreground">{t.intro}</p></div><button type="button" onClick={() => void load()} disabled={loading} className="rounded-lg border px-4 py-2 text-sm hover:bg-muted disabled:opacity-50"><RefreshCw className="me-2 inline size-4" />{t.reload}</button></header>
+    <header className="flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-2xl font-bold tracking-tight">{t.title}</h1><p className="mt-1 text-sm text-muted-foreground">{t.intro}</p>{organizationId && <Link className="mt-2 inline-block text-sm text-primary underline underline-offset-4" href={appPath(`/dashboard/organizations/${encodeURIComponent(organizationId)}/integrations`)}>{locale === "fa" ? "مدیریت رمزهای اتصال پرداخت" : "Manage payment integration secrets"}</Link>}</div><button type="button" onClick={() => void load()} disabled={loading} className="rounded-lg border px-4 py-2 text-sm hover:bg-muted disabled:opacity-50"><RefreshCw className="me-2 inline size-4" />{t.reload}</button></header>
     {error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}{notice && <p role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-3 text-sm">{notice}</p>}
     {loading ? <p role="status" className="rounded-xl border p-6 text-sm text-muted-foreground">{t.loading}</p> : <form onSubmit={save} className="space-y-5">
       <section className="space-y-3 rounded-xl border bg-card p-4"><h2 className="flex items-center gap-2 font-semibold"><WalletCards className="size-4" />{t.title}</h2><div className="grid gap-3 sm:grid-cols-3">{switcher("bankTransferEnabled", t.bank)}{switcher("cashEnabled", t.cash)}{switcher("inotiUssdEnabled", t.ussd)}</div>

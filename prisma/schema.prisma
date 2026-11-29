@@ -1539,12 +1539,33 @@ model OrganizationIntegration {
   paymentVerificationJobs UssdPaymentVerificationJob[]
   paymentRequests PaymentRequest[]      @relation("PaymentRequestProviderIntegration")
   paymentProviderAttempts PaymentProviderAttempt[]
+  credentials OrganizationIntegrationCredential[]
 
   @@unique([organizationId, provider])
   @@unique([id, organizationId])
   @@index([type, status])
   @@index([provider, status])
   @@index([organizationId, status])
+}
+
+/// Encrypted tenant-owned provider secrets. Plaintext is only available to
+/// server-side integration code and is never returned by management APIs.
+model OrganizationIntegrationCredential {
+  id             String   @id @default(cuid())
+  organizationId String
+  integrationId  String
+  credentialKey  String   @db.VarChar(80)
+  ciphertext     String   @db.Text
+  iv             String   @db.VarChar(32)
+  authTag        String   @db.VarChar(32)
+  keyVersion     Int
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  integration OrganizationIntegration @relation(fields: [integrationId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([integrationId, credentialKey])
+  @@index([organizationId, integrationId])
 }
 
 /// Trusted platform-managed USSD settlement routing. A missing row means the

@@ -45,6 +45,12 @@ const POST_PR192_MIGRATIONS = [
   "20261128130000_hotel_damoon_data_import",
   "20261129120000_hotel_damoon_production_import_records",
 ] as const;
+// PR206 is an independently accepted Retail refund migration that may be merged
+// before this return workflow. Keep the validator valid on either release order.
+const OPTIONAL_PR206_MIGRATIONS = ["20261129160000_retail_refund_requests"] as const;
+const POST_HOTEL_INTEGRATION_MIGRATIONS = [
+  "20261129170000_retail_return_reconciliation",
+] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;
   const directUrl = process.env.DIRECT_URL;
@@ -68,7 +74,7 @@ function runPrismaMigrateDeploy(schemaPath: string): void {
   assert.equal(result.status, 0, "Prisma migrate deploy failed against the disposable rehearsal database");
 }
 
-async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaPath: string; migrationNames: string[]; pendingNames: string[] }> {
+async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaPath: string; migrationNames: string[]; pendingNames: string[]; optionalPr206Migrations: readonly string[] }> {
   const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), "damoon-migration-gap-"));
   const sourcePrisma = path.join(REPO_ROOT, "prisma");
   const schemaPath = path.join(temporaryDirectory, "schema.prisma");
@@ -80,6 +86,8 @@ async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaP
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
+  const optionalPr206Migrations = OPTIONAL_PR206_MIGRATIONS.filter((name) => migrationNames.includes(name));
+  const postPr192Migrations = [...POST_PR192_MIGRATIONS, ...optionalPr206Migrations, ...POST_HOTEL_INTEGRATION_MIGRATIONS];
   const lineage = validateLineage(migrationNames);
   const checkpoint = migrationNames.indexOf("20261114120000_hotel_guest_request_rate_limits");
   assert.ok(checkpoint >= 0, "historical checkpoint must exist");
@@ -92,16 +100,16 @@ async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaP
   );
   assert.deepEqual(
     pendingNames.slice(PENDING_MIGRATIONS.length + LATER_MIGRATIONS.length),
-    [...POST_GAP_MIGRATIONS, ...POST_PR192_MIGRATIONS],
+    [...POST_GAP_MIGRATIONS, ...postPr192Migrations],
     "guest-profile, waitlist, proof, ownership, recovery and Damoon import migrations must remain in release order",
   );
-  assert.deepEqual(lineage.afterPr192, POST_PR192_MIGRATIONS, "the PR192 lineage must be followed by proof, ownership, recovery and Damoon import");
+  assert.deepEqual(lineage.afterPr192, postPr192Migrations, "the PR192 lineage must be followed by proof, ownership, recovery, Damoon import, accepted optional Retail migrations and return reconciliation");
 
   for (const name of pendingNames) {
     assert.ok(migrationNames.includes(name), `Expected pending migration ${name} is missing from source`);
     await rm(path.join(migrationsPath, name), { recursive: true, force: true });
   }
-  return { directory: temporaryDirectory, schemaPath, migrationNames, pendingNames };
+  return { directory: temporaryDirectory, schemaPath, migrationNames, pendingNames, optionalPr206Migrations };
 }
 
 async function seedExistingPropertyRows(db: PrismaClient): Promise<void> {
@@ -244,11 +252,14 @@ async function main(): Promise<void> {
     for (const name of PENDING_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     for (const name of LATER_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     for (const name of POST_PR192_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
+    for (const name of temporary.optionalPr206Migrations) assert.ok(completed.has(name), `${name} was not recorded as completed`);
+    for (const name of POST_HOTEL_INTEGRATION_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     assert.equal(completed.size, temporary.migrationNames.length, "Every source migration must be completed exactly once in the fresh rehearsal ledger");
-    assert.deepEqual(temporary.pendingNames.slice(-3), [
+    assert.deepEqual(temporary.pendingNames.slice(-4), [
       "20261128120000_hotel_guest_recovery",
       "20261128130000_hotel_damoon_data_import",
       "20261129120000_hotel_damoon_production_import_records",
+      "20261129170000_retail_return_reconciliation",
     ]);
     assert.equal(await db.hotelGuestRecoveryCredential.count(), 0, "recovery migration must not backfill existing reservations");
     assert.equal(await db.hotelDamoonDataImport.count(), 0, "real-data migration must not import or backfill source rows");

@@ -21,6 +21,13 @@ export function requireProductionAcknowledgement(args) {
   assert.notEqual(args.has("--apply"), args.has("--dry-run"), "Choose exactly one of --apply or --dry-run");
 }
 
+export async function acquireImportLock(tx, organizationId, propertyId) {
+  const lockKey = `damoon-real-import:${organizationId}:${propertyId}`;
+  // Prisma cannot deserialize PostgreSQL's `void` result from the lock function.
+  // Return a supported scalar while still acquiring the transaction-scoped lock.
+  return tx.$queryRaw`SELECT 'locked'::text AS "result" FROM (SELECT pg_advisory_xact_lock(hashtext(${lockKey})::bigint)) AS advisory_lock`;
+}
+
 async function run() {
   requireProductionAcknowledgement(flags);
   assert.ok(scope.organizationId && scope.propertyId, "Explicit Production organization and property IDs are required");
@@ -51,7 +58,7 @@ async function run() {
     }
 
     const result = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`damoon-real-import:${scope.organizationId}:${scope.propertyId}`} )::bigint)`;
+      await acquireImportLock(tx, scope.organizationId, scope.propertyId);
       await tx.$queryRaw`SELECT "id" FROM "HotelProperty" WHERE "id"=${scope.propertyId} AND "organizationId"=${scope.organizationId} FOR UPDATE`;
       const existingUnits = await tx.hotelDamoonPhysicalUnitImport.findMany({ where: { ...scope, sourceCode: { in: units.map((unit) => unit.unit_code) } }, select: { sourceCode: true } });
       const existingTariffs = await tx.hotelDamoonTariffImport.findMany({ where: { ...scope, sourceCategory: { in: tariffs.map((tariff) => tariff.category) } }, select: { sourceCategory: true } });

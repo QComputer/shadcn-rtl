@@ -1,0 +1,66 @@
+name: Retail refund request and reconciliation acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/[locale]/[slug]/shop/order/[orderNumber]/page.tsx"
+      - "app/[locale]/dashboard/retail-refunds/**"
+      - "app/api/dashboard/retail/refunds/**"
+      - "app/api/retail/v1/orders/[orderNumber]/refund/**"
+      - "components/dashboard/retail-refunds.tsx"
+      - "components/retail/checkout-client.tsx"
+      - "components/retail/merchant-orders.tsx"
+      - "components/retail/premium-order-confirmation.tsx"
+      - "components/retail/retail-refund-request.tsx"
+      - "lib/retail/refunds.server.ts"
+      - "prisma/schema.prisma"
+      - "prisma/migrations/20261129160000_retail_refund_requests/**"
+      - "tests/integration/retail-refunds.local.test.ts"
+      - "tests/unit/retail-refunds.test.ts"
+      - ".github/workflows/retail-refund-acceptance.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retail-refund-postgres-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: retail_refunds_acceptance
+          POSTGRES_USER: retail_refunds_test
+          POSTGRES_PASSWORD: disposable_only
+        ports: ["55435:5432"]
+        options: >-
+          --health-cmd "pg_isready -U retail_refunds_test -d retail_refunds_acceptance"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NODE_ENV: test
+      DATABASE_RUNTIME_ADAPTER: postgresql
+      DATABASE_URL: postgresql://retail_refunds_test:disposable_only@127.0.0.1:55435/retail_refunds_acceptance?schema=public
+      DIRECT_URL: postgresql://retail_refunds_test:disposable_only@127.0.0.1:55435/retail_refunds_acceptance?schema=public
+      LOCAL_PRISMA_EXPECTED_PORT: "55435"
+      RETAIL_REFUNDS_PG_ACCEPTANCE: "1"
+      NEXTAUTH_SECRET: isolated-retail-refunds-test-secret-32-characters
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Validate schema and migrate disposable PostgreSQL
+        run: pnpm exec prisma validate && pnpm exec prisma generate && pnpm exec prisma migrate deploy
+      - name: Validate customer and merchant request contracts
+        run: node --import tsx --require ./scripts/e2e/register-server-only.cjs --test tests/unit/retail-refunds.test.ts
+      - name: Exercise tenant-scoped refund workflow against PostgreSQL
+        run: node --import tsx --require ./scripts/e2e/register-server-only.cjs --test tests/integration/retail-refunds.local.test.ts

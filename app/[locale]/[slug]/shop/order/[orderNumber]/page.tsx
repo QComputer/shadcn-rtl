@@ -33,6 +33,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@base-ui/react";
 import { buildShopCheckoutPath, buildShopOrderPath, buildShopProductsPath } from "@/lib/shop-public-paths";
 import { useShopRoutePaths } from "@/lib/contexts/shop-route-context";
+import { RetailRefundRequest } from "@/components/retail/retail-refund-request";
 
 interface OrderItem {
   id: string;
@@ -503,6 +504,7 @@ const paymentStatusConfig: Record<Order["paymentStatus"], { label: string; icon:
             </Card>
           )}
           {/* Actions */}
+          {data.order.retailCheckoutKey && data.order.paymentStatus === "COMPLETED" && <RetailRefundRequest orderNumber={data.order.orderNumber} organization={slug} locale={locale} />}
           <div className="flex flex-col sm:flex-row gap-4 justify-end items-end">
               <Link href={productsHref}>
                 <Button size="lg">

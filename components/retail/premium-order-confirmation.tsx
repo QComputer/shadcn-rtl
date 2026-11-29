@@ -7,8 +7,9 @@ import {
   checkoutPaymentState,
   type CheckoutOrder,
 } from "@/lib/retail/checkout-presentation";
+import { RetailRefundRequest } from "@/components/retail/retail-refund-request";
 
-type Props = { order: CheckoutOrder; storefrontPath: string; children?: React.ReactNode };
+type Props = { order: CheckoutOrder; storefrontPath: string; organization: string; locale?: string; children?: React.ReactNode };
 
 const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-700";
 const paymentMethodLabel: Record<string, string> = {
@@ -17,7 +18,7 @@ const paymentMethodLabel: Record<string, string> = {
   INOTI_USSD: "پرداخت با کد USSD",
 };
 
-export function PremiumOrderConfirmation({ order, storefrontPath, children }: Props) {
+export function PremiumOrderConfirmation({ order, storefrontPath, organization, locale, children }: Props) {
   const cashUnpaid = order.paymentMethod === "CASH" && ["PENDING", "UNPAID", "AWAITING_PAYMENT"].includes(order.paymentStatus);
   const paymentState = cashUnpaid ? "پرداخت در انتظار ثبت و تأیید است" : checkoutPaymentState(order.paymentStatus);
   return <main dir="rtl" lang="fa" className="mx-auto max-w-3xl space-y-5 px-4 py-8 text-stone-900 sm:px-6 sm:py-12">
@@ -80,6 +81,7 @@ export function PremiumOrderConfirmation({ order, storefrontPath, children }: Pr
     </section>}
 
     {children && <section aria-label="اقدام‌های مرتبط با پرداخت" className="rounded-3xl border border-stone-200/80 bg-white/80 p-5 sm:p-8">{children}</section>}
+    <RetailRefundRequest orderNumber={order.orderNumber} organization={organization} locale={locale} />
     <a href={storefrontPath} className={`${focus} flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-transparent px-5 text-sm font-medium text-stone-700 transition-colors hover:bg-white motion-reduce:transition-none`}><ArrowRight aria-hidden="true" className="size-4" />بازگشت به فروشگاه</a>
   </main>;
 }

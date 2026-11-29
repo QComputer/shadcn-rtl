@@ -461,6 +461,14 @@ enum InventoryMovementReason {
   ORDER_CREATED
   ORDER_CANCELLED
   ORDER_REFUNDED
+  RETAIL_RETURN_RESTOCK
+}
+
+enum RetailReturnRequestStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  COMPLETED
 }
 
 enum AuditAction {
@@ -1244,6 +1252,7 @@ model Organization {
   ussdCallbackEvents           UssdCallbackEvent[]
   paymentRequests              PaymentRequest[]
     retailPaymentReports         RetailPaymentReport[]
+  retailReturnRequests         RetailReturnRequest[]
   paymentProviderAttempts      PaymentProviderAttempt[]
   paymentVerificationJobs      UssdPaymentVerificationJob[]
   ownedCollaborations          OrganizationCollaboration[]   @relation("CollaborationOwner")
@@ -2801,6 +2810,7 @@ model Order {
   ussdPaymentIntents UssdPaymentIntent[]
   paymentRequests    PaymentRequest[]
   retailPaymentReports RetailPaymentReport[]
+  retailReturnRequests RetailReturnRequest[]
   statusHistory      OrderStatusHistory[]
   readyTimeHistory   OrderReadyTimeHistory[]
   inventoryMovements InventoryMovement[]
@@ -2899,6 +2909,7 @@ model OrderItem {
   order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product         @relation(fields: [productId], references: [id])
   variant ProductVariant? @relation(fields: [variantId], references: [id])
+  retailReturnRequestItems RetailReturnRequestItem[]
 
   createdAt DateTime @default(now())
 
@@ -2929,6 +2940,45 @@ model InventoryMovement {
   @@index([reason])
   @@index([createdAt])
   @@index([createdById])
+}
+
+/// A customer return request and merchant physical receipt/stock reconciliation.
+/// It deliberately does not create or update any payment/refund records.
+model RetailReturnRequest {
+  id                String                    @id @default(cuid())
+  organizationId    String
+  orderId           String
+  status            RetailReturnRequestStatus @default(REQUESTED)
+  reason            String                    @db.VarChar(500)
+  reviewNote        String?                   @db.VarChar(500)
+  reviewedById      String?
+  reviewedAt        DateTime?
+  completedById     String?
+  completedAt       DateTime?
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+
+  organization Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        Order                     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  items        RetailReturnRequestItem[]
+
+  @@index([organizationId, status, createdAt])
+  @@index([orderId, createdAt])
+}
+
+model RetailReturnRequestItem {
+  id                 String  @id @default(cuid())
+  requestId          String
+  orderItemId        String
+  requestedQuantity  Int
+  receivedQuantity   Int?
+  restockQuantity    Int?
+
+  request   RetailReturnRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  orderItem OrderItem           @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, orderItemId])
+  @@index([orderItemId])
 }
 
 model Payment {

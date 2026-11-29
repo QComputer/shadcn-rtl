@@ -1,0 +1,79 @@
+name: Retail return reconciliation acceptance
+
+on:
+  pull_request:
+    paths:
+      - "app/[locale]/[slug]/shop/order/**"
+      - "app/[locale]/dashboard/retail-returns/**"
+      - "app/api/dashboard/retail/returns/**"
+      - "app/api/retail/v1/orders/**/return/**"
+      - "components/dashboard/retail-returns.tsx"
+      - "components/retail/merchant-orders.tsx"
+      - "components/retail/retail-return-request.tsx"
+      - "lib/retail/returns.server.ts"
+      - "prisma/**"
+      - "scripts/db/validate-hotel-migration-gap-upgrade.ts"
+      - "tests/integration/retail-returns.local.test.ts"
+      - "tests/unit/retail-return-workflow.test.ts"
+      - ".github/workflows/retail-return-reconciliation.yml"
+  push:
+    branches:
+      - codex/retail-return-reconciliation-09
+
+permissions:
+  contents: read
+
+jobs:
+  retail-return-reconciliation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: retail_returns
+          POSTGRES_DB: retail_returns_acceptance
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55437:5432
+        options: >-
+          --health-cmd "pg_isready -U retail_returns -d retail_returns_acceptance"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://retail_returns@127.0.0.1:55437/retail_returns_acceptance?schema=public
+      DIRECT_URL: postgresql://retail_returns@127.0.0.1:55437/retail_returns_acceptance?schema=public
+      DATABASE_RUNTIME_ADAPTER: postgresql
+      LOCAL_PRISMA_EXPECTED_PORT: "55437"
+      RETAIL_RETURNS_EXPECTED_DATABASE: retail_returns_acceptance
+      RETAIL_RETURNS_PG_ACCEPTANCE: "1"
+      CI: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma validate
+      - run: pnpm exec prisma generate
+      - name: Apply full migration chain to disposable PostgreSQL 17
+        run: pnpm exec prisma migrate deploy
+      - name: Retail return request and reconciliation acceptance
+        run: >-
+          pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test
+          tests/unit/retail-return-workflow.test.ts
+          tests/integration/retail-returns.local.test.ts
+      - name: Migration gap lineage and upgrade validation
+        env:
+          DATABASE_URL: postgresql://retail_returns@127.0.0.1:55437/damoon_migration_gap_rehearsal?schema=public
+          DIRECT_URL: postgresql://retail_returns@127.0.0.1:55437/damoon_migration_gap_rehearsal?schema=public
+        run: |
+          createdb -h 127.0.0.1 -p 55437 -U retail_returns damoon_migration_gap_rehearsal
+          pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs scripts/db/validate-hotel-migration-gap-upgrade.ts
+      - run: pnpm run typecheck

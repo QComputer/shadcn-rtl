@@ -1,5 +1,6 @@
 import { accommodationCategories, roomForLocale, roomForPath } from "./content.js";
 import { publishedDamoonTours, tourViewerMarkup } from "./virtual-tour.js";
+import { damoonPhysicalCategorySummary, damoonPrintedTariffs } from "./real-accommodation-data.js";
 
 const copy = {
   fa: {
@@ -13,6 +14,7 @@ const copy = {
     timings: "زمان ورود و خروج", checkIn: "ورود: ساعت ۱۴:۰۰", checkOut: "خروج: ساعت ۱۲:۰۰ ظهر", askRoom: "امکانات اختصاصی این گروه را از پذیرش بپرسید.",
     imageOpen: "بزرگ‌نمایی تصویر مفهومی", close: "بستن تصویر",
     crumbsHome: "خانه", crumbsRooms: "اتاق‌ها و سوئیت‌ها", related: "گروه‌های دیگر را هم ببینید",
+    sourceCount: (count) => `${new Intl.NumberFormat("fa-IR").format(count)} واحد طبق شناسه‌های منبع؛ موجودی شبانه نیست`, sourceUnknown: "ظرفیت، تخت‌ها، امکانات و موجودی جاری را از پذیرش تأیید کنید.",
   },
   en: {
     listingLead: "Explore Damoon Hotel’s accommodation categories and contact reception to find an option for your plans.",
@@ -25,6 +27,7 @@ const copy = {
     timings: "Check-in and check-out", checkIn: "Check-in: 14:00", checkOut: "Check-out: 12:00 noon", askRoom: "Ask reception which facilities are available in this category.",
     imageOpen: "Enlarge concept image", close: "Close image",
     crumbsHome: "Home", crumbsRooms: "Rooms and suites", related: "Explore other categories",
+    sourceCount: (count) => `${count} source-listed units; not nightly availability`, sourceUnknown: "Confirm capacity, beds, amenities, and current availability with reception.",
   },
   ar: {
     listingLead: "تعرّف على فئات الإقامة في فندق دامون وتواصل مع الاستقبال لاختيار ما يناسب خطتك.",
@@ -37,10 +40,12 @@ const copy = {
     timings: "تسجيل الدخول والمغادرة", checkIn: "تسجيل الدخول: ١٤:٠٠", checkOut: "تسجيل المغادرة: ١٢:٠٠ ظهراً", askRoom: "اسأل الاستقبال عن المرافق المتاحة في هذه الفئة.",
     imageOpen: "تكبير الصورة التصورية", close: "إغلاق الصورة",
     crumbsHome: "الرئيسية", crumbsRooms: "الغرف والأجنحة", related: "استكشف الفئات الأخرى",
+    sourceCount: (count) => `${new Intl.NumberFormat("ar").format(count)} وحدات بحسب المصدر؛ ليس توافراً ليلياً`, sourceUnknown: "يرجى تأكيد السعة والأسرة والمرافق والتوفر الحالي مع الاستقبال.",
   },
 };
 
 function t(locale) { return copy[locale] || copy.fa; }
+function sourceCategoryTitle(item, locale) { return locale === "fa" ? item.label : locale === "en" ? item.titleEn : item.titleAr; }
 function localizedPath(path, locale, routeHref) {
   return routeHref(path, locale);
 }
@@ -55,25 +60,31 @@ function bookingSlot() { return '<div class="accommodation-booking" data-booking
 export function renderAccommodation({ path, page, locale = "fa", site, routeHref, stayHref, escapeHtml }) {
   const ui = t(locale);
   const localizedRooms = accommodationCategories.map(({ slug }) => roomForLocale(slug, locale));
+  const sourceListing = locale === "fa" || locale === "en" || locale === "ar";
+  const verifiedPersianSource = locale === "fa" ? `<section class="accommodation-general" lang="fa" dir="rtl" data-damoon-printed-tariffs><div><h2>مبالغ درج‌شده در نرخ‌نامهٔ چاپی</h2><p>مبالغ به ریال و عین متن منبع هستند؛ نرخ‌نامه از ۱ آبان ۱۴۰۵ تا اطلاع ثانوی اعتبار درج‌شده دارد.</p></div><div><ul>${damoonPrintedTariffs.map((item) => `<li><strong>${escapeHtml(item.label)}</strong>: ${escapeHtml(new Intl.NumberFormat("fa-IR").format(BigInt(item.amountIrr)))} ریال</li>`).join("")}</ul><p class="accommodation-muted">اعمال این مبالغ، شرایط اقامت و شمول مالیات برای فروش آنلاین تأیید نشده است. این اطلاعات برای اطلاع‌رسانی است؛ نرخ و امکان رزرو را پیش از سفر از پذیرش تأیید کنید. رزرو و فروش آنلاین با این مبالغ فعال نیست.</p></div></section>` : "";
   if (path === "/rooms") {
     return `<div class="accommodation-page accommodation-listing" lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
       <header class="accommodation-heading">${breadcrumb(ui.crumbsRooms, locale, routeHref, escapeHtml)}<h1>${escapeHtml(page?.title || ui.crumbsRooms)}</h1><p>${escapeHtml(ui.listingLead)}</p></header>
-      <div class="accommodation-grid">${localizedRooms.map((room, index) => {
-        const href = stayHref(`/rooms/${room.slug}`);
-        const coordinateHref = stayHref(`/contact?room=${encodeURIComponent(room.slug)}`);
-        return `<article class="accommodation-card" data-accommodation-category="${escapeHtml(room.slug)}">
+      <div class="accommodation-grid">${(sourceListing ? damoonPhysicalCategorySummary : accommodationCategories.map((item) => ({ ...item, detailSlug: item.slug }))).map((item, index) => {
+        const detailSlug = item.detailSlug || item.slug;
+        const presentationRoom = roomForLocale(detailSlug, locale);
+        const title = sourceListing ? sourceCategoryTitle(item, locale) : roomForLocale(item.slug, locale).title;
+        const href = stayHref(`/rooms/${detailSlug}`);
+        const coordinateHref = stayHref(`/contact?room=${encodeURIComponent(item.code || item.slug)}`);
+        return `<article class="accommodation-card" data-accommodation-category="${escapeHtml(item.code || item.slug)}" ${sourceListing ? "data-damoon-source-category" : ""}>
           <figure class="accommodation-card__image">
-            <img src="${escapeHtml(room.image)}" alt="" loading="${index ? "lazy" : "eager"}">
+            <img src="${escapeHtml(presentationRoom?.image || "/damoon-front/assets/room-concept-1.webp")}" alt="" loading="${index ? "lazy" : "eager"}">
             <figcaption>${escapeHtml(ui.concept)}</figcaption>
           </figure>
           <div class="accommodation-card__body">
-            <h2 data-accommodation-title>${escapeHtml(room.title)}</h2>
-            <p data-accommodation-description>${escapeHtml(room.description)}</p>
-            <p class="accommodation-card__count" data-accommodation-count>${escapeHtml(ui.categoryCount(room.count))}</p>
-            <div class="accommodation-card__actions"><a class="accommodation-link" href="${escapeHtml(href)}" aria-label="${escapeHtml(`${ui.detail}: ${room.title}`)}">${escapeHtml(ui.detail)} <span aria-hidden="true">↗</span></a><a class="button button--primary accommodation-card__coordinate" href="${escapeHtml(coordinateHref)}" aria-label="${escapeHtml(`${ui.coordinateCategory}: ${room.title}`)}">${escapeHtml(ui.coordinateCategory)}</a><p>${escapeHtml(ui.requestOnly)}</p></div>
+            <h2 data-accommodation-title>${escapeHtml(title)}</h2>
+            <p data-accommodation-description>${escapeHtml(sourceListing ? ui.sourceUnknown : item.description)}</p>
+            <p class="accommodation-card__count" data-accommodation-count>${escapeHtml(sourceListing ? ui.sourceCount(item.count) : ui.categoryCount(item.count))}</p>
+            <div class="accommodation-card__actions"><a class="accommodation-link" href="${escapeHtml(href)}" aria-label="${escapeHtml(`${ui.detail}: ${title}`)}">${escapeHtml(ui.detail)} <span aria-hidden="true">↗</span></a><a class="button button--primary accommodation-card__coordinate" href="${escapeHtml(coordinateHref)}" aria-label="${escapeHtml(`${ui.coordinateCategory}: ${title}`)}">${escapeHtml(ui.coordinateCategory)}</a><p>${escapeHtml(ui.requestOnly)}</p></div>
           </div>
         </article>`;
       }).join("")}</div>
+      ${verifiedPersianSource}
       ${bookingSlot()}
     </div>`;
   }
@@ -82,11 +93,13 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
   if (!room) return "";
   const { slug, image: heroImage } = room;
   const category = accommodationCategories.find((item) => item.slug === slug);
+  const sourceCategories = damoonPhysicalCategorySummary.filter((item) => item.detailSlug === slug);
+  const sourceCategoryDetails = sourceCategories.length ? `<div class="accommodation-card__count" data-accommodation-count><ul>${sourceCategories.map((item) => `<li>${escapeHtml(sourceCategoryTitle(item, locale))}: ${escapeHtml(ui.sourceCount(item.count))}</li>`).join("")}</ul><p>${escapeHtml(ui.sourceUnknown)}</p></div>` : "";
   const roomTours = publishedDamoonTours().filter((tour) =>
     tour.representation !== "CONCEPTUAL_PREVIEW" && tour.roomSlugs.includes(slug));
   const generalAmenities = ui.generalText;
-  return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(category.slug)}"` : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
-    <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true)}<h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${category ? `<p class="accommodation-card__count" data-accommodation-count>${escapeHtml(ui.categoryCount(category.count))}</p><p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
+  return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(category.slug)}"` : ""} ${sourceCategories.length ? "data-damoon-source-category" : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
+    <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true)}<h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${sourceCategoryDetails}${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
     <section class="accommodation-detail__layout" aria-label="${escapeHtml(room.title)}">
       <div class="accommodation-gallery" data-accommodation-gallery>
         <button class="accommodation-gallery__main" type="button" data-accommodation-image="0" aria-label="${escapeHtml(`${ui.imageOpen}: ${room.title}`)}"><img src="${escapeHtml(heroImage)}" alt=""><span>${escapeHtml(ui.concept)}</span></button>
@@ -111,8 +124,8 @@ export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa")
     categories.set(category.slug, category);
   }
   const cards = [
-    ...(root.matches?.("[data-accommodation-category]") ? [root] : []),
-    ...root.querySelectorAll("[data-accommodation-category]"),
+    ...(root.matches?.("[data-accommodation-category]:not([data-damoon-source-category])") ? [root] : []),
+    ...root.querySelectorAll("[data-accommodation-category]:not([data-damoon-source-category])"),
   ];
   for (const card of cards) {
     const category = categories.get(card.dataset.accommodationCategory);

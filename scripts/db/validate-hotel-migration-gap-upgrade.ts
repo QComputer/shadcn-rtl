@@ -44,6 +44,17 @@ const POST_PR192_MIGRATIONS = [
   "20261128120000_hotel_guest_recovery",
   "20261128130000_hotel_damoon_data_import",
 ] as const;
+const SNAPPPAY_MIGRATIONS = [
+  "20261128140000_snapppay_installments",
+  "20261128150000_snapppay_payment_lifecycle",
+] as const;
+const EXPECTED_PENDING_MIGRATIONS = [
+  ...PENDING_MIGRATIONS,
+  ...LATER_MIGRATIONS,
+  ...POST_GAP_MIGRATIONS,
+  ...POST_PR192_MIGRATIONS,
+  ...SNAPPPAY_MIGRATIONS,
+] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;
   const directUrl = process.env.DIRECT_URL;
@@ -85,16 +96,15 @@ async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaP
   const pendingNames = migrationNames.slice(checkpoint + 1);
   assert.deepEqual(lineage.pending, pendingNames, "validated lineage must include every pending migration");
   assert.deepEqual(
-    pendingNames.slice(0, PENDING_MIGRATIONS.length + LATER_MIGRATIONS.length),
-    [...PENDING_MIGRATIONS, ...LATER_MIGRATIONS],
-    "the six production-gap migrations and four historical follow-up migrations must remain ordered",
+    pendingNames,
+    EXPECTED_PENDING_MIGRATIONS,
+    "Hotel and SnappPay migrations must remain complete and in chronological release order",
   );
   assert.deepEqual(
-    pendingNames.slice(PENDING_MIGRATIONS.length + LATER_MIGRATIONS.length),
-    [...POST_GAP_MIGRATIONS, ...POST_PR192_MIGRATIONS],
-    "guest-profile, waitlist, proof, ownership, recovery and Damoon import migrations must remain in release order",
+    lineage.afterPr192,
+    [...POST_PR192_MIGRATIONS, ...SNAPPPAY_MIGRATIONS],
+    "the PR192 lineage must be followed by proof, ownership, recovery, import, and SnappPay migrations",
   );
-  assert.deepEqual(lineage.afterPr192, POST_PR192_MIGRATIONS, "the PR192 lineage must be followed by proof, ownership, recovery and Damoon import");
 
   for (const name of pendingNames) {
     assert.ok(migrationNames.includes(name), `Expected pending migration ${name} is missing from source`);
@@ -240,14 +250,10 @@ async function main(): Promise<void> {
     assert.equal(finalMigrations.length, temporary.migrationNames.length, "ledger must contain exactly one row per migration");
     assert.ok(finalMigrations.every((row) => row.finished && !row.rolledBack), "all ledger rows must be finished and active");
     const completed = new Set(finalMigrations.filter((row) => row.finished && !row.rolledBack).map((row) => row.migration_name));
-    for (const name of PENDING_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
-    for (const name of LATER_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
-    for (const name of POST_PR192_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
+    for (const name of temporary.pendingNames) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     assert.equal(completed.size, temporary.migrationNames.length, "Every source migration must be completed exactly once in the fresh rehearsal ledger");
-    assert.deepEqual(temporary.pendingNames.slice(-2), [
-      "20261128120000_hotel_guest_recovery",
-      "20261128130000_hotel_damoon_data_import",
-    ]);
+    assert.deepEqual(temporary.pendingNames.slice(-POST_PR192_MIGRATIONS.length - SNAPPPAY_MIGRATIONS.length, -SNAPPPAY_MIGRATIONS.length), POST_PR192_MIGRATIONS);
+    assert.deepEqual(temporary.pendingNames.slice(-SNAPPPAY_MIGRATIONS.length), SNAPPPAY_MIGRATIONS);
     assert.equal(await db.hotelGuestRecoveryCredential.count(), 0, "recovery migration must not backfill existing reservations");
     assert.equal(await db.hotelDamoonDataImport.count(), 0, "real-data migration must not import or backfill source rows");
 

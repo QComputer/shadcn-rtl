@@ -127,7 +127,7 @@ jobs:
             if curl --fail --silent 'http://127.0.0.1:3000/api/health?deep=1' > /tmp/runflare-docker-health.json; then break; fi
             sleep 2
           done
-          node -e "const x=require('/tmp/runflare-docker-health.json'); if(x.status!=='ok'||x.checks?.database?.ok!==true) process.exit(1); console.log('container health and PostgreSQL runtime checks passed')"
+          node -e "const assert=require('node:assert/strict'); const x=require('/tmp/runflare-docker-health.json'); assert.equal(x.status,'ok'); assert.equal(x.checks?.database?.ok,true); assert.equal(x.revision,process.env.GITHUB_SHA.slice(0,12)); console.log('container health, PostgreSQL and exact source revision verified')"
           docker exec bazarbaaz-runflare-runtime node -e "const fs=require('node:fs');const assert=require('node:assert/strict');const status=fs.readFileSync('/proc/1/status','utf8');assert.match(status,/^Uid:\\s+1000\\s/m,'application PID 1 runs as node UID 1000');const p='/disk/media/tenants/permission-fixture/uploads/existing.meta.json';assert.equal(fs.readFileSync(p,'utf8'),'existing-metadata');fs.writeFileSync(p,'updated-metadata');console.log('startup repaired root-owned mode-0600 media metadata and application runs as UID 1000')"
           curl --fail --silent --show-error http://127.0.0.1:3000/fa >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:3000/manifest.webmanifest >/dev/null

@@ -27,3 +27,12 @@ test("room type contracts enforce occupancy and localized-content shape", () => 
   assert.throws(() => createRoomTypeSchema.parse({ ...roomType, organizationId: "client-controlled" }));
   assert.throws(() => updateRoomTypeSchema.parse({ localizedContent: { de: "unsupported" } }));
 });
+
+test("operational bed changes validate each row and retain supplied metadata", () => {
+  const beds = [{ kind: "queen", count: 1, widthCm: 160 }, { kind: "single", count: 2 }];
+  assert.deepEqual(updateRoomTypeSchema.parse({ beds }), { beds });
+  assert.deepEqual(updateRoomTypeSchema.parse({ name: "Renamed" }), { name: "Renamed" });
+  for (const invalid of [[], [{ kind: "unknown", count: 1 }], [{ kind: "queen" }], [{ kind: "single", count: 0 }]]) {
+    assert.throws(() => updateRoomTypeSchema.parse({ beds: invalid }));
+  }
+});

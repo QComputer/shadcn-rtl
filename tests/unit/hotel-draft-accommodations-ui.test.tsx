@@ -18,7 +18,7 @@ function promotionForm(locale: string, overrides: Record<string, unknown> = {}) 
     text: promotionLabels(locale),
     cancelLabel: "Cancel",
     temporaryCode: "TMP-7",
-    roomTypes: [{ id: "type-1", name: "Verified room type" }],
+    roomTypes: [{ id: "type-1", name: "Verified room type", maxAdults: 2, maxChildren: 0, maxOccupancy: 2 }],
     loading: false,
     loadError: false,
     roomTypeId: "",
@@ -41,6 +41,7 @@ test("promotion form requires a same-property room type, real room code and expl
   assert.match(markup, /Real physical room code/);
   assert.match(markup, /type="checkbox"[^>]*required=""/);
   assert.match(markup, /OUT OF SERVICE/);
+  assert.match(promotionForm("en", { roomTypeId: "type-1" }), /2 adults, 0 children, 2 guests total/);
   assert.equal(promotionPayload(4, "type-1", "A-101", false), null);
   assert.equal(promotionPayload(4, "", "A-101", true), null);
   assert.deepEqual(promotionPayload(4, "type-1", " A-101 ", true), {

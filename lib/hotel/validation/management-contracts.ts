@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BED_CAPACITY, type BedConfiguration } from "@/lib/hotel/domain/types";
 
 const localizedContent = z
   .object({
@@ -30,7 +31,11 @@ export const createPropertySchema = z
 
 export const updatePropertySchema = z.object(propertyFields).partial().strict();
 
-const beds = z.array(z.record(z.string(), z.unknown())).min(1).max(20);
+const bedKinds = Object.keys(BED_CAPACITY) as BedConfiguration["kind"][];
+export const operationalRoomBedsSchema = z.array(z.looseObject({
+  kind: z.enum(bedKinds),
+  count: z.number().int().safe().min(1),
+})).min(1).max(20);
 const roomTypeFields = {
   name: z.string().trim().min(1).max(200),
   description: z.string().max(4000),
@@ -38,7 +43,7 @@ const roomTypeFields = {
   maxAdults: z.number().int().safe().min(1),
   maxChildren: z.number().int().safe().min(0),
   maxOccupancy: z.number().int().safe().min(1),
-  beds,
+  beds: operationalRoomBedsSchema,
   isActive: z.boolean(),
 };
 
@@ -51,7 +56,7 @@ export const createRoomTypeSchema = z
     maxAdults: roomTypeFields.maxAdults,
     maxChildren: roomTypeFields.maxChildren.optional(),
     maxOccupancy: roomTypeFields.maxOccupancy,
-    beds,
+    beds: roomTypeFields.beds,
   })
   .strict();
 

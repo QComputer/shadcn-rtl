@@ -1,0 +1,184 @@
+{
+  "date": "2026-11-29",
+  "baseline": "448fd64fc8f7f45d52d5f820b0709e4cce03f8e4",
+  "evidence": "GitHub PR state refreshed 2026-11-29 against main 448fd64fc8f7f45d52d5f820b0709e4cce03f8e4. Production and Runflare facts are reported historical evidence unless explicitly marked live-verified; refresh before operational action.",
+  "prs": [
+    {
+      "pr": 195,
+      "title": "Damoon real-data reconciliation staging",
+      "head": "e01bf1541645f2a79e552b8d5ed0e6cf8caf3bbf",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/195"
+    },
+    {
+      "pr": 196,
+      "title": "Hotel reservation recovery",
+      "head": "b728259d45dbe75e0653597a8f0bdff702860af7",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/196"
+    },
+    {
+      "pr": 197,
+      "title": "hotel guest recovery and data staging",
+      "head": "b4a5d6bc2cf583f8ab9922d03eccd8c7f3c64101",
+      "state": "MERGED",
+      "merge": "1a33102e4c2d807daa4356f114f1c6aa17acc1cd",
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/197"
+    },
+    {
+      "pr": 199,
+      "title": "Docker runtime",
+      "head": "d4dc7e21c5af284cbd4257b06b37c6a7b5943763",
+      "state": "MERGED",
+      "merge": "c4edee501c34b41f391aadc4dfa54827abf188a7",
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/199"
+    },
+    {
+      "pr": 200,
+      "title": "Retail tag filtering",
+      "head": "336e0c63f38fba4c77330a1e52dbd9451b1728a3",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/200"
+    },
+    {
+      "pr": 201,
+      "title": "SnappPay foundation",
+      "head": "1987559c2329ecc082d0f9b8891a89ba58c36fe4",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/201"
+    },
+    {
+      "pr": 202,
+      "title": "SnappPay lifecycle stacked on 201",
+      "head": "ebac98598414df69df58628c2033c03c61a5f0ee",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/202"
+    },
+    {
+      "pr": 203,
+      "title": "Theme selector",
+      "head": "936d228c5c9ebfb0ff9b6c27316a02de3b7d150c",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/203"
+    },
+    {
+      "pr": 204,
+      "title": "Credential Vault",
+      "head": "fe533bf8889b888481e83c807e6f994caa181213",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/204"
+    },
+    {
+      "pr": 205,
+      "title": "Damoon actual public catalog",
+      "head": "ea94a45f7c6d9a457c310d280c614378facfb983",
+      "state": "MERGED",
+      "merge": "967acbddc3f796c3034740cf43e964fab3214c8d",
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/205"
+    },
+    {
+      "pr": 206,
+      "title": "Refund workflow",
+      "head": "921afcc505bf0b6e8245ae64af6bdced50ef01da",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/206"
+    },
+    {
+      "pr": 207,
+      "title": "Importer scalar advisory lock",
+      "head": "aef107c3c50048ad07e9d07cb908d042bc277dc0",
+      "state": "MERGED",
+      "merge": "edbda7e3ddd80be09c760ac460ca631a3a38cd63",
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/207"
+    },
+    {
+      "pr": 208,
+      "title": "Return reconciliation",
+      "head": "b4a5ca2cbe234ff0e4f77d6319117c1764ff4c7a",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/208"
+    },
+    {
+      "pr": 209,
+      "title": "Fail CI on stale Damoon public asset bundles",
+      "head": "2fbb963ee81ee21dc725e4233f65c3ebeb5553b1",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/209"
+    },
+    {
+      "pr": 210,
+      "title": "Import source rooms into deterministic draft accommodations",
+      "head": "1563c063017b722fddefdc24972c0b72375072f2",
+      "state": "MERGED",
+      "merge": "448fd64fc8f7f45d52d5f820b0709e4cce03f8e4",
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/210"
+    },
+    {
+      "pr": 211,
+      "title": "Publish distinct Damoon room categories and exact informational tariffs",
+      "head": "7505966f6e4a51b1202155d499132951a5fcb318",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/211",
+      "base": "codex/hotel-damoon-frontend-01"
+    },
+    {
+      "pr": 212,
+      "title": "Surface verified Damoon categories on homepage",
+      "head": "19e34e46340235c741cde186f6cbec3bfb142e49",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/212",
+      "base": "codex/damoon-eight-category-details"
+    },
+    {
+      "pr": 213,
+      "title": "Preserve Damoon guest stay context through VTour",
+      "head": "67e0b867822823ed85a86eb62f4503dfc3967eb8",
+      "state": "OPEN",
+      "merge": null,
+      "url": "https://github.com/QComputer/shadcn-rtl/pull/213",
+      "base": "codex/damoon-homepage-categories"
+    }
+  ],
+  "agent_reported_ci": {
+    "200": [
+      "46237240490",
+      "46237240479"
+    ],
+    "204": [
+      "46253633749",
+      "46253112104"
+    ],
+    "206": "exact head green reported; Vercel suspended, CodeRabbit skipped",
+    "208": "in progress on refreshed head; not accepted"
+  },
+  "combined_candidate": {
+    "head": "dd1435f7e661a16b8b46141977f553042f3c0dff",
+    "tree": "1e0cf7c821e4ad4dfb3314c6165a953f4c09dc64",
+    "state": "separate; not required for Hotel release"
+  },
+  "production_reported": {
+    "database_service": 87429,
+    "app_service": 90895,
+    "migrations_finished": 137,
+    "rolled_back": 4,
+    "unfinished": 0,
+    "source_rooms": 31,
+    "source_tariffs": 8,
+    "assignable_real_rooms": 0,
+    "online_booking": false,
+    "credential_rotation": "DEFERRED_BY_OWNER",
+    "independent_runtime_recheck_required": true
+  }
+}

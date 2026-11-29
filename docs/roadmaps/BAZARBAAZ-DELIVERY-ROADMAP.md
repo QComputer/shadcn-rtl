@@ -1,44 +1,21 @@
-# Bazarbaaz Delivery Roadmap
+# Bazarbaaz Delivery Roadmap — Hotel First
+Updated 2026-11-29 against current main 448fd64fc8f7f45d52d5f820b0709e4cce03f8e4; see Main Agent handoff and exact-head release register. This is the active execution order; do not erase stable historical milestone identities or contracts. Current owner direction supersedes old generic next-phase text. States distinguish implementation, engineering acceptance, merge, deployment, operational acceptance and activation.
 
-Updated: 2026-11-20. Acceptance evidence belongs to the exact source SHA and environment that produced it.
-
-| Order | Milestone | Acceptance gate | Status |
+| Priority | Workstream | Owner | Current boundary / completion |
 |---|---|---|---|
-| 1 | Hotel Damoon Phase 1 owner acceptance | Owner live acceptance, audited Production `HOTEL_BOOKING` state, active tenant/property, and exact-SHA technical acceptance | **`HOTEL_PHASE1_CLOSED`** — see [final closure record](../hotel/HOTEL-PHASE1-FINAL-CLOSURE-2026-11-16.md) |
-| 2 | PR87 safe Hotel capability activation path | Additive, idempotent, tenant-confirmed SUPER_ADMIN operation; preserves existing capabilities and records before/after audit | Merged as `24604ccc939a64a03b948c2a5b9af40586d817c8`; exact-head CI passed |
-| 3 | Post-Hotel identity, membership, OTP and SMS G0 | Separate owner approval to begin G0; fresh audit against the then-current main; no Production mutation | **Eligible to request G0 approval; not approved or started** — see [post-Hotel roadmap](./BAZARBAAZ-POST-HOTEL-P1-IDENTITY-MEMBERSHIP-OTP-SMS-ROADMAP-2026-11-16.md) |
-| 4 | **Guest-First, Identity-Optional Architecture** | Architectural principle `OWNER_APPROVED`; GF0–GF5 workstreams defined; implementation requires separate approval per milestone | **Documentation complete** — see [ADR](../architecture/ADR-GUEST-FIRST-IDENTITY-OPTIONAL.md), [Access Matrix](../identity/GUEST-FIRST-ACCESS-MATRIX.md), [Lifecycle](../identity/GUEST-TO-CUSTOMER-LIFECYCLE.md), [Implementation Plan](../../plans/guest-first-implementation-plan.md) |
+| P0 | Damoon real-data and production consolidation | Main Agent | PR197/199/205/207/210 merged. 31 source identifiers and 8 tariffs were imported earlier; PR210 adds 31 deterministic draft records on the next verified importer run. Confirm post-deploy counts. No inferred capacity/booking; preserve request-only state. |
+| P0 | Hotel frontend/UI/UX diversion | Agent 4 | PR209/211/212/213 are open in a stacked branch chain (local browser acceptance reported); validate exact-head CI and integrate in order. Continue existing Damoon site; source/asset gate, eight category identities, CMS alignment, design system, homepage, room details, authentic logo/photos and VTour, guest UX, mobile and three languages. See Hotel First execution. |
+| P0 | Hotel PMS Professional 1A/1B/1C practical closure | Main Agent with Agent 4 UX | Existing reception operations, groups, dossiers, waitlist etc; verify current flags and code before claiming coverage; accept real room management and request/reception first. No Housekeeping until owner explicit direction. |
+| P1 | Retail stabilization and maintenance | Main Agent releases; Agent 4 handoff | PR200/203 ready per reports; PR204/206/208 migration compatibility and operational acceptance; stop new Retail after PR208. Preserve checkout, payment, catalog/stock/order, existing Restaurant/Cafe and appointment flows. |
+| P1 | Hotel booking readiness | Main Agent | Confirm real capacity, active room/rate types, tax/currency/pricing unit and actual rules, date and inventory semantics, guest controls. Request-only until valid data and authorization; payment/provider gates independent. |
+| P1 | Website & VTour (official phase 5) and PWA (6) | Agent 4 | Active early in owner diversion; original frontend; brand/media signoff, FA/EN/AR, noindex until explicit publish decision, install/performance acceptance. |
+| P1 | Production hygiene | Main Agent | After current delivery rotate deferred DB credential, refresh dependent refs, verify recoverability and retire previous managed app only after cutover proven. No new paid resources. |
+| Deferred | Housekeeping 2, Finance 3, Smart Booking 4, CRM 7, BI 8, AI 9, Commercial 10 | Owner decides sequencing | Do not commence unrelated modules. Existing requirements remain, not falsely marked complete. |
+| Deferred/blocked | SnappPay | Main Agent retains queue | PR201/202 stacked, provider activation disabled pending official contract/Stage. Preserve tenant configurable Aka 11% initial policy. |
+| Deferred | Searchwise, further Retail features, independent AI-media, broad platform expansion | Owner | No new execution without changed priorities. Preserve source and existing functionality. |
 
-Historical PR64 sequencing and its local-only acceptance snapshot are superseded by the merged PR81–PR87 Hotel work and the closure evidence above. They are retained in Git history, not treated as current acceptance.
+## Identity and cross-domain continuity
+Keep existing G0–G9 plan at `BAZARBAAZ-POST-HOTEL-P1-IDENTITY-MEMBERSHIP-OTP-SMS-ROADMAP-2026-11-16.md` and GF0–GF5 plan `../../plans/guest-first-implementation-plan.md`. Do not restart completed slices or use old planned tables as status. Guest cart/checkout, guest request and ownership/recovery already have source and acceptance evidence; reconcile latest Git/PR/production before marking exact subphase. Guest tracking, opt-in account conversion, loyalty consent, cross-domain SSO/PWA remain distinct. No compulsory account for Guest checkout. Appointment remains supported/maintenance; revisit approved requirements later. SEO in service of hotel content, real metadata, multilingual canonical and noindex gates. Use existing B2B/tenant capability and shared media architecture.
 
-## Guest-First Workstream (GF0–GF5)
-
-Parallel to G0–G9, the following Guest-first milestones are defined in `plans/guest-first-implementation-plan.md`:
-
-| Milestone | Name | Priority | Status |
-|---|---|---|---|
-| **GF0** | Guest Cart & Checkout Foundation (SHOP) | P0 | `PLANNED` |
-| **GF1** | Secure Guest Appointment Tracking | P0 (P0-A) | `PLANNED` |
-| **GF2** | Hotel Guest Enquiry Decoupling | P0 (P0-B) | `PLANNED` |
-| **GF3** | Guest-to-CUSTOMER Conversion | P1 | `PLANNED` |
-| **GF4** | CustomerClubMembership & Consent | P1 | `PLANNED` |
-| **GF5** | Cross-Domain SSO & PWA Integration | P2 | `PLANNED` |
-
-**P0 Security Findings:**
-- **P0-A**: Public appointment phone lookup exposes PII → Fixed in GF1
-- **P0-B**: Hotel guest enquiry coupled to operational flag → Fixed in GF2
-
-`OWNER_APPROVED` applies to the architectural principle only. GF0–GF5 execution requires separate owner approval.
-
-## Independent P0 frontend defect
-
-`HOTEL-DAMOON-P0 — Persian/Arabic Text Corruption and Mojibake` is an active dedicated frontend recovery item. Live `damoon-hotel.ir` text is visibly corrupted in Persian while the document is UTF-8 and the configured font is loaded. Source recovery, generated-asset rejection checks, multilingual responsive browser acceptance, and Runflare verification are tracked in [the Damoon P0 recovery record](../hotel/damoon/HOTEL-DAMOON-P0-MOJIBAKE-RECOVERY.md). Keep it separate from Hotel reservation/payment operations and reconcile its final delivery state in the post-GF1 documentation refresh.
-
-## Delivery constraints
-
-- Keep guest accommodation requests distinct from confirmed reservations and payments.
-- Use locked dependencies and ephemeral CI fixtures. Avoid redundant builds and repeated successful CI.
-- Preserve unrelated worktrees/files. Stage only task-owned paths.
-- No Production database, Runflare settings, live booking, payment, SMS or `main` changes without the applicable owner authorization.
-- Keep the UI scoped to necessary workflow behavior; avoid broad redesign and duplicate booking logic.
-- `HOTEL_BOOKING` activation does not approve public reservations, real payments, public content, or SMS. Each remains governed by its existing independent gate.
+## Release sequence
+The Main Agent controls main/deploy/schema. Agent 4 supplies finished PRs. PR200/203 no new migration reported; consider early release. PR204 vault migration+key provisioning; PR206 refund migration; PR208 return migration/shared validator. Refresh all heads and combine against current main in disposable DB before deploy, avoid old exact-list conflicts. SnappPay PR201/202 stay gated, separate combined candidate retained. No new Retail backlog work. All old historical release descriptions older than 30 days are not active handoff material; retain only applicable requirements and provenance, do not rewrite Git history. Update roadmap and status with each material feature.

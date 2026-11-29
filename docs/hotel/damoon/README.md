@@ -1,3 +1,7 @@
+<!-- BB-HOTEL-FIRST-20261129:START -->
+> **Active continuation — 2026-11-29 (owner Hotel First).** Read [Main Agent takeover](../../handoffs/BAZARBAAZ-MAIN-AGENT-HANDOFF-2026-11-29.md), [delivery roadmap](../../roadmaps/BAZARBAAZ-DELIVERY-ROADMAP.md), [Production topology](../../BAZARBAAZ-PRODUCTION-TOPOLOGY-2026-11-29.md) and [Hotel execution](HOTEL-FIRST-EXECUTION-2026-11-29.md). Agent 3 is sole Production release controller in primary checkout; Agent 4 finishes PR208 then Hotel frontend in separate existing payments checkout. Retail maintenance; no new Retail, no Housekeeping. Current source and latest owner decisions override older status/single-checkout/Neon/next-phase instructions below. Preserve valid contracts, latest evidence, and [all manager questionnaires/answers](MANAGER-QUESTIONNAIRE-INTEGRATED.md); do not retain obsolete narrative older than 30 days in active handoffs. Do not erase required decisions, provenance or Git history. Refresh Git/CI/live evidence; never treat this notice as activation authority.
+<!-- BB-HOTEL-FIRST-20261129:END -->
+
 > **CURRENT HANDOFF — 2026-11-26.** Read [current status and decisions](STATUS-AND-DECISIONS.md) and [current roadmap](ROADMAP.md) first. The dated 2026-11-23 documents below remain historical evidence; their obsolete PR145 and pending-maintenance status does not override the newer explicitly authorized demonstration and migration. Existing production data, payment, tenant-isolation and content-approval boundaries remain in force.
 
 <!-- BAZARBAAZ_CURRENT_PRODUCTION_TOPOLOGY_20261123: START -->

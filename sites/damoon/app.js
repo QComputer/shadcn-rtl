@@ -79,14 +79,14 @@ function header(path) {
   const navItems = normalizePath(window.location.pathname) === "/" ? homeNavigation : site.nav;
   const nav = navItems.map(([href, label]) => {
     const active = href === path || (href === "/rooms" && path.startsWith("/rooms/")) || (href === "/attractions" && path.startsWith("/attractions/"));
-    return `<a class="site-nav__link${active ? " is-active" : ""}" href="${routeHref(href)}"${active ? ' aria-current="page"' : ""}>${safeText(label)}</a>`;
+    return `<a class="site-nav__link${active ? " is-active" : ""}" href="${stayHref(href)}"${active ? ' aria-current="page"' : ""}>${safeText(label)}</a>`;
   }).join("");
   const brandLabel = locale === "fa" ? `${site.name}، صفحهٔ اصلی` : `${site.name}, home`;
   const paletteNames = ui.paletteNames || faUI.paletteNames;
   return `<a class="skip-link" href="#main">${safeText(ui.skipToMain)}</a>
     <header class="site-header">
       <div class="site-header__inner">
-        <a class="brand" href="${routeHref("/")}" aria-label="${safeText(brandLabel)}">
+        <a class="brand" href="${stayHref("/")}" aria-label="${safeText(brandLabel)}">
           <span class="brand__mark" aria-hidden="true">${locale === "fa" ? "د" : "D"}</span><span class="brand__text"><strong>${safeText(site.name)}</strong><small>${locale === "fa" ? "هتل و اقامت" : locale === "ar" ? "فندق وإقامة" : "Hotel and accommodation"} · ${safeText(site.city)}</small></span>
         </a>
         <nav class="site-nav" aria-label="${safeText(ui.mainMenu)}">${nav}</nav>

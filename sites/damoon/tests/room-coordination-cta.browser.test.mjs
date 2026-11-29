@@ -135,6 +135,19 @@ test("room cards offer accessible request-only coordination and preserve stay de
       await page.locator("[data-theme-toggle]").click();
       if (locale === "fa") {
         await page.goto(`${base}/fa/rooms/royal-apartment?${query}`, { waitUntil: "domcontentloaded" });
+        const roomsNavigation = new URL(await page.locator('.site-nav a[href*="/rooms"]').getAttribute("href"), base);
+        assert.equal(roomsNavigation.searchParams.get("checkIn"), "2027-05-10", "desktop navigation keeps the selected stay dates");
+        assert.equal(roomsNavigation.searchParams.get("children"), "1", "desktop navigation keeps the selected party");
+        const roomsBreadcrumb = new URL(await page.locator('.accommodation-crumbs a[href*="/rooms"]').getAttribute("href"), base);
+        assert.equal(roomsBreadcrumb.searchParams.get("checkIn"), "2027-05-10", "room breadcrumbs keep the selected stay dates");
+        const brandHome = new URL(await page.locator(".site-header .brand").getAttribute("href"), base);
+        assert.equal(brandHome.searchParams.get("adults"), "2", "the brand home link keeps the selected party");
+        await page.locator("[data-menu-toggle]").click();
+        const mobileRoomsNavigation = new URL(await page.locator('.mobile-menu a[href*="/rooms"]').getAttribute("href"), base);
+        assert.equal(mobileRoomsNavigation.searchParams.get("checkIn"), "2027-05-10", "mobile navigation keeps the selected stay dates");
+        await page.locator('.mobile-menu a[href*="/rooms"]').click();
+        await page.waitForURL(url => url.pathname === "/fa/rooms" && url.searchParams.get("checkIn") === "2027-05-10");
+        await page.goto(`${base}/fa/rooms/royal-apartment?${query}`, { waitUntil: "domcontentloaded" });
         const sourceTourHref = await page.locator('.accommodation-gallery a[href*="/virtual-tour"]').getAttribute("href");
         const tourUrl = new URL(sourceTourHref, base);
         assert.equal(tourUrl.searchParams.get("room"), "royal-apartment", "the general tour link keeps the selected source category");

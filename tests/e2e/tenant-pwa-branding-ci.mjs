@@ -434,11 +434,17 @@ async function retailStorefrontEvidence({ host, path, name, logoPath, screenshot
     await brandLink.waitFor({ state: "visible" });
     const brand = brandLink.locator('img[alt=""]');
     await brand.waitFor({ state: "visible" });
-    await brand.evaluate((element) => element.decode());
+    await page.waitForFunction((expectedLogoPath) => {
+      const image = document.querySelector('header a img[alt=""]');
+      return image?.getAttribute("src")?.includes(expectedLogoPath)
+        && image.complete
+        && image.naturalWidth > 0
+        && image.naturalHeight > 0;
+    }, logoPath, { timeout: 10000 });
     const image = await brand.evaluate((element) => ({ src: element.getAttribute("src"), complete: element.complete, width: element.naturalWidth, height: element.naturalHeight }));
     assert.ok(image.src?.includes(logoPath), `correct tenant logo on Retail storefront: ${image.src}`);
     assert.equal(image.complete, true);
-    assert.ok(image.width > 0 && image.height > 0);
+    assert.ok(image.width > 0 && image.height > 0, `tenant logo must load and decode: ${JSON.stringify(image)}`);
     const navigation = await page.locator('a[href$="/profile"], a[href$="/checkout"]').evaluateAll(links => links.map(link => ({ href: link.href, path: new URL(link.href).pathname })));
     const resolvedNavigation = [];
     for (const link of navigation.filter((link, index, all) => all.findIndex(other => other.path === link.path) === index)) {

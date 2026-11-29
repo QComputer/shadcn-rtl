@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { requireProductionAcknowledgement } from "../../scripts/hotel/damoon-production-import.mjs";
+import { acquireImportLock, requireProductionAcknowledgement } from "../../scripts/hotel/damoon-production-import.mjs";
 import { damoonPhysicalCategorySummary, damoonPrintedTariffs } from "../../sites/damoon/real-accommodation-data.js";
 
 test("production importer requires two explicit acknowledgements and one mode", () => {
@@ -9,6 +9,15 @@ test("production importer requires two explicit acknowledgements and one mode", 
   assert.throws(() => requireProductionAcknowledgement(new Set(["--production", "--import-reviewed-source"])), /Choose --apply or --dry-run/);
   assert.throws(() => requireProductionAcknowledgement(new Set(["--production", "--import-reviewed-source", "--apply", "--dry-run"])), /exactly one/);
   assert.doesNotThrow(() => requireProductionAcknowledgement(new Set(["--production", "--import-reviewed-source", "--apply"])));
+});
+
+test("production import advisory lock selects a Prisma-supported scalar", async () => {
+  let captured;
+  const tx = { $queryRaw: async (query, ...values) => { captured = { query, values }; return [{ result: "locked" }]; } };
+  const result = await acquireImportLock(tx, "org-real", "property-real");
+  assert.deepEqual(result, [{ result: "locked" }]);
+  assert.match(captured.query.join("?"), /SELECT 'locked'::text AS "result" FROM \(SELECT pg_advisory_xact_lock\(hashtext\(\?\)::bigint\)\)/);
+  assert.deepEqual(captured.values, ["damoon-real-import:org-real:property-real"]);
 });
 
 test("public source transcription includes 31 identified units and eight exact IRR amounts", () => {

@@ -1,7 +1,7 @@
 # Deterministic RunFlare Docker-service fallback. Update pinned base only with review.
 FROM node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS base
 
-RUN apt-get update && apt-get install -y --no-install-recommends openssl \
+RUN apt-get update && apt-get install -y --no-install-recommends openssl gosu \
     && rm -rf /var/lib/apt/lists/*
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -37,7 +37,8 @@ COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/public ./public
+COPY docker/runflare-entrypoint.sh /usr/local/bin/runflare-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/runflare-entrypoint.sh
 
-USER node
 EXPOSE 3000
-CMD ["./node_modules/.bin/next", "start"]
+CMD ["/usr/local/bin/runflare-entrypoint.sh", "./node_modules/.bin/next", "start"]

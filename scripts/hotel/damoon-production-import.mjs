@@ -128,7 +128,10 @@ async function run() {
           update: { amountIrr: BigInt(tariff.amount_irr), sourceDigest, sourceSnapshot: tariff },
         });
       }
-      if (draftPlan.toCreate.length > 0) await tx.hotelDraftAccommodation.createMany({ data: draftPlan.toCreate });
+      if (draftPlan.toCreate.length > 0) {
+        const importedAt = new Date();
+        await tx.hotelDraftAccommodation.createMany({ data: draftPlan.toCreate.map((row) => ({ ...row, updatedAt: importedAt })) });
+      }
       return { createdUnits: units.length - existingUnitCodes.size, updatedUnits: existingUnitCodes.size,
         createdTariffs: tariffs.length - existingTariffCodes.size, updatedTariffs: existingTariffCodes.size,
         createdDraftUnits: draftPlan.toCreate.length, preservedDraftUnits: draftPlan.preserved };

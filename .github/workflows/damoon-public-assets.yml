@@ -6,6 +6,10 @@ on:
     paths:
       - '.github/workflows/damoon-public-assets.yml'
       - 'sites/damoon/**'
+      - 'public/damoon-front/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
 
 permissions:
   contents: read
@@ -32,7 +36,7 @@ jobs:
         shell: bash
         run: |
           git add --intent-to-add -- public/damoon-front
-          git diff --name-only --diff-filter=ACMRT -- public/damoon-front > "$RUNNER_TEMP/damoon-generated-files.txt"
+          git diff --name-only -- public/damoon-front > "$RUNNER_TEMP/damoon-generated-files.txt"
           if [[ ! -s "$RUNNER_TEMP/damoon-generated-files.txt" ]]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo 'The generated Damoon bundle matches the checked-in public assets; no artifact upload is needed.' >> "$GITHUB_STEP_SUMMARY"
@@ -40,13 +44,21 @@ jobs:
           fi
 
           artifact_dir="$RUNNER_TEMP/damoon-public-artifact"
-          mkdir -p "$artifact_dir"
+          mkdir -p "$artifact_dir/public/damoon-front"
+          : > "$RUNNER_TEMP/damoon-deleted-files.txt"
           while IFS= read -r file; do
-            install -D "$file" "$artifact_dir/$file"
+            if [[ -f "$file" ]]; then
+              install -D "$file" "$artifact_dir/$file"
+            else
+              echo "$file" >> "$RUNNER_TEMP/damoon-deleted-files.txt"
+            fi
           done < "$RUNNER_TEMP/damoon-generated-files.txt"
+          if [[ -s "$RUNNER_TEMP/damoon-deleted-files.txt" ]]; then
+            cp "$RUNNER_TEMP/damoon-deleted-files.txt" "$artifact_dir/DELETED-PUBLIC-FILES.txt"
+          fi
           (
             cd "$artifact_dir"
-            find public/damoon-front -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+            find public/damoon-front -type f -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt
           )
 
           count="$(wc -l < "$RUNNER_TEMP/damoon-generated-files.txt" | tr -d ' ')"
@@ -65,3 +77,11 @@ jobs:
           path: ${{ runner.temp }}/damoon-public-artifact/
           if-no-files-found: error
           retention-days: 7
+      - name: Reject stale checked-in Damoon public assets
+        if: steps.outputs.outputs.changed == 'true'
+        shell: bash
+        run: |
+          echo 'The checked-in public bundle differs from the source generated from sites/damoon/.'
+          echo 'Regenerate and commit public/damoon-front/ with the source changes before merging.'
+          git diff --stat -- public/damoon-front
+          git diff --exit-code -- public/damoon-front

@@ -26,7 +26,7 @@ for (const f of files) {
 }
 if (!process.argv.includes('--preserve-source-theme-tokens')) await writeFile(join(root,'theme-tokens.css'),paletteStyles());
 await writeFile(join(output,'theme-tokens.css'),paletteStyles());
-if (!directPublic) await cp(join(root,'assets'), join(output,'assets'), { recursive: true });
+await cp(join(root,'assets'), join(output,'assets'), { recursive: true });
 let leafletDist;
 let leafletLicense;
 try {
@@ -55,7 +55,9 @@ for (const route of [...routes,...['fa','en','ar'].flatMap(locale=>routes.map(r=
 const manifest = {};
 await assertCleanDamoonAssets(output);
 async function hashTree(folder, prefix = '') {
-  for (const entry of await readdir(folder,{withFileTypes:true})) {
+  const entries = await readdir(folder,{withFileTypes:true});
+  entries.sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+  for (const entry of entries) {
     if (entry.name === 'release-manifest.json') continue;
     const name = prefix + entry.name;
     if (entry.isDirectory()) await hashTree(join(folder,entry.name),name+'/');

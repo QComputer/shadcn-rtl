@@ -25,6 +25,10 @@ function configuredDevelopmentHost() {
 
 const nextConfig: NextConfig = {
   ...(damoonLocalE2eDistDir ? { distDir: damoonLocalE2eDistDir } : {}),
+  experimental: {
+    cpus: 2,
+    staticGenerationMaxConcurrency: 2,
+  },
   // RunFlare prebuild requires a successful independent exact-SHA CI typecheck.
   // Vercel and ordinary builds always retain Next's built-in TypeScript check.
   typescript: {

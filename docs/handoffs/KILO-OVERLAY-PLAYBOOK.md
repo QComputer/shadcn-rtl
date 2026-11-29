@@ -1,6 +1,6 @@
 # Kilo Code overlay delivery playbook
 
-Version: 1.7 (2026-11-27) — repository delivery standard; includes G3-B1 detached execution, diagnostic CI and owner deployment decisions.
+Version: 1.9 (2026-11-29) — reconciles G3-B2 execution lessons with actual production-container runtime acceptance.
 Scope: BazarBaaz platform, QComputer/shadcn-rtl. Hotel-specific gates below are the current PMS profile, not universal rules for every platform change.
 
 ## 1. Delivery contract
@@ -90,6 +90,14 @@ Merge only after required acceptance and repository rules permit; do not merge d
 
 No production DB migration or mutation, real payment activation, SMS, or production configuration changes without explicit authorization. For schema changes, check the actual deployment/migration behavior before merge: if merge could auto-apply a production migration or start a dependent feature without authorization, resolve the release gate first. Use disposable PostgreSQL for migration tests. Current PMS boundary: stop before any Housekeeping implementation; owner defines intervening phase and explicitly authorizes resumption.
 
+### Deterministic RunFlare builds
+
+The managed Next.js builder observed on service `87432` automatically runs `npm install --force` when no `yarn.lock` exists; it does not honor `pnpm-lock.yaml` or `packageManager`. A repository `prebuild` gate runs only after that automatic install succeeds, so it cannot make the provider's first install deterministic. Before attempting a build fix, inspect provider UI and supported docs for an install-command/package-manager override, record current settings and a reversible recovery procedure, and preserve runtime variables, domains, storage and networking.
+
+If the managed builder exposes no supported way to disable its automatic installer, do not add another manifest/lockfile or weaken dependency/security gates. Prepare a separate Docker-service candidate with a digest-pinned Node base, exact Corepack pnpm version, one `pnpm install --frozen-lockfile`, existing `pnpm run build` gates, and existing `next start` behavior. Build and review that candidate independently; do not switch an existing Production service type, merge it or deploy it without separate authorization and a verified provider-native recovery path. RunFlare documents Dockerfile builds for its Docker service; that does not prove the existing managed Next.js service will use a Dockerfile.
+
+After a provider build configuration change, verify the exact source commit, successful image identity and startup before route/browser acceptance. A failed prebuild is not code regression acceptance. Keep rollback bounded to the last known-good provider image or a documented source-revert build, and re-check the active revision before smoke tests.
+
 Update applicable roadmap/status and active handoff with delivered scope, remaining scope, known blockers and next action in the next functional PR. Do not claim the current PR is merged before merge; reference actual PR/Git history for final evidence. Keep the final Kilo report compact:
 
 ```text
@@ -107,6 +115,8 @@ Next: stop; or exact blocking error with full diagnostics
 This document is the single reusable process reference. AGENTS.md links to it; module docs contain module-specific status, not another full copy of the process. Version and update this document in the next relevant functional PR when a repeated failure or a verified improvement warrants it. Keep protocol changes backward-compatible or explicitly versioned. No separate PR solely for routine bookkeeping. Prefer deterministic script improvements over longer prompts. Track avoidable CI cycles, unnecessary installs and accidental staging qualitatively; optimize actual delivery latency, not the number of steps alone.
 
 ### Change history
+
+- v1.8: For a Docker-service candidate, prove the exact image runs as its configured non-root user against disposable PostgreSQL before deployment. Acceptance includes health and Prisma client runtime, public assets, synthetic guest checkout/payment methods, server-component browser regressions, tenant custom-domain/PWA browser coverage, persistent storage across restart, graceful stop, unchanged migration ledger during startup, and image secret/file-boundary inspection. Keep Docker image building non-publishing unless a separately authorized release explicitly requires otherwise. A hosted build that only assembles an image is not runtime acceptance.
 
 - v1.0: consolidates PR174 (ES2017/BigInt), PR175 (Playwright URL and accessible names), PR176 (workflow paths), PR178 (UTF-8 and blob integrity), PR179/180 (accepted guarded delivery), and 1C-E execution incident (stale session, accidental staging, wrong test runner, unnecessary install).
 
@@ -186,6 +196,9 @@ Not applied to tracked Playbook in this recovery (candidate must remain unchange
 - HOTEL-QA-001 remains OPEN: intermittent empty check-in date in hotel manual reception browser form. PR191 Hotel run 45920832895 attempt 1 failed, pinned baseline 45921366712 passed, attempt 2 on exact candidate passed without edits. Root cause unconfirmed. Keep failure history; separate hotel stabilization work when authorized.
 - Runflare: service and linked Git pages established exact project/service, repo/branch, visible Git commit and active v167 for PR190; direct SHA-to-version mapping owner-confirmed. Do not infer deployment from CLI cached target. PR191 production deployment not independently verified.
 - G3-B2 begins a NEW Kilo session; use same free model. No production flag activation. The public claim HTTP route requires all three explicit auth/progressive/guest-claim gates, a validated domain-bound CUSTOMER session, verified identity and original host-only guest cookie; scope never accepted from client. Discovery is bounded to 20 candidate rows per requested kind and exact core eligibility. Browser tests seed synthetic original-browser cookies and use real NextAuth and claim APIs; issuance alone uses an isolated fixture with no provider contact. Separate public order/appointment record claims from hotel, cross-browser recovery and real SMS readiness.
+
+### TLS fixture proxy boundary (2026-11-29)
+- For synthetic tenant TLS, bind to loopback, require an explicit fixture-host allowlist and matching TLS SNI and Host, and strip client-provided internal and forwarded authority headers before setting trusted host/proto. Test normal and adversarial requests against a local upstream before the expensive image build. Keep browser-only test certificate exceptions out of production, and validate customer-origin and tenant-isolation flows on the exact hosted candidate.
 
 ## G3-B2 execution lessons — v1.7
 

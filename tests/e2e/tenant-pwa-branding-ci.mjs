@@ -19,20 +19,26 @@ import { verifyWorkerAcceptance } from "./pwa-worker-acceptance.mjs";
 const require = createRequire(import.meta.url);
 const prisma = new PrismaClient();
 const localPwaAcceptance = process.env.LOCAL_PWA_ACCEPTANCE === "1";
+const externalRuntime = process.env.PWA_EXTERNAL_RUNTIME === "1";
 const runId = localPwaAcceptance ? process.env.HOTEL_ONBOARDING_RUN_ID : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 const artifactDir = path.resolve(process.env.PWA_BROWSER_ARTIFACTS || process.env.TENANT_PWA_ARTIFACTS || process.env.HOTEL_ONBOARDING_ARTIFACTS || ".tmp/tenant-pwa-ci");
 mkdirSync(artifactDir, { recursive: true });
 const logPath = `${artifactDir}/next-start.log`;
-const port = await reservePort();
+const externalRuntimePort = Number(process.env.PWA_EXTERNAL_RUNTIME_PORT || "3000");
+assert.ok(!externalRuntime || Number.isInteger(externalRuntimePort) && externalRuntimePort > 0 && externalRuntimePort < 65536,
+  "PWA_EXTERNAL_RUNTIME_PORT must be a valid TCP port when testing an external runtime");
+const port = externalRuntime ? externalRuntimePort : await reservePort();
 const hosts = {
-  alpha: "tenant-alpha.pwa-ci.test",
-  beta: "tenant-beta.pwa-ci.test",
-  gamma: "tenant-gamma.pwa-ci.test",
-  inactive: "tenant-inactive.pwa-ci.test",
-  unverified: "tenant-unverified.pwa-ci.test",
-  incomplete: "tenant-incomplete.pwa-ci.test",
-  unknown: "tenant-unknown.pwa-ci.test",
-  broken: "tenant-broken.pwa-ci.test",
+  alpha: "tenant-alpha.pwa-ci.localhost",
+  beta: "tenant-beta.pwa-ci.localhost",
+  gamma: "tenant-gamma.pwa-ci.localhost",
+  delta: "tenant-delta.pwa-ci.localhost",
+  epsilon: "tenant-epsilon.pwa-ci.localhost",
+  inactive: "tenant-inactive.pwa-ci.localhost",
+  unverified: "tenant-unverified.pwa-ci.localhost",
+  incomplete: "tenant-incomplete.pwa-ci.localhost",
+  unknown: "tenant-unknown.pwa-ci.localhost",
+  broken: "tenant-broken.pwa-ci.localhost",
 };
 const organizations = [];
 let server;
@@ -185,7 +191,7 @@ async function manifestFor(host, extraHeaders = {}) {
 async function waitForServer() {
   const healthUrl = `http://127.0.0.1:${port}/manifest.webmanifest`;
   for (let attempt = 0; attempt < 60; attempt += 1) {
-    if (server.exitCode !== null) throw new Error(`Next.js exited with ${server.exitCode}`);
+    if (server && server.exitCode !== null) throw new Error(`Next.js exited with ${server.exitCode}`);
     try {
       const response = await fetch(healthUrl, { signal: AbortSignal.timeout(2_000) });
       if (response.ok) return;
@@ -258,10 +264,14 @@ async function verifySameOriginPathCustomerAccess({ browser, first, second, orig
   const username = `pwa-path-customer-${runId}-${suffix}`.toLowerCase();
   const email = `${username}@example.invalid`;
   const password = randomBytes(24).toString("base64url");
+  const tenantHttpsReady = process.env.PWA_TENANT_HTTPS_PROXY_READY === "1";
+  if (externalRuntime) assert.equal(tenantHttpsReady, true, "production browser acceptance requires the synthetic verified-domain HTTPS proxy");
+  const firstOrigin = `https://${hosts.delta}`;
+  const secondOrigin = `https://${hosts.epsilon}`;
   const user = await prisma.user.create({
     data: { name: username, email, password: await bcrypt.hash(password, 12), role: "CUSTOMER", emailVerified: new Date(), firstName: "Synthetic", lastName: suffix, isActive: true },
   });
-  const context = await browser.newContext();
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     await prisma.emailVerification.create({ data: {
       userId: user.id,
@@ -272,41 +282,124 @@ async function verifySameOriginPathCustomerAccess({ browser, first, second, orig
     } });
     const page = await context.newPage();
     const checks = [];
-    for (const tenant of [first, second]) {
-      const profilePath = `/fa/${tenant.slug}/shop/profile`;
-      const login = new URL("/fa/login", origin);
-      login.searchParams.set("callbackUrl", profilePath);
-      if (tenant === first) {
-        await page.goto(login.toString(), { waitUntil: "domcontentloaded" });
-        await page.locator("#username").fill(username);
-        await page.locator("#password").fill(password);
-        await page.locator('button[type="submit"]').click();
-      } else {
-        await page.goto(new URL(profilePath, origin).toString(), { waitUntil: "domcontentloaded" });
+    if (tenantHttpsReady) {
+      const login = new URL("/fa/login", firstOrigin);
+      login.searchParams.set("callbackUrl", "/fa/shop/profile");
+      await page.goto(login.toString(), { waitUntil: "domcontentloaded" });
+      await page.locator("#username").fill(username);
+      await page.locator("#password").fill(password);
+      await page.locator('button[type="submit"]').click();
+      try {
+        await page.waitForURL((url) => url.origin === firstOrigin && url.pathname === "/fa/shop/profile", { waitUntil: "domcontentloaded", timeout: 15000 });
+      } catch (error) {
+        const diagnostic = await page.evaluate(() => ({
+          url: location.href,
+          title: document.title,
+          text: document.body?.innerText?.slice(0, 1200) ?? "",
+          alerts: [...document.querySelectorAll('[role="alert"], [aria-live]')].map((node) => node.textContent?.trim()).filter(Boolean).slice(0, 8),
+        })).catch(() => ({ url: page.url(), title: "unavailable", text: "", alerts: [] }));
+        throw new Error(`Verified tenant-domain customer login did not reach its own profile: ${JSON.stringify(diagnostic)}; ${String(error?.message || error)}`);
       }
-      await page.waitForURL((url) => url.origin === origin && url.pathname === profilePath, { waitUntil: "domcontentloaded" });
-      await page.getByRole("heading", { name: tenant.name, exact: true }).waitFor();
+      await page.getByRole("heading", { name: first.name, exact: true }).waitFor();
       const ownProfile = await page.evaluate(async () => {
         const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
         return { status: response.status, body: await response.json().catch(() => ({})) };
       });
-      assert.equal(ownProfile.status, 200, "the same-origin customer session remains authenticated");
+      assert.equal(ownProfile.status, 200, "verified tenant-domain customer login creates a session");
       assert.equal(ownProfile.body.id, user.id);
-      assert.equal(ownProfile.body.name, username);
       assert.equal(ownProfile.body.email, email);
-      const publicOrganization = await page.evaluate(async (slug) => {
-        const response = await fetch(`/api/public/organizations/${encodeURIComponent(slug)}`, { cache: "no-store" });
+      checks.push({ slug: first.slug, customerLogin: "PASSED_VERIFIED_TENANT_DOMAIN", authenticatedUserId: ownProfile.body.id });
+
+      const checkoutPath = "/fa/shop/checkout";
+      await page.goto(new URL(checkoutPath, firstOrigin).toString(), { waitUntil: "domcontentloaded" });
+      await page.locator("[data-empty-cart]").waitFor({ state: "visible" });
+      const authenticatedCheckoutBody = await page.locator("body").innerText();
+      assert.doesNotMatch(authenticatedCheckoutBody, /برای ثبت نهایی سفارش در این نسخه وارد حساب شوید/,
+        "authenticated tenant checkout remains available without a mandatory login gate");
+      assert.equal(await page.getByRole("button", { name: "ثبت سفارش", exact: true }).count(), 0,
+        "an empty authenticated cart cannot submit an order");
+      const checkoutSession = await page.evaluate(async () => {
+        const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
         return { status: response.status, body: await response.json().catch(() => ({})) };
-      }, tenant.slug);
-      assert.equal(publicOrganization.status, 200);
-      const organization = publicOrganization.body.organization || publicOrganization.body;
-      assert.equal(organization.slug, tenant.slug);
-      assert.equal(organization.name, tenant.name);
-      checks.push({ slug: tenant.slug, profilePath, renderedOrganization: tenant.name, authenticatedUserId: ownProfile.body.id, customerDtoSafe: !Object.hasOwn(ownProfile.body, "password") });
+      });
+      assert.equal(checkoutSession.status, 200, "the verified tenant customer session survives checkout");
+      assert.equal(checkoutSession.body.id, user.id);
+      checks.push({ slug: first.slug, checkoutPath, authenticatedCheckout: "PASSED", noOrderSubmission: true });
+
+      await page.goto(new URL("/fa/shop/profile", secondOrigin).toString(), { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: second.name, exact: true }).waitFor();
+      const secondTenantText = await page.locator("body").innerText();
+      assert.ok(!secondTenantText.includes(username) && !secondTenantText.includes(email), "the second tenant domain does not expose the first tenant customer's identity");
+      const secondProfile = await page.evaluate(async () => {
+        const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
+        return { status: response.status, body: await response.json().catch(() => ({})) };
+      });
+      assert.equal(secondProfile.status, 401, "a customer session is not shared across tenant domains");
+      for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(secondProfile.body, key), false);
+      checks.push({ slug: second.slug, customerSessionBoundary: "DENIED_CROSS_TENANT", noCustomerDataLeak: true });
+
+      const firstCookies = await context.cookies(firstOrigin);
+      const secondCookies = await context.cookies(secondOrigin);
+      assert.ok(firstCookies.some(({ name }) => /session-token$/i.test(name)), "verified tenant login stores a host-scoped session cookie");
+      assert.ok(!secondCookies.some(({ name }) => /session-token$/i.test(name)), "the second tenant receives no first-tenant session cookie");
     }
-    const cookieMetadata = (await context.cookies(origin)).map(({ name, domain, path, httpOnly, secure, sameSite }) => ({ name, domain, path, httpOnly, secure, sameSite }));
-    assert.ok(cookieMetadata.some(({ name }) => /(?:auth|session)/i.test(name)), "the same-origin profile carries an authentication cookie");
-    return { status: "PASSED", origin, sharedOriginCookieStorage: true, cookieMetadata, checks, note: "Same-origin tenants share browser cookies by design; tenant data resolution was verified against each persisted path organization." };
+    const platformPage = await context.newPage();
+    await platformPage.goto(new URL("/fa/login", origin).toString(), { waitUntil: "domcontentloaded" });
+    await platformPage.locator("#username").fill(username);
+    await platformPage.locator("#password").fill(password);
+    await platformPage.locator('button[type="submit"]').click();
+    await platformPage.getByText("نام کاربری یا رمز عبور اشتباه است", { exact: true }).waitFor({ state: "visible" });
+    const platformSession = await platformPage.evaluate(async () => {
+      const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
+      return { status: response.status, body: await response.json().catch(() => ({})) };
+    });
+    assert.equal(platformSession.status, 401, "untrusted platform-origin customer login is rejected");
+    for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(platformSession.body, key), false);
+    checks.push({ platformOrigin: origin, customerLoginBoundary: "PLATFORM_ORIGIN_DENIED", privateProfile: "UNAUTHENTICATED" });
+
+    const pathAnonymousContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const pathAnonymousPage = await pathAnonymousContext.newPage();
+      for (const tenant of [first, second]) {
+        const profilePath = `/fa/${tenant.slug}/shop/profile`;
+        await pathAnonymousPage.goto(new URL(profilePath, origin).toString(), { waitUntil: "domcontentloaded" });
+        await pathAnonymousPage.getByRole("heading", { name: tenant.name, exact: true }).waitFor();
+        const pathTenantBody = await pathAnonymousPage.locator("body").innerText();
+        assert.ok(!pathTenantBody.includes(username) && !pathTenantBody.includes(email), "path tenant profile does not expose synthetic customer identity");
+        const pathProfile = await pathAnonymousPage.evaluate(async () => {
+          const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
+          return { status: response.status, body: await response.json().catch(() => ({})) };
+        });
+        assert.equal(pathProfile.status, 401, "path-only profile is private without a verified customer domain");
+        for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(pathProfile.body, key), false);
+        checks.push({ slug: tenant.slug, profilePath, privateProfile: "DENIED", noCustomerDataLeak: true });
+      }
+    } finally {
+      await pathAnonymousContext.close();
+    }
+
+    const anonymousContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const anonymousPage = await anonymousContext.newPage();
+      const guestCheckoutPath = `/fa/${first.slug}/shop/checkout`;
+      await anonymousPage.goto(new URL(guestCheckoutPath, origin).toString(), { waitUntil: "domcontentloaded" });
+      await anonymousPage.locator("[data-empty-cart]").waitFor({ state: "visible" });
+      const guestCheckoutBody = await anonymousPage.locator("body").innerText();
+      assert.doesNotMatch(guestCheckoutBody, /برای ثبت نهایی سفارش در این نسخه وارد حساب شوید/,
+        "anonymous guest checkout remains available without a mandatory login gate");
+      assert.equal(await anonymousPage.getByRole("button", { name: "ثبت سفارش", exact: true }).count(), 0,
+        "an empty guest cart cannot submit an order");
+      const anonymousProfile = await anonymousPage.evaluate(async () => {
+        const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
+        return { status: response.status, body: await response.json().catch(() => ({})) };
+      });
+      assert.equal(anonymousProfile.status, 401);
+      for (const key of ["id", "name", "email", "firstName", "lastName"]) assert.equal(Object.hasOwn(anonymousProfile.body, key), false);
+      checks.push({ slug: first.slug, checkoutPath: guestCheckoutPath, guestCheckout: "PASSED", noOrderSubmission: true });
+    } finally {
+      await anonymousContext.close();
+    }
+    return { status: "PASSED", tenantDomainAuthentication: tenantHttpsReady ? "VERIFIED" : "NOT_CONFIGURED_FOR_LOCAL_RUN", firstOrigin, secondOrigin, platformOrigin: origin, checks, note: "The hosted production-container path proves verified-domain sign-in and checkout; platform-only customer login remains denied, cross-tenant data remains isolated, and anonymous guest checkout succeeds." };
   } finally {
     await context.close();
     await prisma.user.deleteMany({ where: { id: user.id, name: username, email } });
@@ -315,16 +408,43 @@ async function verifySameOriginPathCustomerAccess({ browser, first, second, orig
 
 async function retailStorefrontEvidence({ host, path, name, logoPath, screenshot, viewport }) {
   const page = await browser.newPage({ viewport });
+  const browserErrors = [];
+  page.on("pageerror", (error) => browserErrors.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error") browserErrors.push(message.text()); });
   try {
     const response = await page.goto(`http://${host}:${port}${path}`, { waitUntil: "domcontentloaded" });
     assert.equal(response?.status(), 200, `Retail storefront route loads for ${host}${path}`);
-    await page.locator('[data-retail-display-mode="browser"]').waitFor({ state: "visible" });
-    const brand = page.locator(`header img[alt="${name}"]`);
+    try {
+      await page.locator('[data-retail-display-mode="browser"]').waitFor({ state: "visible" });
+    } catch (error) {
+      const diagnostic = {
+        host,
+        requestedPath: path,
+        finalUrl: page.url(),
+        status: response?.status(),
+        title: await page.title().catch(() => ""),
+        body: (await page.locator("body").innerText().catch(() => "")).slice(0, 2000),
+        retailMarkerCount: await page.locator("[data-retail-display-mode]").count().catch(() => -1),
+        browserErrors: browserErrors.slice(0, 20),
+      };
+      writeFileSync(`${artifactDir}/retail-storefront-failure-${host}.json`, JSON.stringify(diagnostic, null, 2));
+      throw new Error(`Modern Retail storefront did not hydrate: ${JSON.stringify(diagnostic)}; ${String(error?.message || error)}`);
+    }
+    const brandLink = page.locator("header").getByRole("link", { name, exact: true });
+    await brandLink.waitFor({ state: "visible" });
+    const brand = brandLink.locator('img[alt=""]');
     await brand.waitFor({ state: "visible" });
+    await page.waitForFunction((expectedLogoPath) => {
+      const image = document.querySelector('header a img[alt=""]');
+      return image?.getAttribute("src")?.includes(expectedLogoPath)
+        && image.complete
+        && image.naturalWidth > 0
+        && image.naturalHeight > 0;
+    }, logoPath, { timeout: 10000 });
     const image = await brand.evaluate((element) => ({ src: element.getAttribute("src"), complete: element.complete, width: element.naturalWidth, height: element.naturalHeight }));
     assert.ok(image.src?.includes(logoPath), `correct tenant logo on Retail storefront: ${image.src}`);
     assert.equal(image.complete, true);
-    assert.ok(image.width > 0 && image.height > 0);
+    assert.ok(image.width > 0 && image.height > 0, `tenant logo must load and decode: ${JSON.stringify(image)}`);
     const navigation = await page.locator('a[href$="/profile"], a[href$="/checkout"]').evaluateAll(links => links.map(link => ({ href: link.href, path: new URL(link.href).pathname })));
     const resolvedNavigation = [];
     for (const link of navigation.filter((link, index, all) => all.findIndex(other => other.path === link.path) === index)) {
@@ -340,8 +460,12 @@ async function retailStorefrontEvidence({ host, path, name, logoPath, screenshot
     assert.ok(navigation.some(link => link.path.endsWith("/checkout")));
     const manifestHref = await page.locator('link[rel="manifest"]').getAttribute("href");
     assert.ok(manifestHref?.includes("pwa-manifest"), `Retail page advertises its tenant manifest: ${manifestHref}`);
-    const mobileNavigation = page.getByRole("navigation", { name: "پیمایش موبایل فروشگاه" });
-    if (viewport.width < 768) await mobileNavigation.waitFor({ state: "visible" });
+    if (viewport.width < 768) {
+      const mobileNavigation = page.locator("nav:visible").filter({ has: page.locator('a[href$="/checkout"]') });
+      await mobileNavigation.first().waitFor({ state: "visible" });
+      assert.ok(await mobileNavigation.locator('a[href$="/profile"]').count(), "mobile tenant navigation retains its profile destination");
+      assert.ok(await mobileNavigation.locator('a[href$="/checkout"]').count(), "mobile tenant navigation retains its checkout destination");
+    }
     await page.screenshot({ path: `${artifactDir}/${screenshot}`, fullPage: true });
     await page.context().setOffline(true);
     await page.getByRole("status").filter({ hasText: "اتصال اینترنت قطع است" }).waitFor({ state: "visible" });
@@ -430,6 +554,7 @@ try {
   });
   const delta = await createTenant({
     suffix: "delta",
+    host: hosts.delta,
     label: "آکا شوز مسیر",
     shortName: "آکا مسیر",
     retailTheme: "FASHION",
@@ -445,6 +570,37 @@ try {
   });
   const epsilon = await createTenant({
     suffix: "epsilon",
+    host: hosts.epsilon,
+    label: "برند آزمایشی مسیر",
+    shortName: "آزمایشی",
+    retailTheme: "ELECTRONICS",
+    logoUrl: `${gammaAssetRoot}/icon-192.png`,
+    assets: {
+      favicon: `${gammaAssetRoot}/icon-192.png`,
+      apple: `${gammaAssetRoot}/apple-180.png`,
+      icon192: `${gammaAssetRoot}/icon-192.png`,
+      icon512: `${gammaAssetRoot}/icon-512.png`,
+      maskable192: `${gammaAssetRoot}/maskable-192.png`,
+      maskable512: `${gammaAssetRoot}/maskable-512.png`,
+    },
+  });
+  const pathAlpha = await createTenant({
+    suffix: "path-alpha",
+    label: "آکا شوز مسیر",
+    shortName: "آکا مسیر",
+    retailTheme: "FASHION",
+    logoUrl: "/brand/tenants/aka-shoes/brand/aka-shoes-logo-square-brand-1024.png",
+    assets: {
+      favicon: "/brand/tenants/aka-shoes/browser/favicon.ico",
+      apple: "/brand/tenants/aka-shoes/pwa/apple-touch-icon-180.png",
+      icon192: "/brand/tenants/aka-shoes/pwa/icon-192x192.png",
+      icon512: "/brand/tenants/aka-shoes/pwa/icon-512x512.png",
+      maskable192: "/brand/tenants/aka-shoes/pwa/maskable-192x192.png",
+      maskable512: "/brand/tenants/aka-shoes/pwa/maskable-512x512.png",
+    },
+  });
+  const pathGamma = await createTenant({
+    suffix: "path-gamma",
     label: "برند آزمایشی مسیر",
     shortName: "آزمایشی",
     retailTheme: "ELECTRONICS",
@@ -465,13 +621,17 @@ try {
   await createTenant({ suffix: "unverified", host: hosts.unverified, verified: false, label: "Unverified", assets: {} });
   await createTenant({ suffix: "incomplete", host: hosts.incomplete, label: "Incomplete", assets: {}, withBranding: false });
 
-  const nextBin = require.resolve("next/dist/bin/next");
   const nextOrigin = `http://localhost:${port}`;
-  server = spawn(process.execPath, [nextBin, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
-    env: { ...process.env, NODE_ENV: "production", PORT: String(port), AUTH_TRUST_HOST: "true", NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET || randomBytes(32).toString("hex"), NEXTAUTH_URL: nextOrigin, NEXT_PUBLIC_APP_URL: nextOrigin },
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
+  if (externalRuntime) {
+    writeFileSync(logPath, "External production container runtime; logs are collected by the caller.\n");
+  } else {
+    const nextBin = require.resolve("next/dist/bin/next");
+    server = spawn(process.execPath, [nextBin, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+      env: { ...process.env, NODE_ENV: "production", PORT: String(port), AUTH_TRUST_HOST: "true", NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET || randomBytes(32).toString("hex"), NEXTAUTH_URL: nextOrigin, NEXT_PUBLIC_APP_URL: nextOrigin },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+  }
   const databaseUrlForRedaction = process.env.DATABASE_URL || "";
   const databasePasswordForRedaction = databaseUrlForRedaction ? new URL(databaseUrlForRedaction).password : "";
   const safeLogChunk = (chunk) => {
@@ -480,18 +640,17 @@ try {
     if (databasePasswordForRedaction) text = text.replaceAll(databasePasswordForRedaction, "<redacted>");
     return text;
   };
-  server.stdout.on("data", (chunk) => appendFileSync(logPath, safeLogChunk(chunk)));
-  server.stderr.on("data", (chunk) => appendFileSync(logPath, safeLogChunk(chunk)));
+  server?.stdout.on("data", (chunk) => appendFileSync(logPath, safeLogChunk(chunk)));
+  server?.stderr.on("data", (chunk) => appendFileSync(logPath, safeLogChunk(chunk)));
   await waitForServer();
 
   const chromeExecutable = process.env.CHROME_EXECUTABLE_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || process.env.CHROME_EXECUTABLE || process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
-  const insecureFixtureOrigins = [...Object.values(hosts).map((host) => `http://${host}:${port}`), `http://localhost:${port}`].join(",");
   const launchOptions = {
     headless: process.env.PWA_HEADED !== "1",
     ...(existsSync(chromeExecutable) ? { executablePath: chromeExecutable } : {}),
-    args: ["--no-proxy-server", "--host-resolver-rules=MAP *.pwa-ci.test 127.0.0.1, EXCLUDE localhost", `--unsafely-treat-insecure-origin-as-secure=${insecureFixtureOrigins}`],
+    args: ["--no-proxy-server", ...(process.env.PWA_TENANT_HTTPS_PROXY_READY === "1" ? ["--ignore-certificate-errors"] : [])],
   };
-  if (localPwaAcceptance && process.env.PWA_HEADED === "1") {
+  if (process.env.PWA_HEADED === "1") {
     nativeProfileDirectory = path.resolve(os.tmpdir(), `bb-pwa-r6-${runId}`);
     assert.equal(existsSync(nativeProfileDirectory), false, "native install testing requires a fresh task-only Chrome profile");
     const context = await chromium.launchPersistentContext(nativeProfileDirectory, launchOptions);
@@ -534,10 +693,18 @@ try {
   assert.equal((await manifestFor(hosts.gamma)).manifest.name, "برند آزمایشی سوم", "branding refresh does not contaminate the other tenant");
   await prisma.organizationBranding.update({ where: { organizationId: alpha.id }, data: { displayName: "آکا شوز" } });
   assert.equal((await manifestFor(hosts.alpha)).manifest.name, "آکا شوز", "restored synthetic branding is immediately served");
+  // A verified domain is canonical; path-only tenants below have no domain.
+  for (const [tenant, host] of process.env.PWA_TENANT_HTTPS_PROXY_READY === "1" ? [[delta, hosts.delta], [epsilon, hosts.epsilon]] : []) {
+    const page = await browser.newPage({ ignoreHTTPSErrors: true });
+    try {
+      await page.goto(`http://localhost:${port}/fa/${tenant.slug}/shop`, { waitUntil: "domcontentloaded" });
+      assert.equal(new URL(page.url()).origin, `https://${host}`, "verified tenant path redirects to its canonical HTTPS origin");
+    } finally { await page.close(); }
+  }
   const pathManifests = [];
   for (const tenant of [
-    { org: delta, logoPath: "aka-shoes/brand/aka-shoes-logo-square-brand-1024.png", expectedName: "آکا شوز مسیر" },
-    { org: epsilon, logoPath: "__pwa-ci-generic/icon-192.png", expectedName: "برند آزمایشی مسیر" },
+    { org: pathAlpha, logoPath: "aka-shoes/brand/aka-shoes-logo-square-brand-1024.png", expectedName: "آکا شوز مسیر" },
+    { org: pathGamma, logoPath: "__pwa-ci-generic/icon-192.png", expectedName: "برند آزمایشی مسیر" },
   ]) {
     const response = await responseFor("localhost", `/api/public/v1/organizations/${encodeURIComponent(tenant.org.slug)}/pwa-manifest?locale=fa&entry=retail`);
     assert.equal(response?.status, 200, `tenant path manifest resolves for ${tenant.expectedName}`);
@@ -696,8 +863,8 @@ try {
   nativeInstallEvidence.push(await verifyNativeInstall({ browser, origin: `http://${hosts.alpha}:${port}`, manifest: alphaManifest, startPath: alphaManifest.start_url, artifactDir, label: "alpha-custom-host" }));
   nativeInstallEvidence.push(await verifyNativeInstall({ browser, origin: `http://${hosts.gamma}:${port}`, manifest: gammaResult.manifest, startPath: gammaResult.manifest.start_url, artifactDir, label: "gamma-custom-host" }));
   const platformPathOrigin = `http://localhost:${port}`;
-  const alphaPathManifest = pathManifests.find(({ slug }) => slug === delta.slug)?.manifest;
-  const gammaPathManifest = pathManifests.find(({ slug }) => slug === epsilon.slug)?.manifest;
+  const alphaPathManifest = pathManifests.find(({ slug }) => slug === pathAlpha.slug)?.manifest;
+  const gammaPathManifest = pathManifests.find(({ slug }) => slug === pathGamma.slug)?.manifest;
   assert.ok(alphaPathManifest && gammaPathManifest, "two persisted tenant path manifests are required for same-origin installation");
   assert.notEqual(alphaPathManifest.id, gammaPathManifest.id, "path tenants must have distinct install identities");
   assert.notEqual(alphaPathManifest.scope, gammaPathManifest.scope, "path tenants must have distinct app scopes");
@@ -712,7 +879,7 @@ try {
     assert.deepEqual(pathApps[0].coexistingManifestIds.filter((id) => id.startsWith(platformPathOrigin)), [pathApps[0].manifestId], "the first same-origin install is registered under its own identity");
     assert.deepEqual(pathApps[1].coexistingManifestIds.filter((id) => id.startsWith(platformPathOrigin)).sort(), pathApps.map(({ manifestId }) => manifestId).sort(), "the second same-origin install coexists with the first under a distinct identity");
   }
-  assert.ok(nativeInstallEvidence.every(({ status }) => status !== "APPLICATION_ASSERTION_FAILED" && status !== "INSTALL_FAILED"), "supported native installations must pass application assertions");
+  assert.ok(nativeInstallEvidence.every(({ status, offlineReconnect, appShutdown }) => status === "INSTALLED_AND_LAUNCHED_STANDALONE" && offlineReconnect === "PASSED" && appShutdown === "PASSED"), "every native installation and offline reconnect must be verified");
 
   const faviconEvidence = [];
   for (const [host, expectedSegment] of [[hosts.alpha, "aka-shoes"], [hosts.beta, "restaurant-13"]]) {

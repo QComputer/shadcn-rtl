@@ -38,7 +38,8 @@ COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/public ./public
 COPY docker/runflare-entrypoint.sh /usr/local/bin/runflare-entrypoint.sh
-RUN chmod 0755 /usr/local/bin/runflare-entrypoint.sh
+COPY docker/runflare-database-url.mjs /usr/local/bin/runflare-database-url.mjs
+RUN chmod 0755 /usr/local/bin/runflare-entrypoint.sh /usr/local/bin/runflare-database-url.mjs
 
 EXPOSE 3000
 CMD ["/usr/local/bin/runflare-entrypoint.sh", "./node_modules/.bin/next", "start"]

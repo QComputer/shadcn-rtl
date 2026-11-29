@@ -7,6 +7,8 @@ on:
       - Dockerfile
       - .dockerignore
       - .github/workflows/runflare-docker-build.yml
+      - docker/runflare-entrypoint.sh
+      - docker/runflare-database-url.mjs
       - package.json
       - pnpm-lock.yaml
       - next.config.ts
@@ -75,6 +77,8 @@ jobs:
           node scripts/e2e/seed-button-variants-rsc-fixtures.mjs seed
       - name: Verify isolated HTTPS proxy boundaries
         run: node --test tests/e2e/tenant-pwa-https-proxy.test.mjs
+      - name: Verify RunFlare PostgreSQL URL construction
+        run: node --test tests/unit/runflare-database-url.test.mjs
       - name: Build the deterministic container without publishing
         run: >-
           docker buildx build --load --tag bazarbaaz-runflare-ci:${GITHUB_SHA}
@@ -103,7 +107,9 @@ jobs:
             --mount source=bazarbaaz-runflare-runtime-storage,target=/disk \
             --env NODE_ENV=production \
             --env DATABASE_RUNTIME_ADAPTER \
-            --env DATABASE_URL --env DIRECT_URL \
+            --env PGHOST=127.0.0.1 --env PGPORT=5432 \
+            --env PGDATABASE=bazarbaaz_tenant_pwa_ci --env PGUSER=tenant_pwa_ci \
+            --env PGPASSWORD=tenant_pwa_ci_only \
             --env NEXTAUTH_SECRET --env AUTH_TRUST_HOST \
             --env "CUSTOM_DOMAIN_RESOLVER_SECRET=$testInternalSecret" \
             --env NEXT_PUBLIC_APP_URL --env NEXT_PUBLIC_DEPLOYED_APP_URL \

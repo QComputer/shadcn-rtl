@@ -112,6 +112,27 @@ test("room cards offer accessible request-only coordination and preserve stay de
       assert.equal(await page.locator(".accommodation-detail").getAttribute("data-accommodation-category"), "vip", `${locale} keeps the established VIP detail URL mapped to the VIP source category`);
       await page.goto(`${base}/${locale}/rooms/double`, { waitUntil: "domcontentloaded" });
       assert.equal(await page.locator(".accommodation-detail").getAttribute("data-accommodation-category"), "double", `${locale} keeps the established double detail URL mapped to double`);
+      await page.goto(`${base}/${locale}/?${query}`, { waitUntil: "domcontentloaded" });
+      const homeCategories = page.locator(".home-source-room");
+      assert.equal(await homeCategories.count(), 8, `${locale} homepage links to each verified source category`);
+      for (let index = 0; index < categories.length; index += 1) {
+        const card = homeCategories.nth(index);
+        assert.equal(await card.getAttribute("data-home-category"), categories[index], `${locale} homepage category identity is source-backed`);
+        assert.equal(new URL(await card.getAttribute("href"), base).pathname, `/${locale}/rooms/${detailRoutes[index]}`, `${locale} homepage card opens its own detail page`);
+        assert.ok(normalizeDigits(await card.innerText()).includes(String(counts[index])), `${locale} homepage card shows the correct non-availability count`);
+        assert.match(await card.locator(".home-source-room__concept").innerText(), /concept|مفهوم|تصوري/iu, `${locale} homepage discloses conceptual artwork`);
+      }
+      for (const width of [360, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${locale} homepage has no horizontal overflow at ${width}px`);
+        const firstHomeCategory = await homeCategories.first().boundingBox();
+        assert.ok(firstHomeCategory && firstHomeCategory.width >= 44 && firstHomeCategory.height >= 44, `${locale} category card remains a usable link at ${width}px`);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      const cardSurface = await homeCategories.first().evaluate((element) => getComputedStyle(element).backgroundColor);
+      await page.locator("[data-theme-toggle]").click();
+      assert.notEqual(await homeCategories.first().evaluate((element) => getComputedStyle(element).backgroundColor), cardSurface, `${locale} category cards adapt to dark theme`);
+      await page.locator("[data-theme-toggle]").click();
     }
     for (const failure of [
       { status: 503, contentType: "application/json", body: JSON.stringify({ error: "WEBSITE_DISABLED", message: "Not published" }) },

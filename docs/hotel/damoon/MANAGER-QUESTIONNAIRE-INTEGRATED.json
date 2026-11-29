@@ -1,0 +1,2737 @@
+{
+  "version": "1.0",
+  "date": "2026-11-29",
+  "base": "edbda7e3ddd80be09c760ac460ca631a3a38cd63",
+  "status": "PARTIAL_RECONCILIATION_NOT_COMPLETE_VERBATIM_TRANSCRIPT",
+  "sources": {
+    "MGR-2026-11-28": {
+      "archive": "Damoon_Manager_Questionnaire_FA_RTL_No360.zip",
+      "sha256": "d45c62eafd3abea7ee0c0a2590d0aeb77403a6797d947b4ae1f6467a713c668d",
+      "form_date": "1405-09-01 printed",
+      "image_capture_date": "2026-11-28 filenames",
+      "private_originals": [
+        {
+          "file": "IMG_20261128_063627.jpg",
+          "sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+          "bytes": 2325687
+        },
+        {
+          "file": "IMG_20261128_063656.jpg",
+          "sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+          "bytes": 2262953
+        },
+        {
+          "file": "IMG_20261128_063718.jpg",
+          "sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+          "bytes": 2169649
+        },
+        {
+          "file": "IMG_20261128_063755.jpg",
+          "sha256": "6150a4c89c14e8278c31d819c3736b3c4fac6bac9377c2cff9621bc73846db9f",
+          "bytes": 2639574
+        },
+        {
+          "file": "IMG_20261128_063827.jpg",
+          "sha256": "c2718a38ea28889cbb31c912fd218adde7099078adbf85c6fd74a7f72c944b0d",
+          "bytes": 2887089
+        },
+        {
+          "file": "IMG_20261128_063848.jpg",
+          "sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+          "bytes": 1939247
+        },
+        {
+          "file": "IMG_20261128_063942.jpg",
+          "sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+          "bytes": 1659940
+        },
+        {
+          "file": "IMG_20261128_064402.jpg",
+          "sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+          "bytes": 637815
+        },
+        {
+          "file": "IMG_20261128_064427.jpg",
+          "sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+          "bytes": 583076
+        },
+        {
+          "file": "IMG_20261128_064505.jpg",
+          "sha256": "a75746cdeb35152100471cfa62bfe7c39138b27ba5affd8ddbde6bf74c875d04",
+          "bytes": 589330
+        },
+        {
+          "file": "IMG_20261128_064517.jpg",
+          "sha256": "c46cf5a837ffd2752d1d1ce9cde0dce483e11fe2c0b967589e6c0af3ac00cf9e",
+          "bytes": 760778
+        }
+      ]
+    },
+    "BRAND-2026-10-10": {
+      "old_coverage": "docs/hotel/damoon/QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md",
+      "audit": "docs/hotel/damoon/SOURCE-QUESTIONNAIRE-POLICY-AUDIT-2026-11-10.md",
+      "typed_md_sha256": "c8eac14c2b3bc5c33fe43883664a37f563ddefec5e50818597077eb16d862d3d",
+      "completed_pdf_sha256": "642d649ed2569e2a4610cb1735ed310527c900856d9b95fc32cb0805f34f66e3",
+      "originals_available_in_this_package": false,
+      "also_recover": [
+        "damoon-hotel-brand-seo-questionnaire-fa.pdf",
+        "damoon-questionnaire-filled-fa.pdf",
+        "Damoon-Questionnaire-Typed-Updated-2026-10-10.pdf",
+        "Damoon-Questionnaire-Typed-Updated-2026-10-10.md",
+        "Damoon_Hotel_Management_Questionnaire_v2.pdf",
+        "Damoon_Hotel_Master_Data_v2.pdf",
+        "قوانین کنسلی هتل.pdf"
+      ]
+    }
+  },
+  "questions": [
+    {
+      "id": "BRAND-Q01",
+      "question": "Official Persian name",
+      "answer_summary": "نام فارسی هتل دامون از مدارک جاری تأیید شده؛ متن پاسخ قدیمی در دسترس نیست.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q01 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q01"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q02",
+      "question": "Common name",
+      "answer_summary": "نام رایج دامون؛ متن دقیق پاسخ قدیمی در دسترس نیست.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q02 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q01"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q03",
+      "question": "English name",
+      "answer_summary": "Damoon Hotel در پرسشنامه جدید تأیید شده؛ متن قدیمی در دسترس نیست.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q03 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q01"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q04",
+      "question": "Establishment type",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q04 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q05"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q05",
+      "question": "Official rating",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q05 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q05"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q06",
+      "question": "Establishment year",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q06 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q06"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q07",
+      "question": "Renovation year",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q07 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q06"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q08",
+      "question": "Building floors",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q08 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q06"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q09",
+      "question": "Room and suite count",
+      "answer_summary": "جمع ۳۱ واحد (۲۰ اتاق و ۱۱ سوئیت) در تصمیم‌های بعدی تأیید شد؛ مبنای ۵ دسته ۲۳ نوامبر محتوایی بود و به‌وسیله ۸ دسته واقعی ۲۸ نوامبر جایگزین شد. مقدار دقیق تاریخی پاسخ باید از اصل نقل شود.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q09 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q08",
+        "MGR26-Q16",
+        "MGR26-Q18"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q10",
+      "question": "Official address",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q10 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q02",
+        "MGR26-Q57"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q11",
+      "question": "Reception and messaging contacts",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q11 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q03",
+        "MGR26-Q57"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q12",
+      "question": "Social media",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q12 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q03",
+        "MGR26-Q04",
+        "MGR26-Q57"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q13",
+      "question": "One-sentence introduction",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q13 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q55"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q14",
+      "question": "Desired brand associations",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q14 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q15",
+      "question": "Brand personality",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q15 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q16",
+      "question": "Three brand descriptors",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q16 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q17",
+      "question": "Undesired associations",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q17 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q18",
+      "question": "Origin story",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q18 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q06",
+        "MGR26-Q55"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q19",
+      "question": "Name meaning",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q19 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q06",
+        "MGR26-Q55"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q20",
+      "question": "Building history and area",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q20 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q06",
+        "MGR26-Q55"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q21",
+      "question": "Previous hotel name",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q21 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q06"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q22",
+      "question": "Current guest groups",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q22 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q23",
+      "question": "Ideal guest profile",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q23 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q24",
+      "question": "Desired future guest groups",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q24 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q25",
+      "question": "Guest mix",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q25 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q26",
+      "question": "Reason for choosing hotel",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q26 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q27",
+      "question": "Strengths and room features",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q27 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q28",
+      "question": "Weaknesses",
+      "answer_summary": "طبق ممیزی ۱۰ نوامبر، سؤال ۲۸ بدون پاسخ است.",
+      "answer_kind": "UNANSWERED_REPORTED",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q28 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "PRESERVE_UNANSWERED"
+    },
+    {
+      "id": "BRAND-Q29",
+      "question": "Guest praise",
+      "answer_summary": "ممیزی ۱۰ نوامبر: رونویسی ۱۰ اکتبر محیط آرام، گرم و صمیمی، نزدیکی مراکز درمانی و امکانات را ذکر می‌کند؛ خلاصه اسکن اولیه کیفیت اقامت و برخورد کارکنان را خوانده؛ بخش‌هایی قطعی نیستند.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q29 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q30",
+      "question": "Guest complaints",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q30 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q31",
+      "question": "Competitive difference",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q31 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q32",
+      "question": "Competitors",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q32 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q33",
+      "question": "Relative positioning",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q33 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q34",
+      "question": "Desired market position",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q34 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q35",
+      "question": "Room categories and inventory",
+      "answer_summary": "دسته‌بندی تاریخی متعارض؛ مبنای واقعی جاری از پرسشنامه جدید و PR205 خوانده شود.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q35 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q08",
+        "MGR26-Q16",
+        "MGR26-Q17",
+        "MGR26-Q18",
+        "MGR26-Q19",
+        "MGR26-Q21",
+        "MGR26-Q22",
+        "MGR26-Q27"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q36",
+      "question": "Room facilities",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q36 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q14",
+        "MGR26-Q17",
+        "MGR26-Q19",
+        "MGR26-Q20",
+        "MGR26-Q22",
+        "MGR26-Q58"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q37",
+      "question": "Public facilities",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q37 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q11",
+        "MGR26-Q12",
+        "MGR26-Q13",
+        "MGR26-Q15",
+        "MGR26-Q20",
+        "MGR26-Q58"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q38",
+      "question": "Breakfast",
+      "answer_summary": "تصمیم ۲۰ نوامبر: سالن فعال و صبحانه رایگان برای مهمان؛ این تصمیم جدید است و نقل اصل پاسخ قدیمی نیست.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q38 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q10",
+        "MGR26-Q23",
+        "MGR26-Q58"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q39",
+      "question": "Parking",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q39 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q12",
+        "MGR26-Q58"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q40",
+      "question": "Check-in and check-out",
+      "answer_summary": "تصمیم مالک ۱۷ نوامبر و پرسشنامه جدید: ورود ۱۴ و خروج ۱۲؛ نه نقل عین پاسخ قدیمی.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q40 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q09",
+        "MGR26-Q14",
+        "MGR26-Q27",
+        "MGR26-Q58"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q41",
+      "question": "Arrival feeling",
+      "answer_summary": "ممیزی/دفتر پوشش: حس آرامش و خوشامدگویی، خوانش دقیق نیازمند اصل.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q41 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q52"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q42",
+      "question": "Departure impression",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q42 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q43",
+      "question": "Desired guest feeling",
+      "answer_summary": "ممیزی/دفتر پوشش: حس آرام، گرم و خانه دوم؛ عبارت دقیق نیازمند اصل.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q43 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q52"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q44",
+      "question": "Staff role in brand",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q44 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q45",
+      "question": "Website style",
+      "answer_summary": "جهت طراحی جدید: گرم، دوستانه، ایرانی، ساده؛ نقل پاسخ تاریخی نیست.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q45 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q52",
+        "MGR26-Q62"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q46",
+      "question": "Website experience",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q46 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q62"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q47",
+      "question": "Brand colors",
+      "answer_summary": "جهت جدید مالک: چوب گرم، سبز طبیعی، نارنجی ملایم؛ رنگ چهارم تاریخی نامشخص.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q47 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q52"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q48",
+      "question": "Colors to avoid",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q48 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q52"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q49",
+      "question": "Existing logo",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q49 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q51"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q50",
+      "question": "Reference websites",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q50 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q51",
+      "question": "Brand tone",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q51 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q55"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q52",
+      "question": "Guest address form",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q52 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q53",
+      "question": "Possible slogan",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q53 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q55"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q54",
+      "question": "Advertising exclusions",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q54 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q55",
+      "question": "Website priorities",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q55 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q62",
+        "MGR26-Q64"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q56",
+      "question": "Website success",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q56 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q64"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q57",
+      "question": "Direct booking share goal",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q57 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q58",
+      "question": "Search phrases",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q58 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q66"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q59",
+      "question": "Priority search phrase",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q59 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q66"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q60",
+      "question": "Target markets",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q60 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q66"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q61",
+      "question": "Foreign guest languages",
+      "answer_summary": "دفتر پوشش: فارسی اولویت، انگلیسی سپس عربی برای بازبینی؛ متن اصلی را بازیابی کنید.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q61 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q56"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q62",
+      "question": "Location advantage",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q62 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q02",
+        "MGR26-Q57",
+        "MGR26-Q59"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q63",
+      "question": "Nearby places",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q63 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q02",
+        "MGR26-Q57",
+        "MGR26-Q59"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q64",
+      "question": "Location-based guest reasons",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q64 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q59"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q65",
+      "question": "Direct website booking",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q65 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q24",
+        "MGR26-Q28",
+        "MGR26-Q29",
+        "MGR26-Q31",
+        "MGR26-Q32",
+        "MGR26-Q33",
+        "MGR26-Q37",
+        "MGR26-Q38",
+        "MGR26-Q39",
+        "MGR26-Q40",
+        "MGR26-Q61",
+        "MGR26-Q65"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q66",
+      "question": "Online payment",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q66 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q23",
+        "MGR26-Q24",
+        "MGR26-Q35",
+        "MGR26-Q41",
+        "MGR26-Q42",
+        "MGR26-Q45",
+        "MGR26-Q46",
+        "MGR26-Q47",
+        "MGR26-Q48",
+        "MGR26-Q49",
+        "MGR26-Q50"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q67",
+      "question": "Direct booking benefits",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q67 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q25",
+        "MGR26-Q26",
+        "MGR26-Q31",
+        "MGR26-Q32",
+        "MGR26-Q33",
+        "MGR26-Q35",
+        "MGR26-Q46"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q68",
+      "question": "360 tour areas",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q68 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q53"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q69",
+      "question": "Pre-booking room view",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q69 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q53"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q70",
+      "question": "Spaces excluded from tour",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q70 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q54"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q71",
+      "question": "New photography",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q71 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q51",
+        "MGR26-Q53"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q72",
+      "question": "Outdated photos",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q72 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q53"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q73",
+      "question": "Introductory video",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q73 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q53"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q74",
+      "question": "Management content",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q74 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q07",
+        "MGR26-Q30",
+        "MGR26-Q43",
+        "MGR26-Q44",
+        "MGR26-Q55"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q75",
+      "question": "Customer reviews",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q75 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q60"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q76",
+      "question": "Requesting reviews",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q76 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q60"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q77",
+      "question": "Official review replies",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q77 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q60"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q78",
+      "question": "Loyalty program",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q78 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q61",
+        "MGR26-Q63"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q79",
+      "question": "Loyalty benefits",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q79 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q26",
+        "MGR26-Q63"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q80",
+      "question": "Organization contracts",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q80 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q25",
+        "MGR26-Q26",
+        "MGR26-Q29",
+        "MGR26-Q37",
+        "MGR26-Q39"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q81",
+      "question": "Corporate guest priority",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q81 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q25"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q82",
+      "question": "Corporate target groups",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q82 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q83",
+      "question": "Excluded site content",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q83 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q14",
+        "MGR26-Q54",
+        "MGR26-Q66"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q84",
+      "question": "Claims not to exaggerate",
+      "answer_summary": "دفتر پوشش: پرهیز از اغراق و ادعاهای تأییدنشده؛ عین پاسخ در دسترس نیست.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q84 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q85",
+      "question": "Management review topics",
+      "answer_summary": "دفتر پوشش: تأیید محتوا توسط مدیریت؛ ماتریس دقیق در دسترس نیست.",
+      "answer_kind": "SOURCE_SUMMARY_ONLY",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q85 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q07",
+        "MGR26-Q30",
+        "MGR26-Q34",
+        "MGR26-Q36",
+        "MGR26-Q38",
+        "MGR26-Q40",
+        "MGR26-Q44",
+        "MGR26-Q55",
+        "MGR26-Q56",
+        "MGR26-Q66"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q86",
+      "question": "Development plans",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q86 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q87",
+      "question": "Future market position",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q87 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q88",
+      "question": "Desired additions",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q88 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [
+        "MGR26-Q65"
+      ],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q89",
+      "question": "Management choice reason",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "SOURCE_UNAVAILABLE_IN_PACKAGE",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q89 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "BRAND-Q90",
+      "question": "Reason not to choose",
+      "answer_summary": "متن پاسخ اصلی در محیط تهیه این بسته موجود نیست؛ دفتر پوشش موجود، پاسخ قابل استناد جایگزین نمی‌کند.",
+      "answer_kind": "HISTORICAL_TRANSCRIPTION_UNCERTAIN",
+      "source_id": "BRAND-2026-10-10",
+      "source_ref": "Existing repository Q90 row in QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md; original typed transcript and source audit",
+      "new_links": [],
+      "authority": "LEGACY_EVIDENCE_NOT_APPROVAL",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "review": "RECOVER_PRIVATE_ORIGINAL_AND_COMPARE"
+    },
+    {
+      "id": "MGR26-Q01",
+      "question": "نام رسمی فارسی و انگلیسی",
+      "answer_summary": "نام هتل دامون / Damoon Hotel تأیید شده است.",
+      "answer_kind": "READABLE",
+      "topic": "identity",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063627.jpg",
+      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "legacy_links": [
+        "BRAND-Q01",
+        "BRAND-Q02",
+        "BRAND-Q03"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q02",
+      "question": "نشانی ثبت‌شده، پلاک، کدپستی، نقطه نقشه",
+      "answer_summary": "نشانی پیش‌نوشته شهرکرد، میدان بسیج، خیابان دوازده محرم شمالی صحیح دانسته شده؛ پلاک، کدپستی و نقطه دقیق جداگانه تعیین نشده‌اند.",
+      "answer_kind": "PARTIAL",
+      "topic": "contact",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063627.jpg",
+      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "legacy_links": [
+        "BRAND-Q10",
+        "BRAND-Q62",
+        "BRAND-Q63"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q03",
+      "question": "شماره پذیرش، رزرو، واتساپ، ایمیل و ساعت پاسخ‌گویی",
+      "answer_summary": "چند شماره، واتساپ و ایمیل نوشته شده‌اند؛ اصل تصویر مرجع است. برای جلوگیری از خطای رقم و انتشار ناخواسته، شماره‌ها/حساب‌ها در این رونویسی عمومی درج نشده‌اند. ساعت پاسخ‌گویی کامل تعیین نشده است.",
+      "answer_kind": "PARTIAL_PRIVATE",
+      "topic": "contact",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063627.jpg",
+      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "legacy_links": [
+        "BRAND-Q11",
+        "BRAND-Q12"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q04",
+      "question": "دامنه اصلی و شبکه‌های اجتماعی",
+      "answer_summary": "محل پاسخ خالی است. دامنه عملیاتی فعلی از شواهد استقرار damoon-hotel.ir است، نه پاسخ این سؤال.",
+      "answer_kind": "UNANSWERED",
+      "topic": "contact",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063627.jpg",
+      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "legacy_links": [
+        "BRAND-Q12"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q05",
+      "question": "درجه رسمی و مجوزها",
+      "answer_summary": "عبارت دو ستاره ممتاز خوانده می‌شود؛ مدرک درجه‌بندی و شناسه مجوز ضمیمه نشده است.",
+      "answer_kind": "PARTIAL",
+      "topic": "identity",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063627.jpg",
+      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "legacy_links": [
+        "BRAND-Q04",
+        "BRAND-Q05"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q06",
+      "question": "سال تأسیس، بازسازی، طبقات، زیربنا، تاریخچه و معنی نام",
+      "answer_summary": "پاسخ تکراری؛ ارجاع به اطلاعات قبلی. مقادیر جدید صریح ندارد.",
+      "answer_kind": "CROSS_REFERENCE",
+      "topic": "history",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q06",
+        "BRAND-Q07",
+        "BRAND-Q08",
+        "BRAND-Q18",
+        "BRAND-Q19",
+        "BRAND-Q20",
+        "BRAND-Q21"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q07",
+      "question": "مسئول تأیید محتوا، نرخ، مالی، رسانه و انتشار",
+      "answer_summary": "ارجاع به پاسخ تکراری/مدیریت عامل؛ تفکیک نقش و کانال رسمی کامل نیست. نام شخص در تصویر خصوصی محفوظ است.",
+      "answer_kind": "PARTIAL_PRIVATE",
+      "topic": "governance",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q74",
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q08",
+      "question": "تأیید ۳۱ واحد (۲۰ اتاق، ۱۱ سوئیت)",
+      "answer_summary": "بله؛ تأیید جمع کل.",
+      "answer_kind": "READABLE",
+      "topic": "inventory",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q09",
+        "BRAND-Q35"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q09",
+      "question": "ساعت ورود و خروج و هزینه زودهنگام/دیرهنگام",
+      "answer_summary": "۱۴:۰۰ ورود و ۱۲:۰۰ خروج تأیید. متن دست‌نویس ظاهراً ورود پیش از ۹ صبح تمام‌بها و بعد از ۹ نیم‌بها؛ خروج ۱۲ تا ۱۷ نیم‌بها و بعد از ۱۷ تمام‌بها. نرخ‌نامه چاپی نیز خروج تا ۱۷ نیم‌بها و بعد یک شب کامل را بیان می‌کند. مرز دقیق و هزینه ورود باید تطبیق شود.",
+      "answer_kind": "PARTIAL",
+      "topic": "stay_policy",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q40"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q10",
+      "question": "سالن صبحانه فعال، رایگان، ساعت و شیوه سرو",
+      "answer_summary": "ساعت ۷:۳۰ تا ۹ صبح نوشته شده؛ رایگان‌بودن برای مهمان و فعالیت سالن با تصمیم قبلی سازگار است؛ روزهای هفته و روش سرو نامشخص.",
+      "answer_kind": "PARTIAL",
+      "topic": "breakfast",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q38"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q11",
+      "question": "رستوران/تالار/کافه مستقل و پذیرایی در اتاق",
+      "answer_summary": "بله؛ عبارت ساعت خدمات ظاهراً ۷ تا ۲۳. مستقل نبودن این خدمات و پذیرایی در اتاق طبق تصمیم جاری حفظ شود؛ نوع و ساعات دقیق تأیید شوند.",
+      "answer_kind": "PARTIAL",
+      "topic": "facilities",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q37"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q12",
+      "question": "پارکینگ، آسانسور، اینترنت، پذیرش، نظافت، لاندری، تاکسی، چمدان، خدمات اتاق",
+      "answer_summary": "پارکینگ، آسانسور و اینترنت موجود ذکر شده‌اند؛ متن محدودیت پذیرش شب با نرخ‌نامه (۱ تا ۶ صبح عدم پذیرش) سازگار است. سایر خدمات و زمان‌ها دست‌نویس چندبخشی‌اند؛ تفکیک کامل نیازمند بازخوانی است. پارکینگ طبق نرخ‌نامه مسقف، محدود و با مزاحمت است.",
+      "answer_kind": "PARTIAL",
+      "topic": "facilities",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q37",
+        "BRAND-Q39"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q13",
+      "question": "خدمات پولی، ظرفیت محدود و رزرو قبلی",
+      "answer_summary": "دست‌نویس درباره انجام خدمات با هماهنگی پرسنل؛ نوع/مبلغ و زمان‌بندی دقیق خوانده نشده.",
+      "answer_kind": "PARTIAL",
+      "topic": "facilities",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q37"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q14",
+      "question": "سیاست کودکان، همراهان، مدارک، زوج‌ها، مهمان خارجی، حیوانات، دخانیات، خسارت، سکوت",
+      "answer_summary": "مدارک شناسایی و موضوع ضوابط همراهان نوشته شده؛ نرخ‌نامه کارت ملی یا شناسنامه را الزامی می‌داند. جزئیات حقوقی، ممنوعیت‌ها و استثناها را از تصویر بازخوانی و با قانون/مدیر تطبیق دهید.",
+      "answer_kind": "PARTIAL",
+      "topic": "stay_policy",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q36",
+        "BRAND-Q40",
+        "BRAND-Q83"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q15",
+      "question": "دسترس‌پذیری و محدودیت ساختمان",
+      "answer_summary": "متن درباره امکانات دسترسی/آسانسور و ویلچر؛ مسیر بدون مانع و اتاق قابل‌دسترسی احراز نشده. ادعای دسترس‌پذیری کامل ممنوع تا بررسی.",
+      "answer_kind": "PARTIAL",
+      "topic": "accessibility",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063656.jpg",
+      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "legacy_links": [
+        "BRAND-Q37"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q16",
+      "question": "نام نهایی دسته‌های اتاق فارسی/انگلیسی/عربی",
+      "answer_summary": "Single room، Double room، Twin room، Triple room/suite، Suite 4 bed، Suite 5 bed، Royal apartment، One bedroom Suite (VIP) نوشته شده. نام عربی در پاسخ کامل نیست؛ شناسه‌های واقعی را مطابق منبع جدید استفاده کنید.",
+      "answer_kind": "PARTIAL",
+      "topic": "inventory",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063718.jpg",
+      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "legacy_links": [
+        "BRAND-Q09",
+        "BRAND-Q35"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q17",
+      "question": "تعداد واقعی، ظرفیت، بزرگسال/کودک، تخت و تخت اضافه هر دسته",
+      "answer_summary": "ترکیب تخت برای چند دسته و چند نفر نوشته شده؛ دو جدول فیزیکی/فنی پیوست مرجع هستند. برخی فیلدهای بزرگسال/کودک و تخت مبهم یا خالی‌اند؛ ظرفیت عملیاتی از نام دسته نتیجه‌گیری نشود.",
+      "answer_kind": "PARTIAL",
+      "topic": "inventory",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063718.jpg",
+      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "legacy_links": [
+        "BRAND-Q35",
+        "BRAND-Q36"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q18",
+      "question": "چهار سوئیت بدون دسته قطعی",
+      "answer_summary": "علامت سؤال در محل پاسخ؛ حل نشده به‌عنوان پاسخ مستقل. فهرست فیزیکی جدید با دسته‌های ۸گانه در واردسازی موجود است.",
+      "answer_kind": "UNRESOLVED",
+      "topic": "inventory",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063718.jpg",
+      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "legacy_links": [
+        "BRAND-Q09",
+        "BRAND-Q35"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q19",
+      "question": "سن کودک، گهواره/تخت اضافه و هزینه",
+      "answer_summary": "متن دست‌نویس از رایگان‌بودن زیر ۳ سال و بازه‌های دیگر صحبت می‌کند؛ نرخ‌نامه برای کودکان بدون تخت اضافه نیم‌بهای سرویس اضافه دارد. بازه سنی/مرز و تفاوت با متن چاپی باید دقیق تطبیق شوند؛ الگوریتم خودکار فعلاً ممنوع.",
+      "answer_kind": "PARTIAL",
+      "topic": "pricing",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063718.jpg",
+      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "legacy_links": [
+        "BRAND-Q35",
+        "BRAND-Q36"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q20",
+      "question": "امکانات هر اتاق یا سوئیت",
+      "answer_summary": "حمام/سرویس، تلویزیون، یخچال، سرمایش، گرمایش و لوازم بهداشتی در پاسخ دیده می‌شوند؛ امکانات سوئیت و تفاوت‌ها در اصل تصویر؛ هیچ امکان خاصی به واحد بدون تأیید نسبت داده نشود.",
+      "answer_kind": "PARTIAL",
+      "topic": "facilities",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063718.jpg",
+      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "legacy_links": [
+        "BRAND-Q36",
+        "BRAND-Q37"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q21",
+      "question": "واحدهای خارج سرویس/نیازمند تعمیر و تاریخ محدودیت",
+      "answer_summary": "پاسخ دست‌نویس شامل اشاره به یک یا چند سوئیت/واحد است؛ شماره و تاریخ دقیق خوانش مطمئن ندارد. وضعیت عملیاتی را پذیرش وارد کند.",
+      "answer_kind": "TRANSCRIPTION_UNCERTAIN",
+      "topic": "inventory",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063718.jpg",
+      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "legacy_links": [
+        "BRAND-Q35"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q22",
+      "question": "اتصال واحدها و تغییر ترکیب تخت",
+      "answer_summary": "خیر؛ قابلیت اتصال/تبدیل در پاسخ تأیید نشده است.",
+      "answer_kind": "READABLE",
+      "topic": "inventory",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063718.jpg",
+      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "legacy_links": [
+        "BRAND-Q35",
+        "BRAND-Q36"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q23",
+      "question": "ارز نرخ‌ها، مالیات/عوارض و صبحانه",
+      "answer_summary": "ریال صریحاً ذکر شده، صبحانه رایگان در پاسخ/تصمیم جاری. متن شمول مالیات نیازمند بازخوانی و تأیید مبلغ قابل معامله است.",
+      "answer_kind": "PARTIAL",
+      "topic": "pricing",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063827.jpg",
+      "image_sha256": "c2718a38ea28889cbb31c912fd218adde7099078adbf85c6fd74a7f72c944b0d",
+      "legacy_links": [
+        "BRAND-Q38",
+        "BRAND-Q66"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q24",
+      "question": "جدول رسمی نرخ شب عادی، اعتبار و تأیید",
+      "answer_summary": "پیوست نرخ‌نامه چاپی؛ هشت مبلغ دقیق IRR در جدول مجزا. اعتبار چاپی از ۱ آبان ۱۴۰۵ تا اطلاع ثانوی؛ تأیید واحد معامله و مالیات مستقل است.",
+      "answer_kind": "READABLE_ATTACHMENT",
+      "topic": "pricing",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063827.jpg",
+      "image_sha256": "c2718a38ea28889cbb31c912fd218adde7099078adbf85c6fd74a7f72c944b0d",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q66"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q25",
+      "question": "نرخ آخر هفته، تعطیلات، فصل، نوروز، اقامت بلند و سازمانی",
+      "answer_summary": "عبارت مربوط به عدم تفاوت/نرخ مصوب سالانه دیده می‌شود ولی جزئیات هر حالت روشن نیست؛ نرخ پویا یا تخفیف فرض نشود.",
+      "answer_kind": "PARTIAL",
+      "topic": "pricing",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063827.jpg",
+      "image_sha256": "c2718a38ea28889cbb31c912fd218adde7099078adbf85c6fd74a7f72c944b0d",
+      "legacy_links": [
+        "BRAND-Q67",
+        "BRAND-Q80",
+        "BRAND-Q81"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q26",
+      "question": "تخفیف مجاز و سقف اختیار پذیرش",
+      "answer_summary": "تخفیف و اختیار مدیریت ذکر شده، رقم و نقش دقیق خوانش قطعی ندارد.",
+      "answer_kind": "PARTIAL",
+      "topic": "pricing",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q67",
+        "BRAND-Q79",
+        "BRAND-Q80"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q27",
+      "question": "هزینه اضافه‌نفر، کودک، تخت و ورود/خروج",
+      "answer_summary": "ارجاع به پاسخ‌های پیشین و نرخ‌نامه؛ فرمول تمام حالات ارائه نشده. نرخ‌نامه سرویس اضافه ۱۱٬۳۵۱٬۳۴۰ ریال است.",
+      "answer_kind": "CROSS_REFERENCE",
+      "topic": "pricing",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q35",
+        "BRAND-Q40"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q28",
+      "question": "حداقل/حداکثر شب، توقف فروش، محدودیت ورود/خروج و بستن موجودی",
+      "answer_summary": "پاسخ مؤثر ندارد؛ خط/نشانه به‌تنهایی قاعده نیست.",
+      "answer_kind": "UNANSWERED",
+      "topic": "pricing",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q65"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q29",
+      "question": "سهمیه کانال‌های رزرو، موجودی مشترک یا جدا",
+      "answer_summary": "پاسخ با توجه به شرایط موجود؛ سهمیه عددی یا تعریف موجودی مشترک/مجزا مشخص نشده.",
+      "answer_kind": "PARTIAL",
+      "topic": "inventory",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q80"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q30",
+      "question": "اختیار اصلاح دستی نرخ و تخفیف",
+      "answer_summary": "مدیر/نظارت و نقش‌های پذیرش مطرح شده؛ سقف و ماتریس مجوز کامل نیست.",
+      "answer_kind": "PARTIAL",
+      "topic": "governance",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q74",
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q31",
+      "question": "اعتبار جدول کنسلی قدیمی",
+      "answer_summary": "بله مورد تأیید است. متن سؤال: ۴ روز قبل بدون جریمه؛ ۷۲ ساعت ۲۰٪، ۴۸ ساعت ۵۰٪، ۲۴ ساعت ۷۰٪، روز ورود ۱۰۰٪ هزینه یک شب. این تأیید مدیریتی است، نه فرمول کامل اجرایی؛ مرزها، منطقه زمانی و استثناها تعیین شوند.",
+      "answer_kind": "READABLE",
+      "topic": "cancellation",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q67"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q32",
+      "question": "بازه ۹۶ تا ۷۲ ساعت، مرز ساعت و روز ورود",
+      "answer_summary": "تکراری؛ پاسخ جدید دقیق برای بازه/مرز زمانی ارائه نشده.",
+      "answer_kind": "CROSS_REFERENCE",
+      "topic": "cancellation",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q67"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q33",
+      "question": "عدم حضور، ترک زودهنگام، تغییر تاریخ/نوع اتاق و استرداد",
+      "answer_summary": "دست‌نویس درباره عدم حضور و هزینه اقامت، خروج زودهنگام و تغییر دسته در صورت امکان؛ برداشت کامل/شرایط مالی نیازمند بازخوانی است.",
+      "answer_kind": "PARTIAL",
+      "topic": "cancellation",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q67"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q34",
+      "question": "موارد بخشش جریمه، اختیار استثنا و مدرک",
+      "answer_summary": "پاسخ دست‌نویس درباره شرایط/مدیریت؛ شرایط دقیق و مستندات نیازمند تأیید.",
+      "answer_kind": "PARTIAL",
+      "topic": "cancellation",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q35",
+      "question": "مهلت بازگشت وجه، روش، مسئول و مبالغ غیرقابل‌برگشت",
+      "answer_summary": "دست‌نویس حاوی اشاره به مهلت و شرایط کنسلی/حساب؛ عدد و فرمول کامل را از تصویر و مدیریت بازخوانی کنید.",
+      "answer_kind": "PARTIAL",
+      "topic": "cancellation",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q66",
+        "BRAND-Q67"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q36",
+      "question": "نسخه رسمی قوانین، تاریخ اعتبار و تأیید کتبی",
+      "answer_summary": "تکراری؛ تاریخ/نسخه صریح جدید ثبت نشده.",
+      "answer_kind": "CROSS_REFERENCE",
+      "topic": "cancellation",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063848.jpg",
+      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "legacy_links": [
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q37",
+      "question": "روش‌های ثبت رزرو پذیرش",
+      "answer_summary": "مراجعه حضوری، تلفنی، پیام‌رسان و قرارداد سازمانی علامت خورده‌اند؛ عبارت تکمیلی دست‌نویس درباره رزرو نیز دیده می‌شود. سازوکار ثبت کانال لازم است.",
+      "answer_kind": "READABLE_PARTIAL",
+      "topic": "reception",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q80"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q38",
+      "question": "اطلاعات ضروری مهمان و اطلاعاتی که نباید ذخیره شود",
+      "answer_summary": "ارجاع به سوالات قبل؛ فهرست فیلدها و مدت نگهداری باید با مسئول پذیرش نهایی شود.",
+      "answer_kind": "CROSS_REFERENCE",
+      "topic": "reception",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q39",
+      "question": "ثبت رزرو بدون نرخ قطعی/مبلغ توافقی و مجوز",
+      "answer_summary": "پاسخ به شرایط نرخ اشاره دارد؛ اجازه قطعی ثبت بدون نرخ و کنترل‌های مورد نیاز روشن نیست.",
+      "answer_kind": "PARTIAL",
+      "topic": "reception",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q80"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q40",
+      "question": "اصلاح تاریخ، تعداد، اتاق و اطلاعات تماس پس از رزرو",
+      "answer_summary": "بله؛ حدود اختیار مدیر/پذیرش و تغییرات مالی جداگانه مشخص نشده‌اند.",
+      "answer_kind": "PARTIAL",
+      "topic": "reception",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q41",
+      "question": "رزرو بدون پرداخت، پیش‌پرداخت ناقص، دیرکرد و سررسید",
+      "answer_summary": "دست‌نویس درباره پیش‌پرداخت و تسویه/شرایط رزرو؛ متن مالی دقیق نیازمند بازخوانی است. نباید پرداخت را خودکار تأیید کرد.",
+      "answer_kind": "PARTIAL",
+      "topic": "payments",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q66"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q42",
+      "question": "تأیید دریافت نقدی/بانکی، نگهداری رسید/پیگیری",
+      "answer_summary": "اشاره به مدیریت/مالی؛ مدت نگهداری و تفکیک نقش تأیید نشده.",
+      "answer_kind": "PARTIAL",
+      "topic": "payments",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q66"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q43",
+      "question": "فرم‌های روزانه پذیرش و ترتیب اولویت",
+      "answer_summary": "پاسخ ظاهراً به ترتیب اولویت؛ چهار فهرست سؤال: ورود امروز، خروج امروز، مقیم، خارج سرویس. ترتیب قطعی بازخوانی شود.",
+      "answer_kind": "PARTIAL",
+      "topic": "reception",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q74"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q44",
+      "question": "نقش کارکنان و حدود دسترسی",
+      "answer_summary": "مدیر، مالی، پذیرش، خانه‌داری در دست‌نویس؛ مجوزهای دقیق داده نشده‌اند. معماری RBAC موجود حفظ شود.",
+      "answer_kind": "PARTIAL",
+      "topic": "governance",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q74",
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q45",
+      "question": "درگاه پرداخت اینترنتی فعال",
+      "answer_summary": "خیر؛ درگاه عملیاتی فعال تأیید نشده است.",
+      "answer_kind": "READABLE",
+      "topic": "payments",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q66"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q46",
+      "question": "پیش‌فرض دریافت آنلاین کل مبلغ/بیعانه/پرداخت ورود",
+      "answer_summary": "کل مبلغ؛ انتخاب محصول آینده است، نه اجازه فعال‌سازی پرداخت.",
+      "answer_kind": "READABLE",
+      "topic": "payments",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_063942.jpg",
+      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "legacy_links": [
+        "BRAND-Q66",
+        "BRAND-Q67"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q47",
+      "question": "حساب تسویه درگاه",
+      "answer_summary": "ارجاع به مدیریت مالی در دست‌نویس؛ مشخصات حساب محرمانه و خارج Git.",
+      "answer_kind": "PARTIAL_PRIVATE",
+      "topic": "payments",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q66"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q48",
+      "question": "رسید/فاکتور رسمی، مالیات، مرجع تراکنش و گزارش تسویه",
+      "answer_summary": "چند فیلد رسید و تاریخ/پیگیری ذکر شده؛ جزئیات فاکتور و مالیات تأیید نشده.",
+      "answer_kind": "PARTIAL",
+      "topic": "payments",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q66"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q49",
+      "question": "مسئول خطای بانکی، پرداخت تکراری یا استرداد",
+      "answer_summary": "مدیر مالی نوشته شده است؛ فرایند تأیید نهایی و SLA تعریف نشده.",
+      "answer_kind": "READABLE_PARTIAL",
+      "topic": "payments",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q66"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q50",
+      "question": "پرداخت اقساطی، لینک، بیعانه غیرقابل برگشت یا درگاه دوم",
+      "answer_summary": "خیر؛ فعلاً نیاز اعلام نشده.",
+      "answer_kind": "READABLE",
+      "topic": "payments",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q66"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q51",
+      "question": "دارنده فایل اصلی لوگو و مجوز",
+      "answer_summary": "پاسخ به یکی از مسئولان مدیریت اشاره دارد؛ فایل اصل و مجوز نشر ضمیمه نشده.",
+      "answer_kind": "PARTIAL",
+      "topic": "media",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q49",
+        "BRAND-Q71"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q52",
+      "question": "انتخاب پالت، روشن/تاریک",
+      "answer_summary": "متن درباره رنگ چوب به‌عنوان رنگ غالب و ترکیب رنگ‌ها دیده می‌شود؛ طرح نهایی با نسخه روشن/تاریک تأیید نشده. جهت مالک: چوب گرم، سبز طبیعی، نارنجی ملایم.",
+      "answer_kind": "PARTIAL",
+      "topic": "brand",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q41",
+        "BRAND-Q43",
+        "BRAND-Q45",
+        "BRAND-Q47",
+        "BRAND-Q48"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q53",
+      "question": "عکس‌های واقعی به‌روز، حق نشر و محل هر فایل",
+      "answer_summary": "پاسخ دست‌نویس درباره تهیه/ارائه عکس؛ هیچ فایل عکس دارای مجوز و تطبیق اسلات همراه این سؤال نیست.",
+      "answer_kind": "PARTIAL",
+      "topic": "media",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q68",
+        "BRAND-Q69",
+        "BRAND-Q71",
+        "BRAND-Q72",
+        "BRAND-Q73"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q54",
+      "question": "فضاها/جزئیات غیرقابل انتشار",
+      "answer_summary": "ظاهراً هیچ مورد ذکر نشده؛ این پاسخ مجوز انتشار چهره مهمان یا مدارک/اطلاعات خصوصی نیست.",
+      "answer_kind": "PARTIAL",
+      "topic": "media",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q70",
+        "BRAND-Q83"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q55",
+      "question": "متن نهایی معرفی و مسئول تأیید فارسی",
+      "answer_summary": "پاسخ درباره ارسال متن و بررسی مدیر؛ متن نهایی در دسترس نیست.",
+      "answer_kind": "PARTIAL",
+      "topic": "content",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q13",
+        "BRAND-Q18",
+        "BRAND-Q19",
+        "BRAND-Q20",
+        "BRAND-Q51",
+        "BRAND-Q53",
+        "BRAND-Q74",
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q56",
+      "question": "بازبین انگلیسی و عربی",
+      "answer_summary": "نام/سمت مسئول نوشته شده ولی خوانش قطعی نیست؛ مرور سه‌زبانه و تأیید محتوا باز است.",
+      "answer_kind": "TRANSCRIPTION_UNCERTAIN",
+      "topic": "content",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064427.jpg",
+      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "legacy_links": [
+        "BRAND-Q61",
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q57",
+      "question": "اجازه انتشار آدرس، تماس، موقعیت و پیوندهای خارجی",
+      "answer_summary": "بله؛ فقط اطلاعات رسمی تأییدشده و نه اطلاعات خصوصی یا نشانی دقیق حدسی.",
+      "answer_kind": "READABLE",
+      "topic": "contact",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q10",
+        "BRAND-Q11",
+        "BRAND-Q12",
+        "BRAND-Q62",
+        "BRAND-Q63"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q58",
+      "question": "پرسش‌های پرتکرار پارکینگ، صبحانه، ورود، کودک و تخت",
+      "answer_summary": "دست‌نویس به پارکینگ محدود/مسقف، صبحانه رایگان، ورود ۱۴ و ضوابط کودک و سرویس اضافه اشاره می‌کند؛ متن نهایی FAQ پس از تطبیق نرخ‌نامه و Q9/Q19/Q27 تهیه شود.",
+      "answer_kind": "PARTIAL",
+      "topic": "content",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q36",
+        "BRAND-Q37",
+        "BRAND-Q38",
+        "BRAND-Q39",
+        "BRAND-Q40"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q59",
+      "question": "تأیید/اصلاح جاذبه‌ها، فاصله و مسیر",
+      "answer_summary": "واژه تأیید در متن سؤال زیرخط دارد اما پاسخ خطی خالی است؛ مختصات/مسافت دقیق یا زمان سفر از آن استنباط نشود.",
+      "answer_kind": "UNANSWERED",
+      "topic": "content",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q62",
+        "BRAND-Q63",
+        "BRAND-Q64"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q60",
+      "question": "پیامک تأیید/یادآوری/پرداخت/نظرسنجی و رضایت",
+      "answer_summary": "بله نیاز است؛ فرستنده، رضایت، زمان‌بندی و نوع پیام تعیین نشده.",
+      "answer_kind": "PARTIAL",
+      "topic": "guest",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q75",
+        "BRAND-Q76",
+        "BRAND-Q77"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q61",
+      "question": "حساب مهمان یا پیگیری با کد",
+      "answer_summary": "پاسخ به کفایت پیگیری اشاره دارد؛ متن دقیق را بازخوانی کنید. اصل Guest-first و عدم اجبار حساب حفظ شود.",
+      "answer_kind": "PARTIAL",
+      "topic": "guest",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q78"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q62",
+      "question": "PWA، اعلان، حالت تاریک و دسترسی سریع",
+      "answer_summary": "بله؛ اولویت آینده تأیید شده، نه نصب/فعال‌سازی عملیاتی.",
+      "answer_kind": "READABLE",
+      "topic": "guest",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q45",
+        "BRAND-Q46",
+        "BRAND-Q55"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q63",
+      "question": "هدف باشگاه مشتریان",
+      "answer_summary": "امتیاز اقامت در متن سؤال زیرخط دارد، ولی پاسخ خطی خالی؛ سیاست امتیاز یا تخفیف هنوز تصویب نشده.",
+      "answer_kind": "UNANSWERED",
+      "topic": "loyalty",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q78",
+        "BRAND-Q79"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q64",
+      "question": "گزارش‌های ضروری مدیر",
+      "answer_summary": "همه موارد؛ اشغال، درآمد روز/ماه، میانگین نرخ، کانال، وصولی، لغو و عملکرد شیفت مورد تقاضا هستند.",
+      "answer_kind": "READABLE",
+      "topic": "analytics",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q55",
+        "BRAND-Q56"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_SCOPE_BEFORE_AUTOMATION"
+    },
+    {
+      "id": "MGR26-Q65",
+      "question": "پیشنهاد اتاق بر مبنای همراهان، سن، طبقه و دسترسی",
+      "answer_summary": "بله؛ محدودیت‌های حقوقی/سلیقه‌ای مشخص نشده. پیشنهاد صرفاً پس از ظرفیت واقعی و قواعد معتبر.",
+      "answer_kind": "PARTIAL",
+      "topic": "smart_booking",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q65",
+        "BRAND-Q88"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    },
+    {
+      "id": "MGR26-Q66",
+      "question": "زمان انتشار گوگل و حذف noindex و مسئول",
+      "answer_summary": "دست‌نویس درباره محتوا/مدیریت؛ زمان و مجوز صریح حذف noindex روشن نیست. جدول تأیید نهایی نیز این گزینه را علامت نزده است.",
+      "answer_kind": "PARTIAL",
+      "topic": "seo",
+      "source_id": "MGR-2026-11-28",
+      "source_image": "IMG_20261128_064402.jpg",
+      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "legacy_links": [
+        "BRAND-Q58",
+        "BRAND-Q59",
+        "BRAND-Q60",
+        "BRAND-Q83",
+        "BRAND-Q85"
+      ],
+      "authority": "MANAGER_RESPONSE_PROVISIONAL_TRANSCRIPTION",
+      "publication": "NOT_AUTOMATICALLY_AUTHORIZED",
+      "implementation": "VERIFY_EXISTING_CONTRACT",
+      "review": "REVIEW_EXACT_WORDING"
+    }
+  ],
+  "attachments": {
+    "physical_table": {
+      "source_images": [
+        "IMG_20261128_063718.jpg",
+        "IMG_20261128_063755.jpg"
+      ],
+      "row_count": 31,
+      "verified_aggregate_from_merged_source": [
+        [
+          "single",
+          3
+        ],
+        [
+          "double",
+          9
+        ],
+        [
+          "twin",
+          8
+        ],
+        [
+          "triple_suite",
+          6
+        ],
+        [
+          "quad_suite",
+          2
+        ],
+        [
+          "quint_suite",
+          1
+        ],
+        [
+          "royal",
+          1
+        ],
+        [
+          "vip",
+          1
+        ]
+      ],
+      "row_level_reconciliation": "Use existing private damoon-real-data reviewed JSON and production source imports; do not retype ambiguous room codes or capacities from scans into production. Original row images retained; structured room-level crosswalk not independently reverified."
+    },
+    "technical_table": {
+      "source_images": [
+        "IMG_20261128_063755.jpg",
+        "IMG_20261128_063827.jpg"
+      ],
+      "row_count": 31,
+      "status": "REVIEW_SOURCE_FIELDS_AND_NULLS"
+    },
+    "printed_tariffs": {
+      "source_image": "IMG_20261128_064517.jpg",
+      "validity_printed": "1405-08-01 until further notice",
+      "currency": "IRR",
+      "transaction_eligible": false,
+      "pricing_unit_state": "UNCONFIRMED",
+      "entries": [
+        {
+          "code": "single",
+          "label": "اتاق یک‌تخته",
+          "amount_irr": "26950000"
+        },
+        {
+          "code": "double_or_twin",
+          "label": "اتاق دوتخته (نرخ مشترک)",
+          "amount_irr": "39785746"
+        },
+        {
+          "code": "triple_suite",
+          "label": "سوئیت سه‌تخته",
+          "amount_irr": "56056000"
+        },
+        {
+          "code": "quad_suite",
+          "label": "سوئیت چهارتخته",
+          "amount_irr": "68878810"
+        },
+        {
+          "code": "quint_suite",
+          "label": "سوئیت پنج‌تخته",
+          "amount_irr": "80286206"
+        },
+        {
+          "code": "royal",
+          "label": "آپارتمان رویال",
+          "amount_irr": "232732500"
+        },
+        {
+          "code": "vip",
+          "label": "سوئیت یک‌خوابه VIP",
+          "amount_irr": "138120000"
+        },
+        {
+          "code": "extra_service",
+          "label": "سرویس اضافه",
+          "amount_irr": "11351340"
+        }
+      ]
+    },
+    "manager_checklist": {
+      "source_image": "IMG_20261128_064505.jpg",
+      "entries": [
+        {
+          "topic": "physical_count_and_list",
+          "state": "CHECKED_CONFIRMED"
+        },
+        {
+          "topic": "contact_address",
+          "state": "CHECKED_CONFIRMED"
+        },
+        {
+          "topic": "checkin_checkout",
+          "state": "CHECKED_CONFIRMED"
+        },
+        {
+          "topic": "breakfast_services",
+          "state": "CHECKED_CONFIRMED"
+        },
+        {
+          "topic": "tariffs_sale_windows",
+          "state": "CHECKED_CONFIRMED"
+        },
+        {
+          "topic": "cancellation_refunds",
+          "state": "CHECKED_CONFIRMED"
+        },
+        {
+          "topic": "reception_access",
+          "state": "CHECKED_CONFIRMED"
+        },
+        {
+          "topic": "cash_bank_payments",
+          "state": "UNMARKED"
+        },
+        {
+          "topic": "future_online_payments",
+          "state": "CHECKED_UNKNOWN"
+        },
+        {
+          "topic": "logo_real_images",
+          "state": "CHECKED_UNKNOWN"
+        },
+        {
+          "topic": "translations_policies",
+          "state": "UNMARKED"
+        },
+        {
+          "topic": "public_index_authorization",
+          "state": "UNMARKED"
+        }
+      ],
+      "signoff_fields": "final responsible name/title, approval date/version, and three priorities blank in provided image"
+    }
+  }
+}

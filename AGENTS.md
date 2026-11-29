@@ -8,6 +8,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+<!-- BB-HOTEL-FIRST-20261129:START -->
+> **Active continuation — 2026-11-29 (owner Hotel First).** Read [Main Agent takeover](docs/handoffs/BAZARBAAZ-MAIN-AGENT-HANDOFF-2026-11-29.md), [delivery roadmap](docs/roadmaps/BAZARBAAZ-DELIVERY-ROADMAP.md), [Production topology](docs/BAZARBAAZ-PRODUCTION-TOPOLOGY-2026-11-29.md) and [Hotel execution](docs/hotel/damoon/HOTEL-FIRST-EXECUTION-2026-11-29.md). The Main Agent in the primary checkout owns implementation and Production release. Agent 2 exclusively retains its separate payments workspace; do not modify it. Agent 4 coordinates Hotel frontend PRs through its established branch/workspace. PR210 is merged; PR209/211/212/213 remain open. Retail maintenance; no new Retail, no Housekeeping. Current source and latest owner decisions override older status/single-checkout/Neon/next-phase instructions below. Preserve valid contracts, latest evidence, and [all manager questionnaires/answers](docs/hotel/damoon/MANAGER-QUESTIONNAIRE-INTEGRATED.md); do not retain obsolete narrative older than 30 days in active handoffs. Do not erase required decisions, provenance or Git history. Refresh Git/CI/live evidence; never treat this notice as activation authority.
+<!-- BB-HOTEL-FIRST-20261129:END -->
+
+## Current coordination override
+The Main Agent in this primary checkout controls main merges, Production deployments and Production migrations. Agent 2's payments workspace remains exclusively theirs and must not be modified. Agent 4 supplies Hotel frontend work through its existing PR branch chain. Do not create new worktrees by default. Keep current Next.js-generated rules intact, coordinate shared files, preserve inherited work and do not repeat accepted tests. Questionnaires and manager answers are permanent inputs.
+
 ## Shared main checkout
 
 The owner chose one active checkout for this repository:

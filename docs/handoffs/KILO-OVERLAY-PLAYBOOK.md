@@ -1,6 +1,6 @@
 # Kilo Code overlay delivery playbook
 
-Version: 1.8 (2026-11-28) — adds actual production-container runtime and browser acceptance before any provider cutover.
+Version: 1.9 (2026-11-29) — reconciles G3-B2 execution lessons with actual production-container runtime acceptance.
 Scope: BazarBaaz platform, QComputer/shadcn-rtl. Hotel-specific gates below are the current PMS profile, not universal rules for every platform change.
 
 ## 1. Delivery contract
@@ -199,3 +199,11 @@ Not applied to tracked Playbook in this recovery (candidate must remain unchange
 
 ### TLS fixture proxy boundary (2026-11-29)
 - For synthetic tenant TLS, bind to loopback, require an explicit fixture-host allowlist and matching TLS SNI and Host, and strip client-provided internal and forwarded authority headers before setting trusted host/proto. Test normal and adversarial requests against a local upstream before the expensive image build. Keep browser-only test certificate exceptions out of production, and validate customer-origin and tenant-isolation flows on the exact hosted candidate.
+
+## G3-B2 execution lessons — v1.7
+
+- Detached one-shot launcher; asynchronous long gates, watchdog, monotonic timing, log files and incremental evidence. A shell timeout, process sleep or lost heartbeat is not a failed test. Never kill resources without proven task ownership. If child exit is unconfirmed retain snapshot/resources and stop.
+- Prior 93/93 accepted on tree `5096cc9e93888127a00fb32c13fd838555eb7c0f`; TypeScript initial ETIMEDOUT, selective recovery PASS (193460 ms). Only carry prior gates after exact candidate, verified evidence/log hashes and unchanged relevant runtime/dependencies. No repeat to satisfy a fixed count.
+- Kilo monitors the detached runner with bounded calls until terminal state or documented monitoring limit, never relaunches on ACTIVE.
+- HOTEL-QA-001 intermittent manual reception missing check-in date: retain failed attempts and diagnose; do not weaken form or tests.
+- Schema additions: isolated fixture migration allowed only by task scope; production migration, activation and any deployment that would apply a pending migration require separate review/authorization.

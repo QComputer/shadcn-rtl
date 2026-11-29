@@ -5,6 +5,8 @@ import { test } from "node:test";
 const enabled = process.env.PAYMENT_CREDENTIAL_VAULT_PG_ACCEPTANCE === "1";
 
 function assertGuardedDatabase() {
+  assert.equal(process.env.DATABASE_RUNTIME_ADAPTER, "postgresql");
+  assert.equal(process.env.LOCAL_PRISMA_EXPECTED_PORT, "55434");
   assert.equal(process.env.DATABASE_URL, process.env.DIRECT_URL);
   const url = new URL(process.env.DATABASE_URL ?? "");
   assert.equal(url.protocol, "postgresql:");

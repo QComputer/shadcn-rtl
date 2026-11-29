@@ -455,6 +455,13 @@ enum RetailPaymentReportStatus {
   CORRECTION_REQUESTED
 }
 
+enum RetailRefundRequestStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
 enum InventoryMovementReason {
   INITIAL_STOCK
   MANUAL_ADJUSTMENT
@@ -1244,6 +1251,7 @@ model Organization {
   ussdCallbackEvents           UssdCallbackEvent[]
   paymentRequests              PaymentRequest[]
     retailPaymentReports         RetailPaymentReport[]
+  retailRefundRequests         RetailRefundRequest[]
   paymentProviderAttempts      PaymentProviderAttempt[]
   paymentVerificationJobs      UssdPaymentVerificationJob[]
   ownedCollaborations          OrganizationCollaboration[]   @relation("CollaborationOwner")
@@ -2801,6 +2809,7 @@ model Order {
   ussdPaymentIntents UssdPaymentIntent[]
   paymentRequests    PaymentRequest[]
   retailPaymentReports RetailPaymentReport[]
+  retailRefundRequests RetailRefundRequest[]
   statusHistory      OrderStatusHistory[]
   readyTimeHistory   OrderReadyTimeHistory[]
   inventoryMovements InventoryMovement[]
@@ -2974,6 +2983,31 @@ model RetailPaymentReport {
 
   @@index([organizationId, orderId, createdAt])
   @@index([organizationId, status, createdAt])
+}
+
+/// Customer refund requests and the merchant's auditable manual refund record.
+/// No provider refund is initiated by this workflow.
+model RetailRefundRequest {
+  id               String                    @id @default(cuid())
+  organizationId   String
+  orderId          String
+  amount           Decimal                   @db.Decimal(12, 2)
+  reason           String                    @db.VarChar(500)
+  status           RetailRefundRequestStatus @default(REQUESTED)
+  reviewNote       String?                   @db.VarChar(500)
+  reviewedById     String?
+  reviewedAt       DateTime?
+  refundReference  String?                   @db.VarChar(120)
+  completedById    String?
+  completedAt      DateTime?
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, status, createdAt])
+  @@index([orderId, createdAt])
 }
 
 model PaymentEvent {

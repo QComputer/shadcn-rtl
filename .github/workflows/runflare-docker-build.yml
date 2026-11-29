@@ -96,11 +96,11 @@ jobs:
           printf 'CUSTOM_DOMAIN_RESOLVER_SECRET=%s\n' "$testInternalSecret" >> "$GITHUB_ENV"
           docker volume create bazarbaaz-runflare-runtime-storage
           docker run --rm --user 0:0 --entrypoint sh \
-            --mount source=bazarbaaz-runflare-runtime-storage,target=/var/lib/bazarbaaz/storage \
+            --mount source=bazarbaaz-runflare-runtime-storage,target=/disk \
             bazarbaaz-runflare-ci:${GITHUB_SHA} -c \
-            'mkdir -p /var/lib/bazarbaaz/storage/tenants/permission-fixture/uploads && printf "existing-metadata" > /var/lib/bazarbaaz/storage/tenants/permission-fixture/uploads/existing.meta.json && chmod 0600 /var/lib/bazarbaaz/storage/tenants/permission-fixture/uploads/existing.meta.json'
+            'mkdir -p /disk/media/tenants/permission-fixture/uploads && printf "existing-metadata" > /disk/media/tenants/permission-fixture/uploads/existing.meta.json && chmod 0600 /disk/media/tenants/permission-fixture/uploads/existing.meta.json'
           docker run --detach --name bazarbaaz-runflare-runtime --network host \
-            --mount source=bazarbaaz-runflare-runtime-storage,target=/var/lib/bazarbaaz/storage \
+            --mount source=bazarbaaz-runflare-runtime-storage,target=/disk \
             --env NODE_ENV=production \
             --env DATABASE_RUNTIME_ADAPTER \
             --env DATABASE_URL --env DIRECT_URL \
@@ -108,6 +108,7 @@ jobs:
             --env "CUSTOM_DOMAIN_RESOLVER_SECRET=$testInternalSecret" \
             --env NEXT_PUBLIC_APP_URL --env NEXT_PUBLIC_DEPLOYED_APP_URL \
             --env NEXTAUTH_URL=http://127.0.0.1:3000 \
+            --env MEDIA_STORAGE_ROOT=/disk/media \
             --env RETAIL_GUEST_CHECKOUT_ENABLED=1 \
             --env PWA_ENABLED=true \
             --env HOTEL_OPERATIONAL_RESERVATIONS_ENABLED=0 \
@@ -121,14 +122,14 @@ jobs:
             sleep 2
           done
           node -e "const x=require('/tmp/runflare-docker-health.json'); if(x.status!=='ok'||x.checks?.database?.ok!==true) process.exit(1); console.log('container health and PostgreSQL runtime checks passed')"
-          docker exec bazarbaaz-runflare-runtime node -e "const fs=require('node:fs');const assert=require('node:assert/strict');const status=fs.readFileSync('/proc/1/status','utf8');assert.match(status,/^Uid:\\s+1000\\s/m,'application PID 1 runs as node UID 1000');const p='/var/lib/bazarbaaz/storage/tenants/permission-fixture/uploads/existing.meta.json';assert.equal(fs.readFileSync(p,'utf8'),'existing-metadata');fs.writeFileSync(p,'updated-metadata');console.log('startup repaired root-owned mode-0600 media metadata and application runs as UID 1000')"
+          docker exec bazarbaaz-runflare-runtime node -e "const fs=require('node:fs');const assert=require('node:assert/strict');const status=fs.readFileSync('/proc/1/status','utf8');assert.match(status,/^Uid:\\s+1000\\s/m,'application PID 1 runs as node UID 1000');const p='/disk/media/tenants/permission-fixture/uploads/existing.meta.json';assert.equal(fs.readFileSync(p,'utf8'),'existing-metadata');fs.writeFileSync(p,'updated-metadata');console.log('startup repaired root-owned mode-0600 media metadata and application runs as UID 1000')"
           curl --fail --silent --show-error http://127.0.0.1:3000/fa >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:3000/manifest.webmanifest >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:3000/web-push-sw.js >/dev/null
           curl --fail --silent --show-error 'http://127.0.0.1:3000/fa/bb-rsc-shop-synthetic/shop/checkout' >/dev/null
           curl --fail --silent --show-error 'http://127.0.0.1:3000/api/retail/v1/payment-methods?organization=bb-rsc-shop-synthetic' > /tmp/runflare-payment-methods.json
           node -e "const assert=require('node:assert/strict');const p=require('/tmp/runflare-payment-methods.json');assert.equal(p.guestCheckoutAvailable,true);const methods=p.methods.map(x=>x.method);assert.ok(methods.includes('CASH'));assert.ok(methods.includes('BANK_TRANSFER'));console.log('guest checkout and synthetic payment-method HTTP assertions passed')"
-          docker exec --user node:node bazarbaaz-runflare-runtime node -e "require('node:fs').writeFileSync('/var/lib/bazarbaaz/storage/restart-marker','persistent-storage-ok')"
+          docker exec --user node:node bazarbaaz-runflare-runtime node -e "require('node:fs').writeFileSync('/disk/media/restart-marker','persistent-storage-ok')"
           docker stop --time 15 bazarbaaz-runflare-runtime
           node -e "const {execFileSync}=require('node:child_process');const assert=require('node:assert/strict');const s=JSON.parse(execFileSync('docker',['inspect','bazarbaaz-runflare-runtime'],{encoding:'utf8'}))[0].State;assert.ok(s.ExitCode===0||s.ExitCode===143,'SIGTERM is accepted; timeout/SIGKILL is not');assert.equal(s.OOMKilled,false);console.log('container stopped on SIGTERM without timeout or OOM')"
           docker start bazarbaaz-runflare-runtime
@@ -136,7 +137,7 @@ jobs:
             if curl --fail --silent 'http://127.0.0.1:3000/api/health?deep=1' > /tmp/runflare-docker-health-restarted.json; then break; fi
             sleep 2
           done
-          docker exec --user node:node bazarbaaz-runflare-runtime node -e "const fs=require('node:fs');const assert=require('node:assert/strict');assert.equal(fs.readFileSync('/var/lib/bazarbaaz/storage/restart-marker','utf8'),'persistent-storage-ok');assert.equal(fs.readFileSync('/var/lib/bazarbaaz/storage/tenants/permission-fixture/uploads/existing.meta.json','utf8'),'updated-metadata')"
+          docker exec --user node:node bazarbaaz-runflare-runtime node -e "const fs=require('node:fs');const assert=require('node:assert/strict');assert.equal(fs.readFileSync('/disk/media/restart-marker','utf8'),'persistent-storage-ok');assert.equal(fs.readFileSync('/disk/media/tenants/permission-fixture/uploads/existing.meta.json','utf8'),'updated-metadata')"
           node -e "const assert=require('node:assert/strict');const h=require('/tmp/runflare-docker-health-restarted.json');assert.equal(h.status,'ok');assert.equal(h.checks?.database?.ok,true);console.log('container restarted with database and persistent storage intact')"
           psql "$PSQL_DATABASE_URL" -X -At -c 'SELECT count(*) FROM "_prisma_migrations"' > /tmp/migrations-after-runtime.txt
           diff -u /tmp/migrations-before-runtime.txt /tmp/migrations-after-runtime.txt

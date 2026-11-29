@@ -153,3 +153,7 @@
 ### DAMOON-REAL-DATA-01 — staging reconciliation candidate
 
 The management-provided 31-unit and eight-tariff source supersedes the historical assumed classification. The local guarded importer stages exact source records, proposes unmatched physical codes and hypothetical draft supersession, and reconciles only explicitly verified, dependency-free matching physical records. No categories, prices, publication or sale are activated. Remaining: independent review of physical identity and external VTour dependencies, CI and production release authorization before any real operation.
+
+### DAMOON-REAL-DATA-02 — controlled production import and public transcription
+
+Owner authorization now permits a separate production import path. The continuation adds tenant/property-scoped source records for all physical identifiers and exact IRR amounts, kept distinct from assignable HotelRoom and sellable rate-plan records. Unknown attributes remain null in source snapshots; bookability and tariff transaction eligibility remain disabled. The Persian public listing is updated from the reviewed category counts and printed rates, with the source date and pending-terms disclaimer. Record import, verification, publication and bookability counts separately after deployment; source code or CI is not live evidence.

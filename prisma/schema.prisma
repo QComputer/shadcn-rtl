@@ -5222,6 +5222,8 @@ model HotelProperty {
   rooms                HotelRoom[]
   draftAccommodations  HotelDraftAccommodation[]
   damoonDataImports    HotelDamoonDataImport[]
+  damoonPhysicalUnitImports HotelDamoonPhysicalUnitImport[]
+  damoonTariffImports   HotelDamoonTariffImport[]
   amenities            HotelAmenity[]
   ratePlans            HotelRatePlan[]
   cancellationPolicies HotelCancellationPolicy[]
@@ -5258,6 +5260,55 @@ model HotelDamoonDataImport {
 
   @@unique([organizationId, propertyId, sourceDigest], map: "HotelDamoonDataImport_scope_digest_key")
   @@index([organizationId, propertyId, createdAt], map: "HotelDamoonDataImport_scope_created_idx")
+}
+
+/// Production ingestion ledger for reviewed physical-unit source identifiers.
+/// These rows are separate from assignable HotelRoom inventory until category,
+/// capacity and operational details are complete and reviewed.
+model HotelDamoonPhysicalUnitImport {
+  id String @id
+  organizationId String
+  propertyId String
+  sourceCode String @db.VarChar(80)
+  sourceDigest String @db.Char(64)
+  category String @db.VarChar(100)
+  sourceSnapshot Json
+  verificationState String @default("SOURCE_REVIEWED") @db.VarChar(40)
+  publicationState String @default("NOT_PUBLISHED") @db.VarChar(40)
+  bookable Boolean @default(false)
+  importedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([propertyId, sourceCode])
+  @@unique([id, organizationId])
+  @@index([organizationId, propertyId, category])
+}
+
+/// Exact source IRR tariff capture. Transaction eligibility is deliberately
+/// separate and remains false until unit, dates, taxes and conditions are verified.
+model HotelDamoonTariffImport {
+  id String @id
+  organizationId String
+  propertyId String
+  sourceCategory String @db.VarChar(100)
+  amountIrr BigInt
+  currency String @default("IRR") @db.VarChar(8)
+  sourceDigest String @db.Char(64)
+  sourceSnapshot Json
+  verificationState String @default("SOURCE_TRANSCRIBED") @db.VarChar(40)
+  publicationState String @default("NOT_PUBLISHED") @db.VarChar(40)
+  pricingUnitState String @default("UNCONFIRMED") @db.VarChar(40)
+  transactionEligible Boolean @default(false)
+  importedAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([propertyId, sourceCategory])
+  @@unique([id, organizationId])
+  @@index([organizationId, propertyId, verificationState])
 }
 
 /// An internal accommodation worksheet with no link to sellable inventory.

@@ -1,5 +1,6 @@
 import { accommodationCategories, roomForLocale, roomForPath } from "./content.js";
 import { publishedDamoonTours, tourViewerMarkup } from "./virtual-tour.js";
+import { damoonPhysicalCategorySummary, damoonPrintedTariffs } from "./real-accommodation-data.js";
 
 const copy = {
   fa: {
@@ -55,6 +56,7 @@ function bookingSlot() { return '<div class="accommodation-booking" data-booking
 export function renderAccommodation({ path, page, locale = "fa", site, routeHref, stayHref, escapeHtml }) {
   const ui = t(locale);
   const localizedRooms = accommodationCategories.map(({ slug }) => roomForLocale(slug, locale));
+  const verifiedPersianSource = locale === "fa" ? `<section class="accommodation-general" lang="fa" dir="rtl" data-damoon-source-inventory><div><h2>اطلاعات ثبت‌شده از واحدهای فیزیکی</h2><p>تعدادهای زیر از شناسه‌های فیزیکی بررسی‌شده استخراج شده‌اند. ظرفیت، چیدمان تخت و امکاناتی که در منبع مشخص نشده‌اند نمایش داده نمی‌شوند.</p></div><div><ul>${damoonPhysicalCategorySummary.map((item) => `<li><strong>${escapeHtml(item.label)}</strong>: ${escapeHtml(new Intl.NumberFormat("fa-IR").format(item.count))} واحد</li>`).join("")}</ul></div></section><section class="accommodation-general" lang="fa" dir="rtl" data-damoon-printed-tariffs><div><h2>مبالغ درج‌شده در نرخ‌نامهٔ چاپی</h2><p>مبالغ به ریال و عین متن منبع هستند؛ نرخ‌نامه از ۱ آبان ۱۴۰۵ تا اطلاع ثانوی اعتبار درج‌شده دارد.</p></div><div><ul>${damoonPrintedTariffs.map((item) => `<li><strong>${escapeHtml(item.label)}</strong>: ${escapeHtml(new Intl.NumberFormat("fa-IR").format(BigInt(item.amountIrr)))} ریال</li>`).join("")}</ul><p class="accommodation-muted">اعمال این مبالغ، شرایط اقامت و شمول مالیات برای فروش آنلاین تأیید نشده است. این اطلاعات برای اطلاع‌رسانی است؛ نرخ و امکان رزرو را پیش از سفر از پذیرش تأیید کنید. رزرو و فروش آنلاین با این مبالغ فعال نیست.</p></div></section>` : "";
   if (path === "/rooms") {
     return `<div class="accommodation-page accommodation-listing" lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
       <header class="accommodation-heading">${breadcrumb(ui.crumbsRooms, locale, routeHref, escapeHtml)}<h1>${escapeHtml(page?.title || ui.crumbsRooms)}</h1><p>${escapeHtml(ui.listingLead)}</p></header>
@@ -74,6 +76,7 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
           </div>
         </article>`;
       }).join("")}</div>
+      ${verifiedPersianSource}
       ${bookingSlot()}
     </div>`;
   }

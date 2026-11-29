@@ -139,3 +139,7 @@
 ### DAMOON-REAL-DATA-01 — local candidate
 
 Management source is authoritative for proposed physical-code reconciliation; historical draft IDs are hypothetical. The guarded staging importer preserves exact IRR and unresolved values, uses tenant-scoped serializable transactions and exact replay, and leaves new units and supersession as proposals. Two tariff entries cannot be represented exactly as integer TOMAN and remain inactive along with all other proposed rates. Local disposable PostgreSQL checks do not establish production state, physical-code verification or VTour-link absence. See real-data/HANDOFF.md for the next action and release restrictions.
+
+### DAMOON-REAL-DATA-02 — production delivery in progress (2026-11-29)
+
+Owner authorized production import and publication. The new importer requires both `--production` and `--import-reviewed-source`, explicit destination IDs, and an exact Damoon organization/property match. It stores physical identifiers separately from operational inventory and source tariffs as exact IRR `BigInt`; replay does not enable publication or transactions. Current source-derived Persian copy presents the verified category distribution and exact printed amounts with sales disabled. Production migrations, imported counts and live publication remain pending deployment and direct verification. Existing demo records and their associations are not rewritten. Credential rotation is deferred by owner until delivery is complete; never print credentials.

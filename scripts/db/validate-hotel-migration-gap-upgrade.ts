@@ -43,6 +43,7 @@ const POST_PR192_MIGRATIONS = [
   "20261127150000_hotel_reservation_ownership",
   "20261128120000_hotel_guest_recovery",
   "20261128130000_hotel_damoon_data_import",
+  "20261129120000_hotel_damoon_production_import_records",
 ] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;
@@ -244,12 +245,15 @@ async function main(): Promise<void> {
     for (const name of LATER_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     for (const name of POST_PR192_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     assert.equal(completed.size, temporary.migrationNames.length, "Every source migration must be completed exactly once in the fresh rehearsal ledger");
-    assert.deepEqual(temporary.pendingNames.slice(-2), [
+    assert.deepEqual(temporary.pendingNames.slice(-3), [
       "20261128120000_hotel_guest_recovery",
       "20261128130000_hotel_damoon_data_import",
+      "20261129120000_hotel_damoon_production_import_records",
     ]);
     assert.equal(await db.hotelGuestRecoveryCredential.count(), 0, "recovery migration must not backfill existing reservations");
     assert.equal(await db.hotelDamoonDataImport.count(), 0, "real-data migration must not import or backfill source rows");
+    assert.equal(await db.hotelDamoonPhysicalUnitImport.count(), 0, "physical source migration must not import or backfill source rows");
+    assert.equal(await db.hotelDamoonTariffImport.count(), 0, "tariff source migration must not import or backfill source rows");
 
     const targetAfterMigrations = await db.hotelProperty.findUniqueOrThrow({ where: { id: TARGET_PROPERTY_ID } });
     const otherAfterMigrations = await db.hotelProperty.findUniqueOrThrow({ where: { id: OTHER_PROPERTY_ID } });

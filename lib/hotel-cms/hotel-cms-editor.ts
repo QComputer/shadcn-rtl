@@ -1,9 +1,9 @@
 import { moveWebsiteSection } from "@/lib/website-studio/core";
-import type { HotelWebsiteContent, HotelWebsiteMediaAssociationInput } from "@/lib/hotel/content/hotel-website-contract";
-import type { HotelCmsDraft, HotelCmsLocale } from "./hotel-cms-api";
+import type { HotelWebsiteContent } from "@/lib/hotel/content/hotel-website-contract";
+import type { HotelCmsDraft, HotelCmsLocale, HotelCmsMedia } from "./hotel-cms-api";
 
 export type EditorContent = HotelWebsiteContent;
-export type EditorMedia = HotelWebsiteMediaAssociationInput;
+export type EditorMedia = HotelCmsMedia;
 export const locales: readonly HotelCmsLocale[] = ["fa", "en", "ar"];
 
 export function isDamoonWebsiteScope(siteScope?: { organizationSlug: string; propertySlug: string }): boolean {

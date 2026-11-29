@@ -7,7 +7,7 @@ import type { HotelWebsiteContent, HotelWebsiteMediaAssociationInput } from "@/l
 export type HotelCmsLocale = "fa" | "en" | "ar";
 export type HotelCmsRevisionStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "REJECTED";
 export type HotelCmsScope = Readonly<{ organizationId: string; propertyId: string }>;
-export type HotelCmsMedia = HotelWebsiteMediaAssociationInput;
+export type HotelCmsMedia = HotelWebsiteMediaAssociationInput & { categorySlug?: string | null };
 export type HotelCmsDraft = { content: HotelWebsiteContent; media: HotelCmsMedia[] };
 export type HotelCmsRevision = {
   revisionId: string;
@@ -28,7 +28,7 @@ export type HotelCmsPreview = {
   status: HotelCmsRevisionStatus;
   pageKey: string;
   content: HotelWebsiteContent;
-  media: Array<{ imageId: string; src: string; scope: "PROPERTY" | "ROOM_CATEGORY"; roomTypeId: string | null; categorySlug: string | null; slot: string; sortOrder: number; altText: Record<string, string> }>;
+  media: Array<{ imageId: string; src: string; scope: "PROPERTY" | "ROOM_CATEGORY"; roomTypeId: string | null; categorySlug?: string | null; slot: string; sortOrder: number; altText: Record<string, string> }>;
 };
 export type HotelCmsAvailableMedia = { imageId: string; src: string; filename: string; mimeType: string; createdAt: string };
 export type HotelCmsHistory = {

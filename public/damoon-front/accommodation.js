@@ -58,9 +58,9 @@ function localizedPath(path, locale, routeHref) {
   return routeHref(path, locale);
 }
 
-function breadcrumb(label, locale, routeHref, escapeHtml, detail = false) {
+function breadcrumb(label, locale, routeHref, escapeHtml, detail = false, stayHref = (path) => localizedPath(path, locale, routeHref)) {
   const ui = t(locale);
-  return `<nav class="accommodation-crumbs" aria-label="${escapeHtml(locale === "ar" ? "مسار التنقل" : locale === "en" ? "Breadcrumb" : "مسیر صفحه")}"><a href="${escapeHtml(localizedPath("/", locale, routeHref))}">${escapeHtml(ui.crumbsHome)}</a><span aria-hidden="true">/</span>${detail ? `<a href="${escapeHtml(localizedPath("/rooms", locale, routeHref))}">${escapeHtml(ui.crumbsRooms)}</a><span aria-hidden="true">/</span>` : ""}<span aria-current="page">${escapeHtml(label)}</span></nav>`;
+  return `<nav class="accommodation-crumbs" aria-label="${escapeHtml(locale === "ar" ? "مسار التنقل" : locale === "en" ? "Breadcrumb" : "مسیر صفحه")}"><a href="${escapeHtml(stayHref("/"))}">${escapeHtml(ui.crumbsHome)}</a><span aria-hidden="true">/</span>${detail ? `<a href="${escapeHtml(stayHref("/rooms"))}">${escapeHtml(ui.crumbsRooms)}</a><span aria-hidden="true">/</span>` : ""}<span aria-current="page">${escapeHtml(label)}</span></nav>`;
 }
 
 function bookingSlot() { return '<div class="accommodation-booking" data-booking-slot></div>'; }
@@ -74,7 +74,7 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
   const printedTariffs = `<section class="accommodation-general" lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}" data-damoon-printed-tariffs><div><h2>${escapeHtml(ui.tariffsHeading)}</h2><p>${escapeHtml(ui.tariffsValidity)}</p></div><div><ul>${damoonPrintedTariffs.map((item) => `<li><strong>${escapeHtml(tariffLabel(item))}</strong>: <bdi>${escapeHtml(new Intl.NumberFormat(tariffLocale).format(BigInt(item.amountIrr)))}</bdi> ${escapeHtml(ui.currency)}</li>`).join("")}</ul><p class="accommodation-muted">${escapeHtml(ui.tariffDisclaimer)}</p></div></section>`;
   if (path === "/rooms") {
     return `<div class="accommodation-page accommodation-listing" lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
-      <header class="accommodation-heading">${breadcrumb(ui.crumbsRooms, locale, routeHref, escapeHtml)}<h1>${escapeHtml(page?.title || ui.crumbsRooms)}</h1><p>${escapeHtml(ui.listingLead)}</p></header>
+      <header class="accommodation-heading">${breadcrumb(ui.crumbsRooms, locale, routeHref, escapeHtml, false, stayHref)}<h1>${escapeHtml(page?.title || ui.crumbsRooms)}</h1><p>${escapeHtml(ui.listingLead)}</p></header>
       <div class="accommodation-grid">${(sourceListing ? damoonPhysicalCategorySummary : accommodationCategories.map((item) => ({ ...item, detailSlug: item.slug }))).map((item, index) => {
         const detailSlug = item.detailSlug || item.slug;
         const presentationRoom = roomForLocale(detailSlug, locale);
@@ -114,7 +114,7 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
   const generalAmenities = ui.generalText;
   const editorialCategorySlug = sourceCategories.length ? editorialSlugBySourceCode[sourceCategories[0].code] : null;
   return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(sourceCategories[0]?.code || category.slug)}"` : sourceCategories.length ? `data-accommodation-category="${escapeHtml(sourceCategories[0].code)}"` : ""} ${sourceCategories.length ? `data-damoon-source-category data-accommodation-editorial-slug="${escapeHtml(editorialCategorySlug)}"` : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
-    <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true)}<h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${sourceCategoryDetails}${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
+    <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true, stayHref)}<h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${sourceCategoryDetails}${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
     <section class="accommodation-detail__layout" aria-label="${escapeHtml(room.title)}">
       <div class="accommodation-gallery" data-accommodation-gallery>
         <button class="accommodation-gallery__main" type="button" data-accommodation-image="0" aria-label="${escapeHtml(`${ui.imageOpen}: ${room.title}`)}"><img src="${escapeHtml(heroImage)}" alt=""><span>${escapeHtml(ui.concept)}</span></button>

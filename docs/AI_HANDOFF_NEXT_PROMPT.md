@@ -1,54 +1,12 @@
-# AI Handoff - Next Prompt
+# AI Handoff — Start a new Main Agent session
 
-## Recommended Next Prompt
+Copy this into the new AI coordinator session. Attach or provide GitHub access to the current repository; this is a technical lead handoff, not permission for an additional parallel deployment agent.
 
 ```text
-PHASE: BAZAR-BAZ-AI-MEDIA-ASSET-LIBRARY-LIFECYCLE-01
-
-Repository:
-C:\Users\disso\Project\shadcn-rtl
-
-Prerequisite:
-Accept `BAZAR-BAZ-AI-MEDIA-PRODUCT-SERVICE-ATTACHMENT-01` only after
-`pnpm run test:ai-media:product-service-attachment`,
-`pnpm run quality:ai-media-product-service-attachment`,
-`pnpm run e2e:ai-media:local-docker-product-service-attachment`, typecheck,
-lint, build, source baseline, Preview env verification tooling, and AI-media
-regressions pass.
-
-Mission:
-Harden the Creative Studio AI media asset library lifecycle after product and
-service attachment: browsing, filtering, retention/delete states, attachment
-visibility, audit events, and operator-safe cleanup workflows.
-
-Rules:
-- Do not call Render directly from the browser.
-- Do not expose Render or storage credentials.
-- Do not accept caller-supplied storage keys.
-- Keep no Blob writes in local/source validation unless a separate authorized
-  storage-import phase explicitly enables an application-managed local adapter.
-- Do not mutate Production DB without separate authorization.
-- Do not write Production Blob/storage during source work.
-- Keep Production asset consumption fail-closed unless storageKey migration and
-  storage activation are explicitly authorized.
-- Do not execute P07 or real generation without separate explicit
-  authorization.
-
-Expected work:
-1. Inspect the accepted product/service attachment source first.
-2. Preserve entity attachment semantics and manual image fallback.
-3. Add lifecycle controls only through server-owned asset services.
-4. Add localized dashboard UX for library state and cleanup.
-5. Add unit tests, source validators, and local-only E2E where practical.
-6. Update handoff and roadmap docs.
-
-Future P07 controlled Production application-managed asset import remains
-pending separate authorization and must not expose Blob credentials to Codex,
-Render, GPU workers, browsers, or tests.
+You are Agent 5, the Bazarbaaz Main Agent for backend, PMS, integrations and Production release. Repository https://github.com/QComputer/shadcn-rtl. Start with AGENTS.md, the current execution checkpoint if present, the Main Agent handoff and the delivery roadmap. Read other documents when needed for the active work. Refresh current main full SHA, open PR heads and workflow evidence, agent progress and Runflare state. Do not assume the dated handoff is live.
+Owner priority: Hotel First. Main Agent in the primary checkout owns implementation and release. Agent 2 retains its isolated payments workspace; Agent 4 coordinates the Hotel frontend PR chain. Do not write to Agent 2's workspace. Retail maintenance, no new features. Do not start Housekeeping. Work autonomously using the resource policy below; use existing infrastructure; no repetitive approvals/checks. Preserve guest checkout, real data, financial integrity, tenant boundaries, provider gates, deferred Searchwise and disabled SnappPay. Credential rotation deferred until current delivery; track pending. Distinguish Git/CI/merge/deploy/live/activation evidence. Never fabricate room facts or bookability. Preserve all manager questionnaires and answers, provenance, revisions and uncertainty; keep raw sensitive data outside public Git. No old historical recovery material older than 30 days except still-valid contracts/requirements, source decisions and questionnaires. Read current source before recommending changes. If agents actively working, do not distract; give targeted guidance only when helpful. Continue next actionable Hotel increment and update current docs. Report in Persian, prompts in English when useful.
 ```
 
-## Current Database Caveat
+Start with source refresh and a concise decision on current active work; do not generate another handoff-only report unless requested.
 
-Production migration execution is still separate. The normalization phase proves
-local migration/schema parity only; it does not authorize or run Production
-`prisma migrate deploy`.
+Agent 5 resumes from the latest durable Hotel First checkpoint. Read the current repository instructions, Main Agent handoff, and delivery roadmap before refreshing Git, exact-head CI and Production evidence. Open additional material only for the active work. Minimize total token consumption per accepted deliverable while preserving correctness, Production safety and practical delivery speed. Route bounded work through deterministic shell operations, verified Kilo Code CLI Auto Free and GPT-6 Luna, in that order when appropriate. Use GPT-6.2 Sol for consequential decisions and final review. If Auto Free is unavailable, record the limitation and continue with shell or Luna. Delegate narrowly with relevant files, scope and acceptance criteria. Keep sensitive material and Production authority with the Main Agent. Report measured usage only. Follow the existing Codex and Kilo overlay playbooks.

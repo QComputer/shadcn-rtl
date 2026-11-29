@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { assertCleanDamoonAssets } from './encoding-guard.mjs';
 import { legacyAccommodationPaths, pages, rooms } from './content.js';
 import { damoonAttractionsData } from './damoon-attractions-data.js';
-import { paletteStyles } from './themes.js';
+import { brandStyles } from './themes.js';
 const root = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const directPublic = process.argv.includes('--sync-public-direct');
@@ -14,19 +14,23 @@ const publicDir = join(root, '..', '..', 'public', 'damoon-front');
 const output = directPublic ? publicDir : join(root, 'dist');
 const assetPrefix = process.argv.includes('--shared-runtime') ? '/damoon-front' : '';
 await mkdir(output, { recursive: true });
-const files = ['index.html','styles.css','booking.css','accommodation.css','hospitality.css','damoon-attractions.css','accommodation.js','real-accommodation-data.js','hospitality.js','damoon-attractions-data.js','damoon-attractions-view.js','damoon-attractions-detail-view.js','damoon-leaflet-maps.js','app.js','content.js','translations.js','themes.js','booking.js','booking-flow.js','booking-activation.js','calendar.js','virtual-tour.js','robots.txt'];
+const files = ['index.html','styles.css','booking.css','accommodation.css','hospitality.css','damoon-attractions.css','accommodation.js','real-accommodation-data.js','hospitality.js','damoon-attractions-data.js','damoon-attractions-view.js','damoon-attractions-detail-view.js','damoon-leaflet-maps.js','app.js','content.js','translations.js','themes.js','theme-init.js','booking.js','booking-flow.js','booking-activation.js','calendar.js','virtual-tour.js','robots.txt','manifest.webmanifest'];
 for (const f of files) {
   let text = (await readFile(join(root,f),'utf8')).replaceAll('\r\n','\n');
   if (assetPrefix) {
     text = text.replaceAll('/assets/', `${assetPrefix}/assets/`);
     for (const sheet of ['styles.css','booking.css','theme-tokens.css','accommodation.css','hospitality.css','damoon-attractions.css']) text = text.replaceAll(`href="/${sheet}"`, `href="${assetPrefix}/${sheet}"`);
     text = text.replace('src="/app.js"', `src="${assetPrefix}/app.js"`);
+    text = text.replace('src="/theme-init.js"', `src="${assetPrefix}/theme-init.js"`);
+    text = text.replace('href="/manifest.webmanifest"', `href="${assetPrefix}/manifest.webmanifest"`);
+    text = text.replaceAll('"/brand/damoon/', `"${assetPrefix}/brand/damoon/`);
   }
   await writeFile(join(output,f),text);
 }
-if (!process.argv.includes('--preserve-source-theme-tokens')) await writeFile(join(root,'theme-tokens.css'),paletteStyles());
-await writeFile(join(output,'theme-tokens.css'),paletteStyles());
+if (!process.argv.includes('--preserve-source-theme-tokens')) await writeFile(join(root,'theme-tokens.css'),brandStyles());
+await writeFile(join(output,'theme-tokens.css'),brandStyles());
 await cp(join(root,'assets'), join(output,'assets'), { recursive: true });
+await cp(join(root,'brand'), join(output,'brand'), { recursive: true });
 let leafletDist;
 let leafletLicense;
 try {

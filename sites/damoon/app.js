@@ -7,7 +7,7 @@ import { renderDamoonAttractionDetailPage } from "./damoon-attractions-detail-vi
 import { renderDamoonMap, mountDamoonMaps, hotelMapUrl } from "./damoon-leaflet-maps.js";
 import { validateStayRange, todayLocalISO, jalaliAccessibleDay } from "./calendar.js";
 import translations from "./translations.js";
-import { palettes, readPalette, applyPalette } from "./themes.js";
+import { readDamoonAppearance, applyDamoonAppearance, damoonBrandAssetUrl } from "./themes.js";
 import { mountBooking, readStaySelection } from "./booking.js";
 import { getDamoonReservationPageCopy } from "./booking-activation.js";
 import { parseChildAges, withStaySelection, createIdempotencyKey } from "./booking-flow.js";
@@ -36,7 +36,7 @@ function stayHref(href) {
   if (room && normalizePath(target.pathname) === '/contact' && !target.searchParams.has('room')) target.searchParams.set('room', room);
   return target.pathname + target.search + target.hash;
 }
-const link = (href, label, className = "") => `<a class="${className}" href="${routeHref(href)}">${safeText(label)}</a>`;
+const link = (href, label, className = "") => `<a class="${className}" href="${stayHref(href)}">${safeText(label)}</a>`;
 function languageHref(code) {
   const path = normalizePath(window.location.pathname);
   const prefix = code === "fa" ? "" : `/${code}`;
@@ -44,13 +44,13 @@ function languageHref(code) {
   return url.pathname + url.search + url.hash;
 }
 
-function readTheme() {
-  try { return localStorage.getItem("damoon-theme") === "dark" ? "dark" : "light"; }
-  catch { return "light"; }
+function appearanceStorage() {
+  try { return window.localStorage; } catch { return undefined; }
 }
 function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem("damoon-theme", theme); } catch { /* Theme still works for this visit. */ }
+  return applyDamoonAppearance(document.documentElement.dataset.brand, theme, document, appearanceStorage());
+}
+function updateThemeButton(theme) {
   const button = document.querySelector("[data-theme-toggle]");
   if (button) {
     button.setAttribute("aria-label", theme === "dark" ? ui.switchToLight : ui.switchToDark);
@@ -79,22 +79,23 @@ function header(path) {
   const navItems = normalizePath(window.location.pathname) === "/" ? homeNavigation : site.nav;
   const nav = navItems.map(([href, label]) => {
     const active = href === path || (href === "/rooms" && path.startsWith("/rooms/")) || (href === "/attractions" && path.startsWith("/attractions/"));
-    return `<a class="site-nav__link${active ? " is-active" : ""}" href="${routeHref(href)}"${active ? ' aria-current="page"' : ""}>${safeText(label)}</a>`;
+    return `<a class="site-nav__link${active ? " is-active" : ""}" href="${stayHref(href)}"${active ? ' aria-current="page"' : ""}>${safeText(label)}</a>`;
   }).join("");
   const brandLabel = locale === "fa" ? `${site.name}، صفحهٔ اصلی` : `${site.name}, home`;
-  const paletteNames = ui.paletteNames || faUI.paletteNames;
+  const brandLabels = locale === "fa" ? { group: "انتخاب هویت بصری", A: "A — میراث", D: "D — مینیمال ممتاز" } : locale === "ar" ? { group: "اختيار الهوية البصرية", A: "A — تراثي", D: "D — بسيط فاخر" } : { group: "Choose a brand direction", A: "A — Heritage", D: "D — Premium Minimal" };
   return `<a class="skip-link" href="#main">${safeText(ui.skipToMain)}</a>
     <header class="site-header">
       <div class="site-header__inner">
-        <a class="brand" href="${routeHref("/")}" aria-label="${safeText(brandLabel)}">
-          <span class="brand__mark" aria-hidden="true">${locale === "fa" ? "د" : "D"}</span><span class="brand__text"><strong>${safeText(site.name)}</strong><small>${locale === "fa" ? "هتل و اقامت" : locale === "ar" ? "فندق وإقامة" : "Hotel and accommodation"} · ${safeText(site.city)}</small></span>
+        <a class="brand" href="${stayHref("/")}" aria-label="${safeText(brandLabel)}">
+          <img class="brand__logo" data-damoon-logo src="${damoonBrandAssetUrl(document.documentElement.dataset.brand || "A", document.documentElement.dataset.mode || "light", "logo.svg")}" alt="" width="168" height="56"><span class="brand__text"><strong>${safeText(site.name)}</strong><small>${locale === "fa" ? "هتل و اقامت" : locale === "ar" ? "فندق وإقامة" : "Hotel and accommodation"} · ${safeText(site.city)}</small></span>
         </a>
         <nav class="site-nav" aria-label="${safeText(ui.mainMenu)}">${nav}</nav>
         <div class="site-header__actions">
           ${languageSwitcher(path)}
           <div class="theme-controls" id="theme-controls" role="group" aria-label="${safeText(ui.appearanceSettings)}">
-            <div class="palette-switcher" role="group" aria-label="${safeText(ui.choosePalette)}">
-              ${palettes.map(p => `<button class="palette-choice" type="button" data-palette="${p.id}" aria-label="${safeText(`${ui.colorPalette}: ${paletteNames[p.id] || p.label}`)}" aria-pressed="false"><span></span></button>`).join("")}
+            <div class="brand-switcher" role="group" aria-label="${safeText(brandLabels.group)}">
+              <button class="brand-choice" type="button" data-brand-choice="A" aria-label="${safeText(brandLabels.A)}" aria-pressed="false">A</button>
+              <button class="brand-choice" type="button" data-brand-choice="D" aria-label="${safeText(brandLabels.D)}" aria-pressed="false">D</button>
             </div>
             <button class="theme-toggle" type="button" data-theme-toggle aria-label="${safeText(ui.switchToDark)}" aria-pressed="false"><span aria-hidden="true">◐</span></button>
           </div>
@@ -110,7 +111,7 @@ function footer() {
   const attractionsLabel = locale === "fa" ? "دیدنی‌های نزدیک" : locale === "ar" ? "معالم قريبة" : "Nearby attractions";
   const footerLinks = [["/rooms", ui.rooms], ["/attractions", attractionsLabel], ["/facilities", ui.facilities], ["/gallery", ui.gallery], ["/about", ui.aboutDamoon], ["/contact", ui.contact], ["/policies", ui.policies], ["/virtual-tour", ui.virtualTour]];
   const alwaysOpen = locale === "fa" ? "هماهنگی با پذیرش" : locale === "ar" ? "التنسيق مع الاستقبال" : "Coordinate with reception";
-  return `<footer class="site-footer"><div class="site-footer__main"><div class="site-footer__brand"><span class="brand__mark" aria-hidden="true">${locale === "fa" ? "د" : "D"}</span><div><strong>${safeText(site.name)}</strong><p>${safeText(site.city)}</p></div></div><p class="site-footer__note">${safeText(site.address)} · ${alwaysOpen}</p><nav class="footer-links" aria-label="${safeText(ui.footerLinks)}">${footerLinks.map(([href, label]) => link(href, label)).join("")}</nav></div><div class="site-footer__bottom"><span>© ${new Date().getFullYear()} ${safeText(site.name)}</span><a href="tel:${site.phone}">${safeText(ui.reception)}: <bdi>${safeText(site.phoneDisplay)}</bdi></a></div></footer>`;
+  return `<footer class="site-footer"><div class="site-footer__main"><div class="site-footer__brand"><img class="site-footer__logo" data-damoon-logo src="${damoonBrandAssetUrl(document.documentElement.dataset.brand || "A", document.documentElement.dataset.mode || "light", "logo.svg")}" alt="" width="144" height="48"><div><strong>${safeText(site.name)}</strong><p>${safeText(site.city)}</p></div></div><p class="site-footer__note">${safeText(site.address)} · ${alwaysOpen}</p><nav class="footer-links" aria-label="${safeText(ui.footerLinks)}">${footerLinks.map(([href, label]) => link(href, label)).join("")}</nav></div><div class="site-footer__bottom"><span>© ${new Date().getFullYear()} ${safeText(site.name)}</span><a href="tel:${site.phone}">${safeText(ui.reception)}: <bdi>${safeText(site.phoneDisplay)}</bdi></a></div></footer>`;
 }
 
 function breadcrumb(path, title) {
@@ -240,6 +241,8 @@ function render() {
   site = siteForLocale(locale);
   gallery = galleryForLocale(locale);
   ui = translations[locale]?.ui || faUI;
+  const appearance = readDamoonAppearance(appearanceStorage());
+  applyDamoonAppearance(appearance.brand, appearance.mode, document, appearanceStorage());
   const path = normalizePath(window.location.pathname);
   const reservationStart = path === "/hotel-reservations/start";
   const reservationCopy = reservationStart ? getDamoonReservationPageCopy({
@@ -324,11 +327,9 @@ function wireInteractions() {
       languageControl.querySelector('summary')?.focus();
     }
   });
-  setTheme(readTheme());
-  let paletteStorage;
-  try { paletteStorage = window.localStorage; } catch { /* Private browsing can disable persistence. */ }
-  applyPalette(readPalette(paletteStorage), document, paletteStorage);
-  document.querySelectorAll("button[data-palette]").forEach(button => button.addEventListener("click", () => applyPalette(button.dataset.palette, document, paletteStorage)));
+  applyDamoonAppearance(document.documentElement.dataset.brand, document.documentElement.dataset.mode, document, appearanceStorage());
+  updateThemeButton(document.documentElement.dataset.mode || "light");
+  document.querySelectorAll("button[data-brand-choice]").forEach(button => button.addEventListener("click", () => applyDamoonAppearance(button.dataset.brandChoice, document.documentElement.dataset.mode, document, appearanceStorage())));
   const bookingSlot = document.querySelector("[data-booking-slot]");
   const reservationEntry = window.location.pathname.replace(/\/+$/, "").endsWith("/hotel-reservations/start");
   if (bookingSlot) mountBooking(bookingSlot, { routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, demoMode: new URLSearchParams(window.location.search).get("mode") === "DEMO_BOOKING" });
@@ -461,7 +462,11 @@ function wireInteractions() {
       // Keep Damoon guests out of the retired, disabled tenant guest portal.
     }
   }
-  document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+  document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
+    const nextMode = document.documentElement.dataset.mode === "dark" ? "light" : "dark";
+    setTheme(nextMode);
+    updateThemeButton(nextMode);
+  });
   const menuButton = document.querySelector("[data-menu-toggle]");
   const mobileMenu = document.querySelector("#mobile-menu");
   const closeMenu = () => { if (!menuButton || !mobileMenu) return; menuButton.setAttribute("aria-expanded", "false"); menuButton.setAttribute("aria-label", ui.openMenu); mobileMenu.hidden = true; };

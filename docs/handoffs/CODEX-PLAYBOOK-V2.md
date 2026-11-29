@@ -1,13 +1,17 @@
+<!-- BB-HOTEL-FIRST-20261129:START -->
+> **Active continuation — 2026-11-29 (owner Hotel First).** Read [Main Agent takeover](BAZARBAAZ-MAIN-AGENT-HANDOFF-2026-11-29.md), [delivery roadmap](../roadmaps/BAZARBAAZ-DELIVERY-ROADMAP.md), [Production topology](../BAZARBAAZ-PRODUCTION-TOPOLOGY-2026-11-29.md) and [Hotel execution](../hotel/damoon/HOTEL-FIRST-EXECUTION-2026-11-29.md). Agent 3 is sole Production release controller in primary checkout; Agent 4 finishes PR208 then Hotel frontend in separate existing payments checkout. Retail maintenance; no new Retail, no Housekeeping. Current source and latest owner decisions override older status/single-checkout/Neon/next-phase instructions below. Preserve valid contracts, latest evidence, and [all manager questionnaires/answers](../hotel/damoon/MANAGER-QUESTIONNAIRE-INTEGRATED.md); do not retain obsolete narrative older than 30 days in active handoffs. Do not erase required decisions, provenance or Git history. Refresh Git/CI/live evidence; never treat this notice as activation authority.
+<!-- BB-HOTEL-FIRST-20261129:END -->
+
 # BazarBaaz Codex Engineering Playbook v2.2
 
-Owner directive: delivery speed first. Codex is the autonomous software engineer; the Main Agent is technical lead and independent final reviewer. Follow the owner's current task instructions where they are more specific than this playbook.
+Owner directive: minimize total token consumption per accepted deliverable while preserving correctness, Production safety and practical delivery speed. Follow the resource order in AGENTS.md. The Main Agent owns technical decisions, independent final review and release. Follow the owner's current task instructions where they are more specific than this playbook.
 
 ## Delivery
 
 - Owner policy: use one primary agent and the shared checkout/environment; execute work sequentially. Do not create additional worktrees, install duplicate dependency trees, or delegate to parallel agents unless the owner explicitly changes this policy. Preserve other work and inspect Git state before switching branches.
 
 - Diagnose configuration, deployed revision, existing capability and current behavior before editing. When the defect is an existing disabled setting and the owner confirms that enabling it resolves the issue, do not rebuild the feature or create a code PR for that incident.
-- Delivery speed is the primary priority. Prefer the smallest safe change, reuse the existing checkout, locked dependencies and disposable infrastructure, and avoid repeated dependency installation, full-suite repetition and already accepted investigations.
+- Prefer the smallest safe change, reuse the existing checkout, locked dependencies and disposable infrastructure, and avoid repeated dependency installation, full-suite repetition and already accepted investigations.
 - Use risk-based checks: run the focused unit, database, browser, security or migration checks affected by the change; retain exact-head evidence when its inputs still apply. Expand validation for data, authorization, compatibility or deployment risk, not by default.
 - An external release blocker does not pause independent repository engineering. Continue unaffected implementation and disposable acceptance, and record the precise blocked operation and minimum owner action.
 - Report implementation, commit/CI, deployment, feature activation and operational acceptance as separate states. CI or a successful build never proves deployment or live behavior; owner confirmation of live behavior is operational evidence and does not imply source changes.

@@ -8,6 +8,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+<!-- BB-HOTEL-FIRST-20261129:START -->
+> **Active continuation — 2026-11-29 (owner Hotel First).** Read [Main Agent takeover](docs/handoffs/BAZARBAAZ-MAIN-AGENT-HANDOFF-2026-11-29.md), [delivery roadmap](docs/roadmaps/BAZARBAAZ-DELIVERY-ROADMAP.md), [Production topology](docs/BAZARBAAZ-PRODUCTION-TOPOLOGY-2026-11-29.md) and [Hotel execution](docs/hotel/damoon/HOTEL-FIRST-EXECUTION-2026-11-29.md). The Main Agent in the primary checkout owns implementation and Production release. Agent 2 exclusively retains its separate payments workspace; do not modify it. Agent 4 coordinates Hotel frontend PRs through its established branch/workspace. PR209, PR210 and PR211 are merged. Verify the remaining frontend chain against the delivery roadmap. Retail maintenance; no new Retail, no Housekeeping. Current source and latest owner decisions override older status/single-checkout/Neon/next-phase instructions below. Preserve valid contracts, latest evidence, and [all manager questionnaires/answers](docs/hotel/damoon/MANAGER-QUESTIONNAIRE-INTEGRATED.md); do not retain obsolete narrative older than 30 days in active handoffs. Do not erase required decisions, provenance or Git history. Refresh Git/CI/live evidence; never treat this notice as activation authority.
+<!-- BB-HOTEL-FIRST-20261129:END -->
+
+## Current coordination override
+The Main Agent in this primary checkout controls main merges, Production deployments and Production migrations. Agent 2's payments workspace remains exclusively theirs and must not be modified. Agent 4 supplies Hotel frontend work through its existing PR branch chain. Do not create new worktrees by default. Keep current Next.js-generated rules intact, coordinate shared files, preserve inherited work and do not repeat accepted tests. Questionnaires and manager answers are permanent inputs.
+
 ## Shared main checkout
 
 The owner chose one active checkout for this repository:
@@ -32,11 +39,13 @@ separate. The dedicated Damoon frontend is in `sites/damoon`.
 
 
 ## Main Agent / Kilo Code delivery protocol
-For Main Agent-authored development overlays, follow [KILO-OVERLAY-PLAYBOOK.md](docs/handoffs/KILO-OVERLAY-PLAYBOOK.md). Use exact SHA/blob guards, manifest-exclusive stage, deterministic focused checks, existing CI, and independent acceptance. Speed is the primary priority. Update the playbook with verified improvements in the next functional PR.
+Minimize total token consumption per accepted deliverable while preserving correctness, Production safety and practical delivery speed. Use deterministic shell operations first, verified Kilo Code CLI Auto Free for suitable routine work, GPT-6 Luna for bounded engineering, and GPT-6.2 Sol for consequential reasoning, review and release decisions. Verify the installed Kilo model and authentication. If Auto Free is unavailable, record the failure and continue with shell or Luna. Give delegates only the relevant files, constraints and acceptance criteria. Keep secrets, private questionnaires, destructive Git operations and Production authority with the Main Agent. Record usage only when measured.
+
+For Main Agent-authored overlays, follow [KILO-OVERLAY-PLAYBOOK.md](docs/handoffs/KILO-OVERLAY-PLAYBOOK.md). Use exact SHA/blob guards, manifest-exclusive staging, deterministic focused checks, existing CI and independent acceptance.
 
 ## Continuous handoff — owner rule (2026-11-26)
 
-Speed is the primary delivery priority. Deliver cohesive functional batches, use existing CI and focused regression checks, and do not reopen completed acceptance without a new reason. Update the applicable existing roadmap and current-status documentation in the same functional PR; include delivered scope, remaining scope, next action and known blockers. Keep Git/CI/merge/live evidence distinct; use the PR and Git history as authoritative for the exact merge SHA. After merge record real deployment or live evidence in the existing status/handoff when available (never invent it); avoid a separate documentation-only PR solely for routine bookkeeping. For Hotel/Damoon begin with docs/hotel/damoon/README.md, ROADMAP.md and STATUS-AND-DECISIONS.md and the active platform handoff. Do not relax tenant isolation, production-data authorization, or real-payment gates.
+Minimize total token consumption under the Main Agent delivery protocol above. Deliver cohesive functional batches, use existing CI and focused regression checks, and do not reopen completed acceptance without a new reason. Update the applicable existing roadmap and current-status documentation in the same functional PR; include delivered scope, remaining scope, next action and known blockers. Keep Git/CI/merge/live evidence distinct; use the PR and Git history as authoritative for the exact merge SHA. After merge record real deployment or live evidence in the existing status/handoff when available (never invent it); avoid a separate documentation-only PR solely for routine bookkeeping. For Hotel/Damoon begin with docs/hotel/damoon/README.md, ROADMAP.md and STATUS-AND-DECISIONS.md and the active platform handoff. Do not relax tenant isolation, production-data authorization, or real-payment gates.
 
 ### PR173 merged (2026-11-26)
 

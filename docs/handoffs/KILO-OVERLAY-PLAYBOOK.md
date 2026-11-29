@@ -1,3 +1,7 @@
+<!-- BB-HOTEL-FIRST-20261129:START -->
+> **Active continuation — 2026-11-29 (owner Hotel First).** Read [Main Agent takeover](BAZARBAAZ-MAIN-AGENT-HANDOFF-2026-11-29.md), [delivery roadmap](../roadmaps/BAZARBAAZ-DELIVERY-ROADMAP.md), [Production topology](../BAZARBAAZ-PRODUCTION-TOPOLOGY-2026-11-29.md) and [Hotel execution](../hotel/damoon/HOTEL-FIRST-EXECUTION-2026-11-29.md). Agent 3 is sole Production release controller in primary checkout; Agent 4 finishes PR208 then Hotel frontend in separate existing payments checkout. Retail maintenance; no new Retail, no Housekeeping. Current source and latest owner decisions override older status/single-checkout/Neon/next-phase instructions below. Preserve valid contracts, latest evidence, and [all manager questionnaires/answers](../hotel/damoon/MANAGER-QUESTIONNAIRE-INTEGRATED.md); do not retain obsolete narrative older than 30 days in active handoffs. Do not erase required decisions, provenance or Git history. Refresh Git/CI/live evidence; never treat this notice as activation authority.
+<!-- BB-HOTEL-FIRST-20261129:END -->
+
 # Kilo Code overlay delivery playbook
 
 Version: 1.9 (2026-11-29) — reconciles G3-B2 execution lessons with actual production-container runtime acceptance.
@@ -5,7 +9,7 @@ Scope: BazarBaaz platform, QComputer/shadcn-rtl. Hotel-specific gates below are 
 
 ## 1. Delivery contract
 
-Speed is the primary delivery priority. Ship cohesive functional increments using existing architecture, tests and CI. Avoid unnecessary local builds, dependency downloads, repeated historical audits, separate routine documentation PRs and long conversational summaries. Do not trade away tenant isolation, authorization, inventory/financial correctness, integrity of authored source, or production boundaries.
+Minimize total token consumption per accepted deliverable while preserving correctness, Production safety and practical delivery speed. Use deterministic shell operations first. Use the installed, verified Kilo Auto Free model for suitable routine work. If CLI configuration, authentication or model discovery prevents Auto Free use, record the limitation and proceed with shell or bounded Luna delegation. Ship cohesive increments using existing architecture, tests and CI. Retain tenant isolation, authorization, inventory and financial correctness, and independent final review.
 
 The Main Development Agent owns analysis, architecture, source, tests, overlay generation and independent acceptance. Kilo Code executes the supplied package, focused checks, Git and CI operations; it does not redesign, write substitute code, change feature flags or weaken assertions unless the Main Agent explicitly provides a new scope. The owner directs product priorities and authorizes production operations. A new agent reads this playbook, AGENTS.md, the active platform handoff, and relevant module roadmap/status before proceeding.
 

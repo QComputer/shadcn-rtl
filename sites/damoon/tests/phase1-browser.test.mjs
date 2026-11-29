@@ -390,20 +390,21 @@ test("Damoon Phase 1 pages, language switching, responsive layout and date-to-co
         assert.equal(await themeToggle.getAttribute("aria-label"), switchToDark);
         assert.equal(await themeToggle.getAttribute("aria-pressed"), "false");
         if (viewport.width > 760) {
-          for (const palette of ["hermes", "forest", "wood"]) {
-            const paletteButton = localizedPage.locator(`button[data-palette="${palette}"]`);
-            await paletteButton.click();
-            assert.equal(await localizedPage.locator("html").getAttribute("data-palette"), palette);
+          for (const brand of ["A", "D"]) {
+            const brandButton = localizedPage.locator(`button[data-brand-choice="${brand}"]`);
+            await brandButton.click();
+            assert.equal(await localizedPage.locator("html").getAttribute("data-brand"), brand);
+            assert.equal(await localizedPage.locator("html").getAttribute("data-palette"), "hermes");
             await themeToggle.click();
             assert.equal(await localizedPage.locator("html").getAttribute("data-theme"), "dark");
             assert.equal(await themeToggle.getAttribute("aria-pressed"), "true");
             assert.equal(await themeToggle.getAttribute("aria-label"), switchToLight);
             assert.equal(await themeToggle.locator("svg").count(), 1);
             await localizedPage.goto(`${runtime.base}${localizedPath(locale, "/contact")}`, { waitUntil: "networkidle" });
-            assert.equal(await localizedPage.locator("html").getAttribute("data-palette"), palette, `${locale} ${palette} persists across navigation`);
+            assert.equal(await localizedPage.locator("html").getAttribute("data-brand"), brand, `${locale} brand ${brand} persists across navigation`);
             assert.equal(await localizedPage.locator("html").getAttribute("data-theme"), "dark", `${locale} dark mode persists across navigation`);
             await localizedPage.reload({ waitUntil: "networkidle" });
-            assert.equal(await localizedPage.locator("html").getAttribute("data-palette"), palette, `${locale} ${palette} persists across reload`);
+            assert.equal(await localizedPage.locator("html").getAttribute("data-brand"), brand, `${locale} brand ${brand} persists across reload`);
             assert.equal(await localizedPage.locator("html").getAttribute("data-theme"), "dark", `${locale} dark mode persists across reload`);
             await localizedPage.locator("[data-theme-toggle]").click();
             assert.equal(await localizedPage.locator("html").getAttribute("data-theme"), "light");

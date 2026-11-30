@@ -8,6 +8,8 @@ Report these independently: implementation present; tests passed (with exact SHA
 
 For each meaningful PR, deployment, migration, milestone completion, rollback, owner decision or blocker change, give Agent 5 concise scoped evidence: exact SHAs, delivered scope, applicable check IDs/results, migration or runtime result, gate state, remaining blocker and next action. Keep private logs, credentials, PII, backups and raw operational evidence outside public Git. Agent 5 updates docs/AI_HANDOFF_CURRENT_STATE.md on main; Agent 4 and delegates update scoped implementation documentation in functional PRs.
 
+The owner prioritizes engineering quality/completeness, delivery speed, autonomous problem-solving, security, reliability and maintainability. Do not restrict necessary reasoning, exploration, implementation or validation to reduce token use. Deterministic tools, Kilo Auto Free and Luna delegation are optional execution choices; use them when beneficial, never as mandatory gates. The ChatGPT supervisor owns complete questionnaire transcription, physical/technical crosswalk, tariff extraction and structured source-data preparation; Codex must not duplicate raw-image work. Preserve existing provenance and wait for the latest validated supervisor package before operational reconciliation.
+
 ## Documentation-only changes
 
 Use exact current main and preserve unrelated/untracked work. Validate named-file diff and staged diff, whitespace, Markdown links, JSON syntax when changed, version-history updates for playbooks, and any relevant public-manifest hashes. Do not run an application build or broad CI solely for status synchronization. An owner-required public status update may use a small documentation PR when there is no practical functional batch.

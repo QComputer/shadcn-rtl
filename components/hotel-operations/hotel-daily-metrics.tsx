@@ -11,6 +11,19 @@ const copy = {
   ar: { title: "عمليات اليوم", training: "منشأة تدريبية", unavailable: "غير متاح", labels: ["وصول اليوم", "مغادرة اليوم", "الضيوف المقيمون", "الغرف خارج الخدمة"] },
 } as const;
 
+const unavailableDetails = {
+  fa: { setup: "تنظیمات این شاخص کامل نشده است.", access: "دسترسی به این شاخص محدود است.", source: "هنوز داده‌ای برای این شاخص در دسترس نیست." },
+  en: { setup: "This metric still needs to be configured.", access: "Access to this metric is restricted.", source: "Data for this metric is not available yet." },
+  ar: { setup: "لم يكتمل إعداد هذا المؤشر.", access: "الوصول إلى هذا المؤشر محدود.", source: "بيانات هذا المؤشر غير متاحة بعد." },
+} as const;
+
+function unavailableDetail(reason: Extract<DailyMetric, { state: "UNAVAILABLE" }>["reason"], locale: keyof typeof copy) {
+  const details = unavailableDetails[locale];
+  if (reason === "PERMISSION_REQUIRED") return details.access;
+  if (reason === "NOT_CONFIGURED") return details.setup;
+  return details.source;
+}
+
 export function HotelDailyMetrics({
   locale,
   property,
@@ -39,7 +52,7 @@ export function HotelDailyMetrics({
               <dd className="mt-2 font-medium">
                 {metric.state === "AVAILABLE"
                   ? <bdi className="text-2xl tabular-nums">{numbers.format(metric.value)}</bdi>
-                  : text.unavailable}
+                  : <><span>{text.unavailable}</span><span className="mt-1 block text-sm font-normal text-muted-foreground">{unavailableDetail(metric.reason, locale)}</span></>}
               </dd>
             </div>
           );

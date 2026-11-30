@@ -27,7 +27,7 @@ test("daily Hotel metrics preserve priority, real zero and training scope in eve
     assert.ok(html.includes(`dir="${entry.direction}"`));
     assert.ok(html.indexOf(entry.arrivals) < html.indexOf(entry.departures));
     assert.ok(html.includes(`>${new Intl.NumberFormat(entry.locale).format(0)}</bdi>`));
-    assert.equal(html.split(entry.unavailable).length - 1, 3);
+    assert.equal(html.split(`<span>${entry.unavailable}</span>`).length - 1, 3);
     assert.ok(html.includes(entry.training));
     assert.ok(html.includes("<bdi>Asia/Tehran</bdi>"));
 

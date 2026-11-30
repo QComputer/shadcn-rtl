@@ -50,7 +50,7 @@ export function HotelDailyMetrics({
     .format(new Date(`${businessDate}T12:00:00Z`));
 
   return (
-    <section className="space-y-3" dir={locale === "en" ? "ltr" : "rtl"}>
+    <section id="hotel-daily-operations" className="space-y-3 scroll-mt-24" dir={locale === "en" ? "ltr" : "rtl"}>
       <header>
         <h2 className="text-lg font-semibold">{text.title}</h2>
         <p className="text-sm text-muted-foreground"><bdi>{property.name}</bdi> · <bdi>{text.date}: {date}</bdi> · <bdi>{property.timezone}</bdi></p>

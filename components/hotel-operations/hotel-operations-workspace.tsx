@@ -415,8 +415,8 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
     await mutate("/inventory/adjustments", "POST", { roomTypeId: inventoryTypeId, date: inventoryDate, allotmentDelta: Number(allotmentDelta), outOfServiceDelta: Number(outDelta), reason }, true);
   }
 
-  return <div className="min-w-0 max-w-full space-y-6 [overflow-wrap:anywhere]" dir={locale === "fa" || locale === "ar" ? "rtl" : "ltr"}>
-    <header className="space-y-2"><h1 className="text-2xl font-bold">{text.title}</h1><h2 className="text-lg font-semibold">{propertyName}</h2><p className="text-xs text-muted-foreground">{propertyTimezone}</p></header>
+  return <div id="hotel-operational-workspace" className="min-w-0 max-w-full scroll-mt-24 space-y-6 [overflow-wrap:anywhere]" dir={locale === "fa" || locale === "ar" ? "rtl" : "ltr"}>
+    <header className="space-y-2"><h2 className="text-2xl font-bold">{text.title}</h2><h3 className="text-lg font-semibold">{propertyName}</h3><p className="text-xs text-muted-foreground">{propertyTimezone}</p></header>
     <section className="rounded-xl border bg-card p-4">
       <h2 className="font-semibold">{text.range}</h2>
       <div className="mt-3 flex flex-wrap items-end gap-3">

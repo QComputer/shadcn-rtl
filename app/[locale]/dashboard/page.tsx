@@ -37,7 +37,7 @@ import {
   Clock,
 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -380,9 +380,9 @@ export default function DashboardPage({ params }: { params: Promise<{ locale: st
                 <CardDescription>{hotelOverview.description}</CardDescription>
               </CardHeader>
               <CardContent>
-                <Button asChild>
-                  <Link href={`/${locale}/dashboard/hotel-operations`}>{hotelOverview.action}</Link>
-                </Button>
+                <Link href={`/${locale}/dashboard/hotel-operations`} className={buttonVariants()}>
+                  {hotelOverview.action}
+                </Link>
               </CardContent>
             </Card>
           )}

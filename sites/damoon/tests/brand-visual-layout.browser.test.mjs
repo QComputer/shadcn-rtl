@@ -87,6 +87,14 @@ test("Damoon A/D identities keep distinct hero treatment and a compact request-o
           assert.ok(mobile.trackingCollapsed, "tracking remains secondary on mobile");
           assert.ok(mobile.copyVisible, "homepage introduction remains visible on mobile");
         }
+        for (const [locale, direction] of [["en", "ltr"], ["ar", "rtl"]]) {
+          await page.setViewportSize({ width: 390, height: 844 });
+          await page.goto(`${base}/${locale}/rooms`, { waitUntil: "domcontentloaded" });
+          const localeState = await page.evaluate(() => ({ direction: getComputedStyle(document.documentElement).direction, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, cards: document.querySelectorAll(".accommodation-card[data-damoon-source-category]").length }));
+          assert.equal(localeState.direction, direction, `${locale} preserves its ${direction.toUpperCase()} direction in ${brand} ${mode}`);
+          assert.ok(localeState.overflow <= 1, `${locale} catalog has no mobile horizontal overflow`);
+          assert.equal(localeState.cards, 8, `${locale} catalog retains all verified categories`);
+        }
       }
 
       await page.setViewportSize({ width: 1440, height: 1000 });

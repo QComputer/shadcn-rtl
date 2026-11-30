@@ -3,6 +3,18 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HotelDailyMetrics } from "../../components/hotel-operations/hotel-daily-metrics";
+import { isHotelDashboardForScope } from "../../components/hotel-operations/hotel-daily-dashboard";
+
+test("daily metrics never reuse a snapshot outside its organization and property scope", () => {
+  const dashboard = {
+    scope: { organization: { id: "org-a" }, property: { id: "property-a" } },
+  } as Parameters<typeof isHotelDashboardForScope>[0];
+
+  assert.equal(isHotelDashboardForScope(dashboard, "org-a", "property-a"), true);
+  assert.equal(isHotelDashboardForScope(dashboard, "org-b", "property-a"), false);
+  assert.equal(isHotelDashboardForScope(dashboard, "org-a", "property-b"), false);
+  assert.equal(isHotelDashboardForScope(null, "org-a", "property-a"), false);
+});
 
 test("daily Hotel metrics preserve priority, real zero and training scope in every locale", () => {
   const unavailable = { state: "UNAVAILABLE", reason: "NO_SOURCE", unit: "GUESTS" } as const;
@@ -17,12 +29,15 @@ test("daily Hotel metrics preserve priority, real zero and training scope in eve
       locale: entry.locale,
       property: { name: "Example Hotel", timezone: "Pacific/Kiritimati", environment: "TRAINING" as const },
       businessDate: "2026-11-30",
+      generatedAt: "2026-11-30T12:30:00.000Z",
       metrics: {
         arrivals: { state: "AVAILABLE", value: 0, unit: "RESERVATIONS", asOf: "2026-11-30", source: "fixture" } as const,
         departures: unavailable,
         inHouse: unavailable,
         outOfService: unavailable,
       },
+      onRefresh: () => {},
+      refreshing: false,
     };
     const html = renderToStaticMarkup(createElement(HotelDailyMetrics, props));
     assert.ok(html.includes(`dir="${entry.direction}"`));
@@ -35,6 +50,8 @@ test("daily Hotel metrics preserve priority, real zero and training scope in eve
     assert.ok(html.includes("<bdi>Pacific/Kiritimati</bdi>"));
     assert.ok(html.includes(new Intl.DateTimeFormat(entry.locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date("2026-11-30T12:00:00Z"))));
     assert.ok(html.includes(entry.locale === "en" ? "Business date" : entry.locale === "ar" ? "تاريخ العمل" : "تاریخ کاری"));
+    assert.ok(html.includes(entry.locale === "en" ? "Last received" : entry.locale === "ar" ? "آخر استلام" : "آخرین دریافت"));
+    assert.ok(html.includes(entry.locale === "en" ? "Refresh" : entry.locale === "ar" ? "تحديث" : "به‌روزرسانی"));
 
     const operations = renderToStaticMarkup(createElement(HotelDailyMetrics, {
       ...props,

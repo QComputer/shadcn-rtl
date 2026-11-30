@@ -849,6 +849,7 @@ html[lang="fa"] .home-top h1 { font-weight: 400; font-size: clamp(58px, 4.51vw, 
   .language-switcher > summary { min-width: 32px; min-height: 32px; gap: 5px; padding: 2px 4px; }
 }
 .home-lobby[hidden] { display: none; }
+/* A/D theme tokens define the shared lobby slot as the `visual` grid area. */
 .home-lobby-tour { grid-area: visual; min-width: 0; }
 .home-lobby-tour .vtour-viewer { min-height: 0; height: clamp(280px, 30vw, 420px); }
 .home-hero-tour { position: absolute; inset: 0; }

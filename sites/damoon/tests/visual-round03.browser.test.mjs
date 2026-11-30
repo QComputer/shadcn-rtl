@@ -134,20 +134,42 @@ test("Damoon Round03 homepage geometry stays readable and in flow across all bra
           if (width === 390) {
             const showPhotos = page.locator("[data-home-show-photos]");
             if (brand === "A" && mode === "light") {
+              const lobbySlot = await page.locator(".home-lobby").evaluate((element) => {
+                const rect = element.getBoundingClientRect();
+                return { x: rect.x + scrollX, y: rect.y + scrollY, width: rect.width };
+              });
               await page.locator(".home-lobby").evaluate((element) => element.scrollIntoView({ block: "center" }));
               await page.locator(".home-lobby-tour iframe").waitFor({ state: "attached" });
               assert.match(await page.locator(".home-lobby-tour iframe").getAttribute("src"), /\/t\/lobby$/);
-              await showPhotos.click();
+              const mobileTour = await page.locator(".home-lobby-tour").evaluate((element) => {
+                const rect = element.getBoundingClientRect();
+                return { x: rect.x + scrollX, y: rect.y + scrollY, width: rect.width };
+              });
+              const mobileRooms = await page.locator(".home-room-list").evaluate((element) => {
+                const rect = element.getBoundingClientRect();
+                return { y: rect.y + scrollY };
+              });
+              assert.ok(Math.abs(mobileTour.x - lobbySlot.x) <= 1 && Math.abs(mobileTour.width - lobbySlot.width) <= 1, `mobile live lobby tour uses the former lobby image width (${JSON.stringify({ lobbySlot, mobileTour })})`);
+              assert.ok(mobileRooms && mobileTour.y < mobileRooms.y, "mobile live lobby tour stays above accommodation cards");
             }
-            const lobbyImage = page.locator("[data-home-slide]");
-            const firstSlide = await lobbyImage.getAttribute("src");
-            await page.locator("[data-home-next]").click();
-            assert.notEqual(await lobbyImage.getAttribute("src"), firstSlide, `${locale}/${brand}/${mode} mobile next control receives a real tap`);
-            await page.locator("[data-home-prev]").click();
-            assert.equal(await lobbyImage.getAttribute("src"), firstSlide, `${locale}/${brand}/${mode} mobile previous control receives a real tap`);
-            await page.locator("[data-home-dot='1']").click();
-            assert.notEqual(await lobbyImage.getAttribute("src"), firstSlide, `${locale}/${brand}/${mode} mobile carousel dot receives a real tap`);
-            await page.locator("[data-home-dot='0']").click();
+            if (await showPhotos.count()) await showPhotos.click();
+            {
+              const controlState = await page.locator("[data-home-next]").evaluate((button) => {
+                const rect = button.getBoundingClientRect();
+                const style = getComputedStyle(button);
+                return { rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, display: style.display, visibility: style.visibility, opacity: style.opacity, lobbyHidden: button.closest(".home-lobby")?.hidden, lobbyDisplay: getComputedStyle(button.closest(".home-lobby")).display, brand: document.documentElement.dataset.brand, mode: document.documentElement.dataset.mode };
+              });
+              assert.ok(controlState.rect.width > 0 && controlState.rect.height > 0 && controlState.display !== "none" && controlState.visibility !== "hidden", `mobile lobby carousel control is visible ${locale}/${brand}/${mode}: ${JSON.stringify(controlState)}`);
+              const lobbyImage = page.locator("[data-home-slide]");
+              const firstSlide = await lobbyImage.getAttribute("src");
+              await page.locator("[data-home-next]").click();
+              assert.notEqual(await lobbyImage.getAttribute("src"), firstSlide, `${locale}/${brand}/${mode} mobile next control receives a real tap`);
+              await page.locator("[data-home-prev]").click();
+              assert.equal(await lobbyImage.getAttribute("src"), firstSlide, `${locale}/${brand}/${mode} mobile previous control receives a real tap`);
+              await page.locator("[data-home-dot='1']").click();
+              assert.notEqual(await lobbyImage.getAttribute("src"), firstSlide, `${locale}/${brand}/${mode} mobile carousel dot receives a real tap`);
+              await page.locator("[data-home-dot='0']").click();
+            }
           }
 
           if (process.env.DAMOON_ROUND03_CAPTURE === "1" && [390, 1440].includes(width)) {
@@ -157,6 +179,24 @@ test("Damoon Round03 homepage geometry stays readable and in flow across all bra
             await page.locator("[data-booking-slot]").screenshot({ path: join(screenshotDir, `reservation-${stem}.png`), animations: "disabled" });
             await page.locator(".home-intro").screenshot({ path: join(screenshotDir, `about-carousel-${stem}.png`), animations: "disabled" });
           }
+        }
+
+        if (locale === "fa" && brand === "A" && mode === "light") {
+          const href = `${baseUrl}/`;
+          await page.goto(href, { waitUntil: "domcontentloaded" });
+          await page.setViewportSize({ width: 1440, height: 900 });
+          await page.locator(".page-hero--home").waitFor({ state: "visible" });
+          const lobbySlot = await page.locator(".home-lobby").evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            return { x: rect.x + scrollX, y: rect.y + scrollY, width: rect.width };
+          });
+          await page.locator(".home-lobby").evaluate((element) => element.scrollIntoView({ block: "center" }));
+          await page.locator(".home-lobby-tour iframe").waitFor({ state: "attached" });
+          const desktopTour = await page.locator(".home-lobby-tour").evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            return { x: rect.x + scrollX, y: rect.y + scrollY, width: rect.width };
+          });
+          assert.ok(Math.abs(desktopTour.x - lobbySlot.x) <= 1 && Math.abs(desktopTour.y - lobbySlot.y) <= 1 && Math.abs(desktopTour.width - lobbySlot.width) <= 1, `desktop live lobby tour occupies the former lobby image grid cell (${JSON.stringify({ lobbySlot, desktopTour })})`);
         }
       }
     }

@@ -54,6 +54,23 @@ const copy = {
 
 function t(locale) { return copy[locale] || copy.fa; }
 function sourceCategoryTitle(item, locale) { return locale === "fa" ? item.label : locale === "en" ? item.titleEn : item.titleAr; }
+
+let responsiveMediaAltSyncInstalled = false;
+function syncResponsiveMediaAltText() {
+  if (typeof window === "undefined" || typeof document === "undefined" || !window.matchMedia) return;
+  const mobile = window.matchMedia("(max-width: 640px)").matches;
+  document.querySelectorAll('source[data-cms-mobile-hero="true"]').forEach((source) => {
+    const image = source.parentElement?.querySelector("img");
+    const altText = mobile ? source.dataset.altText : image?.dataset.desktopAltText;
+    if (image && typeof altText === "string") image.alt = altText;
+  });
+}
+
+function installResponsiveMediaAltSync() {
+  if (responsiveMediaAltSyncInstalled || typeof window === "undefined" || !window.matchMedia) return;
+  window.matchMedia("(max-width: 640px)").addEventListener("change", syncResponsiveMediaAltText);
+  responsiveMediaAltSyncInstalled = true;
+}
 function localizedPath(path, locale, routeHref) {
   return routeHref(path, locale);
 }
@@ -169,6 +186,27 @@ export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa",
       mainImage.src = preferredHero.src;
       mainImage.alt = preferredHero.altText;
       mainImage.removeAttribute("loading");
+      const mobileHero = media.find((item) => item.slot === "HERO_MOBILE");
+      if (mobileHero) {
+        let picture = mainImage.parentElement;
+        if (picture?.tagName?.toLowerCase() !== "picture") {
+          picture = document.createElement("picture");
+          mainImage.replaceWith(picture);
+          picture.append(mainImage);
+        }
+        let mobileSource = picture.querySelector('source[data-cms-mobile-hero="true"]');
+        if (!mobileSource) {
+          mobileSource = document.createElement("source");
+          mobileSource.dataset.cmsMobileHero = "true";
+          mobileSource.media = "(max-width: 640px)";
+          picture.insertBefore(mobileSource, mainImage);
+        }
+        mainImage.dataset.desktopAltText = preferredHero.altText;
+        mobileSource.dataset.altText = mobileHero.altText;
+        mobileSource.srcset = mobileHero.src;
+        installResponsiveMediaAltSync();
+        syncResponsiveMediaAltText();
+      }
       const concept = mainButton?.querySelector("span") || card.querySelector(".home-source-room__concept") || card.querySelector(".accommodation-card__image figcaption");
       if (concept) concept.hidden = true;
       if (mainButton) { mainButton.setAttribute("aria-label", preferredHero.altText); mainButton.dataset.caption = ""; }

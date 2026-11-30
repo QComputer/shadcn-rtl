@@ -1,20 +1,27 @@
-<!-- BB-HOTEL-FIRST-20261129:START -->
-> **Active continuation — 2026-11-29 (owner Hotel First).** Read [Main Agent takeover](BAZARBAAZ-MAIN-AGENT-HANDOFF-2026-11-29.md), [delivery roadmap](../roadmaps/BAZARBAAZ-DELIVERY-ROADMAP.md), [Production topology](../BAZARBAAZ-PRODUCTION-TOPOLOGY-2026-11-29.md) and [Hotel execution](../hotel/damoon/HOTEL-FIRST-EXECUTION-2026-11-29.md). Agent 3 is sole Production release controller in primary checkout; Agent 4 finishes PR208 then Hotel frontend in separate existing payments checkout. Retail maintenance; no new Retail, no Housekeeping. Current source and latest owner decisions override older status/single-checkout/Neon/next-phase instructions below. Preserve valid contracts, latest evidence, and [all manager questionnaires/answers](../hotel/damoon/MANAGER-QUESTIONNAIRE-INTEGRATED.md); do not retain obsolete narrative older than 30 days in active handoffs. Do not erase required decisions, provenance or Git history. Refresh Git/CI/live evidence; never treat this notice as activation authority.
-<!-- BB-HOTEL-FIRST-20261129:END -->
+<!-- BB-HOTEL-FIRST-20261130:START -->
+> **Active continuation — 2026-11-30 (Hotel First).** Read [canonical current state](../AI_HANDOFF_CURRENT_STATE.md) first, then AGENTS.md and the current roadmap/status. Agent 5 is the Main Agent and sole Production release controller. Agents 1, 2 and 3 are retired. Agent 4 owns Hotel frontend and guest experience. PR218/220 are restored and merged; PR224 and PR225 are merged. Production Docker revision and exact PR224 visual delivery remain unverified; the CMS API returns nginx HTML 503. Retail maintenance only; no Housekeeping. This playbook defines the execution process, while the canonical status defines current project state.
+<!-- BB-HOTEL-FIRST-20261130:END -->
 
 # Kilo Code overlay delivery playbook
 
-Version: 1.9 (2026-11-29) — reconciles G3-B2 execution lessons with actual production-container runtime acceptance.
+Version: 2.0 (2026-11-30) — adds canonical progress synchronization and current owner roles while retaining the production-container runtime acceptance process.
 Scope: BazarBaaz platform, QComputer/shadcn-rtl. Hotel-specific gates below are the current PMS profile, not universal rules for every platform change.
 
 ## 1. Delivery contract
 
 Minimize total token consumption per accepted deliverable while preserving correctness, Production safety and practical delivery speed. Use deterministic shell operations first. Use the installed, verified Kilo Auto Free model for suitable routine work. If CLI configuration, authentication or model discovery prevents Auto Free use, record the limitation and proceed with shell or bounded Luna delegation. Ship cohesive increments using existing architecture, tests and CI. Retain tenant isolation, authorization, inventory and financial correctness, and independent final review.
 
-The Main Development Agent owns analysis, architecture, source, tests, overlay generation and independent acceptance. Kilo Code executes the supplied package, focused checks, Git and CI operations; it does not redesign, write substitute code, change feature flags or weaken assertions unless the Main Agent explicitly provides a new scope. The owner directs product priorities and authorizes production operations. A new agent reads this playbook, AGENTS.md, the active platform handoff, and relevant module roadmap/status before proceeding.
+Agent 5 owns analysis, architecture, source, tests, overlay generation, independent acceptance and all Production operations. Agent 4 owns Hotel frontend and guest experience and supplies scoped evidence. Kilo Code executes only the supplied bounded package, focused checks, Git and CI operations; it does not redesign, write substitute code, change feature flags or weaken assertions without explicit scope. The owner directs priorities and authorizes consequential Production work. A new agent reads this playbook, AGENTS.md, the active platform handoff, and relevant module roadmap/status before proceeding.
 
 The repository and exact SHA are authoritative; conversation summaries and old PRs are historical context. Use one active checkout and serialize Git operations as required by AGENTS.md. Same Kilo session is preferred while context remains reliable. If compacted context conflicts with current evidence, replace it with a short task checkpoint (accepted main SHA, current branch, overlay, stage, CI state, next action); do not repeat completed work. Start a fresh session with that checkpoint only when needed.
 
+## Progress synchronization — Definition of Done
+
+- For each meaningful PR, merge, deployment, migration, milestone, rollback, owner decision or blocker change, the executor reports a concise evidence package to Agent 5: exact source/head/merge or release SHA, scope, applicable check/run IDs, runtime or migration result, activation state, remaining gap and next action.
+- Agent 5 reconciles that scoped evidence into docs/AI_HANDOFF_CURRENT_STATE.md, the canonical public status on main. Agent 4 updates frontend status in functional PRs. Keep credentials, PII, private backup details and raw/sensitive provider logs outside public Git.
+- Separate implementation, tests, merge, deployment, runtime verification, operational acceptance and activation. Do not infer deployment from CI or identify runtime source from health with a null revision.
+- Include the status update with functional work when practical. When the owner requires an update and no functional batch exists, a small documentation PR is appropriate. Use lightweight Markdown/link/diff validation; no application build solely for documentation.
+- Do not claim completion while the canonical status lacks the material evidence or clearly recorded blocker.
 ## 2. Main Agent: build the overlay
 
 1. Refresh remote main/target PR and record the full 40-character base SHA and intended branch. Check applicable production and owner gates. For a fix overlay, pin the exact failed PR head and reuse its branch/PR. Do not assume the latest historical summary is current.
@@ -116,9 +123,10 @@ Next: stop; or exact blocking error with full diagnostics
 
 ## 7. Maintenance of this playbook
 
-This document is the single reusable process reference. AGENTS.md links to it; module docs contain module-specific status, not another full copy of the process. Version and update this document in the next relevant functional PR when a repeated failure or a verified improvement warrants it. Keep protocol changes backward-compatible or explicitly versioned. No separate PR solely for routine bookkeeping. Prefer deterministic script improvements over longer prompts. Track avoidable CI cycles, unnecessary installs and accidental staging qualitatively; optimize actual delivery latency, not the number of steps alone.
+This document is the single reusable process reference. AGENTS.md links to it; module docs contain module-specific status, not another full copy of the process. Version and update the playbook when a repeated failure or verified improvement warrants it. Keep protocol changes backward-compatible or explicitly versioned. The permanent owner status-sync rule overrides the prior no-docs-only-PR default when public current-state synchronization is explicitly required and no functional batch is available. Prefer deterministic script improvements over longer prompts. Track avoidable CI cycles, unnecessary installs and accidental staging qualitatively; optimize actual delivery latency, not the number of steps alone.
 
 ### Change history
+- **v2.0 (2026-11-30):** names Agent 5 as sole Production release controller, Agent 4 as Hotel frontend/guest experience owner, and adds canonical status synchronization to Definition of Done. Current project status moved to docs/AI_HANDOFF_CURRENT_STATE.md.
 
 - v1.8: For a Docker-service candidate, prove the exact image runs as its configured non-root user against disposable PostgreSQL before deployment. Acceptance includes health and Prisma client runtime, public assets, synthetic guest checkout/payment methods, server-component browser regressions, tenant custom-domain/PWA browser coverage, persistent storage across restart, graceful stop, unchanged migration ledger during startup, and image secret/file-boundary inspection. Keep Docker image building non-publishing unless a separately authorized release explicitly requires otherwise. A hosted build that only assembles an image is not runtime acceptance.
 

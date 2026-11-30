@@ -1,14 +1,14 @@
-<!-- BB-HOTEL-FIRST-20261129:START -->
-> **Active continuation — 2026-11-29 (owner Hotel First).** Read [Main Agent takeover](BAZARBAAZ-MAIN-AGENT-HANDOFF-2026-11-29.md), [delivery roadmap](../roadmaps/BAZARBAAZ-DELIVERY-ROADMAP.md), [Production topology](../BAZARBAAZ-PRODUCTION-TOPOLOGY-2026-11-29.md) and [Hotel execution](../hotel/damoon/HOTEL-FIRST-EXECUTION-2026-11-29.md). Agent 3 is sole Production release controller in primary checkout; Agent 4 finishes PR208 then Hotel frontend in separate existing payments checkout. Retail maintenance; no new Retail, no Housekeeping. Current source and latest owner decisions override older status/single-checkout/Neon/next-phase instructions below. Preserve valid contracts, latest evidence, and [all manager questionnaires/answers](../hotel/damoon/MANAGER-QUESTIONNAIRE-INTEGRATED.md); do not retain obsolete narrative older than 30 days in active handoffs. Do not erase required decisions, provenance or Git history. Refresh Git/CI/live evidence; never treat this notice as activation authority.
-<!-- BB-HOTEL-FIRST-20261129:END -->
+<!-- BB-HOTEL-FIRST-20261130:START -->
+> **Active continuation — 2026-11-30 (Hotel First).** Read [canonical current state](../AI_HANDOFF_CURRENT_STATE.md) first, then [AGENTS.md](../../AGENTS.md), the [delivery roadmap](../roadmaps/BAZARBAAZ-DELIVERY-ROADMAP.md), [Production topology](../BAZARBAAZ-PRODUCTION-TOPOLOGY-2026-11-29.md), and Hotel status. Agent 5 is the Main Agent and sole Production release controller. Agents 1, 2 and 3 are retired. Agent 4 owns Hotel frontend, visual work and guest experience. PR218/220 are restored and merged; PR224 and PR225 are merged. Current Docker revision and exact PR224 live deployment remain unverified; the CMS API returns nginx HTML 503. Retail maintenance only; no Housekeeping. Preserve questionnaire provenance, current contracts, historical evidence and owner decisions. The canonical status gives current next actions; this playbook defines execution policy, not project status.
+<!-- BB-HOTEL-FIRST-20261130:END -->
 
-# BazarBaaz Codex Engineering Playbook v2.2
+# BazarBaaz Codex Engineering Playbook v2.3
 
 Owner directive: minimize total token consumption per accepted deliverable while preserving correctness, Production safety and practical delivery speed. Follow the resource order in AGENTS.md. The Main Agent owns technical decisions, independent final review and release. Follow the owner's current task instructions where they are more specific than this playbook.
 
 ## Delivery
 
-- Owner policy: use one primary agent and the shared checkout/environment; execute work sequentially. Do not create additional worktrees, install duplicate dependency trees, or delegate to parallel agents unless the owner explicitly changes this policy. Preserve other work and inspect Git state before switching branches.
+- Agent 5 is accountable for delivery and final review in the primary checkout. Route work through deterministic shell first, verified Kilo Auto Free for suitable routine tasks, then bounded GPT-6 Luna delegation; use GPT-6.2 Sol for architecture, integration, security, Production and final decisions. Delegation of suitable bounded work is required by owner policy. Keep file ownership explicit, prevent overlapping edits, serialize Git operations, preserve Agent 4's frontend lane, and avoid unnecessary worktrees or duplicate dependency trees.
 
 - Diagnose configuration, deployed revision, existing capability and current behavior before editing. When the defect is an existing disabled setting and the owner confirms that enabling it resolves the issue, do not rebuild the feature or create a code PR for that incident.
 - Prefer the smallest safe change, reuse the existing checkout, locked dependencies and disposable infrastructure, and avoid repeated dependency installation, full-suite repetition and already accepted investigations.
@@ -20,6 +20,13 @@ Owner directive: minimize total token consumption per accepted deliverable while
 - Implement cohesive functional work autonomously within authorized scope. Fix related code, tests and fixtures when evidence warrants it. Make routine engineering decisions without asking for approval.
 - Keep updates concise. Stop only for a genuine blocker, unavailable authority or credentials, a consequential architecture decision, or an explicitly required review boundary.
 - Never treat a plan or assessment as delivery when implementation is authorized. Update the applicable existing status and roadmap in the same functional change when relevant.
+## Definition of Done — progress synchronization
+
+- For each meaningful PR, merge, deployment, migration, milestone completion, rollback, owner decision or blocker change, provide Agent 5 concise evidence: exact source/head/merge or release SHA, scope, applicable CI/run IDs, runtime or migration result, activation state, remaining gap and next action. Agent 4 and delegates report scoped evidence; Agent 5 owns final reconciliation.
+- Update docs/AI_HANDOFF_CURRENT_STATE.md on main as the canonical public status. Batch it with functional work when practical; when the owner explicitly requires synchronization and no functional batch is available, use a small docs-only PR. Keep credentials, PII, private backups, raw logs and sensitive operational evidence outside public Git.
+- Distinguish implementation, testing, merge, deployment, runtime verification, operational acceptance and feature activation. Green CI does not prove deployment; health without a non-null exact revision does not identify the running source; default-off is not active.
+- Use lightweight documentation validation where repository rules permit: staged diff, whitespace, links, Markdown/JSON syntax and relevant manifest/hash checks. Do not run an application build solely for status documentation.
+- Completion evidence includes the canonical status update or an explicit reason it cannot be published. Preserve historical decisions, accepted evidence, provenance and questionnaire answers.
 
 ## Validation and recovery
 
@@ -42,3 +49,8 @@ Owner directive: minimize total token consumption per accepted deliverable while
 - Preserve Restaurant/Cafe behavior and tenant isolation across Hotel and Retail. Respect the owner gate before Housekeeping.
 - Keep AUTH-QA-001 and HOTEL-QA-001 open until their root causes are established and fixes accepted.
 - Treat Vercel Preview as the owner-designated suspended exception until policy changes; do not label it passing.
+
+## Version history
+
+- **v2.3 (2026-11-30):** sets Agent 5 as sole Production release controller and Agent 4 as Hotel frontend/guest experience owner; adds canonical status synchronization and lifecycle evidence to Definition of Done.
+- **v2.2 (2026-11-29):** prior Hotel-first and risk-based delivery rules; superseded active role/status text is corrected in v2.3.

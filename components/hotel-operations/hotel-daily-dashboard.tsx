@@ -18,6 +18,10 @@ type Dashboard = {
   metrics: { arrivals: Metric; departures: Metric; inHouse: Metric; outOfService: Metric };
 };
 
+export function isHotelDashboardForScope(dashboard: Dashboard | null, organizationId: string, propertyId: string) {
+  return dashboard?.scope.organization.id === organizationId && dashboard.scope.property.id === propertyId;
+}
+
 const requestError = {
   fa: "وضعیت امروز بارگذاری نشد. صفحه را تازه کنید یا با پشتیبانی تماس بگیرید.",
   en: "Today’s operations could not be loaded. Refresh the page or contact support.",
@@ -42,12 +46,14 @@ export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
   locale: "fa" | "en" | "ar";
 }) {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failedScope, setFailedScope] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [requestNumber, setRequestNumber] = useState(0);
+  const requestScope = `${organizationId}\u0000${propertyId}`;
+  const failed = failedScope === requestScope;
 
   function refresh() {
-    setFailed(false);
+    setFailedScope(null);
     setIsLoading(true);
     setRequestNumber((current) => current + 1);
   }
@@ -65,32 +71,35 @@ export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
         if (data.scope.organization.id !== organizationId || data.scope.property.id !== propertyId) {
           throw new Error("Hotel dashboard scope mismatch");
         }
+        setFailedScope(null);
         setDashboard(data);
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
-        setFailed(true);
+        setFailedScope(requestScope);
       })
       .finally(() => {
         if (!controller.signal.aborted) setIsLoading(false);
       });
 
     return () => controller.abort();
-  }, [organizationId, propertyId, requestNumber]);
+  }, [organizationId, propertyId, requestNumber, requestScope]);
 
-  if (!dashboard && failed) return <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
+  const currentDashboard = isHotelDashboardForScope(dashboard, organizationId, propertyId) ? dashboard : null;
+
+  if (!currentDashboard && failed) return <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
     <p>{requestError[locale]}</p>
     <button type="button" className="inline-flex min-h-11 items-center rounded-md border bg-background px-3 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={refresh}>{retryText[locale]}</button>
   </div>;
-  if (!dashboard) return <div aria-busy="true" className="h-40 animate-pulse rounded-lg border bg-muted/40" />;
+  if (!currentDashboard) return <div aria-busy="true" className="h-40 animate-pulse rounded-lg border bg-muted/40" />;
 
   return <div className="space-y-2">
     <HotelDailyMetrics
       locale={locale}
-      property={dashboard.scope.property}
-      businessDate={dashboard.businessDate}
-      generatedAt={dashboard.generatedAt}
-      metrics={dashboard.metrics}
+      property={currentDashboard.scope.property}
+      businessDate={currentDashboard.businessDate}
+      generatedAt={currentDashboard.generatedAt}
+      metrics={currentDashboard.metrics}
       onRefresh={refresh}
       refreshing={isLoading}
     />

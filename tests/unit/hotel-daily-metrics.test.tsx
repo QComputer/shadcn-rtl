@@ -3,6 +3,18 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HotelDailyMetrics } from "../../components/hotel-operations/hotel-daily-metrics";
+import { isHotelDashboardForScope } from "../../components/hotel-operations/hotel-daily-dashboard";
+
+test("daily metrics never reuse a snapshot outside its organization and property scope", () => {
+  const dashboard = {
+    scope: { organization: { id: "org-a" }, property: { id: "property-a" } },
+  } as Parameters<typeof isHotelDashboardForScope>[0];
+
+  assert.equal(isHotelDashboardForScope(dashboard, "org-a", "property-a"), true);
+  assert.equal(isHotelDashboardForScope(dashboard, "org-b", "property-a"), false);
+  assert.equal(isHotelDashboardForScope(dashboard, "org-a", "property-b"), false);
+  assert.equal(isHotelDashboardForScope(null, "org-a", "property-a"), false);
+});
 
 test("daily Hotel metrics preserve priority, real zero and training scope in every locale", () => {
   const unavailable = { state: "UNAVAILABLE", reason: "NO_SOURCE", unit: "GUESTS" } as const;

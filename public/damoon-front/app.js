@@ -281,7 +281,7 @@ function render() {
   else if (path.startsWith("/attractions/")) body = renderDamoonAttractionDetailPage(locale, path.slice("/attractions/".length));
   else if (path === "/virtual-tour") body = virtualTourPage(page, path); else body = renderHospitality({ path, page, locale, site, routeHref, escapeHtml: safeText }) || `${hero(page, path)}${cards(page.sections)}`;
   root.innerHTML = `${header(page?.path || path)}<main id="main" class="site-main${path === "/" ? " home-main" : ""}">${body}</main>${footer()}<div id="gallery-dialog-root"></div>`;
-  if (path === "/rooms" || path.startsWith("/rooms/")) void refreshPublishedAccommodationCatalog(locale);
+  if (path === "/" || path === "/rooms" || path.startsWith("/rooms/")) void refreshPublishedAccommodationCatalog(locale);
   const gallerySlot = root.querySelector('[data-hospitality-gallery-slot]');
   if (gallerySlot) gallerySlot.innerHTML = galleryGrid();
   wireInteractions();
@@ -289,14 +289,14 @@ function render() {
 
 async function refreshPublishedAccommodationCatalog(activeLocale) {
   try {
-    const response = await fetch(`/api/hotel/v1/website/properties/damoon?locale=${encodeURIComponent(activeLocale)}`, {
+      const response = await fetch(`/api/hotel/v1/website/properties/damoon-hotel?locale=${encodeURIComponent(activeLocale)}`, {
       method: "GET", credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" },
     });
     if (!response.ok) return;
     const payload = await response.json();
-    if (payload?.mode !== "PUBLISHED" || payload.locale !== activeLocale || payload.propertySlug !== "damoon" || !payload.content?.accommodationCatalog) return;
-    const accommodationPage = document.querySelector(".accommodation-listing, .accommodation-detail");
-    if (accommodationPage && locale === activeLocale) applyPublishedAccommodationCatalog(accommodationPage, payload.content.accommodationCatalog, activeLocale);
+      if (payload?.mode !== "PUBLISHED" || payload.locale !== activeLocale || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !payload.content?.accommodationCatalog) return;
+    const accommodationPage = document.querySelector(".accommodation-listing, .accommodation-detail, .home-room-list");
+    if (accommodationPage && locale === activeLocale) applyPublishedAccommodationCatalog(accommodationPage, payload.content.accommodationCatalog, activeLocale, payload.roomGalleries);
   } catch {
     // Keep the bundled, owner-approved baseline visible when CMS reads are unavailable.
   }

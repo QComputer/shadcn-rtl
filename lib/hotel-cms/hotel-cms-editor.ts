@@ -1,26 +1,43 @@
 import { moveWebsiteSection } from "@/lib/website-studio/core";
-import type { HotelWebsiteContent, HotelWebsiteMediaAssociationInput } from "@/lib/hotel/content/hotel-website-contract";
-import type { HotelCmsDraft, HotelCmsLocale } from "./hotel-cms-api";
+import type { HotelWebsiteContent } from "@/lib/hotel/content/hotel-website-contract";
+import type { HotelCmsDraft, HotelCmsLocale, HotelCmsMedia } from "./hotel-cms-api";
 
 export type EditorContent = HotelWebsiteContent;
-export type EditorMedia = HotelWebsiteMediaAssociationInput;
+export type EditorMedia = HotelCmsMedia;
 export const locales: readonly HotelCmsLocale[] = ["fa", "en", "ar"];
 
 export function isDamoonWebsiteScope(siteScope?: { organizationSlug: string; propertySlug: string }): boolean {
   return Boolean(siteScope && ["damoon", "damoon-hotel"].includes(siteScope.organizationSlug) && siteScope.propertySlug === "damoon");
 }
 
+const damoonSourceFacts = [
+  { slug: "single", kind: "ROOM" as const, count: 3, title: { fa: "اتاق یک‌تخته", en: "Single room", ar: "غرفة مفردة" } },
+  { slug: "double", kind: "ROOM" as const, count: 9, title: { fa: "اتاق دوتخته دبل", en: "Double room", ar: "غرفة بسرير مزدوج" } },
+  { slug: "twin", kind: "ROOM" as const, count: 8, title: { fa: "اتاق دوتخته توئین", en: "Twin room", ar: "غرفة بسريرين منفصلين" } },
+  { slug: "triple_suite", kind: "SUITE" as const, count: 6, title: { fa: "سوئیت سه‌تخته", en: "Triple suite", ar: "جناح ثلاثي" } },
+  { slug: "quad_suite", kind: "SUITE" as const, count: 2, title: { fa: "سوئیت چهارتخته", en: "Quad suite", ar: "جناح رباعي" } },
+  { slug: "quint_suite", kind: "SUITE" as const, count: 1, title: { fa: "سوئیت پنج‌تخته", en: "Quint suite", ar: "جناح خماسي" } },
+  { slug: "royal", kind: "SUITE" as const, count: 1, title: { fa: "آپارتمان رویال", en: "Royal apartment", ar: "شقة رويال" } },
+  { slug: "vip", kind: "SUITE" as const, count: 1, title: { fa: "سوئیت یک‌خوابه VIP", en: "One-bedroom VIP suite", ar: "جناح VIP بغرفة نوم واحدة" } },
+];
+const legacyDamoonEditorialSlug: Record<string, string> = {
+  "suite-3-person": "triple_suite", "suite-4-person": "quad_suite", "suite-5-person": "quint_suite",
+};
+
 export function damoonSelectedAccommodationCatalog(): NonNullable<EditorContent["accommodationCatalog"]> {
   return {
     totalRooms: 20,
     totalSuites: 11,
-    categories: [
-      { slug: "single", kind: "ROOM", order: 0, visible: true, count: 3, title: { fa: "اتاق یک‌نفره", en: "Single room", ar: "غرفة مفردة" }, description: { fa: "گروه اتاق یک‌نفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واحد را پذیرش تأیید می‌کند.", en: "Single room category for coordination requests; reception confirms unit details and capacity.", ar: "فئة غرفة مفردة لطلبات التنسيق؛ يؤكد الاستقبال تفاصيل الوحدة وسعتها." }, amenities: [], capacitySpecification: {} },
-      { slug: "double", kind: "ROOM", order: 1, visible: true, count: 17, title: { fa: "اتاق دونفره", en: "Double room", ar: "غرفة مزدوجة" }, description: { fa: "گروه اتاق دونفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واحد را پذیرش تأیید می‌کند.", en: "Double room category for coordination requests; reception confirms unit details and capacity.", ar: "فئة غرفة مزدوجة لطلبات التنسيق؛ يؤكد الاستقبال تفاصيل الوحدة وسعتها." }, amenities: [], capacitySpecification: {} },
-      { slug: "suite-3-person", kind: "SUITE", order: 2, visible: true, count: 6, title: { fa: "سوئیت سه‌نفره", en: "Three-person suite", ar: "جناح لثلاثة أشخاص" }, description: { fa: "گروه سوئیت سه‌نفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", en: "Three-person suite category for coordination requests; ask reception to confirm actual unit details and capacity.", ar: "فئة جناح لثلاثة أشخاص لطلبات التنسيق؛ يرجى تأكيد تفاصيل الوحدة وسعتها الفعلية مع الاستقبال." }, amenities: [], capacitySpecification: {} },
-      { slug: "suite-4-person", kind: "SUITE", order: 3, visible: true, count: 3, title: { fa: "سوئیت چهارنفره", en: "Four-person suite", ar: "جناح لأربعة أشخاص" }, description: { fa: "گروه سوئیت چهارنفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", en: "Four-person suite category for coordination requests; ask reception to confirm actual unit details and capacity.", ar: "فئة جناح لأربعة أشخاص لطلبات التنسيق؛ يرجى تأكيد تفاصيل الوحدة وسعتها الفعلية مع الاستقبال." }, amenities: [], capacitySpecification: {} },
-      { slug: "suite-5-person", kind: "SUITE", order: 4, visible: true, count: 2, title: { fa: "سوئیت پنج‌نفره", en: "Five-person suite", ar: "جناح لخمسة أشخاص" }, description: { fa: "گروه سوئیت پنج‌نفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", en: "Five-person suite category for coordination requests; ask reception to confirm actual unit details and capacity.", ar: "فئة جناح لخمسة أشخاص لطلبات التنسيق؛ يرجى تأكيد تفاصيل الوحدة وسعتها الفعلية مع الاستقبال." }, amenities: [], capacitySpecification: {} },
-    ],
+    categories: damoonSourceFacts.map((source, order) => ({
+      ...source, order, visible: true,
+      title: source.title,
+      description: {
+        fa: `${source.title.fa}؛ برای تأیید ظرفیت و جزئیات واحد با پذیرش هماهنگ کنید.`,
+        en: `${source.title.en}; contact reception to confirm unit details and capacity.`,
+        ar: `${source.title.ar}؛ تواصل مع الاستقبال لتأكيد تفاصيل الوحدة وسعتها.`,
+      },
+      amenities: [], capacitySpecification: {},
+    })),
   };
 }
 
@@ -32,8 +49,20 @@ export function blankContent(siteScope?: { organizationSlug: string; propertySlu
 }
 export function blankDraft(siteScope?: { organizationSlug: string; propertySlug: string }): HotelCmsDraft { return { content: blankContent(siteScope), media: [] }; }
 export function withSiteDefaults(content: EditorContent, siteScope?: { organizationSlug: string; propertySlug: string }): EditorContent {
-  if (!isDamoonWebsiteScope(siteScope) || content.accommodationCatalog) return content;
-  return { ...content, accommodationCatalog: damoonSelectedAccommodationCatalog() };
+  if (!isDamoonWebsiteScope(siteScope)) return content;
+  const defaults = damoonSelectedAccommodationCatalog();
+  const existing = content.accommodationCatalog?.categories ?? [];
+  const previous = new Map(existing.map((category) => [legacyDamoonEditorialSlug[category.slug] ?? category.slug, category]));
+  return {
+    ...content,
+    accommodationCatalog: {
+      ...defaults,
+      categories: defaults.categories.map((category) => {
+        const prior = previous.get(category.slug);
+        return prior ? { ...category, order: prior.order, visible: prior.visible, title: prior.title, description: prior.description } : category;
+      }),
+    },
+  };
 }
 export function localized(text: Partial<Record<HotelCmsLocale, string>> | undefined, locale: HotelCmsLocale): string {
   return text?.[locale] ?? "";
@@ -44,7 +73,7 @@ export function setLocalized<T extends Partial<Record<HotelCmsLocale, string>>>(
   else delete (next as Record<string, string>)[locale];
   return next;
 }
-export function checkDraftMinimum(draft: HotelCmsDraft): string | null {
+export function checkDraftMinimum(draft: HotelCmsDraft, siteScope?: { organizationSlug: string; propertySlug: string }): string | null {
   const hasText = (obj: Partial<Record<HotelCmsLocale, string>>) => locales.some((language) => Boolean(obj?.[language]?.trim()));
   if (!hasText(draft.content.title)) return "عنوان صفحه را در دست‌کم یک زبان وارد کنید.";
   if (!hasText(draft.content.hero.heading)) return "عنوان اصلی را وارد کنید.";
@@ -86,6 +115,14 @@ export function checkDraftMinimum(draft: HotelCmsDraft): string | null {
       if (!Number.isSafeInteger(category.count) || category.count < 0 || category.count > 1000) return "تعداد دسته باید عدد صحیح غیرمنفی باشد.";
       if (category.kind === "ROOM") roomTotal += category.count; else suiteTotal += category.count;
     }
+    if (isDamoonWebsiteScope(siteScope)) {
+      const expected = new Map(damoonSourceFacts.map((category) => [category.slug, category]));
+      if (catalog.totalRooms !== 20 || catalog.totalSuites !== 11 || catalog.categories.length !== damoonSourceFacts.length) return "فهرست دسته‌های منبع دامون باید هر هشت گروه تأییدشده را حفظ کند.";
+      for (const category of catalog.categories) {
+        const source = expected.get(category.slug);
+        if (!source || source.kind !== category.kind || source.count !== category.count) return "شناسه، نوع و تعداد منبع اقامت فقط‌خواندنی هستند و از دادهٔ تأییدشده پیروی می‌کنند.";
+      }
+    }
     if (roomTotal !== catalog.totalRooms || suiteTotal !== catalog.totalSuites) return "جمع تعداد اتاق‌ها و سوئیت‌ها باید با جمع کل دسته‌های متناظر برابر باشد.";
     if (roomTotal + suiteTotal > 1000) return "جمع واحدها از حد مجاز فراتر است.";
   }
@@ -93,9 +130,11 @@ export function checkDraftMinimum(draft: HotelCmsDraft): string | null {
   const seen = new Set<string>();
   for (const item of draft.media) {
     if (!item.imageId.trim()) return "شناسه تصویر نمی‌تواند خالی باشد.";
-    if (item.scope === "PROPERTY" && item.roomTypeId !== null) return "تصویر عمومی نباید شناسه اتاق داشته باشد.";
-    if (item.scope === "ROOM_CATEGORY" && !item.roomTypeId) return "برای تصویر اتاق، شناسه دسته اتاق ضروری است.";
-    const key = [item.scope, item.roomTypeId ?? "", item.slot, item.sortOrder].join("|");
+    if (item.scope === "PROPERTY" && (item.roomTypeId != null || item.categorySlug != null)) return "تصویر عمومی نباید شناسه دسته اقامت داشته باشد.";
+    if (item.scope === "ROOM_CATEGORY" && Boolean(item.roomTypeId) === Boolean(item.categorySlug)) return "برای تصویر گروه اقامتی دقیقاً یک شناسه لازم است.";
+    if (item.categorySlug && !isDamoonWebsiteScope(siteScope)) return "اتصال تصویر به گروه منبع فقط در وب‌سایت دامون پشتیبانی می‌شود.";
+    if (item.categorySlug && !catalog?.categories.some((category) => category.slug === item.categorySlug)) return "دستهٔ رسانه باید در همین نسخهٔ وب‌سایت تعریف شده باشد.";
+    const key = [item.scope, item.roomTypeId ?? item.categorySlug ?? "", item.slot, item.sortOrder].join("|");
     if (seen.has(key)) return "ترتیب تصاویر در یک گالری باید یکتا باشد.";
     seen.add(key);
   }

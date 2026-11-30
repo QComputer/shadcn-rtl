@@ -64,7 +64,7 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "IN_REVIEW" }) });
     });
 
-    await page.goto(`${base}/en/`, { waitUntil: "networkidle" });
+    await page.goto(`${base}/en/`, { waitUntil: "domcontentloaded" });
     const input = page.locator("[data-track-reference]");
     const submit = page.locator("[data-track-request] button[type=submit]");
     const result = page.locator("[data-track-result]");

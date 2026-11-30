@@ -6,6 +6,7 @@ import {
   type DraftAccommodationInput,
   type DraftAccommodationPatch,
   type DraftAccommodationPromotionInput,
+  type DraftAccommodationSourceReviewResponse,
 } from "./draft-accommodation-contracts";
 import {
   HotelManagementConflictError,
@@ -15,6 +16,82 @@ import {
 } from "./hotel-management.service";
 
 type DraftScope = { organizationId: string; propertyId: string };
+
+type JsonRecord = Record<string, unknown>;
+
+function jsonRecord(value: unknown): JsonRecord {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : {};
+}
+
+function sourceInteger(value: unknown): number | null {
+  return Number.isSafeInteger(value) ? value as number : null;
+}
+
+function sourceMeasurement(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function sourceBoolean(value: unknown): boolean | null {
+  return typeof value === "boolean" ? value : null;
+}
+
+function sourceText(value: unknown, maximum: number): string | null {
+  return typeof value === "string" && value.trim().length > 0 && value.length <= maximum ? value : null;
+}
+
+function sourcePage(value: unknown): number | null {
+  const page = sourceInteger(value);
+  return page !== null && page > 0 ? page : null;
+}
+
+function sourceBedConfiguration(value: unknown): Record<string, number | string | boolean | null> {
+  const beds = jsonRecord(value);
+  const result: Record<string, number | string | boolean | null> = {};
+  for (const [key, raw] of Object.entries(beds)) {
+    if (!/^[a-z][a-z0-9_]{0,39}$/.test(key)) continue;
+    if (raw === null || typeof raw === "boolean" || Number.isSafeInteger(raw)) {
+      result[key] = raw as number | boolean | null;
+    } else if (typeof raw === "string" && raw.length <= 100 && !/[\u0000-\u001f\u007f]/.test(raw)) {
+      result[key] = raw;
+    }
+  }
+  return result;
+}
+
+function damoonSourceFacts(snapshot: unknown) {
+  const source = jsonRecord(snapshot);
+  const capacity = jsonRecord(source.capacity_as_written);
+  const beds = jsonRecord(source.bed_configuration_read);
+  const pages = jsonRecord(source.source_pages);
+  const category = sourceText(source.category, 40);
+  const kind = (source.kind === "room" || source.kind === "suite" ? source.kind : null) as "room" | "suite" | null;
+
+  return {
+    categoryKey: category,
+    categoryLabelFa: sourceText(source.category_fa, 100),
+    kindAsWritten: kind,
+    floorAsWritten: sourceInteger(source.floor),
+    capacityAsWritten: {
+      adults: sourceInteger(capacity.adults),
+      children: sourceInteger(capacity.children),
+      extraPersons: sourceInteger(capacity.extra_persons),
+      notePresent: typeof capacity.note === "string" && capacity.note.trim().length > 0,
+    },
+      bedConfigurationAsRead: sourceBedConfiguration(beds),
+    areaSquareMetersAsRead: sourceMeasurement(source.area_m2_read),
+    windowOrNaturalLightAsWritten: sourceBoolean(source.window_or_natural_light),
+    westernToiletAsWritten: sourceBoolean(source.western_toilet),
+    extraServiceAllowedAsPrinted: sourceBoolean(source.extra_service_allowed_as_printed),
+    sourcePages: {
+      physical: sourcePage(pages.physical),
+      technical: sourcePage(pages.technical),
+    },
+  };
+}
+
+function allowedSourceStatus<const T extends readonly string[]>(value: unknown, allowed: T): T[number] | "UNKNOWN" {
+  return typeof value === "string" && allowed.includes(value) ? value as T[number] : "UNKNOWN";
+}
 
 export class DraftAccommodationService extends HotelManagementService {
   constructor(private readonly draftsDb: PrismaClient = defaultPrisma) {
@@ -46,6 +123,137 @@ export class DraftAccommodationService extends HotelManagementService {
       where: { ...scope, archivedAt: null },
       orderBy: { temporaryCode: "asc" },
     });
+  }
+
+  /**
+   * Read-only join of questionnaire imports to drafts by exact physical code.
+   * Source observations are explicitly not operational verification.
+   */
+  async sourceReview(principal: HotelManagementPrincipal, scope: DraftScope): Promise<DraftAccommodationSourceReviewResponse> {
+    await this.authorizeDraftProperty(principal, scope);
+    const [drafts, unitImports, tariffImports] = await Promise.all([
+      this.draftsDb.hotelDraftAccommodation.findMany({
+        where: scope,
+        orderBy: { temporaryCode: "asc" },
+        select: {
+          id: true,
+          temporaryCode: true,
+          category: true,
+          floor: true,
+          version: true,
+          archivedAt: true,
+          promotedRoomId: true,
+        },
+      }),
+      this.draftsDb.hotelDamoonPhysicalUnitImport.findMany({
+        where: scope,
+        orderBy: { sourceCode: "asc" },
+        select: {
+          sourceCode: true,
+          category: true,
+          sourceSnapshot: true,
+          verificationState: true,
+          publicationState: true,
+          bookable: true,
+        },
+      }),
+      this.draftsDb.hotelDamoonTariffImport.findMany({
+        where: scope,
+        orderBy: { sourceCategory: "asc" },
+        select: {
+          sourceCategory: true,
+          amountIrr: true,
+          currency: true,
+          verificationState: true,
+          publicationState: true,
+          pricingUnitState: true,
+          transactionEligible: true,
+        },
+      }),
+    ]);
+
+    const draftsByCode = new Map(drafts.map((draft) => [draft.temporaryCode, draft]));
+    const sourceCodes = new Set(unitImports.map((unit) => unit.sourceCode));
+    const sourceUnits = unitImports.map((unit) => {
+      const sourceFacts = damoonSourceFacts(unit.sourceSnapshot);
+      const draft = draftsByCode.get(unit.sourceCode);
+      const draftState: "PROMOTED_DRAFT" | "ARCHIVED_DRAFT" | "ACTIVE_DRAFT" | null = draft
+        ? draft.promotedRoomId
+          ? "PROMOTED_DRAFT"
+          : draft.archivedAt
+            ? "ARCHIVED_DRAFT"
+            : "ACTIVE_DRAFT"
+        : null;
+      const categoryMapping: "SOURCE_VALUE_UNAVAILABLE" | "MATCH" | "CONFLICT" = sourceFacts.categoryLabelFa === null
+        ? "SOURCE_VALUE_UNAVAILABLE"
+        : sourceFacts.categoryLabelFa === draft?.category ? "MATCH" : "CONFLICT";
+      const floorMapping: "SOURCE_VALUE_UNAVAILABLE" | "MATCH" | "CONFLICT" = sourceFacts.floorAsWritten === null
+        ? "SOURCE_VALUE_UNAVAILABLE"
+        : String(sourceFacts.floorAsWritten) === draft?.floor ? "MATCH" : "CONFLICT";
+
+      return {
+        sourceCode: unit.sourceCode,
+        sourceCategoryKey: sourceText(unit.category, 40),
+        sourceFacts,
+        provenance: {
+          kind: "DAMOON_QUESTIONNAIRE_IMPORT" as const,
+          verificationState: allowedSourceStatus(unit.verificationState, ["SOURCE_REVIEWED", "SOURCE_IDENTIFIERS_VERIFIED"]),
+          operationallyVerified: false as const,
+        },
+        activationState: {
+          publicationState: allowedSourceStatus(unit.publicationState, ["NOT_PUBLISHED", "PUBLISHED"]),
+          bookable: unit.bookable,
+        },
+        draft: draft ? {
+          id: draft.id,
+          version: draft.version,
+          state: draftState,
+          category: draft.category,
+          floor: draft.floor,
+          categoryMapping,
+          floorMapping,
+        } : null,
+      };
+    });
+
+    const unmatchedDrafts = drafts
+      .filter((draft) => !sourceCodes.has(draft.temporaryCode))
+      .map((draft) => ({
+        id: draft.id,
+        temporaryCode: draft.temporaryCode,
+        category: draft.category,
+        floor: draft.floor,
+        version: draft.version,
+        state: (draft.promotedRoomId ? "PROMOTED" : draft.archivedAt ? "ARCHIVED" : "ACTIVE") as "PROMOTED" | "ARCHIVED" | "ACTIVE",
+        reconciliationState: "NO_SOURCE_IMPORT_MATCH" as const,
+      }));
+
+    const tariffs = tariffImports.map((tariff) => ({
+      sourceCategory: tariff.sourceCategory,
+      amountIrr: tariff.amountIrr.toString(),
+      currency: tariff.currency,
+      verificationState: allowedSourceStatus(tariff.verificationState, ["SOURCE_TRANSCRIBED", "SOURCE_REVIEWED"]),
+      activationState: {
+        publicationState: allowedSourceStatus(tariff.publicationState, ["NOT_PUBLISHED", "PUBLISHED"]),
+        pricingUnitState: allowedSourceStatus(tariff.pricingUnitState, ["UNCONFIRMED", "CONFIRMED"]),
+        transactionEligible: tariff.transactionEligible,
+      },
+      operationalUse: "INFORMATIONAL_SOURCE_ONLY" as const,
+    }));
+
+    return {
+      contractVersion: 1 as const,
+      scope: { organizationId: scope.organizationId, propertyId: scope.propertyId },
+      counts: {
+        sourceUnitRecords: sourceUnits.length,
+        matchedDrafts: sourceUnits.filter((unit) => unit.draft !== null).length,
+        unmatchedDrafts: unmatchedDrafts.length,
+        sourceTariffs: tariffs.length,
+      },
+      sourceUnits,
+      unmatchedDrafts,
+      tariffs,
+    };
   }
 
   async create(principal: HotelManagementPrincipal, scope: DraftScope, input: DraftAccommodationInput) {

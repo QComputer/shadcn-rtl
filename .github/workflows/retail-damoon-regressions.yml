@@ -101,6 +101,7 @@ jobs:
           tests/unit/hotel-management-api-b-handlers.test.ts
           tests/unit/hotel-management-api-b-contracts.test.ts
           tests/unit/hotel-management-api-adapter.test.ts
+          tests/unit/hotel-draft-accommodation-api.test.ts
           tests/unit/hotel-dashboard-properties.test.ts
           tests/unit/hotel-operations-navigation.test.ts
           tests/unit/hotel-reception-professional.test.ts

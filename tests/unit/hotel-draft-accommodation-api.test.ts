@@ -25,6 +25,8 @@ let writes: number;
 let auditRows: Record<string, unknown>[];
 let failAudit: boolean;
 let physicalRooms: Record<string, unknown>[];
+let unitImports: Record<string, unknown>[];
+let tariffImports: Record<string, unknown>[];
 let transactionQueryIndex = 0;
 
 function matches(record: Record<string, unknown>, where: Record<string, unknown>) {
@@ -116,6 +118,12 @@ const db = {
       return { count: 1 };
     },
   },
+  hotelDamoonPhysicalUnitImport: {
+    findMany: async ({ where }: { where: Record<string, unknown> }) => unitImports.filter((row) => matches(row, where)),
+  },
+  hotelDamoonTariffImport: {
+    findMany: async ({ where }: { where: Record<string, unknown> }) => tariffImports.filter((row) => matches(row, where)),
+  },
   hotelRoom: { create: async ({ data }: { data: Record<string, unknown> }) => {
     if (physicalRooms.some((room) => room.propertyId === data.propertyId && room.code === data.code)) throw prismaError("P2002");
     const room = { ...data, id: `physical-${physicalRooms.length + 1}` };
@@ -135,6 +143,7 @@ mock.module("@/lib/db-runtime", { namedExports: { prisma: db } });
 
 let routes: {
   list: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/route");
+  sourceReview: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/source-review/route");
   item: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/route");
   archive: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/archive/route");
   promote: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/promote/route");
@@ -143,6 +152,7 @@ let routes: {
 before(async () => {
   routes = {
     list: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/route"),
+    sourceReview: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/source-review/route"),
     item: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/route"),
     archive: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/archive/route"),
     promote: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/promote/route"),
@@ -158,6 +168,8 @@ beforeEach(() => {
   auditRows = [];
   failAudit = false;
   physicalRooms = [];
+  unitImports = [];
+  tariffImports = [];
   transactionQueryIndex = 0;
 });
 
@@ -223,6 +235,109 @@ test("unknown occupancy remains null and a numeric zero is preserved for childre
   assert.equal(cleared.estimatedMaxGuests, null);
   assert.equal(cleared.beds, null);
   assert.equal(cleared.maxChildren, 0);
+});
+
+test("source review joins exact physical codes, preserves unknowns and separates unmatched drafts without writes", async () => {
+  drafts = [
+    { ...scope, id: "source-draft-101", temporaryCode: "101", category: "اتاق دو تخته", floor: "1", version: 3, archivedAt: null, promotedRoomId: null },
+    { ...scope, id: "legacy-draft", temporaryCode: "LEGACY-1", category: "پیش‌نویس قدیمی", floor: null, version: 2, archivedAt: null, promotedRoomId: null },
+  ];
+  unitImports = [{
+    ...scope,
+    sourceCode: "101",
+    category: "double",
+    sourceDigest: "private-digest-not-returned",
+    verificationState: "SOURCE_REVIEWED",
+    publicationState: "NOT_PUBLISHED",
+    bookable: false,
+    sourceSnapshot: {
+      unit_code: "101",
+      category: "double",
+      category_fa: "اتاق دو تخته",
+      kind: "room",
+      floor: 1,
+      capacity_as_written: { adults: 2, children: null, extra_persons: 0, note: "source note not disclosed" },
+      bed_configuration_read: { single: null, double: 1, royal_vip: "unresolved" },
+      area_m2_read: null,
+      area_evidence: "private source note not disclosed",
+      window_or_natural_light: null,
+      western_toilet: false,
+      extra_service_allowed_as_printed: null,
+      source_pages: { physical: 2, technical: 8 },
+      issues: ["private exception text not disclosed"],
+      photo_ref: "private-photo-reference-not-disclosed",
+    },
+  }];
+  tariffImports = [{
+    ...scope,
+    sourceCategory: "double_or_twin",
+    amountIrr: BigInt("12500000"),
+    currency: "IRR",
+    verificationState: "SOURCE_TRANSCRIBED",
+    publicationState: "NOT_PUBLISHED",
+    pricingUnitState: "UNCONFIRMED",
+    transactionEligible: false,
+  }];
+
+  const response = await routes.sourceReview.GET(request("GET"), context());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  const body = await response.json();
+  assert.equal(body.review.contractVersion, 1);
+  assert.deepEqual(body.review.counts, { sourceUnitRecords: 1, matchedDrafts: 1, unmatchedDrafts: 1, sourceTariffs: 1 });
+  assert.deepEqual(body.review.sourceUnits[0], {
+    sourceCode: "101",
+    sourceCategoryKey: "double",
+    sourceFacts: {
+      categoryKey: "double",
+      categoryLabelFa: "اتاق دو تخته",
+      kindAsWritten: "room",
+      floorAsWritten: 1,
+      capacityAsWritten: { adults: 2, children: null, extraPersons: 0, notePresent: true },
+      bedConfigurationAsRead: { single: null, double: 1, royal_vip: "unresolved" },
+      areaSquareMetersAsRead: null,
+      windowOrNaturalLightAsWritten: null,
+      westernToiletAsWritten: false,
+      extraServiceAllowedAsPrinted: null,
+      sourcePages: { physical: 2, technical: 8 },
+    },
+    provenance: { kind: "DAMOON_QUESTIONNAIRE_IMPORT", verificationState: "SOURCE_REVIEWED", operationallyVerified: false },
+    activationState: { publicationState: "NOT_PUBLISHED", bookable: false },
+    draft: {
+      id: "source-draft-101",
+      version: 3,
+      state: "ACTIVE_DRAFT",
+      category: "اتاق دو تخته",
+      floor: "1",
+      categoryMapping: "MATCH",
+      floorMapping: "MATCH",
+    },
+  });
+  assert.deepEqual(body.review.unmatchedDrafts, [{
+    id: "legacy-draft", temporaryCode: "LEGACY-1", category: "پیش‌نویس قدیمی", floor: null, version: 2,
+    state: "ACTIVE", reconciliationState: "NO_SOURCE_IMPORT_MATCH",
+  }]);
+  assert.deepEqual(body.review.tariffs, [{
+    sourceCategory: "double_or_twin", amountIrr: "12500000", currency: "IRR",
+    verificationState: "SOURCE_TRANSCRIBED",
+    activationState: { publicationState: "NOT_PUBLISHED", pricingUnitState: "UNCONFIRMED", transactionEligible: false },
+    operationalUse: "INFORMATIONAL_SOURCE_ONLY",
+  }]);
+  const serialized = JSON.stringify(body);
+  assert.equal(serialized.includes("private source note"), false);
+  assert.equal(serialized.includes("private exception text"), false);
+  assert.equal(serialized.includes("private-photo-reference"), false);
+  assert.equal(serialized.includes("private-digest"), false);
+  assert.equal(writes, 0);
+  assert.equal(auditRows.length, 0);
+});
+
+test("source review stays organization/property scoped and rejects staff", async () => {
+  assert.equal((await routes.sourceReview.GET(request("GET"), context({ id: "org-b" }))).status, 403);
+  assert.equal((await routes.sourceReview.GET(request("GET"), context({ propertyId: "property-inactive" }))).status, 404);
+  session = { user: { ...admin.user, role: "STAFF" } };
+  assert.equal((await routes.sourceReview.GET(request("GET"), context())).status, 403);
+  assert.equal(writes, 0);
 });
 
 test("invalid input and merged occupancy constraints reject writes", async () => {

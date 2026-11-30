@@ -25,7 +25,8 @@ ARG DIRECT_URL=postgresql://build:build@127.0.0.1:1/build
 ARG NEXT_TELEMETRY_DISABLED=1
 RUN --mount=type=secret,id=nextauth_secret \
     NEXTAUTH_SECRET="$(if [ -r /run/secrets/nextauth_secret ]; then cat /run/secrets/nextauth_secret; else printf '%s' 'build-only-not-a-runtime-secret'; fi)" RUNFLARE_ENFORCE_LOCKFILE=1 RUNFLARE_SKIP_DUPLICATE_TYPECHECK=0 pnpm run build
-RUN pnpm prune --prod
+RUN pnpm prune --prod \
+    && node -e 'const fs=require("node:fs"); for (const name of ["shadcn", "tailwindcss", "@tailwindcss/postcss"]) { if (fs.existsSync("node_modules/" + name)) throw new Error("Build-only dependency remained in runtime tree: " + name); }'
 
 FROM base AS runtime
 ENV NODE_ENV=production \

@@ -52,6 +52,7 @@ export type DashboardNavigationKey =
   | "websiteStudio"
   | "hotelWebsite"
   | "hotelOperations"
+  | "hotelStaffOverview"
   | "pilots"
 
 export type DashboardNavigationGroupKey = "operations" | "hotel" | "catalog" | "teamAndSettings" | "platformAdmin"
@@ -93,6 +94,7 @@ export const DASHBOARD_NAVIGATION_ITEMS = {
   websiteStudio: "/website-studio",
   hotelWebsite: "/hotel-website",
   hotelOperations: "/hotel-operations",
+  hotelStaffOverview: "/hotel-staff",
   pilots: "/pilots",
 } as const satisfies Record<DashboardNavigationKey, string>
 
@@ -103,7 +105,7 @@ export const DASHBOARD_NAVIGATION_GROUPS = [
   },
   {
     key: "hotel",
-    items: ["hotelOperations", "hotelWebsite"],
+    items: ["hotelStaffOverview", "hotelOperations", "hotelWebsite"],
   },
   {
     key: "catalog",
@@ -160,6 +162,7 @@ export const ROLE_NAVIGATION_POLICY = {
   websiteStudio: MANAGEMENT_ROLES,
   hotelWebsite: MANAGEMENT_ROLES,
   hotelOperations: MANAGEMENT_ROLES,
+  hotelStaffOverview: ["STAFF"],
   pilots: ["SUPER_ADMIN"],
 } as const satisfies Record<DashboardNavigationKey, readonly DashboardRole[]>
 
@@ -232,6 +235,7 @@ export const DASHBOARD_ROUTE_POLICY = {
   "/hotel-operations": ROLE_NAVIGATION_POLICY.hotelOperations,
   "/hotel-operations/[organizationId]/[propertyId]": ROLE_NAVIGATION_POLICY.hotelOperations,
   "/hotel-operations/[organizationId]/[propertyId]/reservations": ["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF"],
+  "/hotel-staff": ROLE_NAVIGATION_POLICY.hotelStaffOverview,
   "/pilots": ROLE_NAVIGATION_POLICY.pilots,
   "/pilots/[organizationId]": ROLE_NAVIGATION_POLICY.pilots,
 } as const satisfies Record<string, readonly DashboardRole[]>
@@ -260,6 +264,7 @@ export function isDashboardNavigationItemVisible(
   capabilities: readonly string[] = [],
 ): boolean {
   const allowedRoles: readonly DashboardRole[] = ROLE_NAVIGATION_POLICY[key]
+  if (key === "hotelStaffOverview") return role === "STAFF" && capabilities.includes("HOTEL_BOOKING")
   if (!allowedRoles.includes(role) && role !== "SUPER_ADMIN") return false
   if (role === "SUPER_ADMIN") return true
 
@@ -365,10 +370,15 @@ export function getDashboardRouteAccessDecision({
   }
 
   const routeKey = getDashboardRouteKey(routePath)
+  const isHotelStaffRoute = routePath === "/hotel-staff"
   const requiredCapability = requiredCapabilityForDashboardRoute(routePath)
-  const roleAllowed = routeKey !== null ? isDashboardRouteAllowed(routeKey, role) : false
+  const roleAllowed = isHotelStaffRoute
+    ? role === "STAFF"
+    : routeKey !== null ? isDashboardRouteAllowed(routeKey, role) : false
   const isHotelOperationsRoute = routePath === "/hotel-operations" || routePath.startsWith("/hotel-operations/")
-  const capabilityAllowed = role === "SUPER_ADMIN" || (isHotelOperationsRoute
+  const capabilityAllowed = isHotelStaffRoute
+    ? capabilities.includes("HOTEL_BOOKING")
+    : role === "SUPER_ADMIN" || (isHotelOperationsRoute
     ? capabilities.includes("HOTEL_BOOKING")
     : !requiredCapability || capabilities.includes(requiredCapability))
 

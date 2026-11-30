@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { chromium } from "playwright";
 import test from "node:test";
+import { galleryForLocale } from "../content.js";
 
 async function freePort() {
   const server = createServer();
@@ -70,6 +71,15 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
       assert.equal(await themeToggle.getAttribute("aria-pressed"), "false", `${locale} light mode is restored`);
     }
 
+    await page.goto(`${baseUrl}/en/`, { waitUntil: "domcontentloaded" });
+    const fallbackLobbyImage = page.locator("[data-home-slide]");
+    await page.waitForFunction(() => document.querySelector("[data-home-slide]")?.src.includes("lobby"));
+    assert.ok((await fallbackLobbyImage.getAttribute("src"))?.endsWith(galleryForLocale("en")[1].src), "fallback carousel initializes on its first conceptual slide");
+    await page.locator("[data-home-next]").evaluate((button) => button.click());
+    assert.ok((await fallbackLobbyImage.getAttribute("src"))?.endsWith(galleryForLocale("en")[2].src), "fallback next control advances one slide");
+    await page.locator("[data-home-dot='0']").evaluate((button) => button.click());
+    assert.ok((await fallbackLobbyImage.getAttribute("src"))?.endsWith(galleryForLocale("en")[1].src), "fallback dot selection returns to the first slide");
+
     await page.route("**/api/hotel/v1/website/properties/damoon-hotel?locale=en", (route) => route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -80,6 +90,7 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
           { src: "/api/hotel/v1/website/media/hotel-desktop-approved", altText: "Approved Damoon hotel image", sortOrder: 0, slot: "HERO_DESKTOP" },
           { src: "/api/hotel/v1/website/media/hotel-mobile-approved", altText: "Approved mobile Damoon image", sortOrder: 1, slot: "HERO_MOBILE" },
           { src: "/api/hotel/v1/website/media/gallery-approved", altText: "Approved hotel gallery image", sortOrder: 2, slot: "GALLERY" },
+          { src: "/api/hotel/v1/website/media/gallery-second-approved", altText: "Approved second gallery image", sortOrder: 3, slot: "GALLERY" },
         ],
         roomGalleries: [{ categorySlug: "vip", items: [
           { src: "/api/hotel/v1/website/media/desktop-approved", altText: "Approved desktop category photo", sortOrder: 0, slot: "HERO_DESKTOP" },
@@ -114,10 +125,18 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.waitForFunction(() => document.querySelector(".page-hero--home img")?.currentSrc.endsWith("/hotel-desktop-approved"));
     assert.equal(await page.locator(".page-hero--home img").getAttribute("alt"), "Approved Damoon hotel image");
+    const homepageLobbyImage = page.locator("[data-home-slide]");
+    await page.waitForFunction(() => document.querySelector("[data-home-slide]")?.src.endsWith("/gallery-approved"));
+    assert.equal(await homepageLobbyImage.getAttribute("alt"), "Approved hotel gallery image");
+    assert.equal(await page.locator(".home-gallery-list [data-published-gallery-item]").count(), 2, "homepage teaser uses the published property gallery");
+    assert.ok((await page.locator(".home-gallery-list [data-published-gallery-item] img").first().getAttribute("src"))?.endsWith("/gallery-approved"), "homepage teaser displays the first approved image");
+    await page.locator("[data-home-next]").click();
+    assert.ok((await homepageLobbyImage.getAttribute("src"))?.endsWith("/gallery-second-approved"), "lobby carousel advances through approved gallery media");
+    assert.equal(await homepageLobbyImage.getAttribute("alt"), "Approved second gallery image");
 
     await page.goto(`${baseUrl}/en/gallery`, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => document.querySelectorAll(".gallery-grid .gallery-tile").length === 1 && document.querySelector(".gallery-grid img")?.src.endsWith("/gallery-approved"));
-    const approvedGalleryTile = page.locator(".gallery-grid .gallery-tile");
+    await page.waitForFunction(() => document.querySelectorAll(".gallery-grid .gallery-tile").length === 2 && document.querySelector(".gallery-grid img")?.src.endsWith("/gallery-approved"));
+    const approvedGalleryTile = page.locator(".gallery-grid .gallery-tile").first();
     assert.equal(await approvedGalleryTile.getAttribute("aria-label"), "Approved hotel gallery image");
     await approvedGalleryTile.click();
     assert.equal(await page.locator(".gallery-dialog img").getAttribute("alt"), "Approved hotel gallery image");

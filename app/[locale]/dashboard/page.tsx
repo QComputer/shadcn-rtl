@@ -37,7 +37,7 @@ import {
   Clock,
 } from "lucide-react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -149,6 +149,11 @@ function getStatusLabel(status: string): string {
 export default function DashboardPage({ params }: { params: Promise<{ locale: string }> }) {
   const resolvedParams = use(params)
   const locale = resolvedParams.locale || "fa"
+  const hotelOverview = locale === "en"
+    ? { title: "Hotel operations", description: "Choose a property to manage rooms, rates, inventory, and reception.", action: "Choose a property" }
+    : locale === "ar"
+      ? { title: "عمليات الفندق", description: "اختر منشأة لإدارة الغرف والأسعار والمخزون والاستقبال.", action: "اختر منشأة" }
+      : { title: "عملیات هتل", description: "برای مدیریت اتاق‌ها، نرخ‌ها، موجودی و پذیرش، یک ملک انتخاب کنید.", action: "انتخاب ملک" }
   const router = useRouter()
   
   const [mounted, setMounted] = useState(false)
@@ -371,12 +376,12 @@ export default function DashboardPage({ params }: { params: Promise<{ locale: st
           {isHotelOrg && (canManageOrganization || isSuperAdmin) && (
             <Card>
               <CardHeader>
-                <CardTitle>مدیریت هتل</CardTitle>
-                <CardDescription>مدیریت اتاق‌ها، نرخ‌ها، موجودی و پذیرش از فضای عملیات هتل انجام می‌شود.</CardDescription>
+                <CardTitle>{hotelOverview.title}</CardTitle>
+                <CardDescription>{hotelOverview.description}</CardDescription>
               </CardHeader>
               <CardContent>
-                <Link href={`/${locale}/dashboard/hotel-operations`}>
-                  <Button>ورود به عملیات هتل</Button>
+                <Link href={`/${locale}/dashboard/hotel-operations`} className={buttonVariants()}>
+                  {hotelOverview.action}
                 </Link>
               </CardContent>
             </Card>

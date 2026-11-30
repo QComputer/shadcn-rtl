@@ -7,9 +7,9 @@ type DailyMetric =
   | { state: "UNAVAILABLE"; reason: "NO_SOURCE" | "SCHEMA_NOT_READY" | "NOT_CONFIGURED" | "NOT_IMPLEMENTED" | "PERMISSION_REQUIRED"; unit: MetricUnit };
 
 const copy = {
-  fa: { title: "وضعیت امروز", date: "تاریخ کاری", training: "محیط آموزشی", unavailable: "در دسترس نیست", labels: ["ورودهای امروز", "خروج‌های امروز", "مهمانان حاضر", "اتاق‌های خارج از سرویس"] },
-  en: { title: "Today’s operations", date: "Business date", training: "Training property", unavailable: "Unavailable", labels: ["Arrivals today", "Departures today", "In-house guests", "Out-of-service rooms"] },
-  ar: { title: "عمليات اليوم", date: "تاريخ العمل", training: "منشأة تدريبية", unavailable: "غير متاح", labels: ["وصول اليوم", "مغادرة اليوم", "الضيوف المقيمون", "الغرف خارج الخدمة"] },
+  fa: { title: "وضعیت امروز", date: "تاریخ کاری", updated: "آخرین دریافت", refresh: "به‌روزرسانی", refreshing: "در حال به‌روزرسانی…", training: "محیط آموزشی", unavailable: "در دسترس نیست", labels: ["ورودهای امروز", "خروج‌های امروز", "مهمانان حاضر", "اتاق‌های خارج از سرویس"] },
+  en: { title: "Today’s operations", date: "Business date", updated: "Last received", refresh: "Refresh", refreshing: "Refreshing…", training: "Training property", unavailable: "Unavailable", labels: ["Arrivals today", "Departures today", "In-house guests", "Out-of-service rooms"] },
+  ar: { title: "عمليات اليوم", date: "تاريخ العمل", updated: "آخر استلام", refresh: "تحديث", refreshing: "جارٍ التحديث…", training: "منشأة تدريبية", unavailable: "غير متاح", labels: ["وصول اليوم", "مغادرة اليوم", "الضيوف المقيمون", "الغرف خارج الخدمة"] },
 } as const;
 
 const unitCopy: Record<keyof typeof copy, Record<MetricUnit, string>> = {
@@ -35,12 +35,18 @@ export function HotelDailyMetrics({
   locale,
   property,
   businessDate,
+  generatedAt,
   metrics,
+  onRefresh,
+  refreshing,
 }: {
   locale: keyof typeof copy;
   property: { name: string; timezone: string; environment: "OPERATIONS" | "TRAINING" };
   businessDate: string;
+  generatedAt: string;
   metrics: Record<MetricKey, DailyMetric>;
+  onRefresh: () => void;
+  refreshing: boolean;
 }) {
   const text = copy[locale];
   const numbers = new Intl.NumberFormat(locale);
@@ -48,12 +54,19 @@ export function HotelDailyMetrics({
   // UTC-safe representation avoids shifting a day in UTC+14/UTC-12 zones.
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" })
     .format(new Date(`${businessDate}T12:00:00Z`));
+  const updatedTime = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: property.timezone })
+    .format(new Date(generatedAt));
 
   return (
     <section id="hotel-daily-operations" className="space-y-3 scroll-mt-24" dir={locale === "en" ? "ltr" : "rtl"}>
-      <header>
-        <h2 className="text-lg font-semibold">{text.title}</h2>
-        <p className="text-sm text-muted-foreground"><bdi>{property.name}</bdi> · <bdi>{text.date}: {date}</bdi> · <bdi>{property.timezone}</bdi></p>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{text.title}</h2>
+          <p className="text-sm text-muted-foreground"><bdi>{property.name}</bdi> · <bdi>{text.date}: {date}</bdi> · <bdi>{property.timezone}</bdi> · <bdi>{text.updated}: {updatedTime}</bdi></p>
+        </div>
+        <button type="button" onClick={onRefresh} disabled={refreshing} className="inline-flex min-h-11 items-center rounded-md border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60">
+          {refreshing ? text.refreshing : text.refresh}
+        </button>
         {property.environment === "TRAINING" && <p className="text-sm font-medium">{text.training}</p>}
       </header>
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

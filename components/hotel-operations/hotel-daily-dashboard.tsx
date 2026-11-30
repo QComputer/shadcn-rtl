@@ -10,6 +10,7 @@ type Metric =
 
 type Dashboard = {
   businessDate: string;
+  generatedAt: string;
   scope: {
     organization: { id: string };
     property: { id: string; name: string; timezone: string; environment: "OPERATIONS" | "TRAINING" };
@@ -23,6 +24,18 @@ const requestError = {
   ar: "تعذر تحميل حالة اليوم. حدّث الصفحة أو تواصل مع الدعم.",
 } as const;
 
+const retryText = {
+  fa: "تلاش دوباره",
+  en: "Try again",
+  ar: "حاول مرة أخرى",
+} as const;
+
+const refreshError = {
+  fa: "به‌روزرسانی انجام نشد؛ آخرین دادهٔ دریافت‌شده نمایش داده می‌شود.",
+  en: "Refresh failed. Showing the last data received.",
+  ar: "تعذر التحديث. يتم عرض آخر بيانات تم استلامها.",
+} as const;
+
 export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
   organizationId: string;
   propertyId: string;
@@ -30,6 +43,14 @@ export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
 }) {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [failed, setFailed] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [requestNumber, setRequestNumber] = useState(0);
+
+  function refresh() {
+    setFailed(false);
+    setIsLoading(true);
+    setRequestNumber((current) => current + 1);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -49,18 +70,30 @@ export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setFailed(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
       });
 
     return () => controller.abort();
-  }, [organizationId, propertyId]);
+  }, [organizationId, propertyId, requestNumber]);
 
-  if (failed) return <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">{requestError[locale]}</p>;
+  if (!dashboard && failed) return <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm">
+    <p>{requestError[locale]}</p>
+    <button type="button" className="inline-flex min-h-11 items-center rounded-md border bg-background px-3 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={refresh}>{retryText[locale]}</button>
+  </div>;
   if (!dashboard) return <div aria-busy="true" className="h-40 animate-pulse rounded-lg border bg-muted/40" />;
 
-  return <HotelDailyMetrics
-    locale={locale}
-    property={dashboard.scope.property}
-    businessDate={dashboard.businessDate}
-    metrics={dashboard.metrics}
-  />;
+  return <div className="space-y-2">
+    <HotelDailyMetrics
+      locale={locale}
+      property={dashboard.scope.property}
+      businessDate={dashboard.businessDate}
+      generatedAt={dashboard.generatedAt}
+      metrics={dashboard.metrics}
+      onRefresh={refresh}
+      refreshing={isLoading}
+    />
+    {failed && <p role="status" className="text-sm text-destructive">{refreshError[locale]}</p>}
+  </div>;
 }

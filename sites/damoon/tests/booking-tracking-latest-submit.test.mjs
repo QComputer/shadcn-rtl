@@ -69,6 +69,7 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     const submit = page.locator("[data-track-request] button[type=submit]");
     const result = page.locator("[data-track-result]");
 
+    await page.locator(".booking-tracking > summary").click();
     await input.fill(firstReference);
     await submit.click();
     await firstArrived;

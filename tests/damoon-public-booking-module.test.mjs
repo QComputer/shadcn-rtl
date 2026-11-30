@@ -147,6 +147,7 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "networkidle" });
     await page.locator("[data-track-request]").waitFor();
+    await page.locator(".booking-tracking > summary").click();
     await page.locator("[data-track-reference]").fill("r".repeat(48));
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.status() === 200),

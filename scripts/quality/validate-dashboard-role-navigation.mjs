@@ -65,8 +65,8 @@ expectIncludes(
 );
 expectIncludes(
   "components/dashboard/dashboard-sidebar.tsx",
-  "useSession",
-  "dashboard sidebar reads the current session role",
+  "useAuth",
+  "dashboard sidebar reads the authenticated user and membership role",
 );
 expectIncludes(
   "lib/dashboard/navigation-policy.ts",

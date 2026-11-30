@@ -2,84 +2,26 @@
   "version": "1.0",
   "date": "2026-11-29",
   "base": "edbda7e3ddd80be09c760ac460ca631a3a38cd63",
-  "status": "PARTIAL_RECONCILIATION_NOT_COMPLETE_VERBATIM_TRANSCRIPT",
+  "status": "B003 source coverage complete; unresolved exceptions and operational approval gates remain.",
   "sources": {
     "MGR-2026-11-28": {
-      "archive": "Damoon_Manager_Questionnaire_FA_RTL_No360.zip",
-      "sha256": "d45c62eafd3abea7ee0c0a2590d0aeb77403a6797d947b4ae1f6467a713c668d",
+      "archive": "PRIVATE_SOURCE_ARCHIVE",
       "form_date": "1405-09-01 printed",
       "image_capture_date": "2026-11-28 filenames",
-      "private_originals": [
-        {
-          "file": "IMG_20261128_063627.jpg",
-          "sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
-          "bytes": 2325687
-        },
-        {
-          "file": "IMG_20261128_063656.jpg",
-          "sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
-          "bytes": 2262953
-        },
-        {
-          "file": "IMG_20261128_063718.jpg",
-          "sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
-          "bytes": 2169649
-        },
-        {
-          "file": "IMG_20261128_063755.jpg",
-          "sha256": "6150a4c89c14e8278c31d819c3736b3c4fac6bac9377c2cff9621bc73846db9f",
-          "bytes": 2639574
-        },
-        {
-          "file": "IMG_20261128_063827.jpg",
-          "sha256": "c2718a38ea28889cbb31c912fd218adde7099078adbf85c6fd74a7f72c944b0d",
-          "bytes": 2887089
-        },
-        {
-          "file": "IMG_20261128_063848.jpg",
-          "sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
-          "bytes": 1939247
-        },
-        {
-          "file": "IMG_20261128_063942.jpg",
-          "sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
-          "bytes": 1659940
-        },
-        {
-          "file": "IMG_20261128_064402.jpg",
-          "sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
-          "bytes": 637815
-        },
-        {
-          "file": "IMG_20261128_064427.jpg",
-          "sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
-          "bytes": 583076
-        },
-        {
-          "file": "IMG_20261128_064505.jpg",
-          "sha256": "a75746cdeb35152100471cfa62bfe7c39138b27ba5affd8ddbde6bf74c875d04",
-          "bytes": 589330
-        },
-        {
-          "file": "IMG_20261128_064517.jpg",
-          "sha256": "c46cf5a837ffd2752d1d1ce9cde0dce483e11fe2c0b967589e6c0af3ac00cf9e",
-          "bytes": 760778
-        }
-      ]
+      "private_original_count": 11,
+      "visibility": "PRIVATE"
     },
     "BRAND-2026-10-10": {
       "old_coverage": "docs/hotel/damoon/QUESTIONNAIRE-COVERAGE-AND-DECISION-RECONCILIATION-2026-11-23.md",
       "audit": "docs/hotel/damoon/SOURCE-QUESTIONNAIRE-POLICY-AUDIT-2026-11-10.md",
-      "typed_md_sha256": "c8eac14c2b3bc5c33fe43883664a37f563ddefec5e50818597077eb16d862d3d",
-      "completed_pdf_sha256": "642d649ed2569e2a4610cb1735ed310527c900856d9b95fc32cb0805f34f66e3",
       "originals_available_in_this_package": false,
       "also_recover": [
-        "damoon-hotel-brand-seo-questionnaire-fa.pdf",
-        "damoon-questionnaire-filled-fa.pdf",
-        "Damoon-Questionnaire-Typed-Updated-2026-10-10.pdf",
+        "PRIVATE_QUESTIONNAIRE_SOURCE",
+        "PRIVATE_QUESTIONNAIRE_SOURCE",
+        "PRIVATE_QUESTIONNAIRE_SOURCE",
         "Damoon-Questionnaire-Typed-Updated-2026-10-10.md",
-        "Damoon_Hotel_Management_Questionnaire_v2.pdf",
-        "Damoon_Hotel_Master_Data_v2.pdf",
+        "PRIVATE_QUESTIONNAIRE_SOURCE",
+        "PRIVATE_QUESTIONNAIRE_SOURCE",
         "قوانین کنسلی هتل.pdf"
       ]
     }
@@ -1381,8 +1323,7 @@
       "answer_kind": "READABLE",
       "topic": "identity",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063627.jpg",
-      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "source_image": "MGR26-SOURCE-01",
       "legacy_links": [
         "BRAND-Q01",
         "BRAND-Q02",
@@ -1400,8 +1341,7 @@
       "answer_kind": "PARTIAL",
       "topic": "contact",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063627.jpg",
-      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "source_image": "MGR26-SOURCE-01",
       "legacy_links": [
         "BRAND-Q10",
         "BRAND-Q62",
@@ -1419,8 +1359,7 @@
       "answer_kind": "PARTIAL_PRIVATE",
       "topic": "contact",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063627.jpg",
-      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "source_image": "MGR26-SOURCE-01",
       "legacy_links": [
         "BRAND-Q11",
         "BRAND-Q12"
@@ -1437,8 +1376,7 @@
       "answer_kind": "UNANSWERED",
       "topic": "contact",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063627.jpg",
-      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "source_image": "MGR26-SOURCE-01",
       "legacy_links": [
         "BRAND-Q12"
       ],
@@ -1454,8 +1392,7 @@
       "answer_kind": "PARTIAL",
       "topic": "identity",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063627.jpg",
-      "image_sha256": "be97bfb1ae8edeb85c2ae30f5dc1a334ef55ba45f88e1a299fde468a021541ff",
+      "source_image": "MGR26-SOURCE-01",
       "legacy_links": [
         "BRAND-Q04",
         "BRAND-Q05"
@@ -1472,8 +1409,7 @@
       "answer_kind": "CROSS_REFERENCE",
       "topic": "history",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q06",
         "BRAND-Q07",
@@ -1495,8 +1431,7 @@
       "answer_kind": "PARTIAL_PRIVATE",
       "topic": "governance",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q74",
         "BRAND-Q85"
@@ -1513,8 +1448,7 @@
       "answer_kind": "READABLE",
       "topic": "inventory",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q09",
         "BRAND-Q35"
@@ -1531,8 +1465,7 @@
       "answer_kind": "PARTIAL",
       "topic": "stay_policy",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q40"
       ],
@@ -1548,8 +1481,7 @@
       "answer_kind": "PARTIAL",
       "topic": "breakfast",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q38"
       ],
@@ -1565,8 +1497,7 @@
       "answer_kind": "PARTIAL",
       "topic": "facilities",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q37"
       ],
@@ -1582,8 +1513,7 @@
       "answer_kind": "PARTIAL",
       "topic": "facilities",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q37",
         "BRAND-Q39"
@@ -1600,8 +1530,7 @@
       "answer_kind": "PARTIAL",
       "topic": "facilities",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q37"
       ],
@@ -1617,8 +1546,7 @@
       "answer_kind": "PARTIAL",
       "topic": "stay_policy",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q36",
         "BRAND-Q40",
@@ -1636,8 +1564,7 @@
       "answer_kind": "PARTIAL",
       "topic": "accessibility",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063656.jpg",
-      "image_sha256": "448001e035b6048a91bf79eee64559abd935b3fd60fabf0a153f551a4128b322",
+      "source_image": "MGR26-SOURCE-02",
       "legacy_links": [
         "BRAND-Q37"
       ],
@@ -1653,8 +1580,7 @@
       "answer_kind": "PARTIAL",
       "topic": "inventory",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063718.jpg",
-      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "source_image": "MGR26-SOURCE-03",
       "legacy_links": [
         "BRAND-Q09",
         "BRAND-Q35"
@@ -1671,8 +1597,7 @@
       "answer_kind": "PARTIAL",
       "topic": "inventory",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063718.jpg",
-      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "source_image": "MGR26-SOURCE-03",
       "legacy_links": [
         "BRAND-Q35",
         "BRAND-Q36"
@@ -1689,8 +1614,7 @@
       "answer_kind": "UNRESOLVED",
       "topic": "inventory",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063718.jpg",
-      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "source_image": "MGR26-SOURCE-03",
       "legacy_links": [
         "BRAND-Q09",
         "BRAND-Q35"
@@ -1707,8 +1631,7 @@
       "answer_kind": "PARTIAL",
       "topic": "pricing",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063718.jpg",
-      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "source_image": "MGR26-SOURCE-03",
       "legacy_links": [
         "BRAND-Q35",
         "BRAND-Q36"
@@ -1725,8 +1648,7 @@
       "answer_kind": "PARTIAL",
       "topic": "facilities",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063718.jpg",
-      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "source_image": "MGR26-SOURCE-03",
       "legacy_links": [
         "BRAND-Q36",
         "BRAND-Q37"
@@ -1743,8 +1665,7 @@
       "answer_kind": "TRANSCRIPTION_UNCERTAIN",
       "topic": "inventory",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063718.jpg",
-      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "source_image": "MGR26-SOURCE-03",
       "legacy_links": [
         "BRAND-Q35"
       ],
@@ -1760,8 +1681,7 @@
       "answer_kind": "READABLE",
       "topic": "inventory",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063718.jpg",
-      "image_sha256": "91447f85755237975093d4a3f58114ad39bf0d9fa355f8290c8e6f2927b6e432",
+      "source_image": "MGR26-SOURCE-03",
       "legacy_links": [
         "BRAND-Q35",
         "BRAND-Q36"
@@ -1778,8 +1698,7 @@
       "answer_kind": "PARTIAL",
       "topic": "pricing",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063827.jpg",
-      "image_sha256": "c2718a38ea28889cbb31c912fd218adde7099078adbf85c6fd74a7f72c944b0d",
+      "source_image": "MGR26-SOURCE-05",
       "legacy_links": [
         "BRAND-Q38",
         "BRAND-Q66"
@@ -1796,8 +1715,7 @@
       "answer_kind": "READABLE_ATTACHMENT",
       "topic": "pricing",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063827.jpg",
-      "image_sha256": "c2718a38ea28889cbb31c912fd218adde7099078adbf85c6fd74a7f72c944b0d",
+      "source_image": "MGR26-SOURCE-05",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q66"
@@ -1814,8 +1732,7 @@
       "answer_kind": "PARTIAL",
       "topic": "pricing",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063827.jpg",
-      "image_sha256": "c2718a38ea28889cbb31c912fd218adde7099078adbf85c6fd74a7f72c944b0d",
+      "source_image": "MGR26-SOURCE-05",
       "legacy_links": [
         "BRAND-Q67",
         "BRAND-Q80",
@@ -1833,8 +1750,7 @@
       "answer_kind": "PARTIAL",
       "topic": "pricing",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q67",
         "BRAND-Q79",
@@ -1852,8 +1768,7 @@
       "answer_kind": "CROSS_REFERENCE",
       "topic": "pricing",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q35",
         "BRAND-Q40"
@@ -1870,8 +1785,7 @@
       "answer_kind": "UNANSWERED",
       "topic": "pricing",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q65"
       ],
@@ -1887,8 +1801,7 @@
       "answer_kind": "PARTIAL",
       "topic": "inventory",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q80"
@@ -1905,8 +1818,7 @@
       "answer_kind": "PARTIAL",
       "topic": "governance",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q74",
         "BRAND-Q85"
@@ -1923,8 +1835,7 @@
       "answer_kind": "READABLE",
       "topic": "cancellation",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q67"
@@ -1941,8 +1852,7 @@
       "answer_kind": "CROSS_REFERENCE",
       "topic": "cancellation",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q67"
@@ -1959,8 +1869,7 @@
       "answer_kind": "PARTIAL",
       "topic": "cancellation",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q67"
@@ -1977,8 +1886,7 @@
       "answer_kind": "PARTIAL",
       "topic": "cancellation",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q85"
       ],
@@ -1994,8 +1902,7 @@
       "answer_kind": "PARTIAL",
       "topic": "cancellation",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q66",
         "BRAND-Q67"
@@ -2012,8 +1919,7 @@
       "answer_kind": "CROSS_REFERENCE",
       "topic": "cancellation",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063848.jpg",
-      "image_sha256": "4c504bf4d399a058e3303cedcd502684216a6d7c17ce87097fd6412c737deccb",
+      "source_image": "MGR26-SOURCE-06",
       "legacy_links": [
         "BRAND-Q85"
       ],
@@ -2029,8 +1935,7 @@
       "answer_kind": "READABLE_PARTIAL",
       "topic": "reception",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q80"
@@ -2047,8 +1952,7 @@
       "answer_kind": "CROSS_REFERENCE",
       "topic": "reception",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q85"
@@ -2065,8 +1969,7 @@
       "answer_kind": "PARTIAL",
       "topic": "reception",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q80"
@@ -2083,8 +1986,7 @@
       "answer_kind": "PARTIAL",
       "topic": "reception",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q85"
@@ -2101,8 +2003,7 @@
       "answer_kind": "PARTIAL",
       "topic": "payments",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q66"
       ],
@@ -2118,8 +2019,7 @@
       "answer_kind": "PARTIAL",
       "topic": "payments",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q66"
       ],
@@ -2135,8 +2035,7 @@
       "answer_kind": "PARTIAL",
       "topic": "reception",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q74"
       ],
@@ -2152,8 +2051,7 @@
       "answer_kind": "PARTIAL",
       "topic": "governance",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q74",
         "BRAND-Q85"
@@ -2170,8 +2068,7 @@
       "answer_kind": "READABLE",
       "topic": "payments",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q66"
       ],
@@ -2187,8 +2084,7 @@
       "answer_kind": "READABLE",
       "topic": "payments",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_063942.jpg",
-      "image_sha256": "db8a41ce0fb4f1c44c96c474f30f7d98ea3bdaec1f28fdbfa602ca2e09fbf5be",
+      "source_image": "MGR26-SOURCE-07",
       "legacy_links": [
         "BRAND-Q66",
         "BRAND-Q67"
@@ -2205,8 +2101,7 @@
       "answer_kind": "PARTIAL_PRIVATE",
       "topic": "payments",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q66"
       ],
@@ -2222,8 +2117,7 @@
       "answer_kind": "PARTIAL",
       "topic": "payments",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q66"
       ],
@@ -2239,8 +2133,7 @@
       "answer_kind": "READABLE_PARTIAL",
       "topic": "payments",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q66"
       ],
@@ -2256,8 +2149,7 @@
       "answer_kind": "READABLE",
       "topic": "payments",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q66"
       ],
@@ -2273,8 +2165,7 @@
       "answer_kind": "PARTIAL",
       "topic": "media",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q49",
         "BRAND-Q71"
@@ -2291,8 +2182,7 @@
       "answer_kind": "PARTIAL",
       "topic": "brand",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q41",
         "BRAND-Q43",
@@ -2312,8 +2202,7 @@
       "answer_kind": "PARTIAL",
       "topic": "media",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q68",
         "BRAND-Q69",
@@ -2333,8 +2222,7 @@
       "answer_kind": "PARTIAL",
       "topic": "media",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q70",
         "BRAND-Q83"
@@ -2351,8 +2239,7 @@
       "answer_kind": "PARTIAL",
       "topic": "content",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q13",
         "BRAND-Q18",
@@ -2375,8 +2262,7 @@
       "answer_kind": "TRANSCRIPTION_UNCERTAIN",
       "topic": "content",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064427.jpg",
-      "image_sha256": "2d1c7ab009a70cf2a601056e714aae85d2cc0450063da6b2dc65d06e2b24340f",
+      "source_image": "MGR26-SOURCE-09",
       "legacy_links": [
         "BRAND-Q61",
         "BRAND-Q85"
@@ -2393,8 +2279,7 @@
       "answer_kind": "READABLE",
       "topic": "contact",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q10",
         "BRAND-Q11",
@@ -2414,8 +2299,7 @@
       "answer_kind": "PARTIAL",
       "topic": "content",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q36",
         "BRAND-Q37",
@@ -2435,8 +2319,7 @@
       "answer_kind": "UNANSWERED",
       "topic": "content",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q62",
         "BRAND-Q63",
@@ -2454,8 +2337,7 @@
       "answer_kind": "PARTIAL",
       "topic": "guest",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q75",
         "BRAND-Q76",
@@ -2473,8 +2355,7 @@
       "answer_kind": "PARTIAL",
       "topic": "guest",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q78"
@@ -2491,8 +2372,7 @@
       "answer_kind": "READABLE",
       "topic": "guest",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q45",
         "BRAND-Q46",
@@ -2510,8 +2390,7 @@
       "answer_kind": "UNANSWERED",
       "topic": "loyalty",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q78",
         "BRAND-Q79"
@@ -2528,8 +2407,7 @@
       "answer_kind": "READABLE",
       "topic": "analytics",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q55",
         "BRAND-Q56"
@@ -2546,8 +2424,7 @@
       "answer_kind": "PARTIAL",
       "topic": "smart_booking",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q65",
         "BRAND-Q88"
@@ -2564,8 +2441,7 @@
       "answer_kind": "PARTIAL",
       "topic": "seo",
       "source_id": "MGR-2026-11-28",
-      "source_image": "IMG_20261128_064402.jpg",
-      "image_sha256": "963333823634820a0f13a56073271f9944129df545fd50877ad2a74116f220ad",
+      "source_image": "MGR26-SOURCE-08",
       "legacy_links": [
         "BRAND-Q58",
         "BRAND-Q59",
@@ -2582,8 +2458,8 @@
   "attachments": {
     "physical_table": {
       "source_images": [
-        "IMG_20261128_063718.jpg",
-        "IMG_20261128_063755.jpg"
+        "MGR26-SOURCE-03",
+        "MGR26-SOURCE-04"
       ],
       "row_count": 31,
       "verified_aggregate_from_merged_source": [
@@ -2624,14 +2500,14 @@
     },
     "technical_table": {
       "source_images": [
-        "IMG_20261128_063755.jpg",
-        "IMG_20261128_063827.jpg"
+        "MGR26-SOURCE-04",
+        "MGR26-SOURCE-05"
       ],
       "row_count": 31,
       "status": "REVIEW_SOURCE_FIELDS_AND_NULLS"
     },
     "printed_tariffs": {
-      "source_image": "IMG_20261128_064517.jpg",
+      "source_image": "MGR26-SOURCE-11",
       "validity_printed": "1405-08-01 until further notice",
       "currency": "IRR",
       "transaction_eligible": false,
@@ -2680,7 +2556,7 @@
       ]
     },
     "manager_checklist": {
-      "source_image": "IMG_20261128_064505.jpg",
+      "source_image": "MGR26-SOURCE-10",
       "entries": [
         {
           "topic": "physical_count_and_list",
@@ -2733,5 +2609,22 @@
       ],
       "signoff_fields": "final responsible name/title, approval date/version, and three priorities blank in provided image"
     }
+  },
+  "questionnaireCheckpoint": {
+    "checkpoint": "B003",
+    "status": "EXTRACTION_COVERAGE_COMPLETE_EXCEPTIONS_REMAIN",
+    "coverage": {
+      "brandQuestions": 90,
+      "managerQuestions": 66,
+      "physicalRows": 31,
+      "technicalRows": 31,
+      "printedTariffs": 8,
+      "printedPolicies": 16,
+      "managerConfirmationRecords": 12
+    },
+    "integrity": "PRIVATE_PACKAGE_MANIFEST_AND_B002_LINEAGE_VERIFIED",
+    "independentHandwritingReview": "NOT_PERFORMED",
+    "operationalApproval": "NOT_GRANTED",
+    "sourceArchive": "PRIVATE_OUTSIDE_REPOSITORY"
   }
 }

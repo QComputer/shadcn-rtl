@@ -36,7 +36,9 @@ test("reviewed Damoon shared bundle matches its manifest and retains concept-ima
     const file = resolve(root, name);
     assert.ok(file.startsWith(root + sep), "manifest entry stays in the public bundle");
     const bytes = await readFile(file);
-    const normalized = name === "vendor/leaflet/LICENSE" ? Buffer.from(bytes.toString("utf8").replaceAll("\r\n", "\n")) : bytes;
+    const normalized = name === "vendor/leaflet/LICENSE" || /\.(?:html|js|css|json|svg|txt)$/.test(name)
+      ? Buffer.from(bytes.toString("utf8").replaceAll("\r\n", "\n"))
+      : bytes;
     assert.equal(createHash("sha256").update(normalized).digest("hex"), expected, name);
   }
   for (const [name] of Object.entries(manifest.files).filter(([name]) => /\.(?:html|js|css|json|txt)$/.test(name))) {

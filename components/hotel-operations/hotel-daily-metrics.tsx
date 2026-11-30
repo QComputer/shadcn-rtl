@@ -44,7 +44,9 @@ export function HotelDailyMetrics({
 }) {
   const text = copy[locale];
   const numbers = new Intl.NumberFormat(locale);
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: property.timezone })
+  // businessDate is already the property's local civil date; formatting its
+  // UTC-safe representation avoids shifting a day in UTC+14/UTC-12 zones.
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" })
     .format(new Date(`${businessDate}T12:00:00Z`));
 
   return (

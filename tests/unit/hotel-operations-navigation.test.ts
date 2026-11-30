@@ -24,7 +24,7 @@ test("Hotel links have a dedicated capability-filtered group while shared settin
   const settingsGroup = DASHBOARD_NAVIGATION_GROUPS.find((group) => group.key === "teamAndSettings");
   const settingsItems: readonly string[] = settingsGroup?.items ?? [];
 
-  assert.deepEqual(hotelGroup?.items, ["hotelOperations", "hotelWebsite"]);
+  assert.deepEqual(hotelGroup?.items, ["hotelStaffOverview", "hotelOperations", "hotelWebsite"]);
   assert.equal(settingsItems.includes("organizationSettings"), true);
   assert.equal(settingsItems.includes("hotelOperations"), false);
   assert.equal(settingsItems.includes("hotelWebsite"), false);

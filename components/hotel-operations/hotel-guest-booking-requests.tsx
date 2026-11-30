@@ -256,7 +256,7 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
     void load(null, false, selectedFilter.current, "");
   };
 
-  return <section className="mt-8 space-y-4 rounded-xl border bg-card p-4 sm:p-6" dir={language === "fa" || language === "ar" ? "rtl" : "ltr"} aria-labelledby="hotel-stay-requests-title">
+  return <section id="hotel-stay-requests" className="mt-8 scroll-mt-24 space-y-4 rounded-xl border bg-card p-4 sm:p-6" dir={language === "fa" || language === "ar" ? "rtl" : "ltr"} aria-labelledby="hotel-stay-requests-title">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h2 id="hotel-stay-requests-title" className="text-xl font-semibold">{text.title}</h2>
       <div className="flex flex-wrap gap-2">

@@ -19,7 +19,7 @@ export function HotelRequestReception({ organizationId, propertyId, locale, canC
       setVersion(value => value + 1);
     } catch { setError(t.error); } finally { setBusy(false); }
   }
-  return <section className="space-y-3 rounded-xl border p-4">
+  return <section className="scroll-mt-24 space-y-3 rounded-xl border p-4" id="hotel-request-reception">
     <h2 className="font-semibold">{demoGuestUrl ? t.demoTitle : t.title}</h2>
     {demoGuestUrl ? <a className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" href={demoGuestUrl} target="_blank" rel="noopener noreferrer">{t.demo}</a> : <>
       <Link className="underline" href={`/${locale}/hotel/${encodeURIComponent(organizationId)}/${encodeURIComponent(propertyId)}`}>{t.open}</Link>

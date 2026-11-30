@@ -316,9 +316,9 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
   const visibleDrafts = drafts?.filter((draft) => draft.id === archive?.id || `${draft.temporaryCode} ${draft.category}`.toLowerCase().includes(query)) ?? [];
   const displayFact = (value: number | null) => value === null ? text.unknown : value;
   return (
-    <section dir={locale === "en" ? "ltr" : "rtl"} className="space-y-4 rounded-xl border bg-card p-4" aria-labelledby="hotel-draft-accommodations">
+    <section id="hotel-draft-accommodations" dir={locale === "en" ? "ltr" : "rtl"} className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4" aria-labelledby="hotel-draft-accommodations-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="hotel-draft-accommodations" className="text-lg font-semibold">{text.title}</h2>
+        <h2 id="hotel-draft-accommodations-title" className="text-lg font-semibold">{text.title}</h2>
         {drafts && !editor && !archive && !promotionDraft && <Button type="button" onClick={() => openEditor()}>{text.create}</Button>}
       </div>
       <p className="rounded-md bg-muted p-3 text-sm">{text.warning}</p>

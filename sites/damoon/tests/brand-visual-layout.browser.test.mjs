@@ -35,14 +35,17 @@ test("Damoon A/D identities keep distinct hero treatment and a compact request-o
     browser = await chromium.launch({ headless: true, executablePath: chromePath, args: ["--disable-features=HttpsFirstBalancedModeAutoEnable,HttpsUpgrades"] });
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     for (const [brand, expectedColumns] of [["A", 3], ["D", 4]]) {
-      await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.goto(`${base}/fa`, { waitUntil: "domcontentloaded" });
-      await page.locator("#theme-controls").waitFor({ state: "visible" });
-      await page.locator(`button[data-brand-choice="${brand}"]`).click();
       for (const mode of ["light", "dark"]) {
         await page.setViewportSize({ width: 1440, height: 1000 });
+        await page.goto(`${base}/fa`, { waitUntil: "domcontentloaded" });
+        await page.locator("#theme-controls").waitFor({ state: "visible" });
+        await page.locator(".home-top .page-hero--home").waitFor({ state: "visible" });
+        await page.locator(".booking-strip").waitFor({ state: "visible" });
+        await page.locator(`button[data-brand-choice="${brand}"]`).click();
+      await page.locator(".home-top .page-hero--home").waitFor({ state: "visible" });
         const currentMode = await page.evaluate(() => document.documentElement.dataset.mode);
         if (currentMode !== mode) await page.locator("[data-theme-toggle]").click();
+        await page.locator(".home-top .page-hero--home").waitFor({ state: "visible" });
       const hero = await page.evaluate(() => {
         const section = document.querySelector(".home-top .page-hero--home");
         const copy = section.querySelector(".page-hero__copy").getBoundingClientRect();
@@ -72,7 +75,10 @@ test("Damoon A/D identities keep distinct hero treatment and a compact request-o
           await page.setViewportSize({ width, height: width < 500 ? 844 : 1024 });
           await page.goto(`${base}/fa`, { waitUntil: "domcontentloaded" });
           await page.locator("#theme-controls").waitFor({ state: "visible" });
+          await page.locator(".home-top .page-hero--home").waitFor({ state: "visible" });
+          await page.locator(".booking-strip").waitFor({ state: "visible" });
           await page.locator(`button[data-brand-choice="${brand}"]`).click();
+      await page.locator(".home-top .page-hero--home").waitFor({ state: "visible" });
           const mobile = await page.evaluate(() => ({
             width: document.documentElement.clientWidth,
             scroll: document.documentElement.scrollWidth,

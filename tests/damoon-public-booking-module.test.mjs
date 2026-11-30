@@ -145,8 +145,9 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
   try {
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage();
-    await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "networkidle" });
-    await page.locator("[data-track-request]").waitFor();
+    await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "domcontentloaded" });
+    await page.locator("[data-track-request]").waitFor({ state: "attached" });
+    assert.equal(await page.locator("[data-track-request]").isVisible(), false, "tracking starts collapsed");
     await page.locator(".booking-tracking > summary").click();
     await page.locator("[data-track-reference]").fill("r".repeat(48));
     await Promise.all([
@@ -156,7 +157,7 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
     await page.locator("[data-track-result]").getByText("دریافت‌شده").waitFor();
     assert.deepEqual(requests, [{ reference: "r".repeat(48) }]);
 
-    await page.goto(`http://127.0.0.1:${server.address().port}/fa/hotel-reservations/start?property=damoon-hotel&checkIn=2027-01-10&checkOut=2027-01-11&adults=2&children=1&childAges=7`, { waitUntil: "networkidle" });
+    await page.goto(`http://127.0.0.1:${server.address().port}/fa/hotel-reservations/start?property=damoon-hotel&checkIn=2027-01-10&checkOut=2027-01-11&adults=2&children=1&childAges=7`, { waitUntil: "domcontentloaded" });
     await page.locator(".booking-form .booking-submit[type=submit]").click();
     await page.locator("[data-coordination-name]").waitFor();
     assert.match(await page.locator("[data-booking-flow]").innerText(), /فقط درخواست هماهنگی/);

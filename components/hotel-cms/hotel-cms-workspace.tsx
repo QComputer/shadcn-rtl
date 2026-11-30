@@ -87,7 +87,7 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
           if (!controller.signal.aborted) {
             setDraft({
               content: withSiteDefaults(savedPreview.content, siteScope),
-              media: savedPreview.media.map((item) => ({ imageId: item.imageId, scope: item.scope, roomTypeId: item.roomTypeId, categorySlug: item.categorySlug, slot: item.slot as HotelCmsMedia["slot"], sortOrder: item.sortOrder, altText: item.altText })),
+              media: savedPreview.media.map((item) => ({ imageId: item.imageId, scope: item.scope, roomTypeId: item.roomTypeId, slot: item.slot as HotelCmsMedia["slot"], sortOrder: item.sortOrder, altText: item.altText })),
             });
             setSelectedId(savedDraft.revisionId);
             setPreview(savedPreview);
@@ -136,7 +136,7 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
       // Current eligible media is returned by C1B1; never silently discard
       // existing associations when preparing a new immutable revision.
       const media: HotelCmsMedia[] = version.media.map((item) => ({
-        imageId: item.imageId, scope: item.scope, roomTypeId: item.roomTypeId, categorySlug: item.categorySlug,
+        imageId: item.imageId, scope: item.scope, roomTypeId: item.roomTypeId,
         slot: item.slot as HotelCmsMedia["slot"], sortOrder: item.sortOrder,
         altText: item.altText,
       }));
@@ -158,7 +158,7 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
     finally { setBusy(false); }
   }
   const submitDraft = async () => {
-    const invalid = checkDraftMinimum(draft, siteScope);
+    const invalid = checkDraftMinimum(draft);
     if (invalid) { setError(invalid); return; }
     await perform(async () => {
       const response = await api.createDraft(draft);
@@ -262,7 +262,7 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
             </>}
             <label className={styles.checkbox}><input type="checkbox" checked={section.visible} onChange={(event) => update((c) => ({ ...c, sections: c.sections.map((s) => s.key === section.key ? { ...s, visible: event.target.checked } : s) }))} />نمایش بخش</label>
           </div>)}
-          <div className={styles.sectionHeading}><h3>تصاویر پیوست</h3><button disabled={busy || draft.media.length >= 80} onClick={() => updateMedia((media) => [...media, { imageId: "", scope: "PROPERTY", roomTypeId: null, categorySlug: null, slot: "GALLERY", sortOrder: Math.max(-1, ...media.filter((m) => m.scope === "PROPERTY" && m.slot === "GALLERY").map((m) => m.sortOrder)) + 1, altText: {} }])}>+ افزودن تصویر</button></div>
+          <div className={styles.sectionHeading}><h3>تصاویر پیوست</h3><button disabled={busy || draft.media.length >= 80} onClick={() => updateMedia((media) => [...media, { imageId: "", scope: "PROPERTY", roomTypeId: null, slot: "GALLERY", sortOrder: Math.max(-1, ...media.filter((m) => m.scope === "PROPERTY" && m.slot === "GALLERY").map((m) => m.sortOrder)) + 1, altText: {} }])}>+ افزودن تصویر</button></div>
           <p className={styles.muted}>فقط تصاویر عمومیِ تأییدشده و متعلق به همین سازمان در فهرست هستند. این صفحه تصویری آپلود نمی‌کند.</p>
           {draft.media.map((item, index) => <div className={styles.mediaRow} key={index}>
             <label className={styles.field}><span>تصویر تأییدشده</span><select value={item.imageId} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, imageId: event.target.value } : m))} disabled={busy || mediaLoading}>
@@ -270,9 +270,8 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
               {availableMedia.map((image) => <option key={image.imageId} value={image.imageId}>{image.filename}</option>)}
             </select></label>
             {item.imageId && availableMedia.find((image) => image.imageId === item.imageId) && <Image className={styles.mediaThumb} src={availableMedia.find((image) => image.imageId === item.imageId)!.src} width={260} height={170} unoptimized alt="پیش‌نمایش تصویر تأییدشده" />}
-            <label className={styles.field}><span>محل نمایش</span><select value={item.scope} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, scope: event.target.value as HotelCmsMedia["scope"], roomTypeId: event.target.value === "PROPERTY" || isDamoon ? null : "", categorySlug: event.target.value === "ROOM_CATEGORY" && isDamoon ? "" : null } : m))}><option value="PROPERTY">هتل</option><option value="ROOM_CATEGORY">نوع اتاق</option></select></label>
-            {item.scope === "ROOM_CATEGORY" && isDamoon && <label className={styles.field}><span>گروه منبع</span><select value={item.categorySlug ?? ""} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, categorySlug: event.target.value || null } : m))}><option value="">انتخاب گروه اقامتی</option>{(accommodationCatalog?.categories ?? damoonSelectedAccommodationCatalog().categories).map((category) => <option key={category.slug} value={category.slug}>{category.slug} · {category.title.fa}</option>)}</select></label>}
-            {item.scope === "ROOM_CATEGORY" && !isDamoon && <InlineField label="شناسه نوع اتاق" value={item.roomTypeId ?? ""} onChange={(value) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, roomTypeId: value } : m))} />}
+            <label className={styles.field}><span>محل نمایش</span><select value={item.scope} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, scope: event.target.value as HotelCmsMedia["scope"], roomTypeId: event.target.value === "PROPERTY" ? null : "" } : m))}><option value="PROPERTY">هتل</option><option value="ROOM_CATEGORY">نوع اتاق</option></select></label>
+            {item.scope === "ROOM_CATEGORY" && <InlineField label="شناسه نوع اتاق" value={item.roomTypeId ?? ""} onChange={(value) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, roomTypeId: value } : m))} />}
             <label className={styles.field}><span>جایگاه</span><select value={item.slot} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, slot: event.target.value as HotelCmsMedia["slot"] } : m))}><option value="GALLERY">گالری</option><option value="HERO_DESKTOP">تصویر اصلی دسکتاپ</option><option value="HERO_MOBILE">تصویر اصلی موبایل</option></select></label>
             <label className={styles.field}><span>ترتیب</span><input type="number" min={0} max={1000} value={item.sortOrder} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, sortOrder: Number(event.target.value) } : m))} /></label>
             <InlineField label={`متن جایگزین (${localeNames[locale]})`} value={localized(item.altText, locale)} onChange={(value) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, altText: setLocalized(m.altText, locale, value) } : m))} />
@@ -281,19 +280,24 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
           <div className={styles.footerBar}><span>پس از ذخیره، برای ارسال نسخه ثبت‌شده از بخش گردش کار استفاده کنید.</span><button className={styles.primary} disabled={busy} onClick={() => void submitDraft()}>{busy ? "در حال انجام…" : "ثبت نسخه جدید"}</button></div>
         </div>}
         {tab === "accommodation" && isDamoon && accommodationCatalog && <div className={styles.editor}>
-          <div className={styles.explain}>شناسه، نوع و تعداد هشت گروه از دادهٔ منبع بررسی‌شده می‌آید و فقط‌خواندنی است. عنوان، توضیح، ترتیب نمایش و انتشار، محتوای ویراستاری این نسخه‌اند. نرخ چاپیِ اطلاع‌رسانی و هر نرخ قابل معامله در بخش نرخ‌گذاری PMS مدیریت می‌شوند؛ این فرم نرخ، ظرفیت عملیاتی یا قابلیت رزرو را تغییر نمی‌دهد. تغییرات وب فقط پس از ثبت نسخه، بررسی، تأیید و انتشار نمایش داده می‌شوند.</div>
+          <div className={styles.explain}>این اعداد تعداد انتخاب‌شده برای هر گروه اقامتی هستند؛ موجودی شبانه یا تعداد اتاق قابل رزرو نیستند. شناسهٔ هر گروه برای حفظ پیوندهای عمومی ثابت می‌ماند. این تغییرات فقط پس از ثبت نسخه، بررسی، تأیید و انتشار در گردش‌کار وب‌سایت اعمال می‌شوند.</div>
           <div className={styles.toolbar}><h2>گروه‌های اقامتی دامون</h2><label>زبان ویرایش <select value={locale} onChange={(event) => setLocale(event.target.value as HotelCmsLocale)}>{locales.map((id) => <option key={id} value={id}>{localeNames[id]}</option>)}</select></label></div>
-          <p className={styles.muted}>دادهٔ منبع: {accommodationCatalog.totalRooms} اتاق + {accommodationCatalog.totalSuites} سوئیت · جمع ۳۱ شناسهٔ فیزیکی</p>
+          <div className={styles.formGrid}>
+            <InlineField label="جمع اتاق‌ها" value={String(accommodationCatalog.totalRooms)} onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, totalRooms: value === "" ? 0 : Number(value) } }))} />
+            <InlineField label="جمع سوئیت‌ها" value={String(accommodationCatalog.totalSuites)} onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, totalSuites: value === "" ? 0 : Number(value) } }))} />
+          </div>
           {accommodationCatalog.categories.slice().sort((left, right) => left.order - right.order).map((category) => <article key={category.slug} className={styles.sectionCard}>
             <div className={styles.sectionHeading}><strong>{category.slug}</strong><label className={styles.checkbox}><input type="checkbox" checked={category.visible} onChange={(event) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, visible: event.target.checked } : item) } }))} /> نمایش پس از انتشار</label></div>
             <div className={styles.formGrid}>
-              <p className={styles.muted}>دادهٔ منبع فقط‌خواندنی · {category.kind === "ROOM" ? "اتاق" : "سوئیت"} · {category.count} واحد شناسه‌شده</p>
-              <label className={styles.field}><span>ترتیب نمایش</span><input type="number" min={0} max={1000} value={category.order} onChange={(event) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, order: Number(event.target.value) } : item) } }))} /></label>
+              <label className={styles.field}><span>نوع گروه</span><select value={category.kind} onChange={(event) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, kind: event.target.value as "ROOM" | "SUITE" } : item) } }))}><option value="ROOM">اتاق</option><option value="SUITE">سوئیت</option></select></label>
+              <InlineField label="تعداد گروه انتخاب‌شده" value={String(category.count)} onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, count: value === "" ? 0 : Number(value) } : item) } }))} />
               <InlineField label={`عنوان (${localeNames[locale]})`} value={localized(category.title, locale)} onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, title: setLocalized(item.title, locale, value) } : item) } }))} />
               <InlineField label={`توضیح (${localeNames[locale]})`} multiline value={localized(category.description, locale)} onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, description: setLocalized(item.description, locale, value) } : item) } }))} />
+              <InlineField label={`امکانات تأییدشده (${localeNames[locale]}؛ هر مورد در یک خط)`} multiline value={(category.amenities ?? []).map((item) => localized(item, locale)).filter(Boolean).join("\n")} onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, amenities: value.split(/\r?\n/).map((line, index) => setLocalized(item.amenities?.[index], locale, line.trim())).filter((entry) => Object.values(entry).some(Boolean)) } : item) } }))} />
+              <InlineField label={`شرح ظرفیتِ تأییدشده (${localeNames[locale]})`} multiline value={localized(category.capacitySpecification, locale)} onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, capacitySpecification: setLocalized(item.capacitySpecification, locale, value) } : item) } }))} />
             </div>
           </article>)}
-          <p className={styles.warning}>تخت، ظرفیت، امکانات عملیاتی، تعرفه و قابلیت فروش در PMS مدیریت می‌شود. رسانهٔ دسته در همان نسخهٔ CMS به شناسهٔ ثابت منبع پیوند می‌خورد و موجودی فیزیکی نمی‌سازد.</p>
+          <p className={styles.warning}>فیلد امکانات و ظرفیت خالی بماند تا زمانی که مالک یا مدیریت هتل اطلاعات آن را تأیید کند. تصاویر دسته‌ها از کتابخانهٔ رسانهٔ تأییدشده قابل پیوند نیستند؛ برای جلوگیری از اتصال به موجودی عملیاتی، این فرم چنین پیوندی را نمایش نمی‌دهد.</p>
           <div className={styles.footerBar}><span>ذخیره، نسخهٔ منتشرشده را تغییر نمی‌دهد؛ تکمیل گردش‌کار لازم است.</span><button className={styles.primary} disabled={busy} onClick={() => void submitDraft()}>{busy ? "در حال انجام…" : "ثبت نسخه جدید"}</button></div>
         </div>}
         {tab === "preview" && <div className={styles.editor}>

@@ -586,8 +586,7 @@ html[lang="fa"] .home-top h1 { font-family: DamoonTitle, Vazirmatn, serif; font-
 .site-header:has(+ .home-main) .site-nav { gap: clamp(12px, 1.2vw, 22px); }
 .site-header:has(+ .home-main) .site-nav__link { font-size: 13px; }
 .home-top .page-hero__copy .eyebrow::before { margin-inline-start: 0; }
-.home-top .page-hero__actions .button { font-size: 16px; font-weight: 600; position: relative; padding-inline: 50px; }
-.home-top .page-hero__actions .button::after { content: '⟶'; position: absolute; right: 28px; font-size: 26px; font-weight: 400; }
+.home-top .page-hero__actions .button { font-size: 16px; font-weight: 600; padding-inline: 22px; }
 .home-lobby > button { top: auto; bottom: 22px; transform: none; }
 .home-lobby__dots { left: 0; right: 0; direction: ltr; gap: 8px; }
 .home-room-list__grid strong { background: #31271b; min-height: 24px; padding-block: 3px; font-weight: 400; font-size: 12px; }

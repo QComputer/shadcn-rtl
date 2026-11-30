@@ -119,6 +119,7 @@ const NAVIGATION_ICONS = {
   websiteStudio: Globe2,
   hotelWebsite: Building2,
   hotelOperations: Building2,
+  hotelStaffOverview: LayoutDashboard,
   pilots: BriefcaseBusiness,
 } satisfies Record<DashboardNavigationKey, DashboardIcon>
 
@@ -185,6 +186,7 @@ const roleAwareNavigationCopy = {
       websiteStudio: "استودیو وب‌سایت",
       hotelWebsite: "استودیو وب‌سایت هتل",
       hotelOperations: "عملیات هتل",
+      hotelStaffOverview: "نمای روزانه هتل",
       pilots: "عملیات پایلوت",
     },
     roles: {
@@ -249,6 +251,7 @@ const roleAwareNavigationCopy = {
       websiteStudio: "Website studio",
       hotelWebsite: "Hotel website studio",
       hotelOperations: "Hotel operations",
+      hotelStaffOverview: "Hotel daily overview",
       pilots: "Pilot operations",
     },
     roles: {
@@ -313,6 +316,7 @@ const roleAwareNavigationCopy = {
       websiteStudio: "استوديو الموقع",
       hotelWebsite: "استوديو موقع الفندق",
       hotelOperations: "عمليات الفندق",
+      hotelStaffOverview: "نظرة الفندق اليومية",
       pilots: "عمليات التجربة",
     },
     roles: {

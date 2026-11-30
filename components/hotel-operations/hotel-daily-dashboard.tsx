@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import { HotelDailyMetrics } from "./hotel-daily-metrics";
 
+type MetricUnit = "RESERVATIONS" | "GUESTS" | "ROOMS";
 type Metric =
-  | { state: "AVAILABLE"; value: number; asOf: string; source: string; unit: string }
-  | { state: "UNAVAILABLE"; reason: "NO_SOURCE" | "SCHEMA_NOT_READY" | "NOT_CONFIGURED" | "NOT_IMPLEMENTED" | "PERMISSION_REQUIRED"; unit: string };
+  | { state: "AVAILABLE"; value: number; asOf: string; source: string; unit: MetricUnit }
+  | { state: "UNAVAILABLE"; reason: "NO_SOURCE" | "SCHEMA_NOT_READY" | "NOT_CONFIGURED" | "NOT_IMPLEMENTED" | "PERMISSION_REQUIRED"; unit: MetricUnit };
 
 type Dashboard = {
   businessDate: string;
   scope: {
+    organization: { id: string };
     property: { id: string; name: string; timezone: string; environment: "OPERATIONS" | "TRAINING" };
   };
   metrics: { arrivals: Metric; departures: Metric; inHouse: Metric; outOfService: Metric };
@@ -39,7 +41,9 @@ export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
         return response.json() as Promise<Dashboard>;
       })
       .then((data) => {
-        if (data.scope.property.id !== propertyId) throw new Error("Hotel dashboard scope mismatch");
+        if (data.scope.organization.id !== organizationId || data.scope.property.id !== propertyId) {
+          throw new Error("Hotel dashboard scope mismatch");
+        }
         setDashboard(data);
       })
       .catch((error: unknown) => {

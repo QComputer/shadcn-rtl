@@ -5,11 +5,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { HotelDailyMetrics } from "../../components/hotel-operations/hotel-daily-metrics";
 
 test("daily Hotel metrics preserve priority, real zero and training scope in every locale", () => {
-  const unavailable = { state: "UNAVAILABLE", reason: "NO_SOURCE" } as const;
+  const unavailable = { state: "UNAVAILABLE", reason: "NO_SOURCE", unit: "GUESTS" } as const;
   const cases = [
-    { locale: "en", direction: "ltr", arrivals: "Arrivals today", departures: "Departures today", unavailable: "Unavailable", training: "Training property" },
-    { locale: "fa", direction: "rtl", arrivals: "ورودهای امروز", departures: "خروج‌های امروز", unavailable: "در دسترس نیست", training: "محیط آموزشی" },
-    { locale: "ar", direction: "rtl", arrivals: "وصول اليوم", departures: "مغادرة اليوم", unavailable: "غير متاح", training: "منشأة تدريبية" },
+    { locale: "en", direction: "ltr", arrivals: "Arrivals today", departures: "Departures today", unavailable: "Unavailable", training: "Training property", reservationUnit: "reservations", guestUnit: "guests" },
+    { locale: "fa", direction: "rtl", arrivals: "ورودهای امروز", departures: "خروج‌های امروز", unavailable: "در دسترس نیست", training: "محیط آموزشی", reservationUnit: "رزرو", guestUnit: "مهمان" },
+    { locale: "ar", direction: "rtl", arrivals: "وصول اليوم", departures: "مغادرة اليوم", unavailable: "غير متاح", training: "منشأة تدريبية", reservationUnit: "حجوزات", guestUnit: "ضيوف" },
   ] as const;
 
   for (const entry of cases) {
@@ -18,7 +18,7 @@ test("daily Hotel metrics preserve priority, real zero and training scope in eve
       property: { name: "Example Hotel", timezone: "Asia/Tehran", environment: "TRAINING" as const },
       businessDate: "2026-11-30",
       metrics: {
-        arrivals: { state: "AVAILABLE", value: 0, asOf: "2026-11-30T10:00:00Z", source: "fixture" } as const,
+        arrivals: { state: "AVAILABLE", value: 0, unit: "RESERVATIONS", asOf: "2026-11-30", source: "fixture" } as const,
         departures: unavailable,
         inHouse: unavailable,
         outOfService: unavailable,
@@ -28,6 +28,8 @@ test("daily Hotel metrics preserve priority, real zero and training scope in eve
     assert.ok(html.includes(`dir="${entry.direction}"`));
     assert.ok(html.indexOf(entry.arrivals) < html.indexOf(entry.departures));
     assert.ok(html.includes(`>${new Intl.NumberFormat(entry.locale).format(0)}</bdi>`));
+    assert.ok(html.includes(entry.reservationUnit));
+    assert.ok(html.includes(entry.guestUnit));
     assert.equal(html.split(`<span>${entry.unavailable}</span>`).length - 1, 3);
     assert.ok(html.includes(entry.training));
     assert.ok(html.includes("<bdi>Asia/Tehran</bdi>"));

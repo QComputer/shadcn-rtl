@@ -1,15 +1,22 @@
 const metricOrder = ["arrivals", "departures", "inHouse", "outOfService"] as const;
 
 type MetricKey = (typeof metricOrder)[number];
+type MetricUnit = "RESERVATIONS" | "GUESTS" | "ROOMS";
 type DailyMetric =
-  | { state: "AVAILABLE"; value: number; asOf: string; source: string }
-  | { state: "UNAVAILABLE"; reason: "NO_SOURCE" | "SCHEMA_NOT_READY" | "NOT_CONFIGURED" | "NOT_IMPLEMENTED" | "PERMISSION_REQUIRED" };
+  | { state: "AVAILABLE"; value: number; unit: MetricUnit; asOf: string; source: string }
+  | { state: "UNAVAILABLE"; reason: "NO_SOURCE" | "SCHEMA_NOT_READY" | "NOT_CONFIGURED" | "NOT_IMPLEMENTED" | "PERMISSION_REQUIRED"; unit: MetricUnit };
 
 const copy = {
   fa: { title: "وضعیت امروز", date: "تاریخ کاری", training: "محیط آموزشی", unavailable: "در دسترس نیست", labels: ["ورودهای امروز", "خروج‌های امروز", "مهمانان حاضر", "اتاق‌های خارج از سرویس"] },
   en: { title: "Today’s operations", date: "Business date", training: "Training property", unavailable: "Unavailable", labels: ["Arrivals today", "Departures today", "In-house guests", "Out-of-service rooms"] },
   ar: { title: "عمليات اليوم", date: "تاريخ العمل", training: "منشأة تدريبية", unavailable: "غير متاح", labels: ["وصول اليوم", "مغادرة اليوم", "الضيوف المقيمون", "الغرف خارج الخدمة"] },
 } as const;
+
+const unitCopy: Record<keyof typeof copy, Record<MetricUnit, string>> = {
+  fa: { RESERVATIONS: "رزرو", GUESTS: "مهمان", ROOMS: "اتاق" },
+  en: { RESERVATIONS: "reservations", GUESTS: "guests", ROOMS: "rooms" },
+  ar: { RESERVATIONS: "حجوزات", GUESTS: "ضيوف", ROOMS: "غرف" },
+};
 
 const unavailableDetails = {
   fa: { setup: "تنظیمات این شاخص کامل نشده است.", access: "دسترسی به این شاخص محدود است.", source: "هنوز داده‌ای برای این شاخص در دسترس نیست." },
@@ -55,8 +62,8 @@ export function HotelDailyMetrics({
               <dt className="text-sm text-muted-foreground">{text.labels[index]}</dt>
               <dd className="mt-2 font-medium">
                 {metric.state === "AVAILABLE"
-                  ? <bdi className="text-2xl tabular-nums">{numbers.format(metric.value)}</bdi>
-                  : <><span>{text.unavailable}</span><span className="mt-1 block text-sm font-normal text-muted-foreground">{unavailableDetail(metric.reason, locale)}</span></>}
+                  ? <div className="flex items-baseline gap-2"><bdi className="text-2xl tabular-nums">{numbers.format(metric.value)}</bdi><span className="text-sm font-normal text-muted-foreground">{unitCopy[locale][metric.unit]}</span></div>
+                  : <><span>{text.unavailable}</span><span className="ms-2 text-sm font-normal text-muted-foreground">({unitCopy[locale][metric.unit]})</span><span className="mt-1 block text-sm font-normal text-muted-foreground">{unavailableDetail(metric.reason, locale)}</span></>}
               </dd>
             </div>
           );

@@ -856,3 +856,9 @@ html[lang="fa"] .home-top h1 { font-weight: 400; font-size: clamp(58px, 4.51vw, 
 .home-hero-tour:empty { display: none; }
 .home-hero-tour .vtour-viewer { height: 100%; min-height: 0; }
 .home-tour-toggle { position: absolute; inset-block-end: 10px; inset-inline-end: 10px; z-index: 4; background: var(--surface); color: var(--ink); }
+/* Initial Damoon shell only: keep the page usable while its real app module loads. */
+.damoon-initial-loader{display:grid;place-content:center;justify-items:center;gap:8px;box-sizing:border-box;width:100%;min-height:100svh;margin:0;padding:24px;color:var(--damoon-foreground,#624333);background:var(--damoon-background,#F5EBDD);font-family:inherit;text-align:center}
+.damoon-initial-loader__art{display:block;width:min(78vw,320px);aspect-ratio:320/148;line-height:0}
+.damoon-initial-loader__art img{display:block;width:100%;height:auto}
+.damoon-initial-loader [data-damoon-loading-label]{font-size:14px;font-weight:500;line-height:1.75}
+@media(max-width:380px){.damoon-initial-loader{padding:18px}.damoon-initial-loader__art{width:min(82vw,280px)}}

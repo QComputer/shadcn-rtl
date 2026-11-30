@@ -13,6 +13,7 @@ const directPublic = process.argv.includes('--sync-public-direct');
 const publicDir = join(root, '..', '..', 'public', 'damoon-front');
 const output = directPublic ? publicDir : join(root, 'dist');
 const assetPrefix = process.argv.includes('--shared-runtime') ? '/damoon-front' : '';
+const loadingCatalog = JSON.parse(await readFile(join(root, 'loading-experience', 'catalog.json'), 'utf8'));
 await mkdir(output, { recursive: true });
 const files = ['index.html','styles.css','booking.css','accommodation.css','hospitality.css','damoon-attractions.css','accommodation.js','real-accommodation-data.js','hospitality.js','damoon-attractions-data.js','damoon-attractions-view.js','damoon-attractions-detail-view.js','damoon-leaflet-maps.js','app.js','content.js','translations.js','themes.js','theme-init.js','booking.js','booking-flow.js','booking-activation.js','calendar.js','virtual-tour.js','robots.txt','manifest.webmanifest'];
 for (const f of files) {
@@ -31,6 +32,21 @@ if (!process.argv.includes('--preserve-source-theme-tokens')) await writeFile(jo
 await writeFile(join(output,'theme-tokens.css'),brandStyles());
 await cp(join(root,'assets'), join(output,'assets'), { recursive: true });
 await cp(join(root,'brand'), join(output,'brand'), { recursive: true });
+const loadingAssetOutput = join(output, 'loading-experience', 'assets');
+for (const theme of Object.keys(loadingCatalog.themes)) {
+  const sourceThemeDir = join(root, 'loading-experience', 'assets', theme);
+  const outputThemeDir = join(loadingAssetOutput, theme);
+  await mkdir(outputThemeDir, { recursive: true });
+  await cp(join(sourceThemeDir, 'design-tokens.json'), join(outputThemeDir, 'design-tokens.json'));
+  for (const { id } of loadingCatalog.models) {
+    const sourceModelDir = join(sourceThemeDir, id);
+    const outputModelDir = join(outputThemeDir, id);
+    await mkdir(outputModelDir, { recursive: true });
+    for (const filename of ['loader.svg', 'still.svg']) {
+      await cp(join(sourceModelDir, filename), join(outputModelDir, filename));
+    }
+  }
+}
 let leafletDist;
 let leafletLicense;
 try {

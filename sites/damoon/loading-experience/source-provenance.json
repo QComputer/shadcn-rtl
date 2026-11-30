@@ -1,0 +1,16 @@
+{
+  "included_versions": [
+    1,
+    2,
+    4
+  ],
+  "excluded_versions": [
+    3
+  ],
+  "input_sha256": {
+    "Damoon-Loading-Animation-Source.zip": "71a4be5699d4e665e327e1ac0362153455f0743f0e6c682b0e0ca8fbe8fb404c",
+    "Hotel-Damoon-Loading-Animations.zip": "59484f958c6027361e8677cc4b000e31631021a19d7d89422f32a793d658075f",
+    "Damoon-Motion-Studies-02.html": "cf93dcf875245db114b140685a8a8a5fb41da3726d73467a63df6e196f7550ec",
+    "Damoon-Clockwork-Studies-04.html": "45dbfa9f7ef59c0bbd01ff7b76fc54e1e6eaf5c081d83aff88abcf759ea34fa3"
+  }
+}

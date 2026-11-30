@@ -1,0 +1,207 @@
+{
+  "models": [
+    {
+      "id": "H01",
+      "name": "استقبال نرم",
+      "en": "Welcome Gesture",
+      "version": "v1",
+      "duration": 4.8,
+      "description": "قوس‌های نرم و حرکت ملایم پنج جزء.",
+      "defaultTheme": "A-light",
+      "layout": "heritage"
+    },
+    {
+      "id": "H02",
+      "name": "گرمای فانوس",
+      "en": "The Hearth",
+      "version": "v1",
+      "duration": 5.6,
+      "description": "نور تنفسی و درخشش کوچک زیر نشان.",
+      "defaultTheme": "A-dark",
+      "layout": "heritage"
+    },
+    {
+      "id": "H03",
+      "name": "هم‌ترازی آرام",
+      "en": "Quiet Alignment",
+      "version": "v1",
+      "duration": 4,
+      "description": "دو خط معماری به مرکز نزدیک می‌شوند.",
+      "defaultTheme": "D-light",
+      "layout": "heritage"
+    },
+    {
+      "id": "H04",
+      "name": "قاب شبانه",
+      "en": "Night Aperture",
+      "version": "v1",
+      "duration": 5.2,
+      "description": "دو گوشهٔ معماری با حرکت آرام نشان را قاب می‌گیرند.",
+      "defaultTheme": "D-dark",
+      "layout": "heritage"
+    },
+    {
+      "id": "M01",
+      "name": "بادبزن ایرانی",
+      "en": "Heritage Fan",
+      "version": "v2",
+      "duration": 4.4,
+      "description": "چرخش بادبزنی از پایه، باز شدن تدریجی و بازگشت از دو سمت.",
+      "defaultTheme": "A-light",
+      "layout": "study"
+    },
+    {
+      "id": "M02",
+      "name": "رقص مدارها",
+      "en": "Orbit Ensemble",
+      "version": "v2",
+      "duration": 5.0,
+      "description": "هر جزء یک مدار کوچک مستقل، با چرخش در جهت‌های متفاوت طی می‌کند.",
+      "defaultTheme": "A-dark",
+      "layout": "study"
+    },
+    {
+      "id": "M03",
+      "name": "چرخش متقابل",
+      "en": "Counter Rotation",
+      "version": "v2",
+      "duration": 3.8,
+      "description": "پنج حرف و گروه متصل در جهت‌های متقابل می‌چرخند.",
+      "defaultTheme": "D-light",
+      "layout": "study"
+    },
+    {
+      "id": "M04",
+      "name": "معماری چرخان",
+      "en": "Architectural Assembly",
+      "version": "v2",
+      "duration": 4.5,
+      "description": "قطعات جدا می‌شوند، حول محور خود می‌چرخند و با مکث دقیق سر جای خود می‌نشینند.",
+      "defaultTheme": "D-dark",
+      "layout": "study"
+    },
+    {
+      "id": "M05",
+      "name": "موج چرخشی",
+      "en": "Rotational Wave",
+      "version": "v2",
+      "duration": 4.0,
+      "description": "موج چرخش از چپ به راست عبور می‌کند؛ هر قطعه با تأخیر به حرکت درمی‌آید.",
+      "defaultTheme": "A-light",
+      "layout": "study"
+    },
+    {
+      "id": "M06",
+      "name": "آونگ‌های مستقل",
+      "en": "Pendulum Ballet",
+      "version": "v2",
+      "duration": 4.8,
+      "description": "قطعات مانند آونگ‌هایی با دامنه و ریتم متفاوت، نرم رفت‌وبرگشت دارند.",
+      "defaultTheme": "A-dark",
+      "layout": "study"
+    },
+    {
+      "id": "M07",
+      "name": "بازآفرینی شعاعی",
+      "en": "Radial Reassembly",
+      "version": "v2",
+      "duration": 4.6,
+      "description": "حرکت به بیرون از مرکز قوس، گردش قطعات و جمع شدن دوباره.",
+      "defaultTheme": "D-light",
+      "layout": "study"
+    },
+    {
+      "id": "M08",
+      "name": "گردش و قفل",
+      "en": "Turn & Lock",
+      "version": "v2",
+      "duration": 4.2,
+      "description": "یکی از اجسام کوچک‌تر یک دور کامل می‌زند؛ بقیه می‌چرخند و دوباره هم‌تراز می‌شوند.",
+      "defaultTheme": "D-dark",
+      "layout": "study"
+    },
+    {
+      "id": "C01",
+      "name": "عقربه‌های آبشاری",
+      "en": "Cascade",
+      "version": "v4",
+      "duration": 5.6,
+      "description": "پنج جسم، یک دور کامل پادساعت‌گرد با شروع و پایان پلکانی.",
+      "defaultTheme": "A-light",
+      "layout": "clock"
+    },
+    {
+      "id": "C02",
+      "name": "ساعت چندسرعته",
+      "en": "Clockwork",
+      "version": "v4",
+      "duration": 8,
+      "description": "پنج جسم در گردش پیوستهٔ پادساعت‌گرد؛ سرعت‌ها متفاوت و بازگشت به فرم اصلی در هر چرخه.",
+      "defaultTheme": "A-dark",
+      "layout": "clock"
+    },
+    {
+      "id": "C03",
+      "name": "گردش دوطرفه",
+      "en": "Counterclock",
+      "version": "v4",
+      "duration": 6.4,
+      "description": "چهار جسم پادساعت‌گرد و یک جسم ساعت‌گرد؛ حرکت غالب از راست به چپ.",
+      "defaultTheme": "D-light",
+      "layout": "clock"
+    },
+    {
+      "id": "C04",
+      "name": "تعقیب عقربه‌ها",
+      "en": "Relay",
+      "version": "v4",
+      "duration": 6.2,
+      "description": "پنج جسم به نوبت از سمت راست وارد گردش کامل پادساعت‌گرد می‌شوند.",
+      "defaultTheme": "D-dark",
+      "layout": "clock"
+    }
+  ],
+  "themes": {
+    "A-light": {
+      "background": "#F5EBDD",
+      "surface": "#FFF9F1",
+      "foreground": "#624333",
+      "logoAccent": "#8B482D",
+      "action": "#A85430",
+      "actionText": "#FFFFFF",
+      "secondary": "#647B51"
+    },
+    "A-dark": {
+      "background": "#29231F",
+      "surface": "#3B2D26",
+      "foreground": "#F5EBDD",
+      "logoAccent": "#E9A16B",
+      "action": "#E6A06B",
+      "actionText": "#29231F",
+      "secondary": "#A4B98A"
+    },
+    "D-light": {
+      "background": "#FCFAF6",
+      "surface": "#FFFFFF",
+      "foreground": "#302D29",
+      "logoAccent": "#9C4F21",
+      "action": "#A65728",
+      "actionText": "#FFFFFF",
+      "secondary": "#B9A58E"
+    },
+    "D-dark": {
+      "background": "#1B1A18",
+      "surface": "#292622",
+      "foreground": "#FCFAF6",
+      "logoAccent": "#F0A96D",
+      "action": "#F0A96D",
+      "actionText": "#1B1A18",
+      "secondary": "#B9A58E"
+    }
+  },
+  "labels": {
+    "fa": "لطفاً منتظر بمانید",
+    "en": "Please wait",
+    "ar": "يرجى الانتظار"
+  }
+}

@@ -22,6 +22,7 @@ let site;
 let gallery;
 let ui;
 let publishedPropertyGallery = null;
+let homeSlideIndex = 0;
 const faUI = {
   skipToMain: "رفتن به محتوای اصلی", mainMenu: "منوی اصلی", mobileMenu: "منوی موبایل", appearanceSettings: "تنظیم ظاهر سایت", choosePalette: "انتخاب رنگ‌بندی", contactHotel: "تماس با هتل", openMenu: "بازکردن منو", closeMenu: "بستن منو", footerLinks: "پیوندهای پایانی", breadcrumb: "مسیر صفحه", detailsMore: "جزئیات بیشتر", generalHotel: "هتل دامون", additionalInformation: "اطلاعات بیشتر", coordinateWithHotel: "هماهنگی با هتل", pageNotFound: "این صفحه پیدا نشد", pageNotFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", backHome: "بازگشت به خانه", reception: "پذیرش", callReception: "تماس با پذیرش", directions: "مسیریابی روی نقشه", checkIn: "ورود", checkOut: "خروج", guests: "مهمانان", room: "اتاق", rooms: "اتاق‌ها", restaurant: "اطلاعات پذیرایی", cafe: "پذیرایی در اتاق", facilities: "خدمات مهمانان", gallery: "گالری", aboutDamoon: "دربارهٔ دامون", contact: "تماس", policies: "قوانین و حریم خصوصی", virtualTour: "تور مجازی", conceptImage: "تصویر مفهومی", conceptGallery: "گالری مفهومی", referenceImages: "تصاویر مرجع", zoomConceptImage: "بزرگ‌نمایی تصویر مفهومی", closeImageViewer: "بستن نمایش تصویر", previousImage: "تصویر قبلی", nextImage: "تصویر بعدی", imageNotActual: "تصویر مفهومی؛ عکس واقعی هتل نیست.", imageCount: "{current} از {total}", colorPalette: "رنگ‌بندی", switchToDark: "رفتن به تم تیره", switchToLight: "رفتن به تم روشن", footerReception: "پذیرش", noscript: "برای نمایش این نسخهٔ در حال تکمیل، جاوااسکریپت مرورگر را فعال کنید.", homeSubtitle: "اقامت در دامون", homeLead: "هتل دامون در شهرکرد ۳۱ واحد اقامتی دارد. برای برنامه‌ریزی اقامت با پذیرش هماهنگ کنید.", homeShortcuts: "دسترسی سریع", roomSpaces: "فضاهای اقامت", restaurantShort: "اطلاعات پذیرایی", tourShort: "گشت‌وگذار در فضاها", calmStay: "برای اقامتی آرام و لحظه‌هایی خوش", homeIntro: "هتل دامون در شهرکرد میزبان مهمانان و برنامه‌های اقامت شماست. برای هماهنگی با پذیرش در تماس باشید.", aboutMore: "بیشتر دربارهٔ هتل", accommodationSpaces: "فضاهای اقامت", aPlaceToRest: "جایی برای آسودن", browseRooms: "گروه‌های اقامتی هتل دامون را ببینید و برای انتخاب متناسب با برنامه‌تان هماهنگ کنید.", conceptCaption: "تصویر مفهومی", viewSpaces: "مشاهدهٔ فضاها", forYourStay: "برای اقامت شما", hotelSpaces: "فضاهای هتل", planYourStay: "برای برنامه‌ریزی اقامت", contactCoordination: "برای هماهنگی با هتل در تماس باشید", homeEyebrow: "اقامتی آرام در شهرکرد", guestComfort: "آسایش مهمانان", unitCount: "۳۱ واحد اقامتی", checkInLabel: "ورود", checkOutLabel: "خروج", notFound: "این صفحه پیدا نشد", notFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", paletteNames: { hermes: "کرم و نارنجی", forest: "سبز روشن و طبیعی", wood: "قهوه‌ای چوبی" },
 };
@@ -160,6 +161,34 @@ function homeContent() {
     <div class="home-features"><span><svg viewBox="0 0 32 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M16 38C11 30 2 20 2 14a14 14 0 1 1 28 0c0 6-9 16-14 24Z"/><circle cx="16" cy="14" r="5"/></svg><strong>${safeText(ui.guestComfort)}</strong><small>${safeText(site.city)}</small></span><span><svg viewBox="0 0 40 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 29h34M6 25a14 14 0 0 1 28 0H6Zm14-17V4m-5 0h10M2 33h36"/></svg><strong>${safeText(ui.unitCount)}</strong></span><span><svg viewBox="0 0 32 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 38V2h22v36M1 38h30M12 38V28h8v10M10 8h3m6 0h3M10 14h3m6 0h3M10 20h3m6 0h3"/></svg><strong>${safeText(ui.checkInLabel)} · 14:00</strong><small>${safeText(ui.checkOutLabel)} · 12:00</small></span></div>`;
 }
 
+function homeGallerySlides() {
+  return publishedPropertyGallery?.length ? publishedPropertyGallery.slice(0, 4) : gallery.slice(1, 5);
+}
+
+function showHomeGallerySlide(index = homeSlideIndex) {
+  const slides = homeGallerySlides();
+  const image = document.querySelector("[data-home-slide]");
+  if (!image || !slides.length) return;
+  homeSlideIndex = ((index % slides.length) + slides.length) % slides.length;
+  const item = slides[homeSlideIndex];
+  image.src = item.src;
+  image.alt = item.alt;
+  document.querySelector(".home-lobby")?.classList.toggle("is-live", Boolean(publishedPropertyGallery?.length) || homeSlideIndex !== 0);
+  document.querySelectorAll("[data-home-dot]").forEach((dot, dotIndex) => dot.toggleAttribute("aria-current", dotIndex === homeSlideIndex));
+}
+
+function renderPublishedHomeGallery() {
+  const slides = homeGallerySlides();
+  const dots = document.querySelector(".home-lobby__dots");
+  const teaser = document.querySelector(".home-gallery-list > div");
+  if (!publishedPropertyGallery?.length || !dots || !teaser) return;
+  homeSlideIndex = 0;
+  dots.innerHTML = slides.map((_, index) => `<button type="button" data-home-dot="${index}" aria-label="${safeText(ui.gallery)} ${index + 1}"${index === 0 ? ' aria-current="true"' : ""}></button>`).join("");
+  teaser.innerHTML = slides.map((image, index) => `<a href="${routeHref("/gallery")}" data-gallery-sprite="${index}" data-published-gallery-item><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></a>`).join("");
+  document.querySelector(".home-lobby")?.classList.add("is-published-gallery");
+  showHomeGallerySlide(0);
+}
+
 function activeGalleryItems() {
   return publishedPropertyGallery?.length ? publishedPropertyGallery : gallery.map((image) => ({ ...image, concept: true }));
 }
@@ -190,6 +219,7 @@ function applyPublishedPropertyMedia(propertyGallery) {
   const galleryItems = media.filter((item) => item.slot === "GALLERY").sort((left, right) => left.sortOrder - right.sortOrder);
   if (galleryItems.length) {
     publishedPropertyGallery = galleryItems.map((item) => ({ src: item.src, alt: item.altText, concept: false }));
+    renderPublishedHomeGallery();
     const gallerySlot = document.querySelector("[data-hospitality-gallery-slot]");
     if (gallerySlot) {
       gallerySlot.innerHTML = galleryGrid();
@@ -370,21 +400,13 @@ function wireInteractions() {
   const bookingSlot = document.querySelector("[data-booking-slot]");
   const reservationEntry = window.location.pathname.replace(/\/+$/, "").endsWith("/hotel-reservations/start");
   if (bookingSlot) mountBooking(bookingSlot, { routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, demoMode: new URLSearchParams(window.location.search).get("mode") === "DEMO_BOOKING" });
-  const homeSlides = gallery.slice(1, 5);
-  const homeImage = document.querySelector("[data-home-slide]");
-  if (homeImage && homeSlides.length) {
-    let slide = 0;
-    const showSlide = () => {
-      const item = homeSlides[slide];
-      document.querySelector(".home-lobby")?.classList.toggle("is-live", slide !== 0);
-      homeImage.src = item.src;
-      homeImage.alt = item.alt;
-      document.querySelectorAll("[data-home-dot]").forEach((dot, index) => dot.toggleAttribute("aria-current", index === slide));
-    };
-    document.querySelector("[data-home-prev]")?.addEventListener("click", () => { slide = (slide - 1 + homeSlides.length) % homeSlides.length; showSlide(); });
-    document.querySelector("[data-home-next]")?.addEventListener("click", () => { slide = (slide + 1) % homeSlides.length; showSlide(); });
-    document.querySelectorAll("[data-home-dot]").forEach(dot => dot.addEventListener("click", () => { slide = Number(dot.dataset.homeDot); showSlide(); }));
-  }
+  document.querySelector("[data-home-prev]")?.addEventListener("click", () => showHomeGallerySlide(homeSlideIndex - 1));
+  document.querySelector("[data-home-next]")?.addEventListener("click", () => showHomeGallerySlide(homeSlideIndex + 1));
+  document.querySelector(".home-lobby__dots")?.addEventListener("click", (event) => {
+    const dot = event.target.closest("[data-home-dot]");
+    if (dot) showHomeGallerySlide(Number(dot.dataset.homeDot));
+  });
+  showHomeGallerySlide(0);
   if (normalizePath(window.location.pathname) === "/contact" && !root.querySelector(".hospitality-contact-details")) {
     const contact = document.createElement("section");
     contact.className = "contact-actions content-section";

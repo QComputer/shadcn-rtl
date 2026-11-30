@@ -15,6 +15,7 @@ import {
   requestDraftPromotion,
   type PromotionRoomType,
 } from "./draft-accommodation-promotion-ui";
+import type { DraftAccommodationSourceReviewResponse } from "@/lib/hotel/management/draft-accommodation-contracts";
 
 const labels = {
   en: {
@@ -69,6 +70,131 @@ const labels = {
     beds: "الأسرّة", bedType: "نوع السرير", bedCount: "العدد", addBed: "إضافة نوع سرير", removeBed: "إزالة",
   },
 } as const;
+
+const sourceReviewCopy = {
+  en: {
+    open: "Review imported source facts", close: "Hide source review", title: "Imported source review",
+    intro: "These are reviewed source records, not operational verification. They do not establish inventory, capacity, publication, rates for transactions, or booking eligibility.",
+    loading: "Loading source review…", failed: "The source review could not be loaded.", forbidden: "You do not have permission to view this source review.", retry: "Retry source review",
+    counts: (units: number, matched: number, unmatched: number, tariffs: number) => `${units} source units · ${matched} exact matches · ${unmatched} unmatched drafts · ${tariffs} tariffs`,
+    sourceCode: "Source code", category: "Source category", categoryFa: "Category as recorded (Persian)", kind: "Kind as written", floor: "Floor as written",
+    capacity: "Capacity as written", adults: "Adults", children: "Children", extraPersons: "Extra persons", beds: "Bed configuration as read",
+    area: "Area (m²) as read", light: "Window or natural light as written", westernToilet: "Western toilet as written", extraService: "Extra service as printed",
+    pages: "Source pages", physicalPage: "Physical", technicalPage: "Technical", draft: "Matched draft", mapping: "Draft mapping", draftState: "Draft state",
+    verification: "Source review state", reviewed: "Source reviewed", identifiersVerified: "Source identifiers verified", transcribed: "Transcribed from source", notOperational: "Not operationally verified", publication: "Publication state", bookable: "Currently marked bookable",
+    unknown: "Unknown", yes: "Yes", no: "No", none: "None recorded", unmatched: "Unmatched drafts", noSourceMatch: "No source import match",
+    tariffs: "Printed tariff sources", amount: "Source amount", currency: "Currency", tariffReview: "Source review state", pricingUnit: "Pricing unit", transactions: "Transaction eligibility",
+    informational: "Informational source only", notPublished: "Not published", published: "Published", unconfirmed: "Unconfirmed", eligible: "Eligible", notEligible: "Not eligible",
+    stateUnknown: "State unknown", match: "Match", conflict: "Conflict", sourceUnavailable: "Source value unavailable", active: "Active", archived: "Archived", promoted: "Promoted",
+  },
+  fa: {
+    open: "بررسی اطلاعات منبع واردشده", close: "بستن بررسی منبع", title: "بررسی سوابق منبع",
+    intro: "این‌ها اطلاعات بازبینی‌شدهٔ منبع هستند و به‌معنای تأیید عملیاتی نیستند؛ موجودی، ظرفیت، انتشار، نرخ قابل‌پرداخت یا امکان رزرو را ثابت نمی‌کنند.",
+    loading: "در حال بارگیری بررسی منبع…", failed: "بارگیری بررسی منبع انجام نشد.", forbidden: "اجازهٔ مشاهدهٔ این بررسی را ندارید.", retry: "تلاش دوباره برای بارگیری",
+    counts: (units: number, matched: number, unmatched: number, tariffs: number) => `${units} واحد منبع · ${matched} تطبیق دقیق · ${unmatched} پیش‌نویس بدون تطبیق · ${tariffs} نرخ`,
+    sourceCode: "کد منبع", category: "دسته‌بندی منبع", categoryFa: "دسته‌بندی ثبت‌شده (فارسی)", kind: "نوع ثبت‌شده", floor: "طبقهٔ ثبت‌شده",
+    capacity: "ظرفیت ثبت‌شده", adults: "بزرگسال", children: "کودک", extraPersons: "نفر اضافه", beds: "ترکیب تخت ثبت‌شده",
+    area: "مساحت خوانده‌شده (مترمربع)", light: "پنجره یا نور طبیعی ثبت‌شده", westernToilet: "توالت فرنگی ثبت‌شده", extraService: "خدمات اضافهٔ چاپ‌شده",
+    pages: "صفحه‌های منبع", physicalPage: "فیزیکی", technicalPage: "فنی", draft: "پیش‌نویس تطبیق‌یافته", mapping: "تطبیق پیش‌نویس", draftState: "وضعیت پیش‌نویس",
+    verification: "وضعیت بازبینی منبع", reviewed: "منبع بازبینی‌شده", identifiersVerified: "شناسه‌های منبع تأییدشده", transcribed: "رونویسی‌شده از منبع", notOperational: "از نظر عملیاتی تأیید نشده", publication: "وضعیت انتشار", bookable: "وضعیت فعلی رزروپذیری",
+    unknown: "نامشخص", yes: "بله", no: "خیر", none: "موردی ثبت نشده", unmatched: "پیش‌نویس‌های بدون تطبیق", noSourceMatch: "تطبیقی با واردات منبع ندارد",
+    tariffs: "منابع نرخ چاپ‌شده", amount: "مبلغ منبع", currency: "ارز", tariffReview: "وضعیت بازبینی منبع", pricingUnit: "واحد قیمت‌گذاری", transactions: "پذیرش تراکنش",
+    informational: "صرفاً اطلاعات منبع", notPublished: "منتشرنشده", published: "منتشرشده", unconfirmed: "تأییدنشده", eligible: "مجاز", notEligible: "غیرمجاز",
+    stateUnknown: "وضعیت نامشخص", match: "منطبق", conflict: "ناسازگار", sourceUnavailable: "مقدار منبع موجود نیست", active: "فعال", archived: "بایگانی‌شده", promoted: "ارتقایافته",
+  },
+  ar: {
+    open: "مراجعة بيانات المصدر المستوردة", close: "إخفاء مراجعة المصدر", title: "مراجعة سجل المصدر",
+    intro: "هذه سجلات مصدر تمت مراجعتها، وليست تحققاً تشغيلياً. ولا تثبت المخزون أو السعة أو النشر أو صلاحية السعر للمعاملات أو أهلية الحجز.",
+    loading: "جارٍ تحميل مراجعة المصدر…", failed: "تعذّر تحميل مراجعة المصدر.", forbidden: "ليس لديك إذن لعرض مراجعة المصدر هذه.", retry: "إعادة محاولة تحميل مراجعة المصدر",
+    counts: (units: number, matched: number, unmatched: number, tariffs: number) => `${units} وحدات مصدر · ${matched} مطابقات دقيقة · ${unmatched} مسودات غير مطابقة · ${tariffs} أسعار`,
+    sourceCode: "رمز المصدر", category: "فئة المصدر", categoryFa: "الفئة كما سُجلت (بالفارسية)", kind: "النوع كما كُتب", floor: "الطابق كما كُتب",
+    capacity: "السعة كما كُتبت", adults: "بالغون", children: "أطفال", extraPersons: "أشخاص إضافيون", beds: "ترتيب الأسرّة كما قُرئ",
+    area: "المساحة كما قُرئت (م²)", light: "النافذة أو الضوء الطبيعي كما كُتب", westernToilet: "المرحاض الغربي كما كُتب", extraService: "الخدمة الإضافية كما طُبعت",
+    pages: "صفحات المصدر", physicalPage: "مادي", technicalPage: "فني", draft: "المسودة المطابقة", mapping: "مطابقة المسودة", draftState: "حالة المسودة",
+    verification: "حالة مراجعة المصدر", reviewed: "تمت مراجعة المصدر", identifiersVerified: "تم التحقق من معرّفات المصدر", transcribed: "منقول من المصدر", notOperational: "لم يتم التحقق تشغيلياً", publication: "حالة النشر", bookable: "مؤشر قابلية الحجز الحالي",
+    unknown: "غير معروف", yes: "نعم", no: "لا", none: "لا توجد بيانات مسجلة", unmatched: "المسودات غير المطابقة", noSourceMatch: "لا يوجد تطابق مع استيراد المصدر",
+    tariffs: "مصادر الأسعار المطبوعة", amount: "مبلغ المصدر", currency: "العملة", tariffReview: "حالة مراجعة المصدر", pricingUnit: "وحدة التسعير", transactions: "أهلية المعاملات",
+    informational: "معلومات المصدر فقط", notPublished: "غير منشور", published: "منشور", unconfirmed: "غير مؤكد", eligible: "مؤهل", notEligible: "غير مؤهل",
+    stateUnknown: "الحالة غير معروفة", match: "مطابق", conflict: "تعارض", sourceUnavailable: "قيمة المصدر غير متاحة", active: "نشط", archived: "مؤرشف", promoted: "تمت ترقيته",
+  },
+} as const;
+
+function sourceReviewLabels(locale: string) {
+  return locale === "en" || locale === "ar" ? sourceReviewCopy[locale] : sourceReviewCopy.fa;
+}
+
+function sourceReviewState(value: string, text: ReturnType<typeof sourceReviewLabels>) {
+  if (value === "SOURCE_VALUE_UNAVAILABLE") return text.sourceUnavailable;
+  if (value === "SOURCE_REVIEWED") return text.reviewed;
+  if (value === "SOURCE_IDENTIFIERS_VERIFIED") return text.identifiersVerified;
+  if (value === "SOURCE_TRANSCRIBED") return text.transcribed;
+  if (value === "MATCH") return text.match;
+  if (value === "CONFLICT") return text.conflict;
+  if (value === "ACTIVE") return text.active;
+  if (value === "ARCHIVED" || value === "ARCHIVED_DRAFT") return text.archived;
+  if (value === "PROMOTED" || value === "PROMOTED_DRAFT") return text.promoted;
+  if (value === "NOT_PUBLISHED") return text.notPublished;
+  if (value === "PUBLISHED") return text.published;
+  if (value === "UNCONFIRMED") return text.unconfirmed;
+  if (value === "UNKNOWN") return text.stateUnknown;
+  return value;
+}
+
+export function DraftSourceReviewPanel({ review, locale }: { review: DraftAccommodationSourceReviewResponse; locale: string }) {
+  const text = sourceReviewLabels(locale);
+  const value = (item: string | number | boolean | null) => item === null ? text.unknown : typeof item === "boolean" ? item ? text.yes : text.no : item;
+  const stateText = (item: string) => sourceReviewState(item, text);
+  return <div className="space-y-4 rounded-lg border bg-background p-3" data-source-review-scope={`${review.scope.organizationId}:${review.scope.propertyId}`}>
+    <div className="space-y-1">
+      <h3 className="font-semibold">{text.title}</h3>
+      <p className="text-sm text-muted-foreground">{text.intro}</p>
+      <p className="text-sm font-medium" role="status">{text.counts(review.counts.sourceUnitRecords, review.counts.matchedDrafts, review.counts.unmatchedDrafts, review.counts.sourceTariffs)}</p>
+    </div>
+    <div className="space-y-3">
+      {review.sourceUnits.map((unit) => <article key={unit.sourceCode} className="space-y-2 rounded-md border p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-medium"><span>{text.sourceCode}: </span><bdi>{unit.sourceCode}</bdi></h4>
+          <span className="rounded-full bg-muted px-2 py-1 text-xs">{stateText(unit.provenance.verificationState)} · {text.notOperational}</span>
+        </div>
+        <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <div><dt className="text-muted-foreground">{text.category}</dt><dd><bdi>{value(unit.sourceFacts.categoryKey)}</bdi></dd></div>
+          <div><dt className="text-muted-foreground">{text.categoryFa}</dt><dd>{value(unit.sourceFacts.categoryLabelFa)}</dd></div>
+          <div><dt className="text-muted-foreground">{text.kind}</dt><dd>{value(unit.sourceFacts.kindAsWritten)}</dd></div>
+          <div><dt className="text-muted-foreground">{text.floor}</dt><dd>{value(unit.sourceFacts.floorAsWritten)}</dd></div>
+          <div><dt className="text-muted-foreground">{text.capacity}</dt><dd>{text.adults}: {value(unit.sourceFacts.capacityAsWritten.adults)} · {text.children}: {value(unit.sourceFacts.capacityAsWritten.children)} · {text.extraPersons}: {value(unit.sourceFacts.capacityAsWritten.extraPersons)}</dd></div>
+          <div><dt className="text-muted-foreground">{text.beds}</dt><dd>{Object.entries(unit.sourceFacts.bedConfigurationAsRead).length
+            ? Object.entries(unit.sourceFacts.bedConfigurationAsRead).map(([key, item]) => <span key={key} className="me-2 inline-block"><bdi>{key}</bdi>: <bdi>{value(item)}</bdi></span>)
+            : text.unknown}</dd></div>
+          <div><dt className="text-muted-foreground">{text.area}</dt><dd>{value(unit.sourceFacts.areaSquareMetersAsRead)}</dd></div>
+          <div><dt className="text-muted-foreground">{text.light}</dt><dd>{value(unit.sourceFacts.windowOrNaturalLightAsWritten)}</dd></div>
+          <div><dt className="text-muted-foreground">{text.westernToilet}</dt><dd>{value(unit.sourceFacts.westernToiletAsWritten)}</dd></div>
+          <div><dt className="text-muted-foreground">{text.extraService}</dt><dd>{value(unit.sourceFacts.extraServiceAllowedAsPrinted)}</dd></div>
+          <div><dt className="text-muted-foreground">{text.pages}</dt><dd>{text.physicalPage}: {value(unit.sourceFacts.sourcePages.physical)} · {text.technicalPage}: {value(unit.sourceFacts.sourcePages.technical)}</dd></div>
+          <div><dt className="text-muted-foreground">{text.publication}</dt><dd>{stateText(unit.activationState.publicationState)} · {text.bookable}: {value(unit.activationState.bookable)}</dd></div>
+        </dl>
+        {unit.draft && <p className="break-words text-sm">{text.draft}: <bdi>{unit.draft.category}</bdi> · {text.draftState}: {stateText(unit.draft.state)} · {text.mapping}: {text.category} {stateText(unit.draft.categoryMapping)}, {text.floor} {stateText(unit.draft.floorMapping)}</p>}
+      </article>)}
+      {review.unmatchedDrafts.length > 0 && <section className="space-y-2" aria-labelledby="draft-source-unmatched-title">
+        <h4 id="draft-source-unmatched-title" className="font-medium">{text.unmatched}</h4>
+        <ul className="divide-y rounded-md border">
+          {review.unmatchedDrafts.map((draft) => <li key={draft.id} className="flex flex-wrap justify-between gap-2 p-2 text-sm">
+            <span><bdi>{draft.temporaryCode}</bdi> · {draft.category} · {text.floor}: {value(draft.floor)}</span>
+            <span>{stateText(draft.state)} · {text.noSourceMatch}</span>
+          </li>)}
+        </ul>
+      </section>}
+      {review.tariffs.length > 0 && <section className="space-y-2" aria-labelledby="draft-source-tariffs-title">
+        <h4 id="draft-source-tariffs-title" className="font-medium">{text.tariffs}</h4>
+        <ul className="divide-y rounded-md border">
+          {review.tariffs.map((tariff, index) => <li key={`${tariff.sourceCategory}:${index}`} className="space-y-1 p-2 text-sm">
+            <p><bdi>{tariff.sourceCategory}</bdi> · {text.amount}: <bdi>{tariff.amountIrr}</bdi> <bdi>{tariff.currency}</bdi> · {text.informational}</p>
+            <p className="text-muted-foreground">{text.tariffReview}: {stateText(tariff.verificationState)} · {text.publication}: {stateText(tariff.activationState.publicationState)} · {text.pricingUnit}: {stateText(tariff.activationState.pricingUnitState)} · {text.transactions}: {tariff.activationState.transactionEligible ? text.eligible : text.notEligible}</p>
+          </li>)}
+        </ul>
+      </section>}
+    </div>
+  </div>;
+}
 
 export function hotelDraftLabels(locale: string) {
   return { ...(locale === "en" || locale === "ar" ? labels[locale] : labels.fa), ...promotionLabels(locale) };
@@ -138,6 +264,7 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
 }) {
   const text = useMemo(() => hotelDraftLabels(locale), [locale]);
   const endpoint = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/draft-accommodations`;
+  const sourceReviewEndpoint = `${endpoint}/source-review`;
   const operationsEndpoint = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/operations`;
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -155,6 +282,11 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean; conflict?: boolean } | null>(null);
   const [search, setSearch] = useState("");
+  const [sourceReviewOpen, setSourceReviewOpen] = useState(false);
+  const [sourceReview, setSourceReview] = useState<DraftAccommodationSourceReviewResponse | null>(null);
+  const [sourceReviewError, setSourceReviewError] = useState<"forbidden" | "unavailable" | null>(null);
+  const [sourceReviewLoading, setSourceReviewLoading] = useState(false);
+  const [sourceReviewRetry, setSourceReviewRetry] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -176,6 +308,34 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
     void load();
     return () => controller.abort();
   }, [endpoint, reload, text]);
+
+  useEffect(() => {
+    if (!sourceReviewOpen || sourceReview) return;
+    const controller = new AbortController();
+    async function loadSourceReview() {
+      setSourceReviewLoading(true);
+      setSourceReviewError(null);
+      try {
+        const response = await fetch(sourceReviewEndpoint, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) {
+          if (!controller.signal.aborted) setSourceReviewError(response.status === 401 || response.status === 403 ? "forbidden" : "unavailable");
+          return;
+        }
+        const result: { review?: DraftAccommodationSourceReviewResponse } = await response.json();
+        const review = result.review;
+        if (!review || review.contractVersion !== 1 || review.scope.organizationId !== organizationId || review.scope.propertyId !== propertyId) {
+          throw new Error("Source review scope mismatch");
+        }
+        if (!controller.signal.aborted) setSourceReview(review);
+      } catch {
+        if (!controller.signal.aborted) setSourceReviewError("unavailable");
+      } finally {
+        if (!controller.signal.aborted) setSourceReviewLoading(false);
+      }
+    }
+    void loadSourceReview();
+    return () => controller.abort();
+  }, [organizationId, propertyId, sourceReviewEndpoint, sourceReviewOpen, sourceReview, sourceReviewRetry]);
 
   useEffect(() => {
     if (!promotionDraft) return;
@@ -315,6 +475,7 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
   const query = search.trim().toLowerCase();
   const visibleDrafts = drafts?.filter((draft) => draft.id === archive?.id || `${draft.temporaryCode} ${draft.category}`.toLowerCase().includes(query)) ?? [];
   const displayFact = (value: number | null) => value === null ? text.unknown : value;
+  const sourceText = sourceReviewLabels(locale);
   return (
     <section id="hotel-draft-accommodations" dir={locale === "en" ? "ltr" : "rtl"} className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4" aria-labelledby="hotel-draft-accommodations-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -322,6 +483,23 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
         {drafts && !editor && !archive && !promotionDraft && <Button type="button" onClick={() => openEditor()}>{text.create}</Button>}
       </div>
       <p className="rounded-md bg-muted p-3 text-sm">{text.warning}</p>
+      <div className="space-y-3">
+        <Button type="button" variant="outline" aria-expanded={sourceReviewOpen} aria-controls="hotel-draft-source-review" onClick={() => setSourceReviewOpen((open) => !open)}>
+          {sourceReviewOpen ? sourceText.close : sourceText.open}
+        </Button>
+        <div id="hotel-draft-source-review" className="space-y-3" hidden={!sourceReviewOpen}>
+          {sourceReviewLoading && !sourceReview && <p role="status" className="text-sm">{sourceText.loading}</p>}
+          {sourceReviewError && <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-sm text-destructive">{sourceReviewError === "forbidden" ? sourceText.forbidden : sourceText.failed}</p>
+            <Button type="button" variant="outline" size="sm" disabled={sourceReviewLoading} onClick={() => {
+              setSourceReview(null);
+              setSourceReviewError(null);
+              setSourceReviewRetry((attempt) => attempt + 1);
+            }}>{sourceText.retry}</Button>
+          </div>}
+          {sourceReview && <DraftSourceReviewPanel review={sourceReview} locale={locale} />}
+        </div>
+      </div>
       {drafts && <>
         <p className="text-sm font-medium" role="status">{text.counts(pendingCount, promotedCount)}</p>
         <label className="block space-y-1 text-sm"><span>{text.search}</span>

@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { HotelDailyMetrics } from "../../components/hotel-operations/hotel-daily-metrics";
+
+test("daily Hotel metrics preserve priority, real zero and training scope in every locale", () => {
+  const unavailable = { state: "UNAVAILABLE", reason: "NO_SOURCE" } as const;
+  const cases = [
+    { locale: "en", direction: "ltr", arrivals: "Arrivals today", departures: "Departures today", unavailable: "Unavailable", training: "Training property" },
+    { locale: "fa", direction: "rtl", arrivals: "ورودهای امروز", departures: "خروج‌های امروز", unavailable: "در دسترس نیست", training: "محیط آموزشی" },
+    { locale: "ar", direction: "rtl", arrivals: "وصول اليوم", departures: "مغادرة اليوم", unavailable: "غير متاح", training: "منشأة تدريبية" },
+  ] as const;
+
+  for (const entry of cases) {
+    const props = {
+      locale: entry.locale,
+      property: { name: "Example Hotel", timezone: "Asia/Tehran", environment: "TRAINING" as const },
+      metrics: {
+        arrivals: { state: "AVAILABLE", value: 0, asOf: "2026-11-30T10:00:00Z", source: "fixture" } as const,
+        departures: unavailable,
+        inHouse: unavailable,
+        outOfService: unavailable,
+      },
+    };
+    const html = renderToStaticMarkup(createElement(HotelDailyMetrics, props));
+    assert.ok(html.includes(`dir="${entry.direction}"`));
+    assert.ok(html.indexOf(entry.arrivals) < html.indexOf(entry.departures));
+    assert.ok(html.includes(`>${new Intl.NumberFormat(entry.locale).format(0)}</bdi>`));
+    assert.equal(html.split(entry.unavailable).length - 1, 3);
+    assert.ok(html.includes(entry.training));
+    assert.ok(html.includes("<bdi>Asia/Tehran</bdi>"));
+
+    const operations = renderToStaticMarkup(createElement(HotelDailyMetrics, {
+      ...props,
+      property: { ...props.property, environment: "OPERATIONS" },
+    }));
+    assert.ok(!operations.includes(entry.training));
+  }
+});

@@ -9,3 +9,5 @@ The original `catalog.json`, `source-provenance.json`, artwork, and per-theme to
 The public asset build copies only the 128 approved loader/still SVGs and four palette-token JSON files. It does not publish the package ZIP, previews, integration samples, QA screenshots, compact logo references, or its source documentation. The initial Damoon application shell is the only loader wired in this slice; actual page content replaces it as soon as the existing app module renders. A failed module shows a localized error and stops the animation. Reduced-motion users receive the matching still asset. No unrelated Bazarbaaz organization, booking, payment, CMS, publication, VTour, or activation behavior is changed.
 
 `SHA256SUMS.txt` is an integration-time integrity manifest for the checked-in source files in this directory; it is separate from the supplied package manifest.
+
+The owner supplied and approved this package for this Damoon integration. The archive contains no standalone license file; this repository preserves the supplied provenance and approval without asserting a separate license grant.

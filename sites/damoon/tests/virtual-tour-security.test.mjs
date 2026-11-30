@@ -98,7 +98,7 @@ test("room pages resolve only explicitly associated and approved tenant scenes",
 test("homepage links to the lobby tour while conceptual gallery imagery stays labeled", async () => {
   const fs = await import("node:fs/promises");
   const app = await fs.readFile(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /homeTextLink\("\/virtual-tour#tour-lobby"/);
+  assert.match(app, /tours.find\(\(tour\) => tour.id === "lobby"\)/);
   assert.match(app, /const homeTextLink = \(href, label\) => .*stayHref\(href\)/);
   assert.match(app, /data-vtour-open/);
   assert.match(app, /player\.replaceChildren\(\)/, "the previous iframe is removed before opening another tour");

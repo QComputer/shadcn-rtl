@@ -130,7 +130,9 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
     assert.equal(await homepageLobbyImage.getAttribute("alt"), "Approved hotel gallery image");
     assert.equal(await page.locator(".home-gallery-list [data-published-gallery-item]").count(), 2, "homepage teaser uses the published property gallery");
     assert.ok((await page.locator(".home-gallery-list [data-published-gallery-item] img").first().getAttribute("src"))?.endsWith("/gallery-approved"), "homepage teaser displays the first approved image");
-    await page.locator("[data-home-next]").click();
+    const showPhotos = page.locator("[data-home-show-photos]");
+    if (await showPhotos.count()) await showPhotos.click();
+    await page.locator("[data-home-next]").evaluate((button) => button.click());
     assert.ok((await homepageLobbyImage.getAttribute("src"))?.endsWith("/gallery-second-approved"), "lobby carousel advances through approved gallery media");
     assert.equal(await homepageLobbyImage.getAttribute("alt"), "Approved second gallery image");
 

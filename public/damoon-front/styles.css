@@ -848,3 +848,10 @@ html[lang="fa"] .home-top h1 { font-weight: 400; font-size: clamp(58px, 4.51vw, 
   .theme-toggle, .menu-toggle { width: 34px; min-width: 34px; height: 36px; }
   .language-switcher > summary { min-width: 32px; min-height: 32px; gap: 5px; padding: 2px 4px; }
 }
+.home-lobby[hidden] { display: none; }
+.home-lobby-tour { grid-area: visual; min-width: 0; }
+.home-lobby-tour .vtour-viewer { min-height: 0; height: clamp(280px, 30vw, 420px); }
+.home-hero-tour { position: absolute; inset: 0; }
+.home-hero-tour:empty { display: none; }
+.home-hero-tour .vtour-viewer { height: 100%; min-height: 0; }
+.home-tour-toggle { position: absolute; inset-block-end: 10px; inset-inline-end: 10px; z-index: 4; background: var(--surface); color: var(--ink); }

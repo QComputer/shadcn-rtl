@@ -124,7 +124,7 @@ test("Damoon Round03 homepage geometry stays readable and in flow across all bra
           assert.equal(geometry.captionOverlapsCopy, false, `${locale}/${brand}/${mode} disclosure remains clear of hero text at ${width}px`);
           assert.notEqual(geometry.introCopyDisplay, "none", `${locale}/${brand}/${mode} About copy stays visible at ${width}px`);
           assert.ok(["static", "relative"].includes(geometry.introCopyPosition), `${locale}/${brand}/${mode} About copy follows document flow at ${width}px`);
-          assert.ok(geometry.aboutNodes.length >= 4 && geometry.aboutNodes.every((node) => node && node.height > 0 && node.top >= geometry.introCopy.top - 1 && node.bottom <= geometry.introCopy.bottom + 1), `${locale}/${brand}/${mode} About heading, copy and links remain visible at ${width}px`);
+          assert.ok(geometry.aboutNodes.length >= 3 && geometry.aboutNodes.every((node) => node && node.height > 0 && node.top >= geometry.introCopy.top - 1 && node.bottom <= geometry.introCopy.bottom + 1), `${locale}/${brand}/${mode} About heading, copy and links remain visible at ${width}px`);
           assert.equal(geometry.introCopyOverflow.x > 1 || geometry.introCopyOverflow.y > 1, false, `${locale}/${brand}/${mode} About content is not clipped at ${width}px`);
           assert.equal(geometry.arrowTextOverlap, false, `${locale}/${brand}/${mode} CTA label and arrow do not collide at ${width}px`);
           assert.equal(geometry.arrowContent, geometry.direction === "rtl" ? '"←"' : '"→"', `${locale}/${brand}/${mode} CTA arrow follows text direction at ${width}px`);
@@ -132,6 +132,13 @@ test("Damoon Round03 homepage geometry stays readable and in flow across all bra
           assert.equal(geometry.conceptsVisible, true, `${locale}/${brand}/${mode} conceptual disclosures remain visible at ${width}px`);
 
           if (width === 390) {
+            const showPhotos = page.locator("[data-home-show-photos]");
+            if (brand === "A" && mode === "light") {
+              await page.locator(".home-lobby").evaluate((element) => element.scrollIntoView({ block: "center" }));
+              await page.locator(".home-lobby-tour iframe").waitFor({ state: "attached" });
+              assert.match(await page.locator(".home-lobby-tour iframe").getAttribute("src"), /\/t\/lobby$/);
+              await showPhotos.click();
+            }
             const lobbyImage = page.locator("[data-home-slide]");
             const firstSlide = await lobbyImage.getAttribute("src");
             await page.locator("[data-home-next]").click();

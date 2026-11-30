@@ -1,6 +1,6 @@
 import { galleryForLocale, localeForPath, normalizePath, pageForPath, siteForLocale, roomForLocale, roomForPath } from "./content.js";
 import { damoonPhysicalCategorySummary } from "./real-accommodation-data.js";
-import { applyPublishedAccommodationCatalog, renderAccommodation, wireAccommodation } from "./accommodation.js";
+import { applyPublishedAccommodationCatalog, applyPublishedResponsiveImage, renderAccommodation, wireAccommodation } from "./accommodation.js";
 import { renderHospitality } from "./hospitality.js";
 import { renderDamoonAttractionsPage, mountDamoonAttractionsPage } from "./damoon-attractions-view.js";
 import { renderDamoonAttractionDetailPage } from "./damoon-attractions-detail-view.js";
@@ -21,6 +21,7 @@ let locale = "fa";
 let site;
 let gallery;
 let ui;
+let publishedPropertyGallery = null;
 const faUI = {
   skipToMain: "رفتن به محتوای اصلی", mainMenu: "منوی اصلی", mobileMenu: "منوی موبایل", appearanceSettings: "تنظیم ظاهر سایت", choosePalette: "انتخاب رنگ‌بندی", contactHotel: "تماس با هتل", openMenu: "بازکردن منو", closeMenu: "بستن منو", footerLinks: "پیوندهای پایانی", breadcrumb: "مسیر صفحه", detailsMore: "جزئیات بیشتر", generalHotel: "هتل دامون", additionalInformation: "اطلاعات بیشتر", coordinateWithHotel: "هماهنگی با هتل", pageNotFound: "این صفحه پیدا نشد", pageNotFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", backHome: "بازگشت به خانه", reception: "پذیرش", callReception: "تماس با پذیرش", directions: "مسیریابی روی نقشه", checkIn: "ورود", checkOut: "خروج", guests: "مهمانان", room: "اتاق", rooms: "اتاق‌ها", restaurant: "اطلاعات پذیرایی", cafe: "پذیرایی در اتاق", facilities: "خدمات مهمانان", gallery: "گالری", aboutDamoon: "دربارهٔ دامون", contact: "تماس", policies: "قوانین و حریم خصوصی", virtualTour: "تور مجازی", conceptImage: "تصویر مفهومی", conceptGallery: "گالری مفهومی", referenceImages: "تصاویر مرجع", zoomConceptImage: "بزرگ‌نمایی تصویر مفهومی", closeImageViewer: "بستن نمایش تصویر", previousImage: "تصویر قبلی", nextImage: "تصویر بعدی", imageNotActual: "تصویر مفهومی؛ عکس واقعی هتل نیست.", imageCount: "{current} از {total}", colorPalette: "رنگ‌بندی", switchToDark: "رفتن به تم تیره", switchToLight: "رفتن به تم روشن", footerReception: "پذیرش", noscript: "برای نمایش این نسخهٔ در حال تکمیل، جاوااسکریپت مرورگر را فعال کنید.", homeSubtitle: "اقامت در دامون", homeLead: "هتل دامون در شهرکرد ۳۱ واحد اقامتی دارد. برای برنامه‌ریزی اقامت با پذیرش هماهنگ کنید.", homeShortcuts: "دسترسی سریع", roomSpaces: "فضاهای اقامت", restaurantShort: "اطلاعات پذیرایی", tourShort: "گشت‌وگذار در فضاها", calmStay: "برای اقامتی آرام و لحظه‌هایی خوش", homeIntro: "هتل دامون در شهرکرد میزبان مهمانان و برنامه‌های اقامت شماست. برای هماهنگی با پذیرش در تماس باشید.", aboutMore: "بیشتر دربارهٔ هتل", accommodationSpaces: "فضاهای اقامت", aPlaceToRest: "جایی برای آسودن", browseRooms: "گروه‌های اقامتی هتل دامون را ببینید و برای انتخاب متناسب با برنامه‌تان هماهنگ کنید.", conceptCaption: "تصویر مفهومی", viewSpaces: "مشاهدهٔ فضاها", forYourStay: "برای اقامت شما", hotelSpaces: "فضاهای هتل", planYourStay: "برای برنامه‌ریزی اقامت", contactCoordination: "برای هماهنگی با هتل در تماس باشید", homeEyebrow: "اقامتی آرام در شهرکرد", guestComfort: "آسایش مهمانان", unitCount: "۳۱ واحد اقامتی", checkInLabel: "ورود", checkOutLabel: "خروج", notFound: "این صفحه پیدا نشد", notFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", paletteNames: { hermes: "کرم و نارنجی", forest: "سبز روشن و طبیعی", wood: "قهوه‌ای چوبی" },
 };
@@ -158,8 +159,42 @@ function homeContent() {
     <div class="home-features"><span><svg viewBox="0 0 32 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M16 38C11 30 2 20 2 14a14 14 0 1 1 28 0c0 6-9 16-14 24Z"/><circle cx="16" cy="14" r="5"/></svg><strong>${safeText(ui.guestComfort)}</strong><small>${safeText(site.city)}</small></span><span><svg viewBox="0 0 40 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 29h34M6 25a14 14 0 0 1 28 0H6Zm14-17V4m-5 0h10M2 33h36"/></svg><strong>${safeText(ui.unitCount)}</strong></span><span><svg viewBox="0 0 32 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 38V2h22v36M1 38h30M12 38V28h8v10M10 8h3m6 0h3M10 14h3m6 0h3M10 20h3m6 0h3"/></svg><strong>${safeText(ui.checkInLabel)} · 14:00</strong><small>${safeText(ui.checkOutLabel)} · 12:00</small></span></div>`;
 }
 
+function activeGalleryItems() {
+  return publishedPropertyGallery?.length ? publishedPropertyGallery : gallery.map((image) => ({ ...image, concept: true }));
+}
+
 function galleryGrid() {
-  return `<section class="content-section"><div class="section-heading"><p class="eyebrow">${safeText(ui.referenceImages)}</p><h2>${safeText(ui.conceptGallery)}</h2><p>${safeText(locale === "fa" ? "این تصاویر برای نمایش ترکیب‌بندی هستند؛ هیچ‌کدام عکس واقعی هتل دامون نیستند." : locale === "ar" ? "هذه التصاميم لتوضيح التكوين؛ ولا تمثل صوراً حقيقية لفندق دامون." : "These images illustrate layout and are not actual photographs of Damoon Hotel.")}</p><a class="text-link" href="${routeHref("/virtual-tour")}">${safeText(ui.virtualTour)} ↗</a></div><div class="gallery-grid">${gallery.map((image, index) => `<button class="gallery-tile" type="button" data-gallery-index="${index}" aria-label="${safeText(`${ui.zoomConceptImage} ${index + 1}`)}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"><span>${safeText(ui.conceptImage)}</span></button>`).join("")}</div></section>`;
+  const images = activeGalleryItems();
+  const approved = Boolean(publishedPropertyGallery?.length);
+  const heading = approved ? ui.gallery : ui.conceptGallery;
+  const intro = approved
+    ? (locale === "fa" ? "تصاویر تأییدشده‌ای که هتل در نسخهٔ منتشرشدهٔ این صفحه انتخاب کرده است." : locale === "ar" ? "صور معتمدة اختارها الفندق في النسخة المنشورة من هذه الصفحة." : "Approved images selected by the hotel for this published website revision.")
+    : (locale === "fa" ? "این تصاویر برای نمایش ترکیب‌بندی هستند؛ هیچ‌کدام عکس واقعی هتل دامون نیستند." : locale === "ar" ? "هذه التصاميم لتوضيح التكوين؛ ولا تمثل صوراً حقيقية لفندق دامون." : "These images illustrate layout and are not actual photographs of Damoon Hotel.");
+  return `<section class="content-section"><div class="section-heading"><p class="eyebrow">${safeText(approved ? ui.gallery : ui.referenceImages)}</p><h2>${safeText(heading)}</h2><p>${safeText(intro)}</p><a class="text-link" href="${routeHref("/virtual-tour")}">${safeText(ui.virtualTour)} ↗</a></div><div class="gallery-grid">${images.map((image, index) => `<button class="gallery-tile" type="button" data-gallery-index="${index}" aria-label="${safeText(image.concept ? `${ui.zoomConceptImage} ${index + 1}` : image.alt)}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy">${image.concept ? `<span>${safeText(ui.conceptImage)}</span>` : ""}</button>`).join("")}</div></section>`;
+}
+
+function applyPublishedPropertyMedia(propertyGallery) {
+  if (!Array.isArray(propertyGallery)) return;
+  const media = propertyGallery.filter((item) => item && typeof item.src === "string" && item.src.startsWith("/api/hotel/v1/website/media/") && typeof item.altText === "string" && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0);
+  const heroItems = media.filter((item) => item.slot === "HERO_DESKTOP" || item.slot === "HERO_MOBILE");
+  const desktopHero = heroItems.find((item) => item.slot === "HERO_DESKTOP");
+  const mobileHero = heroItems.find((item) => item.slot === "HERO_MOBILE");
+  const hero = document.querySelector(".page-hero--home .page-hero__visual");
+  const heroImage = hero?.querySelector("img");
+  if (heroImage && desktopHero && applyPublishedResponsiveImage(heroImage, desktopHero, mobileHero)) {
+    const caption = hero.querySelector("figcaption");
+    if (caption) caption.hidden = true;
+  }
+
+  const galleryItems = media.filter((item) => item.slot === "GALLERY").sort((left, right) => left.sortOrder - right.sortOrder);
+  if (galleryItems.length) {
+    publishedPropertyGallery = galleryItems.map((item) => ({ src: item.src, alt: item.altText, concept: false }));
+    const gallerySlot = document.querySelector("[data-hospitality-gallery-slot]");
+    if (gallerySlot) {
+      gallerySlot.innerHTML = galleryGrid();
+      wireGalleryTiles(gallerySlot);
+    }
+  }
 }
 
 function virtualTourPage(page, path) {
@@ -281,7 +316,7 @@ function render() {
   else if (path.startsWith("/attractions/")) body = renderDamoonAttractionDetailPage(locale, path.slice("/attractions/".length));
   else if (path === "/virtual-tour") body = virtualTourPage(page, path); else body = renderHospitality({ path, page, locale, site, routeHref, escapeHtml: safeText }) || `${hero(page, path)}${cards(page.sections)}`;
   root.innerHTML = `${header(page?.path || path)}<main id="main" class="site-main${path === "/" ? " home-main" : ""}">${body}</main>${footer()}<div id="gallery-dialog-root"></div>`;
-  if (path === "/" || path === "/rooms" || path.startsWith("/rooms/")) void refreshPublishedAccommodationCatalog(locale);
+  if (path === "/" || path === "/gallery" || path === "/rooms" || path.startsWith("/rooms/")) void refreshPublishedAccommodationCatalog(locale);
   const gallerySlot = root.querySelector('[data-hospitality-gallery-slot]');
   if (gallerySlot) gallerySlot.innerHTML = galleryGrid();
   wireInteractions();
@@ -294,9 +329,10 @@ async function refreshPublishedAccommodationCatalog(activeLocale) {
     });
     if (!response.ok) return;
     const payload = await response.json();
-      if (payload?.mode !== "PUBLISHED" || payload.locale !== activeLocale || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !payload.content?.accommodationCatalog) return;
+      if (payload?.mode !== "PUBLISHED" || payload.locale !== activeLocale || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !payload.content) return;
+    applyPublishedPropertyMedia(payload.propertyGallery);
     const accommodationPage = document.querySelector(".accommodation-listing, .accommodation-detail, .home-room-list");
-    if (accommodationPage && locale === activeLocale) applyPublishedAccommodationCatalog(accommodationPage, payload.content.accommodationCatalog, activeLocale, payload.roomGalleries);
+    if (accommodationPage && locale === activeLocale && payload.content.accommodationCatalog) applyPublishedAccommodationCatalog(accommodationPage, payload.content.accommodationCatalog, activeLocale, payload.roomGalleries);
   } catch {
     // Keep the bundled, owner-approved baseline visible when CMS reads are unavailable.
   }
@@ -479,25 +515,32 @@ function wireInteractions() {
   });
   mobileMenu?.addEventListener("click", (event) => { if (event.target.closest("a")) closeMenu(); });
   document.addEventListener("keydown", (event) => { if (event.key === "Escape" && menuButton?.getAttribute("aria-expanded") === "true") { closeMenu(); menuButton.focus(); } });
-  document.querySelectorAll("[data-gallery-index]").forEach((button) => button.addEventListener("click", () => openGallery(Number(button.dataset.galleryIndex))));
+  wireGalleryTiles(document);
+}
+
+function wireGalleryTiles(container) {
+  container.querySelectorAll("[data-gallery-index]").forEach((button) => button.addEventListener("click", () => openGallery(Number(button.dataset.galleryIndex))));
 }
 
 function openGallery(startIndex) {
-  let index = ((startIndex % gallery.length) + gallery.length) % gallery.length;
+  const images = activeGalleryItems();
+  let index = ((startIndex % images.length) + images.length) % images.length;
   const dialogRoot = document.querySelector("#gallery-dialog-root");
   const opener = document.activeElement;
   const draw = () => {
-    const item = gallery[index];
-    dialogRoot.innerHTML = `<div class="gallery-dialog-backdrop" data-dialog-backdrop><section class="gallery-dialog" role="dialog" aria-modal="true" aria-label="${safeText(ui.conceptImage)}" tabindex="-1"><button class="gallery-dialog__close" type="button" data-dialog-close aria-label="${safeText(ui.closeImageViewer)}">×</button><button class="gallery-dialog__prev" type="button" data-dialog-prev aria-label="${safeText(ui.previousImage)}">‹</button><figure><img src="${safeText(item.src)}" alt="${safeText(item.alt)}"><figcaption>${safeText(item.alt)} · ${safeText(ui.conceptImage)}</figcaption></figure><button class="gallery-dialog__next" type="button" data-dialog-next aria-label="${safeText(ui.nextImage)}">›</button><p class="gallery-dialog__count">${safeText(ui.imageCount.replace("{current}", String(index + 1)).replace("{total}", String(gallery.length)))}</p></section></div>`;
+    const item = images[index];
+    const imageLabel = item.concept ? ui.conceptImage : ui.gallery;
+    const caption = item.concept ? `<figcaption>${safeText(item.alt)} · ${safeText(ui.conceptImage)}</figcaption>` : "";
+    dialogRoot.innerHTML = `<div class="gallery-dialog-backdrop" data-dialog-backdrop><section class="gallery-dialog" role="dialog" aria-modal="true" aria-label="${safeText(imageLabel)}" tabindex="-1"><button class="gallery-dialog__close" type="button" data-dialog-close aria-label="${safeText(ui.closeImageViewer)}">×</button><button class="gallery-dialog__prev" type="button" data-dialog-prev aria-label="${safeText(ui.previousImage)}">‹</button><figure><img src="${safeText(item.src)}" alt="${safeText(item.alt)}">${caption}</figure><button class="gallery-dialog__next" type="button" data-dialog-next aria-label="${safeText(ui.nextImage)}">›</button><p class="gallery-dialog__count">${safeText(ui.imageCount.replace("{current}", String(index + 1)).replace("{total}", String(images.length)))}</p></section></div>`;
     const dialog = dialogRoot.querySelector("[role=dialog]");
     dialog.querySelector("[data-dialog-close]").addEventListener("click", close);
-    dialog.querySelector("[data-dialog-next]").addEventListener("click", () => { index = (index + 1) % gallery.length; draw(); dialogRoot.querySelector("[data-dialog-close]").focus(); });
-    dialog.querySelector("[data-dialog-prev]").addEventListener("click", () => { index = (index - 1 + gallery.length) % gallery.length; draw(); dialogRoot.querySelector("[data-dialog-close]").focus(); });
+    dialog.querySelector("[data-dialog-next]").addEventListener("click", () => { index = (index + 1) % images.length; draw(); dialogRoot.querySelector("[data-dialog-close]").focus(); });
+    dialog.querySelector("[data-dialog-prev]").addEventListener("click", () => { index = (index - 1 + images.length) % images.length; draw(); dialogRoot.querySelector("[data-dialog-close]").focus(); });
     dialogRoot.querySelector("[data-dialog-backdrop]").addEventListener("click", (event) => { if (event.target === event.currentTarget) close(); });
     dialog.addEventListener("keydown", (event) => {
       if (event.key === "Escape") { event.preventDefault(); close(); }
-      if (event.key === "ArrowRight") { index = (index - 1 + gallery.length) % gallery.length; draw(); dialogRoot.querySelector("[data-dialog-close]").focus(); }
-      if (event.key === "ArrowLeft") { index = (index + 1) % gallery.length; draw(); dialogRoot.querySelector("[data-dialog-close]").focus(); }
+      if (event.key === "ArrowRight") { index = (index - 1 + images.length) % images.length; draw(); dialogRoot.querySelector("[data-dialog-close]").focus(); }
+      if (event.key === "ArrowLeft") { index = (index + 1) % images.length; draw(); dialogRoot.querySelector("[data-dialog-close]").focus(); }
       if (event.key === "Tab") {
         const focusable = [...dialog.querySelectorAll("button")];
         if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable.at(-1).focus(); }

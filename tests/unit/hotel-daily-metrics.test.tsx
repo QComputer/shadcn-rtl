@@ -16,6 +16,7 @@ test("daily Hotel metrics preserve priority, real zero and training scope in eve
     const props = {
       locale: entry.locale,
       property: { name: "Example Hotel", timezone: "Asia/Tehran", environment: "TRAINING" as const },
+      businessDate: "2026-11-30",
       metrics: {
         arrivals: { state: "AVAILABLE", value: 0, asOf: "2026-11-30T10:00:00Z", source: "fixture" } as const,
         departures: unavailable,
@@ -30,6 +31,7 @@ test("daily Hotel metrics preserve priority, real zero and training scope in eve
     assert.equal(html.split(`<span>${entry.unavailable}</span>`).length - 1, 3);
     assert.ok(html.includes(entry.training));
     assert.ok(html.includes("<bdi>Asia/Tehran</bdi>"));
+    assert.ok(html.includes(entry.locale === "en" ? "Business date" : entry.locale === "ar" ? "تاريخ العمل" : "تاریخ کاری"));
 
     const operations = renderToStaticMarkup(createElement(HotelDailyMetrics, {
       ...props,

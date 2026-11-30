@@ -8,6 +8,7 @@ type Metric =
   | { state: "UNAVAILABLE"; reason: "NO_SOURCE" | "SCHEMA_NOT_READY" | "NOT_CONFIGURED" | "NOT_IMPLEMENTED" | "PERMISSION_REQUIRED"; unit: string };
 
 type Dashboard = {
+  businessDate: string;
   scope: {
     property: { id: string; name: string; timezone: string; environment: "OPERATIONS" | "TRAINING" };
   };
@@ -55,6 +56,7 @@ export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
   return <HotelDailyMetrics
     locale={locale}
     property={dashboard.scope.property}
+    businessDate={dashboard.businessDate}
     metrics={dashboard.metrics}
   />;
 }

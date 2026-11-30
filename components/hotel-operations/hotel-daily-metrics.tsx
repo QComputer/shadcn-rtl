@@ -6,9 +6,9 @@ type DailyMetric =
   | { state: "UNAVAILABLE"; reason: "NO_SOURCE" | "SCHEMA_NOT_READY" | "NOT_CONFIGURED" | "NOT_IMPLEMENTED" | "PERMISSION_REQUIRED" };
 
 const copy = {
-  fa: { title: "وضعیت امروز", training: "محیط آموزشی", unavailable: "در دسترس نیست", labels: ["ورودهای امروز", "خروج‌های امروز", "مهمانان حاضر", "اتاق‌های خارج از سرویس"] },
-  en: { title: "Today’s operations", training: "Training property", unavailable: "Unavailable", labels: ["Arrivals today", "Departures today", "In-house guests", "Out-of-service rooms"] },
-  ar: { title: "عمليات اليوم", training: "منشأة تدريبية", unavailable: "غير متاح", labels: ["وصول اليوم", "مغادرة اليوم", "الضيوف المقيمون", "الغرف خارج الخدمة"] },
+  fa: { title: "وضعیت امروز", date: "تاریخ کاری", training: "محیط آموزشی", unavailable: "در دسترس نیست", labels: ["ورودهای امروز", "خروج‌های امروز", "مهمانان حاضر", "اتاق‌های خارج از سرویس"] },
+  en: { title: "Today’s operations", date: "Business date", training: "Training property", unavailable: "Unavailable", labels: ["Arrivals today", "Departures today", "In-house guests", "Out-of-service rooms"] },
+  ar: { title: "عمليات اليوم", date: "تاريخ العمل", training: "منشأة تدريبية", unavailable: "غير متاح", labels: ["وصول اليوم", "مغادرة اليوم", "الضيوف المقيمون", "الغرف خارج الخدمة"] },
 } as const;
 
 const unavailableDetails = {
@@ -27,20 +27,24 @@ function unavailableDetail(reason: Extract<DailyMetric, { state: "UNAVAILABLE" }
 export function HotelDailyMetrics({
   locale,
   property,
+  businessDate,
   metrics,
 }: {
   locale: keyof typeof copy;
   property: { name: string; timezone: string; environment: "OPERATIONS" | "TRAINING" };
+  businessDate: string;
   metrics: Record<MetricKey, DailyMetric>;
 }) {
   const text = copy[locale];
   const numbers = new Intl.NumberFormat(locale);
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: property.timezone })
+    .format(new Date(`${businessDate}T12:00:00Z`));
 
   return (
     <section className="space-y-3" dir={locale === "en" ? "ltr" : "rtl"}>
       <header>
         <h2 className="text-lg font-semibold">{text.title}</h2>
-        <p className="text-sm text-muted-foreground"><bdi>{property.name}</bdi> · <bdi>{property.timezone}</bdi></p>
+        <p className="text-sm text-muted-foreground"><bdi>{property.name}</bdi> · <bdi>{text.date}: {date}</bdi> · <bdi>{property.timezone}</bdi></p>
         {property.environment === "TRAINING" && <p className="text-sm font-medium">{text.training}</p>}
       </header>
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

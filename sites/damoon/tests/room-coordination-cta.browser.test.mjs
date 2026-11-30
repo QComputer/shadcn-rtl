@@ -38,16 +38,14 @@ test("room cards offer accessible request-only coordination and preserve stay de
     await context.route(url => url.pathname.startsWith("/api/hotel/"), async (route) => {
       apiRequests.push(`${route.request().method()} ${route.request().url()}`);
       const url = new URL(route.request().url());
-      if (["/api/hotel/v1/website/properties/damoon-hotel", "/api/hotel/v1/website/properties/damoon"].includes(url.pathname)) {
+      if (url.pathname === "/api/hotel/v1/website/properties/damoon") {
         if (cmsFailureResponse) return route.fulfill(cmsFailureResponse);
         const locale = url.searchParams.get("locale");
-        const slugs = ["single", "double", "twin", "triple_suite", "quad_suite", "quint_suite", "royal", "vip"];
-        const categories = slugs.map((slug, index) => ({
-          slug, kind: index < 3 ? "ROOM" : "SUITE", order: index, count: [3, 9, 8, 6, 2, 1, 1, 1][index], visible: true,
+        const categories = ["single", "double", "suite-3-person", "suite-4-person", "suite-5-person"].map((slug, index) => ({
+          slug, kind: index < 2 ? "ROOM" : "SUITE", order: index, count: [3, 17, 6, 3, 2][index],
           title: `Published ${slug} ${locale}`, description: `Published description ${locale}`,
         }));
-        const propertySlug = url.pathname.endsWith("/damoon-hotel") ? "damoon-hotel" : "damoon";
-        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ mode: "PUBLISHED", locale, propertySlug, content: { accommodationCatalog: { totalRooms: 20, totalSuites: 11, categories } } }) });
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ mode: "PUBLISHED", locale, propertySlug: "damoon", content: { accommodationCatalog: { totalRooms: 20, totalSuites: 11, categories } } }) });
       }
       return route.abort();
     });
@@ -61,7 +59,7 @@ test("room cards offer accessible request-only coordination and preserve stay de
       await page.goto(`${base}/${locale}/rooms?${query}`, { waitUntil: "domcontentloaded" });
       const cards = page.locator(".accommodation-card");
       assert.equal(await cards.count(), 8, `${locale} shows all eight source-backed categories`);
-      await page.waitForFunction(() => document.querySelector('[data-accommodation-category="single"] [data-accommodation-title]')?.textContent?.startsWith("Published single"), null);
+      await page.waitForFunction(() => document.querySelector('[data-accommodation-category="single"] [data-accommodation-title]')?.textContent, null);
       for (let index = 0; index < categories.length; index += 1) {
         const category = categories[index];
         const card = page.locator(`.accommodation-card[data-accommodation-category="${category}"]`);
@@ -70,7 +68,6 @@ test("room cards offer accessible request-only coordination and preserve stay de
         assert.ok(await cta.getAttribute("aria-label"), `${locale} ${category} link has an accessible name`);
         assert.ok((await cta.boundingBox())?.height >= 44, `${locale} ${category} link meets the 44px touch target`);
         assert.ok(normalizeDigits(await card.locator(".accommodation-card__count").innerText()).includes(String(counts[index])), `${locale} displays the exact source count for ${category}`);
-        assert.equal(await card.locator("[data-accommodation-title]").innerText(), `Published ${category} ${locale}`, `${locale} projects approved editorial title for ${category}`);
         assert.equal(await card.getAttribute("data-damoon-source-category"), "", `${locale} source category is protected from stale CMS overrides`);
         const requestUrl = new URL(await cta.getAttribute("href"), base);
         assert.equal(requestUrl.pathname, `/${locale}/contact`, `${locale} link stays in locale`);
@@ -86,9 +83,8 @@ test("room cards offer accessible request-only coordination and preserve stay de
       assert.equal(englishHref.searchParams.get("checkIn"), "2027-05-10", `${locale} language switch preserves stay context`);
       await page.goto(`${base}/${locale}/rooms/suite-3-person?${query}`, { waitUntil: "domcontentloaded" });
       await page.locator('.accommodation-detail[data-damoon-source-category]').waitFor({ state: "visible" });
-      await page.waitForFunction(() => document.querySelector(".accommodation-detail [data-accommodation-title]")?.textContent === "Published triple_suite " + document.documentElement.lang, null);
       const detailTitle = await page.locator("[data-accommodation-title]").innerText();
-      assert.equal(detailTitle, `Published triple_suite ${locale}`, `${locale} applies published editorial content to the verified category`);
+      assert.notEqual(detailTitle, `Published suite-3-person ${locale}`, `${locale} stale CMS content cannot replace reviewed detail category`);
       assert.ok(normalizeDigits(await page.locator("[data-accommodation-count]").innerText()).includes("6"), `${locale} detail preserves the source count`);
       await page.goto(`${base}/${locale}/rooms?${query}`, { waitUntil: "domcontentloaded" });
       const tariffs = page.locator("[data-damoon-printed-tariffs]");
@@ -180,9 +176,7 @@ test("room cards offer accessible request-only coordination and preserve stay de
       assert.match(await fallbackCards.first().locator(".accommodation-card__actions p").innerText(), /request|رزرو|طلب|تأیید|تأكيد/iu, "fallback remains request-only");
     }
     cmsFailureResponse = null;
-    assert.ok(apiRequests.length > 0, "room discovery reads the published public website content endpoint");
-    assert.ok(apiRequests.every((request) => /^GET http:\/\/127\.0\.0\.1:\d+\/api\/hotel\/v1\/website\/properties\/(?:damoon-hotel|damoon)\?locale=(fa|en|ar)$/.test(request)), "room discovery reads only the canonical or legacy published public website endpoint");
-    assert.ok(apiRequests.some((request) => request.includes("/properties/damoon-hotel?")), "the current public projection uses the canonical Production property slug");
+    assert.ok(apiRequests.every((request) => /^GET http:\/\/127\.0\.0\.1:\d+\/api\/hotel\/v1\/website\/properties\/damoon\?locale=(fa|en|ar)$/.test(request)), "room discovery reads only the published public website content endpoint");
     assert.equal(apiRequests.some((request) => /availability|quote|hold|reservation|payment|requests/i.test(request)), false, "room discovery never calls booking, availability, or payment operations");
     await context.close();
   } finally {

@@ -9,6 +9,7 @@
 .accommodation-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(14px, 2vw, 24px); }
 .accommodation-card { display: flex; min-width: 0; flex-direction: column; border: 1px solid var(--line); background: var(--surface); }
 .accommodation-card__image { position: relative; margin: 0; background: var(--surface-soft); }
+.accommodation-card__image picture { display: block; width: 100%; aspect-ratio: 4 / 3; }
 .accommodation-card__image img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .accommodation-card__image figcaption, .accommodation-gallery__main > span { position: absolute; inset-inline-start: 10px; inset-block-end: 10px; max-width: calc(100% - 20px); padding: 5px 9px; color: var(--ink); background: var(--surface); font-size: 11px; }
 .accommodation-card__body { display: flex; flex: 1; flex-direction: column; align-items: flex-start; padding: clamp(18px, 2.4vw, 32px); }
@@ -26,6 +27,7 @@
 .accommodation-detail__layout { display: grid; grid-template-columns: minmax(0, 1.38fr) minmax(290px, .62fr); align-items: stretch; gap: 26px; }
 .accommodation-gallery { min-width: 0; }
 .accommodation-gallery__main { position: relative; display: block; width: 100%; height: clamp(350px, 43vw, 580px); padding: 0; overflow: hidden; border: 0; background: var(--surface-soft); cursor: zoom-in; text-align: start; }
+.accommodation-gallery__main picture { display: block; width: 100%; height: 100%; }
 .accommodation-gallery__main img { width: 100%; height: 100%; object-fit: cover; }
 .accommodation-gallery__thumbs { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 10px; }
 .accommodation-gallery__thumbs button { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: zoom-in; text-align: start; }

@@ -70,6 +70,36 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
       assert.equal(await themeToggle.getAttribute("aria-pressed"), "false", `${locale} light mode is restored`);
     }
 
+    await page.route("**/api/hotel/v1/website/properties/damoon-hotel?locale=en", (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        mode: "PUBLISHED", locale: "en", propertySlug: "damoon-hotel",
+        content: { accommodationCatalog: { categories: [{ slug: "vip", visible: true, order: 0, title: "VIP suite" }] } },
+        roomGalleries: [{ categorySlug: "vip", items: [
+          { src: "/api/hotel/v1/website/media/desktop-approved", altText: "Approved desktop category photo", sortOrder: 0, slot: "HERO_DESKTOP" },
+          { src: "/api/hotel/v1/website/media/mobile-approved", altText: "Approved mobile category photo", sortOrder: 1, slot: "HERO_MOBILE" },
+        ] }],
+      }),
+    }));
+    await page.route("**/api/hotel/v1/website/media/**", (route) => route.fulfill({
+      status: 200,
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="12" viewBox="0 0 16 12"><rect width="16" height="12" fill="#b88759"/></svg>',
+    }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${baseUrl}/en/rooms/vip-suite`, { waitUntil: "domcontentloaded" });
+    const mobileSource = page.locator('source[data-cms-mobile-hero="true"]');
+    await mobileSource.waitFor({ state: "attached" });
+    assert.equal(await mobileSource.getAttribute("media"), "(max-width: 640px)");
+    assert.equal(await mobileSource.getAttribute("srcset"), "/api/hotel/v1/website/media/mobile-approved");
+    const approvedHero = page.locator(".accommodation-gallery__main img");
+    await page.waitForFunction(() => document.querySelector(".accommodation-gallery__main img")?.currentSrc.endsWith("/mobile-approved"));
+    assert.equal(await approvedHero.getAttribute("alt"), "Approved mobile category photo");
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.waitForFunction(() => document.querySelector(".accommodation-gallery__main img")?.currentSrc.endsWith("/desktop-approved"));
+    assert.equal(await approvedHero.getAttribute("alt"), "Approved desktop category photo");
+
     await page.goto(`${baseUrl}/fa/gallery`, { waitUntil: "domcontentloaded" });
     const galleryTiles = page.locator(".gallery-tile");
     await galleryTiles.first().waitFor({ state: "visible" });

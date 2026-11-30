@@ -518,6 +518,8 @@ html[dir="ltr"] .home-shortcut__arrow, html[dir="ltr"] .home-service__arrow { tr
 .home-gallery-list [data-gallery-sprite="2"]::before { background-position: -79.2vw -43.86vw; }
 .home-gallery-list [data-gallery-sprite="3"]::before { background-position: -85.4vw -43.86vw; }
 .home-gallery-list img { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.home-gallery-list a[data-published-gallery-item]::before { display: none; }
+.home-gallery-list a[data-published-gallery-item] img { position: static; width: 100%; height: 100%; object-fit: cover; opacity: 1; }
 .home-features { display: none; }
 @media (min-width: 761px) {
   .site-header:has(+ .home-main) .site-header__inner { width: min(1540px, calc(100% - 13.3vw)); }

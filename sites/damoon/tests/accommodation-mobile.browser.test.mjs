@@ -76,6 +76,11 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
       body: JSON.stringify({
         mode: "PUBLISHED", locale: "en", propertySlug: "damoon-hotel",
         content: { accommodationCatalog: { categories: [{ slug: "vip", visible: true, order: 0, title: "VIP suite" }] } },
+        propertyGallery: [
+          { src: "/api/hotel/v1/website/media/hotel-desktop-approved", altText: "Approved Damoon hotel image", sortOrder: 0, slot: "HERO_DESKTOP" },
+          { src: "/api/hotel/v1/website/media/hotel-mobile-approved", altText: "Approved mobile Damoon image", sortOrder: 1, slot: "HERO_MOBILE" },
+          { src: "/api/hotel/v1/website/media/gallery-approved", altText: "Approved hotel gallery image", sortOrder: 2, slot: "GALLERY" },
+        ],
         roomGalleries: [{ categorySlug: "vip", items: [
           { src: "/api/hotel/v1/website/media/desktop-approved", altText: "Approved desktop category photo", sortOrder: 0, slot: "HERO_DESKTOP" },
           { src: "/api/hotel/v1/website/media/mobile-approved", altText: "Approved mobile category photo", sortOrder: 1, slot: "HERO_MOBILE" },
@@ -99,6 +104,24 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.waitForFunction(() => document.querySelector(".accommodation-gallery__main img")?.currentSrc.endsWith("/desktop-approved"));
     assert.equal(await approvedHero.getAttribute("alt"), "Approved desktop category photo");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${baseUrl}/en/`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.querySelector(".page-hero--home source[data-cms-mobile-hero='true']"));
+    await page.waitForFunction(() => document.querySelector(".page-hero--home img")?.currentSrc.endsWith("/hotel-mobile-approved"));
+    assert.equal(await page.locator(".page-hero--home img").getAttribute("alt"), "Approved mobile Damoon image");
+    assert.equal(await page.locator(".page-hero__visual figcaption").isHidden(), true, "approved property media removes the conceptual-photo label");
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.waitForFunction(() => document.querySelector(".page-hero--home img")?.currentSrc.endsWith("/hotel-desktop-approved"));
+    assert.equal(await page.locator(".page-hero--home img").getAttribute("alt"), "Approved Damoon hotel image");
+
+    await page.goto(`${baseUrl}/en/gallery`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.querySelectorAll(".gallery-grid .gallery-tile").length === 1 && document.querySelector(".gallery-grid img")?.src.endsWith("/gallery-approved"));
+    const approvedGalleryTile = page.locator(".gallery-grid .gallery-tile");
+    assert.equal(await approvedGalleryTile.getAttribute("aria-label"), "Approved hotel gallery image");
+    await approvedGalleryTile.click();
+    assert.equal(await page.locator(".gallery-dialog img").getAttribute("alt"), "Approved hotel gallery image");
+    assert.equal(await page.locator(".gallery-dialog figcaption").count(), 0, "the CMS alt text is not invented into a caption");
 
     await page.goto(`${baseUrl}/fa/gallery`, { waitUntil: "domcontentloaded" });
     const galleryTiles = page.locator(".gallery-tile");

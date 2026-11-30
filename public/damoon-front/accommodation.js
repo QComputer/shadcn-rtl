@@ -71,6 +71,36 @@ function installResponsiveMediaAltSync() {
   window.matchMedia("(max-width: 640px)").addEventListener("change", syncResponsiveMediaAltText);
   responsiveMediaAltSyncInstalled = true;
 }
+
+export function applyPublishedResponsiveImage(image, desktopMedia, mobileMedia) {
+  if (!image || typeof desktopMedia?.src !== "string" || !desktopMedia.src.startsWith("/api/hotel/v1/website/media/") || typeof desktopMedia.altText !== "string") return false;
+  image.src = desktopMedia.src;
+  image.alt = desktopMedia.altText;
+  image.removeAttribute("loading");
+  let picture = image.parentElement;
+  const hasMobileMedia = typeof mobileMedia?.src === "string" && mobileMedia.src.startsWith("/api/hotel/v1/website/media/") && typeof mobileMedia.altText === "string";
+  if (!hasMobileMedia) {
+    if (picture?.tagName?.toLowerCase() === "picture") picture.querySelectorAll("source").forEach((source) => source.remove());
+    if (image.dataset) delete image.dataset.desktopAltText;
+    return true;
+  }
+  if (picture?.tagName?.toLowerCase() !== "picture") {
+    picture = document.createElement("picture");
+    image.replaceWith(picture);
+    picture.append(image);
+  }
+  picture.querySelectorAll("source").forEach((source) => source.remove());
+  const source = document.createElement("source");
+  source.dataset.cmsMobileHero = "true";
+  source.dataset.altText = mobileMedia.altText;
+  source.media = "(max-width: 640px)";
+  source.srcset = mobileMedia.src;
+  image.dataset.desktopAltText = desktopMedia.altText;
+  picture.insertBefore(source, image);
+  installResponsiveMediaAltSync();
+  syncResponsiveMediaAltText();
+  return true;
+}
 function localizedPath(path, locale, routeHref) {
   return routeHref(path, locale);
 }
@@ -183,30 +213,8 @@ export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa",
     const mainImage = mainButton?.querySelector("img") || (card.matches(".home-source-room") ? card.querySelector("img") : card.querySelector(".accommodation-card__image img"));
     const preferredHero = media.find((item) => item.slot === "HERO_DESKTOP") || media.find((item) => item.slot === "GALLERY");
     if (mainImage && preferredHero) {
-      mainImage.src = preferredHero.src;
-      mainImage.alt = preferredHero.altText;
-      mainImage.removeAttribute("loading");
       const mobileHero = media.find((item) => item.slot === "HERO_MOBILE");
-      if (mobileHero) {
-        let picture = mainImage.parentElement;
-        if (picture?.tagName?.toLowerCase() !== "picture") {
-          picture = document.createElement("picture");
-          mainImage.replaceWith(picture);
-          picture.append(mainImage);
-        }
-        let mobileSource = picture.querySelector('source[data-cms-mobile-hero="true"]');
-        if (!mobileSource) {
-          mobileSource = document.createElement("source");
-          mobileSource.dataset.cmsMobileHero = "true";
-          mobileSource.media = "(max-width: 640px)";
-          picture.insertBefore(mobileSource, mainImage);
-        }
-        mainImage.dataset.desktopAltText = preferredHero.altText;
-        mobileSource.dataset.altText = mobileHero.altText;
-        mobileSource.srcset = mobileHero.src;
-        installResponsiveMediaAltSync();
-        syncResponsiveMediaAltText();
-      }
+      applyPublishedResponsiveImage(mainImage, preferredHero, mobileHero);
       const concept = mainButton?.querySelector("span") || card.querySelector(".home-source-room__concept") || card.querySelector(".accommodation-card__image figcaption");
       if (concept) concept.hidden = true;
       if (mainButton) { mainButton.setAttribute("aria-label", preferredHero.altText); mainButton.dataset.caption = ""; }

@@ -107,7 +107,8 @@ test("shared public Damoon bundle submits and tracks a persisted request through
     assert.equal(new URL(page.url()).pathname, "/fa/hotel-reservations/start", "direct anonymous GET must stay on the standalone request-only route");
     await expect(page.locator("html")).toHaveAttribute("lang", "fa");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-    await expect(page.locator("[data-track-request]")).toBeVisible();
+    await expect(page.locator(".booking-tracking > summary")).toBeVisible();
+    await expect(page.locator("[data-track-request]")).toBeHidden();
     await page.locator("[data-adult-count]").selectOption("2");
     await page.locator("[data-child-count]").selectOption("0");
 
@@ -138,6 +139,7 @@ test("shared public Damoon bundle submits and tracks a persisted request through
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText("درخواست هماهنگی برای پذیرش ارسال شد");
 
     const statusResponsePromise = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.request().method() === "POST", { timeout: 15000 });
+    await page.locator(".booking-tracking > summary").click();
     await page.locator("[data-track-reference]").fill(result.reference);
     await page.locator("[data-track-request] button[type=submit]").click();
     const statusResponse = await statusResponsePromise;

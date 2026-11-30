@@ -305,6 +305,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText(copy.fa.keepReference);
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText(statusLabels.fa.RECEIVED);
 
+    await page.locator('.booking-tracking > summary').click();
     await page.locator('[data-track-request] [data-track-reference]').fill(reference);
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
@@ -344,6 +345,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
     const reference = await createSyntheticRequest(page, "en");
+    await page.locator('.booking-tracking > summary').click();
     await page.locator('[data-track-request] [data-track-reference]').fill(reference);
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
@@ -362,6 +364,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "ar");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     const reference = await createSyntheticRequest(page, "ar");
+    await page.locator('.booking-tracking > summary').click();
     await page.locator('[data-track-request] [data-track-reference]').fill(reference);
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
@@ -432,6 +435,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
 
     await expect(statusControl).toBeEnabled();
 
+    await guestPage.locator('.booking-tracking > summary').click();
     await guestPage.locator('[data-track-request] [data-track-reference]').fill(reference);
     const trackResponsePromise = guestPage.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await guestPage.locator('[data-track-request] button[type="submit"]').click();
@@ -724,6 +728,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     const page = await c.newPage();
     await page.goto(`${standaloneUrl.origin}/fa/`, { waitUntil: "domcontentloaded" });
 
+    await page.locator('.booking-tracking > summary').click();
     await page.locator('[data-track-request] [data-track-reference]').fill("x".repeat(43));
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();

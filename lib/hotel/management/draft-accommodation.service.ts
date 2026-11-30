@@ -48,7 +48,7 @@ function sourceBedConfiguration(value: unknown): Record<string, number | string 
   const beds = jsonRecord(value);
   const result: Record<string, number | string | boolean | null> = {};
   for (const [key, raw] of Object.entries(beds)) {
-    if (!/^[a-z][a-z0-9_]{0,39}$/.test(key)) continue;
+    if (!/^[a-z][a-z0-9_]{0,39}$/.test(key) || /(note|comment|photo|image|ref|source|contact|phone|email|address|issue|evidence)/i.test(key)) continue;
     if (raw === null || typeof raw === "boolean" || Number.isSafeInteger(raw)) {
       result[key] = raw as number | boolean | null;
     } else if (typeof raw === "string" && raw.length <= 100 && !/[\u0000-\u001f\u007f]/.test(raw)) {

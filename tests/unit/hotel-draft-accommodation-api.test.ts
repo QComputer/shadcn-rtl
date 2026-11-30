@@ -257,7 +257,7 @@ test("source review joins exact physical codes, preserves unknowns and separates
       kind: "room",
       floor: 1,
       capacity_as_written: { adults: 2, children: null, extra_persons: 0, note: "source note not disclosed" },
-      bed_configuration_read: { single: null, double: 1, royal_vip: "unresolved" },
+      bed_configuration_read: { single: null, double: 1, royal_vip: "unresolved", manager_note: "do not disclose" },
       area_m2_read: null,
       area_evidence: "private source note not disclosed",
       window_or_natural_light: null,
@@ -328,6 +328,7 @@ test("source review joins exact physical codes, preserves unknowns and separates
   assert.equal(serialized.includes("private exception text"), false);
   assert.equal(serialized.includes("private-photo-reference"), false);
   assert.equal(serialized.includes("private-digest"), false);
+  assert.equal(serialized.includes("do not disclose"), false);
   assert.equal(writes, 0);
   assert.equal(auditRows.length, 0);
 });

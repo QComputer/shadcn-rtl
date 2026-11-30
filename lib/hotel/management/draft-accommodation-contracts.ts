@@ -55,6 +55,61 @@ export type DraftAccommodationInput = z.infer<typeof createSchema>;
 export type DraftAccommodationPatch = z.infer<typeof updateSchema>;
 export type DraftAccommodationPromotionInput = z.infer<typeof promoteSchema>;
 
+export type DraftAccommodationSourceReviewResponse = {
+  contractVersion: 1;
+  scope: { organizationId: string; propertyId: string };
+  counts: { sourceUnitRecords: number; matchedDrafts: number; unmatchedDrafts: number; sourceTariffs: number };
+  sourceUnits: Array<{
+    sourceCode: string;
+    sourceCategoryKey: string | null;
+    sourceFacts: {
+      categoryKey: string | null;
+      categoryLabelFa: string | null;
+      kindAsWritten: "room" | "suite" | null;
+      floorAsWritten: number | null;
+      capacityAsWritten: { adults: number | null; children: number | null; extraPersons: number | null; notePresent: boolean };
+      bedConfigurationAsRead: Record<string, number | string | boolean | null>;
+      areaSquareMetersAsRead: number | null;
+      windowOrNaturalLightAsWritten: boolean | null;
+      westernToiletAsWritten: boolean | null;
+      extraServiceAllowedAsPrinted: boolean | null;
+      sourcePages: { physical: number | null; technical: number | null };
+    };
+    provenance: { kind: "DAMOON_QUESTIONNAIRE_IMPORT"; verificationState: "SOURCE_REVIEWED" | "SOURCE_IDENTIFIERS_VERIFIED" | "UNKNOWN"; operationallyVerified: false };
+    activationState: { publicationState: "NOT_PUBLISHED" | "PUBLISHED" | "UNKNOWN"; bookable: boolean };
+    draft: null | {
+      id: string;
+      version: number;
+      state: "PROMOTED_DRAFT" | "ARCHIVED_DRAFT" | "ACTIVE_DRAFT";
+      category: string;
+      floor: string | null;
+      categoryMapping: "SOURCE_VALUE_UNAVAILABLE" | "MATCH" | "CONFLICT";
+      floorMapping: "SOURCE_VALUE_UNAVAILABLE" | "MATCH" | "CONFLICT";
+    };
+  }>;
+  unmatchedDrafts: Array<{
+    id: string;
+    temporaryCode: string;
+    category: string;
+    floor: string | null;
+    version: number;
+    state: "PROMOTED" | "ARCHIVED" | "ACTIVE";
+    reconciliationState: "NO_SOURCE_IMPORT_MATCH";
+  }>;
+  tariffs: Array<{
+    sourceCategory: string;
+    amountIrr: string;
+    currency: string;
+    verificationState: "SOURCE_TRANSCRIBED" | "SOURCE_REVIEWED" | "UNKNOWN";
+    activationState: {
+      publicationState: "NOT_PUBLISHED" | "PUBLISHED" | "UNKNOWN";
+      pricingUnitState: "UNCONFIRMED" | "CONFIRMED" | "UNKNOWN";
+      transactionEligible: boolean;
+    };
+    operationalUse: "INFORMATIONAL_SOURCE_ONLY";
+  }>;
+};
+
 export function assertDraftAccommodationOccupancy(
   input: Pick<DraftAccommodationInput, "estimatedMinGuests" | "estimatedMaxGuests" | "maxAdults" | "maxChildren" | "maxOccupancy">,
 ) {

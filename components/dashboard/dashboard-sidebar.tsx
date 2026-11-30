@@ -143,6 +143,7 @@ const roleAwareNavigationCopy = {
     signedInAs: "سطح دسترسی",
     groups: {
       operations: "عملیات",
+      hotel: "هتل",
       catalog: "کاتالوگ",
       teamAndSettings: "تیم و تنظیمات",
       platformAdmin: "مدیریت پلتفرم",
@@ -206,6 +207,7 @@ const roleAwareNavigationCopy = {
     signedInAs: "Access level",
     groups: {
       operations: "Operations",
+      hotel: "Hotel",
       catalog: "Catalog",
       teamAndSettings: "Team & settings",
       platformAdmin: "Platform admin",
@@ -269,6 +271,7 @@ const roleAwareNavigationCopy = {
     signedInAs: "مستوى الوصول",
     groups: {
       operations: "العمليات",
+      hotel: "الفندق",
       catalog: "الفهرس",
       teamAndSettings: "الفريق والإعدادات",
       platformAdmin: "إدارة المنصة",
@@ -330,7 +333,7 @@ const roleAwareNavigationCopy = {
   signingOut: string
   signOutError: string
   signedInAs: string
-  groups: Record<"operations" | "catalog" | "teamAndSettings" | "platformAdmin", string>
+  groups: Record<"operations" | "hotel" | "catalog" | "teamAndSettings" | "platformAdmin", string>
   items: Record<DashboardNavigationKey, string>
   roles: Record<DashboardRole, string>
 }>

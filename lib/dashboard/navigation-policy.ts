@@ -54,7 +54,7 @@ export type DashboardNavigationKey =
   | "hotelOperations"
   | "pilots"
 
-export type DashboardNavigationGroupKey = "operations" | "catalog" | "teamAndSettings" | "platformAdmin"
+export type DashboardNavigationGroupKey = "operations" | "hotel" | "catalog" | "teamAndSettings" | "platformAdmin"
 
 export const DASHBOARD_NAVIGATION_ITEMS = {
   overview: "",
@@ -102,12 +102,16 @@ export const DASHBOARD_NAVIGATION_GROUPS = [
     items: ["overview", "notifications", "notificationOperations", "appointments", "calendar", "orders", "retailOrders", "retailAnalytics", "driverOrders"],
   },
   {
+    key: "hotel",
+    items: ["hotelOperations", "hotelWebsite"],
+  },
+  {
     key: "catalog",
     items: ["products", "retailCatalog", "retailDiscounts", "productCategories", "services", "serviceCategories"],
   },
   {
     key: "teamAndSettings",
-    items: ["businessActivation", "reputation", "websiteStudio", "hotelWebsite", "hotelOperations", "retailPaymentSettings", "retailPaymentReports", "members", "customerClub", "imports", "exports", "creativeStudio", "settings", "organizationSettings", "qrcode"],
+    items: ["businessActivation", "reputation", "websiteStudio", "retailPaymentSettings", "retailPaymentReports", "members", "customerClub", "imports", "exports", "creativeStudio", "settings", "organizationSettings", "qrcode"],
   },
   {
     key: "platformAdmin",

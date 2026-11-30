@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getDashboardRouteAccessDecision, isDashboardNavigationItemVisible } from "@/lib/dashboard/navigation-policy";
+import { DASHBOARD_NAVIGATION_GROUPS } from "@/lib/dashboard/navigation-policy";
 import { checkRouteAccess } from "@/lib/access-control";
 
 test("Hotel operations requires its own capability and a management role at both route policies", () => {
@@ -16,6 +17,23 @@ test("Hotel operations requires its own capability and a management role at both
   }
   assert.equal(isDashboardNavigationItemVisible("hotelOperations", "STAFF", ["HOTEL_BOOKING"]), false);
   assert.equal(isDashboardNavigationItemVisible("hotelOperations", "SUPER_ADMIN", []), true);
+});
+
+test("Hotel links have a dedicated capability-filtered group while shared settings stay in their group", () => {
+  const hotelGroup = DASHBOARD_NAVIGATION_GROUPS.find((group) => group.key === "hotel");
+  const settingsGroup = DASHBOARD_NAVIGATION_GROUPS.find((group) => group.key === "teamAndSettings");
+  const settingsItems: readonly string[] = settingsGroup?.items ?? [];
+
+  assert.deepEqual(hotelGroup?.items, ["hotelOperations", "hotelWebsite"]);
+  assert.equal(settingsItems.includes("organizationSettings"), true);
+  assert.equal(settingsItems.includes("hotelOperations"), false);
+  assert.equal(settingsItems.includes("hotelWebsite"), false);
+
+  assert.equal(isDashboardNavigationItemVisible("hotelOperations", "MANAGER", ["HOTEL_BOOKING"]), true);
+  assert.equal(isDashboardNavigationItemVisible("hotelOperations", "MANAGER", ["HOTEL_WEBSITE"]), false);
+  assert.equal(isDashboardNavigationItemVisible("hotelWebsite", "MANAGER", ["HOTEL_WEBSITE"]), true);
+  assert.equal(isDashboardNavigationItemVisible("hotelWebsite", "MANAGER", ["HOTEL_BOOKING"]), false);
+  assert.equal(isDashboardNavigationItemVisible("organizationSettings", "MANAGER", []), true);
 });
 
 test("reservation center dashboard route admits authorized reception roles while preserving hotel capability gating", () => {

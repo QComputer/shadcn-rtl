@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { DraftAccommodationSourceReviewResponse } from "../../lib/hotel/management/draft-accommodation-contracts";
+import { DraftSourceReviewPanel, HotelDraftAccommodations } from "../../components/hotel-operations/hotel-draft-accommodations";
+
+const review: DraftAccommodationSourceReviewResponse = {
+  contractVersion: 1,
+  scope: { organizationId: "org-selected", propertyId: "property-selected" },
+  counts: { sourceUnitRecords: 1, matchedDrafts: 1, unmatchedDrafts: 1, sourceTariffs: 1 },
+  sourceUnits: [{
+    sourceCode: "A-101",
+    sourceCategoryKey: "double",
+    sourceFacts: {
+      categoryKey: "double",
+      categoryLabelFa: "اتاق دوتخته",
+      kindAsWritten: "room",
+      floorAsWritten: 1,
+      capacityAsWritten: { adults: 2, children: null, extraPersons: null, notePresent: true },
+      bedConfigurationAsRead: { double_bed: 1 },
+      areaSquareMetersAsRead: null,
+      windowOrNaturalLightAsWritten: true,
+      westernToiletAsWritten: false,
+      extraServiceAllowedAsPrinted: null,
+      sourcePages: { physical: 3, technical: null },
+    },
+    provenance: { kind: "DAMOON_QUESTIONNAIRE_IMPORT", verificationState: "SOURCE_REVIEWED", operationallyVerified: false },
+    activationState: { publicationState: "NOT_PUBLISHED", bookable: false },
+    draft: {
+      id: "draft-1", version: 1, state: "ACTIVE_DRAFT", category: "double", floor: "1",
+      categoryMapping: "MATCH", floorMapping: "MATCH",
+    },
+  }],
+  unmatchedDrafts: [{
+    id: "draft-legacy", temporaryCode: "LEGACY-4", category: "legacy", floor: null, version: 2,
+    state: "ACTIVE", reconciliationState: "NO_SOURCE_IMPORT_MATCH",
+  }],
+  tariffs: [{
+    sourceCategory: "double", amountIrr: "12,500,000", currency: "IRR", verificationState: "SOURCE_REVIEWED",
+    activationState: { publicationState: "NOT_PUBLISHED", pricingUnitState: "UNCONFIRMED", transactionEligible: false },
+    operationalUse: "INFORMATIONAL_SOURCE_ONLY",
+  }],
+};
+
+test("source review is localized, read-only, scope-bound and distinguishes source facts from operations", () => {
+  for (const [locale, expected, unmatched, unknown] of [
+    ["en", "Not operationally verified", "No source import match", "Unknown"],
+    ["fa", "از نظر عملیاتی تأیید نشده", "تطبیقی با واردات منبع ندارد", "نامشخص"],
+    ["ar", "لم يتم التحقق تشغيلياً", "لا يوجد تطابق مع استيراد المصدر", "غير معروف"],
+  ] as const) {
+    const markup = renderToStaticMarkup(createElement(DraftSourceReviewPanel, { review, locale }));
+    assert.ok(markup.includes("data-source-review-scope=\"org-selected:property-selected\""));
+    assert.ok(markup.includes(expected), `${locale} explains source facts are not operationally verified`);
+    assert.ok(markup.includes("12,500,000"), `${locale} preserves the exact informational tariff string`);
+    assert.ok(markup.includes(unmatched));
+    assert.ok(markup.includes(unknown));
+    assert.ok(markup.includes("double_bed"));
+    assert.ok(!markup.includes("notePresent"));
+    assert.ok(!markup.includes("notePresent:true"));
+    assert.ok(markup.includes("LEGACY-4"));
+    assert.ok(markup.includes("aria-labelledby=\"draft-source-unmatched-title\""));
+    assert.ok(markup.includes("NOT_PUBLISHED") === false, "status codes are presented as localized labels");
+  }
+});
+
+test("manager draft workspace keeps source review collapsed until requested", () => {
+  const markup = renderToStaticMarkup(createElement(HotelDraftAccommodations, {
+    organizationId: "org-selected",
+    propertyId: "property-selected",
+    locale: "en",
+  }));
+  assert.ok(markup.includes("aria-expanded=\"false\""));
+  assert.ok(markup.includes("aria-controls=\"hotel-draft-source-review\""));
+  assert.ok(markup.includes("id=\"hotel-draft-source-review\" class=\"space-y-3\" hidden=\"\""));
+  assert.ok(!markup.includes("Imported source review"));
+});

@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { chromium } from "playwright";
 import test from "node:test";
+import { galleryForLocale } from "../content.js";
 
 async function freePort() {
   const server = createServer();
@@ -69,6 +70,15 @@ test("Damoon room gallery remains readable and usable across locales, themes, an
       await themeToggle.click();
       assert.equal(await themeToggle.getAttribute("aria-pressed"), "false", `${locale} light mode is restored`);
     }
+
+    await page.goto(`${baseUrl}/en/`, { waitUntil: "domcontentloaded" });
+    const fallbackLobbyImage = page.locator("[data-home-slide]");
+    await page.waitForFunction(() => document.querySelector("[data-home-slide]")?.src.includes("lobby"));
+    assert.ok((await fallbackLobbyImage.getAttribute("src"))?.endsWith(galleryForLocale("en")[1].src), "fallback carousel initializes on its first conceptual slide");
+    await page.locator("[data-home-next]").evaluate((button) => button.click());
+    assert.ok((await fallbackLobbyImage.getAttribute("src"))?.endsWith(galleryForLocale("en")[2].src), "fallback next control advances one slide");
+    await page.locator("[data-home-dot='0']").evaluate((button) => button.click());
+    assert.ok((await fallbackLobbyImage.getAttribute("src"))?.endsWith(galleryForLocale("en")[1].src), "fallback dot selection returns to the first slide");
 
     await page.route("**/api/hotel/v1/website/properties/damoon-hotel?locale=en", (route) => route.fulfill({
       status: 200,

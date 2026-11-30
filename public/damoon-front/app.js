@@ -405,6 +405,7 @@ function wireInteractions() {
     const dot = event.target.closest("[data-home-dot]");
     if (dot) showHomeGallerySlide(Number(dot.dataset.homeDot));
   });
+  showHomeGallerySlide(0);
   if (normalizePath(window.location.pathname) === "/contact" && !root.querySelector(".hospitality-contact-details")) {
     const contact = document.createElement("section");
     contact.className = "contact-actions content-section";

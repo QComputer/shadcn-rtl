@@ -3,6 +3,7 @@ import test from "node:test";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import {
   getPublishedHotelWebsite,
+  getPublishedHotelWebsiteMedia,
   getPublishedHotelOrganizationSnapshot,
   isEligibleHotelWebsiteImage,
   listPublishedHotelWebsiteRoomCategories,
@@ -107,6 +108,60 @@ test("published property gallery uses opaque association routes and never return
   assert.deepEqual((result.content as { sections: Array<{ key: string; order: number }> }).sections.map(({ key, order }) => ({ key, order })), [{ key: "intro", order: 1 }, { key: "story", order: 2 }]);
   assert.equal(JSON.stringify(result).includes("private-image-id"), false);
   assert.equal(JSON.stringify(result).includes("hotel.jpg"), false);
+});
+
+test("published source-category media follows its same-revision visible category and exposes no inventory facts", async () => {
+  const categories = [
+    { slug: "single", kind: "ROOM" as const, order: 0, visible: true, count: 4, title: { fa: "یک‌تخته", en: "Single", ar: "مفردة" }, amenities: [{ en: "Unverified amenity" }], capacitySpecification: { en: "Unverified capacity" } },
+    { slug: "double", kind: "ROOM" as const, order: 1, visible: false, count: 9, title: { fa: "دوتخته", en: "Double", ar: "مزدوجة" } },
+  ];
+  const sourceContent = { ...content, accommodationCatalog: { totalRooms: 13, totalSuites: 0, categories } };
+  const media = [
+    { id: "category-media-single", scope: "ROOM_CATEGORY", roomTypeId: null, categorySlug: "single", slot: "GALLERY", sortOrder: 0, altText: { en: "Approved single room image" }, image: image() },
+    { id: "category-media-hidden", scope: "ROOM_CATEGORY", roomTypeId: null, categorySlug: "double", slot: "GALLERY", sortOrder: 0, altText: { en: "Hidden image" }, image: image() },
+  ];
+  const published = publication(media);
+  published.revision.content = sourceContent;
+  const property = { id: "property-a", slug: "damoon-hotel", organization: { slug: "damoon-hotel" } };
+  const result = await getPublishedHotelWebsite({ host: "damoon-hotel.ir", propertySlug: property.slug, locale: "en", db: dbFor(txWith({ publication: published, property })) }, dependencies);
+  assert.equal(result?.mode, "PUBLISHED");
+  if (!result || result.mode !== "PUBLISHED") return;
+  assert.deepEqual(result.roomGalleries, [{ categorySlug: "single", items: [{ src: "/api/hotel/v1/website/media/category-media-single", altText: "Approved single room image", sortOrder: 0, slot: "GALLERY" }] }]);
+  const catalog = result.content.accommodationCatalog;
+  assert.equal(catalog?.totalRooms, 20);
+  assert.equal(catalog?.totalSuites, 11);
+  assert.equal(catalog?.categories.length, 8);
+  assert.deepEqual(catalog?.categories[0], { slug: "single", kind: "ROOM", count: 3, order: 0, visible: true, title: "Single", description: null });
+  assert.deepEqual(catalog?.categories[1], { slug: "double", kind: "ROOM", count: 9, order: 1, visible: false });
+  assert.equal(JSON.stringify(result).includes("Unverified"), false);
+  assert.equal(JSON.stringify(result).includes("totalAllotment"), false);
+  assert.equal(JSON.stringify(result).includes("category-media-hidden"), false);
+  const foreign = await getPublishedHotelWebsite({ host: "hotel.example", propertySlug: "hotel-a", locale: "en", db: dbFor(txWith({ publication: published })) }, dependencies);
+  assert.deepEqual(foreign?.roomGalleries, []);
+});
+
+test("direct source-category media requests require a visible same-revision Damoon category", async () => {
+  const category = { slug: "single", kind: "ROOM", order: 0, visible: true, count: 3, title: { fa: "یک‌تخته", en: "Single", ar: "مفردة" } };
+  const read = (visible: boolean, organizationSlug = "damoon-hotel") => {
+    const association = {
+      propertyId: "property-a", scope: "ROOM_CATEGORY", roomTypeId: null, categorySlug: "single", image: image(),
+      page: { property: { slug: "damoon-hotel", organization: { slug: organizationSlug } } },
+      revision: { content: { ...content, accommodationCatalog: { totalRooms: 3, totalSuites: 0, categories: [{ ...category, visible }] } } },
+    };
+    const tx = {
+      ...txWith(),
+      hotelWebsiteMediaAssociation: {
+        findFirst: async ({ where }: { where: Prisma.HotelWebsiteMediaAssociationWhereInput }) => {
+          assert.deepEqual(where.revision, { status: "APPROVED", publications: { some: { organizationId: "org-a", revokedAt: null, page: { pageKey: "HOME" } } } });
+          return association;
+        },
+      },
+    } as unknown as Prisma.TransactionClient;
+    return getPublishedHotelWebsiteMedia({ host: "damoon-hotel.ir", associationId: "category-image", db: dbFor(tx) });
+  };
+  assert.deepEqual(await read(true), { url: "/uploads/hotel.jpg", filename: "hotel.jpg", mimeType: "image/jpeg" });
+  assert.equal(await read(false), null);
+  assert.equal(await read(true, "other-hotel"), null);
 });
 
 test("platform-hosted gallery links retain the public organization slug for safe media resolution", async () => {

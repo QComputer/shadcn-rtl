@@ -33,7 +33,7 @@ const ownerAccommodationCatalog = {
   ],
 };
 
-function harness(options: { capability?: boolean; auditFails?: boolean; organizationId?: string; propertyId?: string; actorUserId?: string } = {}) {
+function harness(options: { capability?: boolean; auditFails?: boolean; organizationId?: string; propertyId?: string; actorUserId?: string; organizationSlug?: string; propertySlug?: string } = {}) {
   const organizationId = options.organizationId ?? "org-a";
   const propertyId = options.propertyId ?? "property-a";
   const actorUserId = options.actorUserId ?? "manager-a";
@@ -62,10 +62,10 @@ function harness(options: { capability?: boolean; auditFails?: boolean; organiza
         throw error;
       }
     },
-    organization: { findFirst: async ({ where }: { where: { id: string } }) => options.capability === false || where.id !== organizationId ? null : { id: organizationId, slug: organizationId === "org-a" ? "tenant-a" : "tenant-b" } },
+    organization: { findFirst: async ({ where }: { where: { id: string } }) => options.capability === false || where.id !== organizationId ? null : { id: organizationId, slug: options.organizationSlug ?? (organizationId === "org-a" ? "tenant-a" : "tenant-b") } },
     user: { findFirst: async ({ where }: { where: { id: string } }) => ({ id: where.id, role: "MANAGER" }) },
     organizationMember: { findFirst: async ({ where }: { where: { organizationId: string; userId: string } }) => where.organizationId === organizationId && where.userId === actorUserId ? { id: `membership-${organizationId}` } : null },
-    hotelProperty: { findFirst: async ({ where }: { where: { id: string; organizationId: string } }) => where.id === propertyId && where.organizationId === organizationId ? { id: propertyId } : null },
+    hotelProperty: { findFirst: async ({ where }: { where: { id: string; organizationId: string } }) => where.id === propertyId && where.organizationId === organizationId ? { id: propertyId, slug: options.propertySlug ?? "property" } : null },
     image: { findMany: async ({ where }: { where: { id: { in: string[] }; organizationId: string; access: string } }) => where.id.in.flatMap((id) => { const row = imageRows.get(id); return row?.organizationId === where.organizationId && row.access === where.access ? [row] : []; }) },
     hotelRoomType: { findMany: async ({ where }: { where: { id: { in: string[] }; organizationId: string; propertyId: string } }) => where.organizationId === organizationId && where.propertyId === propertyId ? where.id.in.filter((id) => id === "room-a").map((id) => ({ id })) : [] },
     hotelWebsitePage: {
@@ -166,6 +166,28 @@ test("room-category associations require an active room in the same organization
   const invalidRoom = [{ ...media[1], roomTypeId: "room-from-another-property" }];
   await assert.rejects(() => createHotelWebsiteDraftRevision(createInput({ media: invalidRoom }), fixture.db));
   assert.equal(fixture.state.revisions.length, 0);
+});
+
+test("Damoon category media is tenant-bound to a stable category in the same immutable revision", async () => {
+  const damoon = { ...ownerAccommodationCatalog, categories: [
+    { slug: "single", kind: "ROOM" as const, order: 0, visible: true, count: 3, title: { fa: "اتاق یک‌تخته", en: "Single room", ar: "غرفة مفردة" } },
+    { slug: "double", kind: "ROOM" as const, order: 1, visible: true, count: 9, title: { fa: "اتاق دوتخته", en: "Double room", ar: "غرفة مزدوجة" } },
+    { slug: "twin", kind: "ROOM" as const, order: 2, visible: true, count: 8, title: { fa: "توئین", en: "Twin room", ar: "توأم" } },
+    { slug: "triple_suite", kind: "SUITE" as const, order: 3, visible: true, count: 6, title: { fa: "سه‌نفره", en: "Triple suite", ar: "جناح ثلاثي" } },
+    { slug: "quad_suite", kind: "SUITE" as const, order: 4, visible: true, count: 2, title: { fa: "چهارنفره", en: "Quad suite", ar: "جناح رباعي" } },
+    { slug: "quint_suite", kind: "SUITE" as const, order: 5, visible: true, count: 1, title: { fa: "پنج‌نفره", en: "Quint suite", ar: "جناح خماسي" } },
+    { slug: "royal", kind: "SUITE" as const, order: 6, visible: true, count: 1, title: { fa: "رویال", en: "Royal", ar: "رويال" } },
+    { slug: "vip", kind: "SUITE" as const, order: 7, visible: true, count: 1, title: { fa: "وی‌آی‌پی", en: "VIP", ar: "كبار الشخصيات" } },
+  ] };
+  const sourceMedia = [{ imageId: "image-a", scope: "ROOM_CATEGORY" as const, roomTypeId: null, categorySlug: "single", slot: "GALLERY" as const, sortOrder: 0, altText: { fa: "اتاق یک‌تخته" } }];
+  const valid = harness({ organizationSlug: "damoon-hotel", propertySlug: "damoon-hotel" });
+  const created = await createHotelWebsiteDraftRevision(createInput({ content: { ...content, accommodationCatalog: damoon }, media: sourceMedia }), valid.db);
+  assert.equal(created.mediaCount, 1);
+  assert.equal(valid.state.associations[0]?.categorySlug, "single");
+  const forged = { ...damoon, totalRooms: 21, categories: damoon.categories.map((category) => category.slug === "single" ? { ...category, count: 4 } : category) };
+  await assert.rejects(() => createHotelWebsiteDraftRevision(createInput({ content: { ...content, accommodationCatalog: forged }, media: [] }), valid.db), /kind and counts are fixed/);
+  await assert.rejects(() => createHotelWebsiteDraftRevision(createInput({ content: { ...content, accommodationCatalog: damoon }, media: [{ ...sourceMedia[0], categorySlug: "unknown" }] }), harness({ organizationSlug: "damoon-hotel", propertySlug: "damoon" }).db));
+  await assert.rejects(() => createHotelWebsiteDraftRevision(createInput({ content: { ...content, accommodationCatalog: damoon }, media: sourceMedia }), harness().db));
 });
 
 test("disabled HOTEL_WEBSITE blocks writes without deleting earlier revisions", async () => {

@@ -10,8 +10,8 @@ const publicAccommodationCatalog = z.object({
   totalRooms: z.number().int().nonnegative(),
   totalSuites: z.number().int().nonnegative(),
   categories: z.array(z.object({
-    slug: z.string(), kind: z.enum(["ROOM", "SUITE"]), order: z.number().int().nonnegative(), count: z.number().int().nonnegative(),
-    title: z.string(), description: publicLocalizedText.optional(), amenities: z.array(publicLocalizedText).optional(),
+    slug: z.string(), kind: z.enum(["ROOM", "SUITE"]), order: z.number().int().nonnegative(), count: z.number().int().nonnegative(), visible: z.boolean().optional(),
+    title: z.string().nullable().optional(), description: publicLocalizedText.optional(), amenities: z.array(publicLocalizedText).optional(),
     capacitySpecification: publicLocalizedText.optional(),
   }).strict()),
 }).strict();
@@ -26,6 +26,9 @@ export const hotelWebsitePublicContentSchema = z.object({
 }).strict();
 
 const galleryItem = z.object({ src: z.string().startsWith("/api/hotel/v1/website/media/"), altText: publicLocalizedText, sortOrder: z.number().int().nonnegative(), slot: z.enum(["GALLERY", "HERO_DESKTOP", "HERO_MOBILE"]) }).strict();
+const galleryGroup = z.object({ roomTypeSlug: z.string().optional(), categorySlug: z.string().optional(), items: z.array(galleryItem) }).strict().superRefine((value, context) => {
+  if (Boolean(value.roomTypeSlug) === Boolean(value.categorySlug)) context.addIssue({ code: "custom", message: "A room gallery must target exactly one operational room type or source category" });
+});
 
 export const publishedHotelWebsiteResponseSchema = z.object({
   mode: z.literal("PUBLISHED"),
@@ -34,7 +37,7 @@ export const publishedHotelWebsiteResponseSchema = z.object({
   revisionNumber: z.number().int().positive(),
   content: hotelWebsitePublicContentSchema,
   propertyGallery: z.array(galleryItem),
-  roomGalleries: z.array(z.object({ roomTypeSlug: z.string(), items: z.array(galleryItem) }).strict()),
+  roomGalleries: z.array(galleryGroup),
 }).strict();
 
 export const unpublishedHotelWebsiteResponseSchema = z.object({ mode: z.literal("UNPUBLISHED"), locale: z.enum(["fa", "en", "ar"]), propertySlug: z.string(), content: z.null(), propertyGallery: z.array(galleryItem), roomGalleries: z.array(z.never()) }).strict();

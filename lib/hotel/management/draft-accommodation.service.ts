@@ -117,6 +117,17 @@ function candidateMapping(sourceValue: number | null, draftValue: number | null,
   return { sourceValue, draftValue, state: "EXISTING_VALUE_REQUIRES_REVIEW", canPrefill: false, canConfirm: false };
 }
 
+const sourceMappingStates: readonly DraftAccommodationSourceFieldMapping["state"][] = [
+  "READY_TO_PREFILL", "SOURCE_CANDIDATE", "SOURCE_VALUE_UNAVAILABLE", "SOURCE_VALUE_REQUIRES_REVIEW",
+  "EXISTING_VALUE_REQUIRES_REVIEW", "EXISTING_VALUE_PRESERVED", "MANAGER_CONFIRMED", "MANAGER_PROVIDED",
+];
+
+function mappingStateCounts(mappings: Array<DraftAccommodationSourceFieldMapping | undefined>) {
+  const counts = Object.fromEntries(sourceMappingStates.map((state) => [state, 0])) as Record<DraftAccommodationSourceFieldMapping["state"], number>;
+  for (const mapping of mappings) if (mapping) counts[mapping.state]++;
+  return counts;
+}
+
 function sourceBedConfiguration(value: unknown): Record<string, number | string | boolean | null> {
   const beds = jsonRecord(value);
   const result: Record<string, number | string | boolean | null> = {};
@@ -331,14 +342,28 @@ export class DraftAccommodationService extends HotelManagementService {
       operationalUse: "INFORMATIONAL_SOURCE_ONLY" as const,
     }));
 
+    const matchedUnits = sourceUnits.filter((unit) => unit.draft !== null);
+
     return {
       contractVersion: 1 as const,
       scope: { organizationId: scope.organizationId, propertyId: scope.propertyId },
       counts: {
         sourceUnitRecords: sourceUnits.length,
-        matchedDrafts: sourceUnits.filter((unit) => unit.draft !== null).length,
+        matchedDrafts: matchedUnits.length,
         unmatchedDrafts: unmatchedDrafts.length,
         sourceTariffs: tariffs.length,
+      },
+      exceptions: {
+        categoryMappingConflicts: matchedUnits.filter((unit) => unit.draft?.categoryMapping === "CONFLICT").length,
+        floorMappingConflicts: matchedUnits.filter((unit) => unit.draft?.floorMapping === "CONFLICT").length,
+        capacityByField: {
+          maxAdults: mappingStateCounts(matchedUnits.map((unit) => unit.draft?.sourceFieldMappings.maxAdults)),
+          maxChildren: mappingStateCounts(matchedUnits.map((unit) => unit.draft?.sourceFieldMappings.maxChildren)),
+        },
+        bedsManualReview: matchedUnits.length,
+        maxOccupancyWithoutDeterministicSource: matchedUnits.length,
+        tariffsWithUnconfirmedPricingUnit: tariffs.filter((tariff) => tariff.activationState.pricingUnitState !== "CONFIRMED").length,
+        tariffsNotTransactionEligible: tariffs.filter((tariff) => !tariff.activationState.transactionEligible).length,
       },
       sourceUnits,
       unmatchedDrafts,

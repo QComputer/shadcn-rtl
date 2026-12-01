@@ -89,6 +89,15 @@ export type DraftAccommodationSourceReviewResponse = {
   contractVersion: 1;
   scope: { organizationId: string; propertyId: string };
   counts: { sourceUnitRecords: number; matchedDrafts: number; unmatchedDrafts: number; sourceTariffs: number };
+  exceptions: {
+    categoryMappingConflicts: number;
+    floorMappingConflicts: number;
+    capacityByField: Record<"maxAdults" | "maxChildren", Record<DraftAccommodationSourceFieldMapping["state"], number>>;
+    bedsManualReview: number;
+    maxOccupancyWithoutDeterministicSource: number;
+    tariffsWithUnconfirmedPricingUnit: number;
+    tariffsNotTransactionEligible: number;
+  };
   sourceUnits: Array<{
     sourceCode: string;
     sourceCategoryKey: string | null;

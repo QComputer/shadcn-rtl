@@ -10,6 +10,8 @@ export type CustomerHotelDashboardProperty = {
   businessDate: string;
 };
 
+export type CustomerHotelDashboardRequestProperty = Pick<CustomerHotelDashboardProperty, "id" | "slug" | "name" | "timezone">;
+
 export type CustomerHotelRequestDTO = {
   id: string;
   status: string;
@@ -42,5 +44,6 @@ export type CustomerHotelDashboardDTO = {
   organizationId: string;
   requests: CustomerHotelRequestDTO[];
   stays: CustomerHotelStayDTO[];
-  limited: { requests: boolean; stays: boolean };
+  requestProperties: CustomerHotelDashboardRequestProperty[];
+  limited: { requests: boolean; stays: boolean; requestProperties: boolean };
 };

@@ -53,7 +53,15 @@ export class CustomerHotelDashboardService {
 
   async get(organizationId: string, userId: string): Promise<CustomerHotelDashboardDTO> {
     await this.assertSchemaReady();
-    const [requestRows, stayRows] = await Promise.all([
+    const requestPropertiesQuery = process.env.HOTEL_GUEST_PORTAL_ENABLED === "1"
+      ? this.db.hotelProperty.findMany({
+        where: { organizationId, isActive: true, deletedAt: null, operationalMode: { not: "DISABLED" } },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        take: PAGE_SIZE + 1,
+        select: { id: true, slug: true, name: true, timezone: true },
+      })
+      : Promise.resolve([]);
+    const [requestRows, stayRows, requestPropertyRows] = await Promise.all([
       this.db.hotelStayRequest.findMany({
         where: { organizationId, userId },
         orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
@@ -81,6 +89,7 @@ export class CustomerHotelDashboardService {
           },
         },
       }),
+      requestPropertiesQuery,
     ]);
 
     const observedAt = this.now();
@@ -141,7 +150,12 @@ export class CustomerHotelDashboardService {
       organizationId,
       requests,
       stays,
-      limited: { requests: requestRows.length > PAGE_SIZE, stays: stayRows.length > PAGE_SIZE },
+      requestProperties: requestPropertyRows.slice(0, PAGE_SIZE),
+      limited: {
+        requests: requestRows.length > PAGE_SIZE,
+        stays: stayRows.length > PAGE_SIZE,
+        requestProperties: requestPropertyRows.length > PAGE_SIZE,
+      },
     };
   }
 }

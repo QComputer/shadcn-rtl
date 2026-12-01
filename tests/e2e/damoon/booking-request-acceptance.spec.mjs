@@ -1178,11 +1178,15 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
   const { context, page } = await loginManager(browser);
   const sourceReads = [];
   const sourceWrites = [];
+  let draftVersion = 1;
+  let draftAdults = null;
+  let adultMappingState = "READY_TO_PREFILL";
+  let conflictNextPrefill = true;
   const sourceReviewPath = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/draft-accommodations/source-review`;
+  const sourceDraftPath = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/draft-accommodations/draft-1`;
   try {
     await page.route((url) => url.origin === appOrigin && url.pathname === sourceReviewPath, async (route) => {
       if (route.request().method() !== "GET") {
-        sourceWrites.push(route.request().method());
         await route.fulfill({ status: 405, json: { error: "Method not allowed" } });
         return;
       }
@@ -1190,7 +1194,20 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
       await route.fulfill({ status: 200, json: { review: {
         contractVersion: 1,
         scope: { organizationId, propertyId },
+        sourceFieldReviewStorage: "AVAILABLE",
         counts: { sourceUnitRecords: 1, matchedDrafts: 1, unmatchedDrafts: 1, sourceTariffs: 1 },
+        exceptions: {
+          categoryMappingConflicts: 0,
+          floorMappingConflicts: 0,
+          capacityByField: {
+            maxAdults: { READY_TO_PREFILL: adultMappingState === "READY_TO_PREFILL" ? 1 : 0, SOURCE_CANDIDATE: adultMappingState === "SOURCE_CANDIDATE" ? 1 : 0, SOURCE_VALUE_UNAVAILABLE: 0, SOURCE_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_PRESERVED: 0, MANAGER_CONFIRMED: adultMappingState === "MANAGER_CONFIRMED" ? 1 : 0, MANAGER_PROVIDED: 0 },
+            maxChildren: { READY_TO_PREFILL: 0, SOURCE_CANDIDATE: 0, SOURCE_VALUE_UNAVAILABLE: 1, SOURCE_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_PRESERVED: 0, MANAGER_CONFIRMED: 0, MANAGER_PROVIDED: 0 },
+          },
+          bedsManualReview: 1,
+          maxOccupancyWithoutDeterministicSource: 1,
+          tariffsWithUnconfirmedPricingUnit: 1,
+          tariffsNotTransactionEligible: 1,
+        },
         sourceUnits: [{
           sourceCode: "A-101", sourceCategoryKey: "double",
           sourceFacts: {
@@ -1202,13 +1219,49 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
           },
           provenance: { kind: "DAMOON_QUESTIONNAIRE_IMPORT", verificationState: "SOURCE_REVIEWED", operationallyVerified: false },
           activationState: { publicationState: "NOT_PUBLISHED", bookable: false },
-          draft: { id: "draft-1", version: 1, state: "ACTIVE_DRAFT", category: "double", floor: "1", categoryMapping: "MATCH", floorMapping: "MATCH" },
+          draft: {
+            id: "draft-1", version: draftVersion, state: "ACTIVE_DRAFT", category: "double", floor: "1", categoryMapping: "MATCH", floorMapping: "MATCH",
+            sourceFieldMappings: {
+              maxAdults: { sourceValue: 2, draftValue: draftAdults, state: adultMappingState, canPrefill: adultMappingState === "READY_TO_PREFILL", canConfirm: adultMappingState === "SOURCE_CANDIDATE" },
+              maxChildren: { sourceValue: null, draftValue: null, state: "SOURCE_VALUE_UNAVAILABLE", canPrefill: false, canConfirm: false },
+              beds: "MANUAL_REVIEW_REQUIRED", maxOccupancy: "NO_DETERMINISTIC_SOURCE",
+            },
+          },
         }],
         unmatchedDrafts: [{ id: "legacy-1", temporaryCode: "LEGACY-4", category: "legacy", floor: null, version: 1, state: "ACTIVE", reconciliationState: "NO_SOURCE_IMPORT_MATCH" }],
         tariffs: [{ sourceCategory: "double", amountIrr: "12,500,000", currency: "IRR", verificationState: "SOURCE_REVIEWED", activationState: { publicationState: "NOT_PUBLISHED", pricingUnitState: "UNCONFIRMED", transactionEligible: false }, operationalUse: "INFORMATIONAL_SOURCE_ONLY" }],
         privateSourceNote: "DO_NOT_RENDER_PRIVATE_NOTE",
       } } });
     });
+
+    for (const actionPath of ["source-prefill", "source-confirmation"]) {
+      await page.route((url) => url.origin === appOrigin && url.pathname === `${sourceDraftPath}/${actionPath}`, async (route) => {
+        const requestBody = route.request().postDataJSON();
+        sourceWrites.push({ path: new URL(route.request().url()).pathname, body: requestBody });
+        expect(requestBody.version).toBe(draftVersion);
+        if (actionPath === "source-prefill") {
+          expect(requestBody).toEqual({ version: draftVersion });
+          if (conflictNextPrefill) {
+            conflictNextPrefill = false;
+            draftVersion += 1;
+            await route.fulfill({ status: 409, json: { error: "Draft changed" } });
+            return;
+          }
+          draftVersion += 1;
+          draftAdults = 2;
+          adultMappingState = "SOURCE_CANDIDATE";
+        } else {
+          expect(requestBody).toEqual({ version: draftVersion, fields: ["maxAdults"] });
+          draftVersion += 1;
+          adultMappingState = "MANAGER_CONFIRMED";
+        }
+        await route.fulfill({ status: 200, json: { draft: {
+          id: "draft-1", version: draftVersion, temporaryCode: "A-101", category: "double", floor: "1",
+          layout: null, description: null, estimatedMinGuests: null, estimatedMaxGuests: null,
+          maxAdults: draftAdults, maxChildren: null, maxOccupancy: null, beds: null, promotedRoomId: null, promotedAt: null,
+        } } });
+      });
+    }
 
     const selectorResponse = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/organizations/${encodeURIComponent(organizationId)}/hotels/dashboard-properties`);
     await page.goto(`${appOrigin}/fa/dashboard/hotel-operations/${organizationId}/${propertyId}/accommodation-drafts`, { waitUntil: "domcontentloaded" });
@@ -1259,7 +1312,22 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     await expect(panel).toContainText("LEGACY-4");
     await expect(panel).not.toContainText("DO_NOT_RENDER_SOURCE_NOTE");
     await expect(panel).not.toContainText("DO_NOT_RENDER_PRIVATE_NOTE");
-    expect(sourceWrites).toEqual([]);
+    await panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true }).click();
+    await expect.poll(() => sourceWrites.length).toBe(1);
+    expect(sourceWrites[0]).toEqual({ path: `${sourceDraftPath}/source-prefill`, body: { version: 1 } });
+    await expect.poll(() => sourceReads.length).toBe(2);
+    await expect(panel).toContainText("پیش‌نویس و بررسی منبع در حال تازه‌سازی است");
+    await expect(panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true })).toBeVisible();
+    await panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true }).click();
+    await expect.poll(() => sourceWrites.length).toBe(2);
+    expect(sourceWrites[1]).toEqual({ path: `${sourceDraftPath}/source-prefill`, body: { version: 2 } });
+    await expect(panel).toContainText("مقدارهای مجاز منبع به پیش‌نویس منتقل شد");
+    await expect(panel.getByRole("button", { name: "تأیید بزرگسال: 2", exact: true })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "تأیید کودک: 0", exact: true })).toHaveCount(0);
+    await panel.getByRole("button", { name: "تأیید بزرگسال: 2", exact: true }).click();
+    await expect.poll(() => sourceWrites.length).toBe(3);
+    expect(sourceWrites[2]).toEqual({ path: `${sourceDraftPath}/source-confirmation`, body: { version: 3, fields: ["maxAdults"] } });
+    await expect(panel).toContainText("این نامزد منبع به‌عنوان تأیید مدیر ثبت شد");
 
     await propertyTabs.getByRole("link", { name: "دمو", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodation-drafts$`));

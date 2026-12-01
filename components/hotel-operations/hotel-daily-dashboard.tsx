@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { HotelDailyMetrics } from "./hotel-daily-metrics";
 import { refreshMatches, reservationCenterRefreshEvent } from "@/lib/hotel/management/reservation-center-feedback";
+import { hotelWorkspaceSectionHref } from "@/lib/hotel/dashboard/workspace-navigation";
 
 type MetricUnit = "RESERVATIONS" | "GUESTS" | "ROOMS";
 type Metric =
@@ -110,7 +111,7 @@ export function HotelDailyDashboard({ organizationId, propertyId, locale, canAcc
       businessDate={currentDashboard.businessDate}
       generatedAt={currentDashboard.generatedAt}
       metrics={currentDashboard.metrics}
-      roomsHref={canAccessRooms ? `/${locale}/dashboard/hotel-operations/${encodeURIComponent(organizationId)}/${encodeURIComponent(propertyId)}/rooms` : undefined}
+      roomsHref={canAccessRooms ? hotelWorkspaceSectionHref(locale, organizationId, propertyId, "accommodationUnits") : undefined}
       onRefresh={refresh}
       refreshing={isLoading}
     />

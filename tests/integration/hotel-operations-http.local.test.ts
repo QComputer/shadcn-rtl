@@ -623,7 +623,9 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal(await page.getByRole("link", { name: "Open guest request page" }).getAttribute("href"), `/en/hotel/${orgAId}/${propertyAId}`, "ordinary operational property keeps its existing guest link");
-  await page.getByRole("link", { name: "Rooms, rates & inventory" }).click();
+  const roomsWorkspaceLink = page.getByRole("link", { name: "Rooms, rates & inventory" });
+  assert.equal(await roomsWorkspaceLink.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/rooms`, "Hotel sidebar preserves locale, organization and property scope in workspace link");
+  await roomsWorkspaceLink.click();
   await page.waitForURL((url) => url.pathname.endsWith(`/hotel-operations/${orgAId}/${propertyAId}/rooms`), { timeout: 30_000 });
   try {
     await page.getByLabel("Room type slug").waitFor({ state: "visible", timeout: 60_000 });

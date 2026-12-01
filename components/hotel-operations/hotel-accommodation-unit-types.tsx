@@ -136,7 +136,7 @@ export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale
       const savedId = editorId ?? result.item?.id;
       if (savedId && amenityAvailable) {
         const amenityResponse = await fetch(`${baseUrl}/room-types/${encodeURIComponent(savedId)}/amenities`, { method: "PUT", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ amenityIds: selectedAmenities }) });
-        if (!amenityResponse.ok) { setEditorId(null); setReload((value) => value + 1); setError(text.amenitySaveFailed); return; }
+        if (!amenityResponse.ok) { setEditorId(null); setEditorOpen(false); setReload((value) => value + 1); setError(text.amenitySaveFailed); return; }
       }
       setEditorId(null); setEditorOpen(false); setReload((value) => value + 1);
     } catch { setError(text.failed); }

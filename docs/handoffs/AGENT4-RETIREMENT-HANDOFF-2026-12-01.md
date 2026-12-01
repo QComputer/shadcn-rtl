@@ -16,19 +16,19 @@ PR262 evidence: local readiness tests 3/3, source-review compatibility tests 6/6
 
 ## Repository and branch preservation
 
-Retirement worktree: `C:\Users\disso\Project\shadcn-rtl-payments\.codex\worktrees\damoon-a-d-visual`.
+Retirement worktree: Agent 4's separate frontend worktree. Preserve it and its local review artifacts; do not modify it without coordinating ownership.
 
-Current branch: `codex/hotel-reception-workspace`. It is based on `origin/main` at `c4237efd` and contains an unmerged documentation-only commit `7b4d2ca7` (a cherry-pick of readiness status text). This branch has no feature implementation and no PR. The current handoff/status edits are to be committed on this branch for recovery; do not describe it as a Reception feature.
+Current branch at handoff: `codex/hotel-reception-workspace`, head `9aaa238d4df569da5f69eea6d48b0ccf015386b1`, based on `origin/main` at `c4237efd`. Its three commits after main are documentation-only handoff/status updates; it contains no feature implementation and has no PR. Preserve the branch for traceability; do not describe it as a Reception feature.
 
 `codex/hotel-dashboard-readiness-ui` is at remote head `2d7dc17b7de09c830c69f85e36613d66892856fd`. PR262 merged only through feature head `c8ad46f`; the branch's later `2d7dc17b` commit is documentation-only, post-merge status sync. Preserve it until Agent 5 decides how to reconcile the documentation; do not reopen PR262.
 
 At retirement, this worktree had no tracked feature changes. Preserve its untracked directories untouched: `.codex/dashboard-nav-docs-before-sync-20261201/`, `.codex/loading-library-review/`, and `.codex/screenshots/`.
 
-The primary checkout `C:\Users\disso\Project\shadcn-rtl-payments` is a separate worktree on `codex/damoon-published-category-projection`, HEAD `24270dc3ef96e03d37286ed90d51b6da0ab4b8ec`, with dirty content/projection files and untracked `lib/hotel/dashboard/`. These were not inspected or edited during retirement; coordinate with Agent 5 before touching them. The `damoon-live-lobby-slot` worktree is also separate and untouched.
+The payments workspace is separate on `codex/damoon-published-category-projection`, HEAD `24270dc3ef96e03d37286ed90d51b6da0ab4b8ec`, with dirty content/projection files and untracked `lib/hotel/dashboard/`. These were not inspected or edited during retirement; coordinate with Agent 5 before touching them. The `damoon-live-lobby-slot` worktree is also separate and untouched.
 
 ## Open PRs and coordination
 
-- Agent 5 PR261, [draft schema compatibility](https://github.com/QComputer/shadcn-rtl/pull/261), remains OPEN at head `5ddd3d4876dde6d2016a8112b211abc94cd5f3f9`. Its base is stale at `7276c69665a7ba061767482702cc2a713326a235`; GitHub reports `DIRTY` against current main. Its five engineering checks and the Retail Website Studio check passed on that exact head; Vercel is suspended. Agent 5 should refresh/reconcile it onto `c4237efd` before merge. Agent 4 did not edit the PR261 branch or restore environment.
+- At the time this handoff was drafted, Agent 5 PR261, [draft schema compatibility](https://github.com/QComputer/shadcn-rtl/pull/261), was OPEN at head `5ddd3d4876dde6d2016a8112b211abc94cd5f3f9`, based on stale `7276c69665a7ba061767482702cc2a713326a235`; GitHub reported `DIRTY`. Its five engineering checks and the Retail Website Studio check passed on that exact head; Vercel was suspended. Agent 4 did not edit the PR261 branch or restore environment. See the canonical current-state file for the refreshed PR status.
 - During PR261 integration, Agent 5 identified a TypeScript contract mismatch: PR261 makes sourceFieldReviewStorage required in the backend DTO, while PR262 intentionally keeps it optional in the frontend compatibility view for older runtime DTOs. The narrow fix is to include sourceFieldReviewStorage in the Omit list before redeclaring it optional as the exact AVAILABLE | MIGRATION_REQUIRED union. Agent 5 owns and will apply this on PR261; Agent 4 made no change to the PR261 branch.
 - PR221 (older A/D visual branch) remains OPEN at old head `9baaf72b4861696c9b15b119358f042546fd8291`, based on stale `ba97619a2b9f021a218ccffee087cb29a342de7e`. Integrated visual work was delivered through PR224 and merged earlier; do not use PR221 as the current release path. Agent 5 can decide whether to close it.
 - PR262 is MERGED; no open PR from the readiness branch remains.

@@ -72,6 +72,7 @@ function languageSwitcher(path) {
 
 function header(path) {
   const attractionsLabel = locale === "fa" ? "دیدنی‌های نزدیک" : locale === "ar" ? "معالم قريبة" : "Nearby attractions";
+  const myStayLabel = locale === "fa" ? "اقامت من" : locale === "ar" ? "إقامتي" : "My stay";
   const homeNavigation = [
     ["/", locale === "fa" ? "صفحه اصلی" : locale === "ar" ? "الرئيسية" : "Home"],
     ["/rooms", locale === "fa" ? "اقامت" : locale === "ar" ? "الإقامة" : "Stay"],
@@ -79,10 +80,12 @@ function header(path) {
     ["/policies", ui.policies],
     ["/gallery", ui.gallery], ["/facilities", ui.facilities], ["/about", ui.aboutDamoon], ["/contact", ui.contact],
   ];
-  const navItems = normalizePath(window.location.pathname) === "/" ? homeNavigation : site.nav;
+  const navigation = normalizePath(window.location.pathname) === "/" ? homeNavigation : site.nav;
+  const navItems = [...navigation.filter(([href]) => href !== "/hotel-reservations/guest"), ["/hotel-reservations/guest", myStayLabel]];
   const nav = navItems.map(([href, label]) => {
     const active = href === path || (href === "/rooms" && path.startsWith("/rooms/")) || (href === "/attractions" && path.startsWith("/attractions/"));
-    return `<a class="site-nav__link${active ? " is-active" : ""}" href="${stayHref(href)}"${active ? ' aria-current="page"' : ""}>${safeText(label)}</a>`;
+    const target = href === "/hotel-reservations/guest" ? routeHref(href) : stayHref(href);
+    return `<a class="site-nav__link${active ? " is-active" : ""}" href="${safeText(target)}"${active ? ' aria-current="page"' : ""}>${safeText(label)}</a>`;
   }).join("");
   const brandLabel = locale === "fa" ? `${site.name}، صفحهٔ اصلی` : `${site.name}, home`;
   const brandLabels = locale === "fa" ? { group: "انتخاب هویت بصری", A: "A — میراث", D: "D — مینیمال ممتاز" } : locale === "ar" ? { group: "اختيار الهوية البصرية", A: "A — تراثي", D: "D — بسيط فاخر" } : { group: "Choose a brand direction", A: "A — Heritage", D: "D — Premium Minimal" };
@@ -112,9 +115,10 @@ function header(path) {
 
 function footer() {
   const attractionsLabel = locale === "fa" ? "دیدنی‌های نزدیک" : locale === "ar" ? "معالم قريبة" : "Nearby attractions";
-  const footerLinks = [["/rooms", ui.rooms], ["/attractions", attractionsLabel], ["/facilities", ui.facilities], ["/gallery", ui.gallery], ["/about", ui.aboutDamoon], ["/contact", ui.contact], ["/policies", ui.policies], ["/virtual-tour", ui.virtualTour]];
+  const myStayLabel = locale === "fa" ? "اقامت من" : locale === "ar" ? "إقامتي" : "My stay";
+  const footerLinks = [["/rooms", ui.rooms], ["/attractions", attractionsLabel], ["/facilities", ui.facilities], ["/gallery", ui.gallery], ["/about", ui.aboutDamoon], ["/contact", ui.contact], ["/hotel-reservations/guest", myStayLabel], ["/policies", ui.policies], ["/virtual-tour", ui.virtualTour]];
   const alwaysOpen = locale === "fa" ? "هماهنگی با پذیرش" : locale === "ar" ? "التنسيق مع الاستقبال" : "Coordinate with reception";
-  return `<footer class="site-footer"><div class="site-footer__main"><div class="site-footer__brand"><img class="site-footer__logo" data-damoon-logo src="${damoonBrandAssetUrl(document.documentElement.dataset.brand || "A", document.documentElement.dataset.mode || "light", "logo.svg")}" alt="" width="144" height="48"><div><strong>${safeText(site.name)}</strong><p>${safeText(site.city)}</p></div></div><p class="site-footer__note">${safeText(site.address)} · ${alwaysOpen}</p><nav class="footer-links" aria-label="${safeText(ui.footerLinks)}">${footerLinks.map(([href, label]) => link(href, label)).join("")}</nav></div><div class="site-footer__bottom"><span>© ${new Date().getFullYear()} ${safeText(site.name)}</span><a href="tel:${site.phone}">${safeText(ui.reception)}: <bdi>${safeText(site.phoneDisplay)}</bdi></a></div></footer>`;
+  return `<footer class="site-footer"><div class="site-footer__main"><div class="site-footer__brand"><img class="site-footer__logo" data-damoon-logo src="${damoonBrandAssetUrl(document.documentElement.dataset.brand || "A", document.documentElement.dataset.mode || "light", "logo.svg")}" alt="" width="144" height="48"><div><strong>${safeText(site.name)}</strong><p>${safeText(site.city)}</p></div></div><p class="site-footer__note">${safeText(site.address)} · ${alwaysOpen}</p><nav class="footer-links" aria-label="${safeText(ui.footerLinks)}">${footerLinks.map(([href, label]) => href === "/hotel-reservations/guest" ? `<a href="${safeText(routeHref(href))}">${safeText(label)}</a>` : link(href, label)).join("")}</nav></div><div class="site-footer__bottom"><span>© ${new Date().getFullYear()} ${safeText(site.name)}</span><a href="tel:${site.phone}">${safeText(ui.reception)}: <bdi>${safeText(site.phoneDisplay)}</bdi></a></div></footer>`;
 }
 
 function breadcrumb(path, title) {

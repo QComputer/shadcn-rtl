@@ -17,6 +17,9 @@ test("hotel guest accounts use only the explicit reservation routes", () => {
   for (const path of ["/hotel-reservations/org/property", "/fa/hotel-reservations/org/property", "/en/hotel-reservations/org/property", "/ar/hotel-reservations/org/property"]) {
     assert.equal(isHotelGuestApplicationPath(path), true);
   }
+  for (const path of ["/hotel-reservations/guest", "/fa/hotel-reservations/guest", "/en/hotel-reservations/guest", "/ar/hotel-reservations/guest"]) {
+    assert.equal(isHotelGuestApplicationPath(path), true);
+  }
   for (const path of ["/hotel-reservations/start", "/fa/hotel-reservations/start", "/en/hotel-reservations/start", "/ar/hotel-reservations/start", "/hotel-reservations/claims", "/fa/hotel-reservations/claims", "/en/hotel-reservations/claims", "/ar/hotel-reservations/claims"]) {
     assert.equal(isHotelGuestApplicationPath(path), true);
   }

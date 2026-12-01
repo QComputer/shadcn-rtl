@@ -1042,6 +1042,10 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     const dashboardRefresh = page.waitForResponse((response) => response.url().endsWith(`/api/organizations/${orgAId}/hotels/${propertyAId}/dashboard`) && response.request().method() === "GET");
     await dashboardPanel.getByRole("button", { name: refreshLabel, exact: true }).click();
     assert.equal((await dashboardRefresh).status(), 200, `${locale} daily metrics can be refreshed independently`);
+    await page.waitForFunction(() => {
+      const refreshButton = document.querySelector<HTMLButtonElement>("#hotel-daily-operations button");
+      return refreshButton !== null && !refreshButton.disabled;
+    });
     const receptionRefresh = page.waitForResponse((response) => response.url().endsWith(`/api/organizations/${orgAId}/hotels/${propertyAId}/dashboard`) && response.request().method() === "GET");
     await page.evaluate(([organizationId, propertyId]) => window.dispatchEvent(new CustomEvent("hotel:reservation-center:refresh", { detail: { organizationId, propertyId } })), [orgAId, propertyAId]);
     assert.equal((await receptionRefresh).status(), 200, `${locale} reception workflow refresh events update daily metrics for their property`);

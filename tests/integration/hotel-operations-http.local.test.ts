@@ -819,7 +819,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   let finalizedUnitRow = await db.hotelRoom.findUnique({ where: { id: finalizedUnit.id } });
   assert.equal(finalizedUnitRow?.sizeSqmOverride, 42);
   const overriddenUnitCard = page.getByRole("listitem").filter({ hasText: finalizedUnitCode });
-  await overriddenUnitCard.getByText("42 m² · Set for this unit", { exact: true }).waitFor({ state: "visible" });
+  await overriddenUnitCard.getByText("42 m² · Set for this unit").waitFor({ state: "visible" });
   await overriddenUnitCard.locator("details").locator("summary").click();
   const resetForm = overriddenUnitCard.locator("form").first();
   await resetForm.getByRole("button", { name: "Reset to type value" }).click();

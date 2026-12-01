@@ -88,6 +88,7 @@ export type DraftAccommodationSourceFieldMapping = {
 export type DraftAccommodationSourceReviewResponse = {
   contractVersion: 1;
   scope: { organizationId: string; propertyId: string };
+  sourceFieldReviewStorage: "AVAILABLE" | "MIGRATION_REQUIRED";
   counts: { sourceUnitRecords: number; matchedDrafts: number; unmatchedDrafts: number; sourceTariffs: number };
   exceptions: {
     categoryMappingConflicts: number;

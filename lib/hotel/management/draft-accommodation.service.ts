@@ -68,6 +68,18 @@ type SourceFieldReviewState = {
   sourceDigest: string;
   fields: { maxAdults: SourceCandidate; maxChildren: SourceCandidate };
 };
+type DraftSourceReviewRow = {
+  id: string;
+  temporaryCode: string;
+  category: string;
+  floor: string | null;
+  maxAdults: number | null;
+  maxChildren: number | null;
+  version: number;
+  archivedAt: Date | null;
+  promotedRoomId: string | null;
+  sourceFieldReview?: Prisma.JsonValue | null;
+};
 
 const sourceCandidateStates = new Set<SourceCandidateState>([
   "READY_TO_PREFILL", "SOURCE_CANDIDATE", "SOURCE_VALUE_UNAVAILABLE", "SOURCE_VALUE_REQUIRES_REVIEW",
@@ -94,11 +106,34 @@ function parseSourceFieldReviewState(value: unknown): SourceFieldReviewState | n
   return { contractVersion: 1, sourceImportId: state.sourceImportId, sourceDigest: state.sourceDigest, fields: { maxAdults, maxChildren } };
 }
 
-function publicDraft<T extends { sourceFieldReview?: unknown }>(draft: T) {
+function publicDraft<T extends object>(draft: T) {
   const safeDraft = { ...draft } as Record<string, unknown>;
   delete safeDraft.sourceFieldReview;
   return safeDraft as Omit<T, "sourceFieldReview">;
 }
+
+const draftWithoutSourceReviewSelect = {
+  id: true,
+  organizationId: true,
+  propertyId: true,
+  temporaryCode: true,
+  category: true,
+  floor: true,
+  layout: true,
+  description: true,
+  estimatedMinGuests: true,
+  estimatedMaxGuests: true,
+  maxAdults: true,
+  maxChildren: true,
+  maxOccupancy: true,
+  beds: true,
+  promotedRoomId: true,
+  promotedAt: true,
+  version: true,
+  archivedAt: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.HotelDraftAccommodationSelect;
 
 function candidateMapping(sourceValue: number | null, draftValue: number | null, stored: SourceCandidate | null, minimum = 1): DraftAccommodationSourceFieldMapping {
   if (stored) {
@@ -194,6 +229,7 @@ export class DraftAccommodationService extends HotelManagementService {
   private async getActiveDraft(scope: DraftScope, draftId: string, version: number) {
     const draft = await this.draftsDb.hotelDraftAccommodation.findFirst({
       where: { ...scope, id: draftId, archivedAt: null },
+      select: draftWithoutSourceReviewSelect,
     });
     if (!draft) throw new ApiError(404, "Draft accommodation not found");
     if (draft.promotedRoomId) throw new HotelManagementConflictError("Promoted drafts cannot be modified or archived");
@@ -201,11 +237,37 @@ export class DraftAccommodationService extends HotelManagementService {
     return draft;
   }
 
+  private async readSourceFieldReview(scope: DraftScope, draftId: string) {
+    if (!await this.sourceFieldReviewColumnExists()) return { available: false as const, value: null };
+    const draft = await this.draftsDb.hotelDraftAccommodation.findFirst({
+      where: { ...scope, id: draftId, archivedAt: null },
+      select: { sourceFieldReview: true },
+    });
+    return { available: true as const, value: draft?.sourceFieldReview ?? null };
+  }
+
+  private async sourceFieldReviewColumnExists() {
+    const rows = await this.draftsDb.$queryRaw<Array<{ exists: boolean }>>(Prisma.sql`
+      SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'HotelDraftAccommodation'
+          AND column_name = 'sourceFieldReview'
+      ) AS "exists"
+    `);
+    return rows[0]?.exists === true;
+  }
+
+  private requireSourceFieldReviewStorage(available: boolean): asserts available {
+    if (!available) throw new ApiError(503, "Draft source review storage is unavailable until pending Hotel migrations are applied", undefined, "HOTEL_DRAFT_SOURCE_REVIEW_MIGRATION_REQUIRED");
+  }
+
   async list(principal: HotelManagementPrincipal, scope: DraftScope) {
     await this.authorizeDraftProperty(principal, scope);
     const drafts = await this.draftsDb.hotelDraftAccommodation.findMany({
       where: { ...scope, archivedAt: null },
       orderBy: { temporaryCode: "asc" },
+      select: draftWithoutSourceReviewSelect,
     });
     // The internal state binds source confirmations to an import digest. It is
     // returned only through the sanitized source-review projection below.
@@ -218,8 +280,10 @@ export class DraftAccommodationService extends HotelManagementService {
    */
   async sourceReview(principal: HotelManagementPrincipal, scope: DraftScope): Promise<DraftAccommodationSourceReviewResponse> {
     await this.authorizeDraftProperty(principal, scope);
-    const [drafts, unitImports, tariffImports] = await Promise.all([
-      this.draftsDb.hotelDraftAccommodation.findMany({
+    const sourceFieldReviewAvailable = await this.sourceFieldReviewColumnExists();
+    let drafts: DraftSourceReviewRow[];
+    if (sourceFieldReviewAvailable) {
+      drafts = await this.draftsDb.hotelDraftAccommodation.findMany({
         where: scope,
         orderBy: { temporaryCode: "asc" },
         select: {
@@ -234,7 +298,25 @@ export class DraftAccommodationService extends HotelManagementService {
           promotedRoomId: true,
           sourceFieldReview: true,
         },
-      }),
+      }) as DraftSourceReviewRow[];
+    } else {
+      drafts = await this.draftsDb.hotelDraftAccommodation.findMany({
+        where: scope,
+        orderBy: { temporaryCode: "asc" },
+        select: {
+          id: true,
+          temporaryCode: true,
+          category: true,
+          floor: true,
+          maxAdults: true,
+          maxChildren: true,
+          version: true,
+          archivedAt: true,
+          promotedRoomId: true,
+        },
+      }) as DraftSourceReviewRow[];
+    }
+    const [unitImports, tariffImports] = await Promise.all([
       this.draftsDb.hotelDamoonPhysicalUnitImport.findMany({
         where: scope,
         orderBy: { sourceCode: "asc" },
@@ -308,8 +390,8 @@ export class DraftAccommodationService extends HotelManagementService {
           categoryMapping,
           floorMapping,
           sourceFieldMappings: {
-            maxAdults: candidateMapping(sourceFacts.capacityAsWritten.adults, sourceInteger(draft.maxAdults), matchingFieldReview?.fields.maxAdults ?? null),
-            maxChildren: candidateMapping(sourceFacts.capacityAsWritten.children, sourceInteger(draft.maxChildren), matchingFieldReview?.fields.maxChildren ?? null, 0),
+            maxAdults: this.sourceFieldReviewMapping(candidateMapping(sourceFacts.capacityAsWritten.adults, sourceInteger(draft.maxAdults), matchingFieldReview?.fields.maxAdults ?? null), sourceFieldReviewAvailable),
+            maxChildren: this.sourceFieldReviewMapping(candidateMapping(sourceFacts.capacityAsWritten.children, sourceInteger(draft.maxChildren), matchingFieldReview?.fields.maxChildren ?? null, 0), sourceFieldReviewAvailable),
             beds: "MANUAL_REVIEW_REQUIRED" as const,
             maxOccupancy: "NO_DETERMINISTIC_SOURCE" as const,
           },
@@ -347,6 +429,7 @@ export class DraftAccommodationService extends HotelManagementService {
     return {
       contractVersion: 1 as const,
       scope: { organizationId: scope.organizationId, propertyId: scope.propertyId },
+      sourceFieldReviewStorage: sourceFieldReviewAvailable ? "AVAILABLE" as const : "MIGRATION_REQUIRED" as const,
       counts: {
         sourceUnitRecords: sourceUnits.length,
         matchedDrafts: matchedUnits.length,
@@ -371,6 +454,10 @@ export class DraftAccommodationService extends HotelManagementService {
     };
   }
 
+  private sourceFieldReviewMapping(mapping: DraftAccommodationSourceFieldMapping, available: boolean): DraftAccommodationSourceFieldMapping {
+    return available ? mapping : { ...mapping, canPrefill: false, canConfirm: false };
+  }
+
   async prefillFromSource(
     principal: HotelManagementPrincipal,
     scope: DraftScope,
@@ -379,6 +466,8 @@ export class DraftAccommodationService extends HotelManagementService {
   ) {
     await this.authorizeDraftProperty(principal, scope);
     const draft = await this.getActiveDraft(scope, draftId, input.version);
+    const storedReview = await this.readSourceFieldReview(scope, draftId);
+    this.requireSourceFieldReviewStorage(storedReview.available);
     const source = await this.draftsDb.hotelDamoonPhysicalUnitImport.findFirst({
       where: { ...scope, sourceCode: draft.temporaryCode },
       select: { id: true, sourceDigest: true, sourceSnapshot: true, verificationState: true },
@@ -388,12 +477,12 @@ export class DraftAccommodationService extends HotelManagementService {
       throw new HotelManagementConflictError("Source identity must be reviewed before draft prefill");
     }
 
-    const previousState = parseSourceFieldReviewState(draft.sourceFieldReview);
+    const previousState = parseSourceFieldReviewState(storedReview.value);
     if (previousState) {
       if (previousState.sourceImportId !== source.id || previousState.sourceDigest !== source.sourceDigest) {
         throw new HotelManagementConflictError("Source import changed; reconcile the draft before applying candidates");
       }
-      return publicDraft(draft);
+    return publicDraft({ ...draft, sourceFieldReview: storedReview.value });
     }
 
     const { adults, children } = sourceCapacityCandidates(source.sourceSnapshot);
@@ -425,8 +514,9 @@ export class DraftAccommodationService extends HotelManagementService {
 
     return this.draftsDb.$transaction(async (tx) => {
       const changed = await tx.hotelDraftAccommodation.update({
-        where: { ...scope, id: draftId, version: input.version, archivedAt: null, promotedRoomId: null },
+        where: { ...scope, id: draftId, version: input.version, archivedAt: null },
         data: { ...data, version: { increment: 1 } },
+        select: draftWithoutSourceReviewSelect,
       }).catch((error: unknown) => this.rethrowVersionConflict(error));
       await tx.auditLog.create({ data: {
         action: "UPDATE",
@@ -450,7 +540,9 @@ export class DraftAccommodationService extends HotelManagementService {
   ) {
     await this.authorizeDraftProperty(principal, scope);
     const draft = await this.getActiveDraft(scope, draftId, input.version);
-    const state = parseSourceFieldReviewState(draft.sourceFieldReview);
+    const storedReview = await this.readSourceFieldReview(scope, draftId);
+    this.requireSourceFieldReviewStorage(storedReview.available);
+    const state = parseSourceFieldReviewState(storedReview.value);
     if (!state) throw new HotelManagementConflictError("Apply source candidates before confirming them");
     const source = await this.draftsDb.hotelDamoonPhysicalUnitImport.findFirst({
       where: { ...scope, id: state.sourceImportId, sourceCode: draft.temporaryCode },
@@ -475,8 +567,9 @@ export class DraftAccommodationService extends HotelManagementService {
 
     return this.draftsDb.$transaction(async (tx) => {
       const changed = await tx.hotelDraftAccommodation.update({
-        where: { ...scope, id: draftId, version: input.version, archivedAt: null, promotedRoomId: null },
+        where: { ...scope, id: draftId, version: input.version, archivedAt: null },
         data: { sourceFieldReview: sourceFieldReview as Prisma.InputJsonValue, version: { increment: 1 } },
+        select: draftWithoutSourceReviewSelect,
       }).catch((error: unknown) => this.rethrowVersionConflict(error));
       await tx.auditLog.create({ data: {
         action: "UPDATE",
@@ -499,6 +592,7 @@ export class DraftAccommodationService extends HotelManagementService {
     return this.draftsDb.$transaction(async (tx) => {
       const draft = await tx.hotelDraftAccommodation.create({
         data: { ...scope, ...fields, beds: beds ?? Prisma.DbNull },
+        select: draftWithoutSourceReviewSelect,
       });
       await tx.auditLog.create({ data: {
         action: "CREATE",
@@ -518,7 +612,9 @@ export class DraftAccommodationService extends HotelManagementService {
     const { version, beds, ...fields } = input;
     const draft = await this.getActiveDraft(scope, draftId, version);
     assertDraftAccommodationOccupancy({ ...draft, ...fields });
-    const sourceFieldReview = parseSourceFieldReviewState(draft.sourceFieldReview);
+    const sourceFieldReview = fields.maxAdults === undefined && fields.maxChildren === undefined
+      ? null
+      : parseSourceFieldReviewState((await this.readSourceFieldReview(scope, draftId)).value);
     const confirmedAt = new Date().toISOString();
     const managerProvidedSourceFields: string[] = [];
     if (sourceFieldReview) {
@@ -539,8 +635,9 @@ export class DraftAccommodationService extends HotelManagementService {
     };
     return this.draftsDb.$transaction(async (tx) => {
       const changed = await tx.hotelDraftAccommodation.update({
-        where: { ...scope, id: draftId, version, archivedAt: null, promotedRoomId: null },
+        where: { ...scope, id: draftId, version, archivedAt: null },
         data: { ...data, version: { increment: 1 } },
+        select: draftWithoutSourceReviewSelect,
       }).catch((error: unknown) => this.rethrowVersionConflict(error));
       await tx.auditLog.create({ data: {
         action: "UPDATE",
@@ -566,8 +663,9 @@ export class DraftAccommodationService extends HotelManagementService {
     await this.getActiveDraft(scope, draftId, version);
     return this.draftsDb.$transaction(async (tx) => {
       const archived = await tx.hotelDraftAccommodation.update({
-        where: { ...scope, id: draftId, version, archivedAt: null, promotedRoomId: null },
+        where: { ...scope, id: draftId, version, archivedAt: null },
         data: { archivedAt: new Date(), version: { increment: 1 } },
+        select: draftWithoutSourceReviewSelect,
       }).catch((error: unknown) => this.rethrowVersionConflict(error));
       await tx.auditLog.create({ data: {
         action: "UPDATE",
@@ -625,6 +723,7 @@ export class DraftAccommodationService extends HotelManagementService {
       if (marked.count !== 1) throw new HotelManagementConflictError("Draft version changed or was already promoted");
       const promotedDraft = await tx.hotelDraftAccommodation.findFirst({
         where: { id: draft.id, organizationId: scope.organizationId, propertyId: scope.propertyId },
+        select: draftWithoutSourceReviewSelect,
       });
       if (!promotedDraft) throw new HotelManagementConflictError("Draft accommodation changed during promotion");
       await tx.auditLog.create({ data: {
@@ -655,8 +754,9 @@ export class DraftAccommodationService extends HotelManagementService {
     data: Prisma.HotelDraftAccommodationUpdateInput,
   ) {
     return this.draftsDb.hotelDraftAccommodation.update({
-      where: { ...scope, id: draftId, version, archivedAt: null, promotedRoomId: null },
+      where: { ...scope, id: draftId, version, archivedAt: null },
       data: { ...data, version: { increment: 1 } },
+      select: draftWithoutSourceReviewSelect,
     }).catch((error: unknown) => this.rethrowVersionConflict(error));
   }
 }

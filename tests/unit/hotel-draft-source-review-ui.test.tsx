@@ -8,6 +8,7 @@ import { DraftSourceReviewPanel, HotelDraftAccommodations, sourceActionFailureSt
 const review: DraftAccommodationSourceReviewResponse = {
   contractVersion: 1,
   scope: { organizationId: "org-selected", propertyId: "property-selected" },
+  sourceFieldReviewStorage: "AVAILABLE",
   counts: { sourceUnitRecords: 1, matchedDrafts: 1, unmatchedDrafts: 1, sourceTariffs: 1 },
   exceptions: {
     categoryMappingConflicts: 0,

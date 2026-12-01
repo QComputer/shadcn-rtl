@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { ArrowLeft, ArrowRight, BedDouble, CalendarDays, CircleAlert, ClipboardList, Clock3, History, LoaderCircle, RefreshCw, UserRound } from "lucide-react";
 import { appFetch } from "@/lib/app-base-path";
-import type { CustomerHotelDashboardDTO } from "@/lib/hotel/domain/customer-hotel-dashboard";
+import type { CustomerHotelDashboardDTO, CustomerHotelDashboardRequestProperty } from "@/lib/hotel/domain/customer-hotel-dashboard";
 import { readableTextOnHexColor } from "@/lib/color-contrast";
 import { buttonVariants } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
@@ -45,13 +45,14 @@ const staySchema = z.object({
   checkedOutAt: stay.checkedOutAt ?? null,
 }));
 
-const dashboardSchema = z.object({
+const dashboardSchema: z.ZodType<CustomerHotelDashboardDTO> = z.object({
   asOf: z.string().datetime(), organizationId: z.string().min(1), requests: z.array(requestSchema), stays: z.array(staySchema),
-  limited: z.object({ requests: z.boolean(), stays: z.boolean() }), requestProperties: z.array(requestPropertySchema).optional(),
+  requestProperties: z.array(requestPropertySchema),
+  limited: z.object({ requests: z.boolean(), stays: z.boolean(), requestProperties: z.boolean() }),
 });
 
-type RequestProperty = z.infer<typeof requestPropertySchema>;
-type DashboardData = CustomerHotelDashboardDTO & { requestProperties?: RequestProperty[] };
+type RequestProperty = CustomerHotelDashboardRequestProperty;
+type DashboardData = CustomerHotelDashboardDTO;
 type RequestItem = DashboardData["requests"][number];
 type StayItem = DashboardData["stays"][number];
 type LoadState = "loading" | "ready" | "unavailable" | "error";

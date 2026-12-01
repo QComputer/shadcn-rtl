@@ -706,7 +706,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.ok(operationsAmenities.data?.roomTypes.find((roomType) => roomType.id === persistedUiType.id)?.amenities.some((amenity) => amenity.id === persistedAmenity.id && amenity.label === uiAmenityLabel), "authorized operations reload includes the scoped amenity assignment");
 
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "Accommodation Unit Types" }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
   await page.getByRole("heading", { name: uiName, exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const persistedAfterReload = await db.hotelRoomType.findFirst({ where: { id: persistedUiType.id, organizationId: orgAId, propertyId: propertyAId } });
   assert.ok(persistedAfterReload, "UI-created room type must survive a full browser reload");
@@ -716,7 +716,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   stage = "browser-unified-unit-create-draft-edit-and-finalize";
   const unitsPath = `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/units`;
   await page.goto(`${baseUrl}${unitsPath}`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "Accommodation Units" }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("heading", { name: "Accommodation Units", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
 
   const directUnitCode = `${suffix.slice(0, 5)}-ui-direct`;
   const directUnitPanel = page.locator("details").filter({ hasText: "Add physical unit" }).first();

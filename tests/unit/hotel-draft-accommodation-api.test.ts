@@ -2,11 +2,49 @@ import assert from "node:assert/strict";
 import { before, beforeEach, mock, test } from "node:test";
 import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
+import { deriveAccommodationReviewState } from "../../lib/hotel/management/accommodation-review";
 
 const input = { temporaryCode: "A-01", category: "suite" };
 const params = { id: "org-a", propertyId: "property-a", draftId: "draft-a" };
 const scope = { organizationId: params.id, propertyId: params.propertyId };
 const admin = { user: { id: "user-a", role: "ADMIN", organizationId: params.id } };
+
+test("accommodation source review ignores missing max-occupancy evidence but preserves explicit source facts", () => {
+  const base = {
+    sourceRecordExists: true,
+    sourceDigestMatches: true,
+    sourceDigest: "digest-1",
+    sourceVerificationState: "SOURCE_REVIEWED",
+    sourceSnapshot: {},
+    sourceFieldReview: {},
+    roomTypeId: "type-1",
+    draft: { category: "Suite", floor: null, description: null, maxAdults: null, maxChildren: null, maxOccupancy: null },
+    roomType: { id: "type-1", maxAdults: 2, maxChildren: 0, maxOccupancy: 2 },
+  } as const;
+
+  const missingOccupancyEvidence = deriveAccommodationReviewState(base);
+  assert.deepEqual(missingOccupancyEvidence.requiredFields, ["unitType"]);
+  assert.deepEqual(missingOccupancyEvidence.pendingFields, ["unitType"]);
+
+  const explicitZeroExtraPersons = deriveAccommodationReviewState({
+    ...base,
+    sourceSnapshot: { capacity_as_written: { extra_persons: 0 } },
+  });
+  assert.deepEqual(explicitZeroExtraPersons.requiredFields, ["unitType", "maxOccupancy"]);
+
+  const explicitSourceNote = deriveAccommodationReviewState({
+    ...base,
+    sourceSnapshot: { capacity_as_written: { note: "occupancy is not listed" } },
+  });
+  assert.deepEqual(explicitSourceNote.requiredFields, ["unitType", "maxOccupancy"]);
+
+  const reviewedTypeOnly = deriveAccommodationReviewState({
+    ...base,
+    sourceFieldReview: { accommodationReview: { sourceDigest: "digest-1", roomTypeId: "type-1", confirmedFields: ["unitType"] } },
+  });
+  assert.equal(reviewedTypeOnly.reviewState, "RESOLVED");
+  assert.deepEqual(reviewedTypeOnly.confirmedFields, ["unitType"]);
+});
 
 type Draft = Record<string, unknown> & {
   id: string;

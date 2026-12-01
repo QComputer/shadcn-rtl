@@ -71,7 +71,11 @@ export function deriveAccommodationReviewState(input: {
     const typeValue = input.roomType?.[field];
     if (managerConfirmed && draftValue !== null && draftValue === typeValue && (sourceValue === null || sourceValue === draftValue)) confirmed.add(field);
   }
-  if (input.draft.maxOccupancy !== null || capacity.extra_persons !== null || (typeof capacity.note === "string" && capacity.note.trim().length > 0)) {
+  if (
+    input.draft.maxOccupancy !== null ||
+    (capacity.extra_persons !== null && capacity.extra_persons !== undefined) ||
+    (typeof capacity.note === "string" && capacity.note.trim().length > 0)
+  ) {
     needs.add("maxOccupancy");
     if (validSavedReview && savedFields.includes("maxOccupancy") && input.draft.maxOccupancy === input.roomType?.maxOccupancy) confirmed.add("maxOccupancy");
   }

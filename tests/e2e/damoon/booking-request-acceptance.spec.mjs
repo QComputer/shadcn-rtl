@@ -62,7 +62,7 @@ function newContext(browser) {
 async function loginManager(browser) {
   const context = await newContext(browser);
   const page = await context.newPage();
-  const callbackPath = `/fa/dashboard/hotel-operations/${organizationId}/${propertyId}`;
+  const callbackPath = `/fa/dashboard/hotel-operations/${organizationId}/${propertyId}/guest-requests`;
   const callbackUrl = `${appOrigin}${callbackPath}`;
   await page.goto(`${appOrigin}/fa/login?callbackUrl=${encodeURIComponent(callbackUrl)}`);
   await page.locator("#username").fill(managerUsername);
@@ -878,7 +878,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
       expect(oldestRows).toHaveLength(51);
       expect(new Set(oldestRows.map(row => row.id)).size).toBe(51);
       expect(oldestRows.map(row => `${row.createdAt}:${row.id}`)).toEqual([...oldestRows.map(row => `${row.createdAt}:${row.id}`)].sort());
-      await managerPage.goto(`${appOrigin}/en/dashboard/hotel-operations/${organizationId}/${propertyId}`);
+      await managerPage.goto(`${appOrigin}/en/dashboard/hotel-operations/${organizationId}/${propertyId}/guest-requests`);
       await managerPage.locator('#hotel-request-search').fill(name);
       await managerPage.getByRole('button', { name: 'Search', exact: true }).click();
       const inboxSection = managerPage.locator('section[aria-labelledby="hotel-stay-requests-title"]');
@@ -1005,7 +1005,7 @@ test('inventory-free request reaches reception and tracks without creating a boo
     const entry = (await inbox.json()).requests.find(r => r.guestName === guestName);
     expect(entry?.preferredCategory).toBe('studio-suite');
     for (const [locale, category] of [['fa', 'سوئیت استودیو'], ['en', 'Studio Suite'], ['ar', 'جناح استوديو']]) {
-      await manager.page.goto(`${appOrigin}/${locale}/dashboard/hotel-operations/${organizationId}/${propertyId}`);
+      await manager.page.goto(`${appOrigin}/${locale}/dashboard/hotel-operations/${organizationId}/${propertyId}/guest-requests`);
       const card = manager.page.locator('section[aria-labelledby="hotel-stay-requests-title"] article').filter({ hasText: guestName });
       await expect(card).toBeVisible();
       await expect(card).toContainText(category);
@@ -1057,7 +1057,7 @@ test('inventory-free request reaches reception and tracks without creating a boo
       const persistedConflict = await db.hotelGuestBookingRequest.findUniqueOrThrow({ where: { id: entry.id }, select: { managerMessage: true } });
       expect(persistedConflict.managerMessage).toBe(`other staff ${locale}`);
     }
-    await manager.page.goto(`${appOrigin}/ar/dashboard/hotel-operations/${organizationId}/${propertyId}`);
+    await manager.page.goto(`${appOrigin}/ar/dashboard/hotel-operations/${organizationId}/${propertyId}/guest-requests`);
     const card = manager.page.locator('section[aria-labelledby="hotel-stay-requests-title"] article').filter({ hasText: guestName });
     const search = manager.page.locator('#hotel-request-search');
     await search.fill(guestName);

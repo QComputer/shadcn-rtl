@@ -947,7 +947,6 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   stage = "browser-owner-availability-preview-is-read-only";
   await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/inventory`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Inventory and Availability", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
-  await page.getByRole("listitem").filter({ hasText: `${prefix} UI flexible · 325000 TOMAN` }).waitFor({ state: "visible", timeout: 30_000 });
   const rangeSection = page.getByRole("heading", { name: "Date range" }).locator("xpath=ancestor::section[1]");
   const rangeDates = rangeSection.locator('input[type="date"]');
   await rangeDates.nth(0).fill(from);

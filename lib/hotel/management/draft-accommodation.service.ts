@@ -794,11 +794,16 @@ export class DraftAccommodationService extends HotelManagementService {
         fields: jsonRecord(previousReview.fields),
         accommodationReview: { sourceDigest: source.sourceDigest, roomTypeId: type.id, confirmedFields, confirmedAt: new Date().toISOString(), confirmedBy: principal.userId },
       } as Prisma.InputJsonValue;
-      const changed = await tx.hotelDraftAccommodation.update({
+      const updated = await tx.hotelDraftAccommodation.updateMany({
         where: { ...scope, id: draftId, version: input.expectedVersion, archivedAt: null, promotedRoomId: null },
         data: { roomTypeId: type.id, sourceFieldReview, version: { increment: 1 } },
+      });
+      if (updated.count !== 1) throw new HotelManagementConflictError("Draft version changed or is no longer reviewable");
+      const changed = await tx.hotelDraftAccommodation.findFirst({
+        where: { ...scope, id: draftId },
         select: draftWithoutSourceReviewSelect,
-      }).catch((error: unknown) => this.rethrowVersionConflict(error));
+      });
+      if (!changed) throw new HotelManagementConflictError("Draft accommodation changed during review");
       const reviewState = deriveAccommodationReviewState({
         sourceRecordExists: true, sourceDigestMatches: true, sourceDigest: source.sourceDigest,
         sourceVerificationState: source.verificationState, sourceSnapshot: source.sourceSnapshot, sourceFieldReview,

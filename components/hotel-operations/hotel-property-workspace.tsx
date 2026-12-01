@@ -23,6 +23,10 @@ const copy = {
     requestSettings: "تنظیم درخواست مهمان",
     drafts: "پیش‌نویس واحدها",
     rooms: "اتاق‌ها، نرخ‌ها و موجودی",
+    accommodationTypes: "انواع واحدهای اقامتی",
+    accommodationUnits: "واحدهای اقامتی",
+    accommodationRates: "نرخ‌ها و تعرفه‌ها",
+    accommodationInventory: "موجودی و دسترس‌پذیری",
     reservations: "مرکز رزروها",
     websiteRequests: "درخواست‌های مهمان",
     training: "دمو",
@@ -40,6 +44,10 @@ const copy = {
     requestSettings: "Guest request settings",
     drafts: "Accommodation drafts",
     rooms: "Rooms, rates & inventory",
+    accommodationTypes: "Accommodation Unit Types",
+    accommodationUnits: "Accommodation Units",
+    accommodationRates: "Rates and Tariffs",
+    accommodationInventory: "Inventory and Availability",
     reservations: "Reservation center",
     websiteRequests: "Guest requests",
     training: "Demo",
@@ -57,6 +65,10 @@ const copy = {
     requestSettings: "إعدادات طلبات الضيوف",
     drafts: "مسودات الإقامة",
     rooms: "الغرف والأسعار والمخزون",
+    accommodationTypes: "أنواع وحدات الإقامة",
+    accommodationUnits: "وحدات الإقامة",
+    accommodationRates: "الأسعار والتعرفة",
+    accommodationInventory: "المخزون والتوافر",
     reservations: "مركز الحجوزات",
     websiteRequests: "طلبات الضيوف",
     training: "تجريبي",
@@ -72,6 +84,7 @@ export function HotelPropertyWorkspaceHeader({
   property,
   properties,
   section,
+  accommodationSection,
   effectiveRole,
 }: {
   locale: string;
@@ -79,6 +92,7 @@ export function HotelPropertyWorkspaceHeader({
   property: HotelWorkspaceProperty;
   properties: readonly HotelWorkspaceProperty[];
   section: HotelWorkspaceSection;
+  accommodationSection?: Extract<HotelWorkspaceSection, "accommodationTypes" | "accommodationUnits" | "accommodationRates" | "accommodationInventory">;
   effectiveRole: "ADMIN" | "MANAGER" | "STAFF" | "SUPER_ADMIN";
 }) {
   const language = locale === "en" || locale === "ar" ? locale : "fa";
@@ -149,6 +163,15 @@ export function HotelPropertyWorkspaceHeader({
           </Link>;
         })}
       </nav>}
+
+      {accommodationSection ? <nav aria-label={language === "fa" ? "بخش‌های مدیریت اقامتگاه" : language === "ar" ? "أقسام إدارة الإقامة" : "Accommodation management sections"} className="flex max-w-full gap-2 overflow-x-auto pb-1">
+        {(["accommodationTypes", "accommodationUnits", "accommodationRates", "accommodationInventory"] as const).map((item) => <Link
+          key={item}
+          href={hotelWorkspaceSectionHref(locale, organization.id, property.id, item)}
+          aria-current={item === accommodationSection ? "page" : undefined}
+          className={`inline-flex min-h-11 shrink-0 items-center rounded-md border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${item === accommodationSection ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"}`}
+        >{text[item]}</Link>)}
+      </nav> : null}
 
       {currentProperty.environment === "TRAINING" && <p className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="status">
         <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />

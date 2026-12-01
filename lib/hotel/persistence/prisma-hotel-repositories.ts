@@ -212,7 +212,7 @@ export class PrismaHotelRepositories
     });
     if (!storedHold || storedHold.status !== "ACTIVE" || storedHold.expiresAt <= new Date()) return null;
     const propertyRow = await this.client.hotelProperty.findFirst({ where: { organizationId: input.scope.organizationId, slug: input.propertySlug, isActive: true, deletedAt: null } });
-    const roomRow = propertyRow ? await this.client.hotelRoomType.findFirst({ where: { organizationId: input.scope.organizationId, propertyId: propertyRow.id, slug: input.roomTypeSlug, isActive: true, deletedAt: null } }) : null;
+    const roomRow = propertyRow ? await this.client.hotelRoomType.findFirst({ where: { organizationId: input.scope.organizationId, propertyId: propertyRow.id, slug: input.roomTypeSlug, isActive: true, deletedAt: null }, select: { id: true } }) : null;
     const planRow = propertyRow ? await this.client.hotelRatePlan.findFirst({ where: { organizationId: input.scope.organizationId, propertyId: propertyRow.id, code: input.ratePlanCode, isActive: true }, include: { cancellationPolicy: true } }) : null;
     if (!propertyRow || !roomRow || !planRow) return null;
     const [propertyRev, roomRev, planRev, policyRev] = await Promise.all([
@@ -305,19 +305,34 @@ export class PrismaHotelRepositories
 
   async listRoomTypes(scope: TenantScope, propertyId: string): Promise<readonly RoomType[]> {
     if (!(await this.ownedProperty(this.client, scope, propertyId))) return [];
-    const rows = await this.client.hotelRoomType.findMany({ where: { organizationId: scope.organizationId, propertyId, isActive: true, deletedAt: null }, include: { amenities: { include: { amenity: true } }, }, orderBy: { sortOrder: "asc" } });
+    const rows = await this.client.hotelRoomType.findMany({
+      where: { organizationId: scope.organizationId, propertyId, isActive: true, deletedAt: null },
+      select: {
+        id: true, propertyId: true, slug: true, name: true, description: true, maxAdults: true, maxChildren: true,
+        maxOccupancy: true, beds: true, sizeSqm: true, totalAllotment: true, isActive: true,
+        amenities: { select: { amenity: { select: { key: true, label: true, description: true } } } },
+      },
+      orderBy: { sortOrder: "asc" },
+    });
     return rows.map(roomType);
   }
 
   async findRoomTypeBySlug(scope: TenantScope, propertyId: string, slug: string): Promise<RoomType | null> {
     if (!(await this.ownedProperty(this.client, scope, propertyId))) return null;
-    const row = await this.client.hotelRoomType.findFirst({ where: { organizationId: scope.organizationId, propertyId, slug, isActive: true, deletedAt: null }, include: { amenities: { include: { amenity: true } } } });
+    const row = await this.client.hotelRoomType.findFirst({
+      where: { organizationId: scope.organizationId, propertyId, slug, isActive: true, deletedAt: null },
+      select: {
+        id: true, propertyId: true, slug: true, name: true, description: true, maxAdults: true, maxChildren: true,
+        maxOccupancy: true, beds: true, sizeSqm: true, totalAllotment: true, isActive: true,
+        amenities: { select: { amenity: { select: { key: true, label: true, description: true } } } },
+      },
+    });
     return row ? roomType(row) : null;
   }
 
   async listPhysicalRooms(scope: TenantScope, propertyId: string): Promise<readonly PhysicalRoom[]> {
     if (!(await this.ownedProperty(this.client, scope, propertyId))) return [];
-    const rows = await this.client.hotelRoom.findMany({ where: { organizationId: scope.organizationId, propertyId, isActive: true, deletedAt: null } });
+    const rows = await this.client.hotelRoom.findMany({ where: { organizationId: scope.organizationId, propertyId, isActive: true, deletedAt: null }, select: { id: true, propertyId: true, roomTypeId: true, code: true, floor: true, isActive: true, isOutOfService: true } });
     return rows.map((row) => ({ id: row.id, propertyId: row.propertyId, roomTypeId: row.roomTypeId, code: row.code, ...(row.floor ? { floor: row.floor } : {}), isActive: row.isActive, isOutOfService: row.isOutOfService }));
   }
 
@@ -376,7 +391,7 @@ export class PrismaHotelRepositories
       return await this.transact(async (tx) => {
         if (!(await this.ownedProperty(tx, input.scope, input.propertyId))) return { isClaimed: false as const, reason: "TENANT_MISMATCH" as const, failedDates: [...input.nights] };
       const lockedRoomType = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${input.roomTypeId} AND "propertyId"=${input.propertyId} AND "organizationId"=${input.scope.organizationId} AND "isActive"=true AND "deletedAt" IS NULL FOR UPDATE`);
-      const roomType = lockedRoomType.length ? await tx.hotelRoomType.findFirst({ where: { id: input.roomTypeId, propertyId: input.propertyId, organizationId: input.scope.organizationId } }) : null;
+      const roomType = lockedRoomType.length ? await tx.hotelRoomType.findFirst({ where: { id: input.roomTypeId, propertyId: input.propertyId, organizationId: input.scope.organizationId }, select: { id: true, propertyId: true, slug: true, name: true, description: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, sizeSqm: true, totalAllotment: true, isActive: true } }) : null;
         if (!roomType) return { isClaimed: false as const, reason: "TENANT_MISMATCH" as const, failedDates: [...input.nights] };
         const dates = [...input.nights].sort();
         const rows = await tx.$queryRaw<any[]>(Prisma.sql`SELECT "id", "date", "allotment", "booked", "held", "outOfService", "closedToArrival", "closedToDeparture" FROM "HotelInventory" WHERE "organizationId" = ${input.scope.organizationId} AND "propertyId" = ${input.propertyId} AND "roomTypeId" = ${input.roomTypeId} AND "date" IN (${Prisma.join(dates.map(dateValue))}) ORDER BY "date" FOR UPDATE`);

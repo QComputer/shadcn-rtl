@@ -20,7 +20,11 @@ function fixture(options: { reviewedDraft?: boolean; activeHold?: boolean; activ
     maxChildren: 0,
     maxOccupancy: 2,
     beds: [{ kind: "queen", count: 1 }],
+    sizeSqm: null,
     category: "Double",
+    name: "Double room",
+    description: null,
+    localizedContent: null,
     isActive: true,
     deletedAt: null,
   };
@@ -79,4 +83,20 @@ test("unit type presentation changes remain available, but active reservations a
     );
     assert.equal(updates.length, 0);
   }
+});
+
+test("unchanged protected type facts do not block a presentation-only edit", async () => {
+  const { service, updates } = fixture({ reviewedDraft: true, activeHold: true, activeReservation: true });
+  await service.updateRoomType(principal, scope, typeId, {
+    expectedVersion: 3,
+    name: "Renamed double room",
+    category: "Double",
+    maxAdults: 2,
+    maxChildren: 0,
+    maxOccupancy: 2,
+    beds: [{ kind: "queen", count: 1 }],
+    sizeSqm: null,
+  });
+  assert.equal(updates.length, 1);
+  assert.deepEqual(updates[0], { name: "Renamed double room", version: { increment: 1 } });
 });

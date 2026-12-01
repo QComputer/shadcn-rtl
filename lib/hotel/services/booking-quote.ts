@@ -19,7 +19,10 @@ const organizationId = property.organizationId; const propertyId = property.id;
         const count = (date(command.checkOut).getTime() - date(command.checkIn).getTime()) / 86_400_000;
         if (!Number.isInteger(count) || count < 1 || count > 31) fail("Stay must be 1 to 31 nights", 422);
         await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${command.roomTypeId} AND "organizationId"=${organizationId} AND "propertyId"=${propertyId} AND "isActive"=true AND "deletedAt" IS NULL FOR SHARE`);
-        const room = await tx.hotelRoomType.findFirst({ where: { id: command.roomTypeId, organizationId, propertyId, isActive: true, deletedAt: null } });
+        const room = await tx.hotelRoomType.findFirst({
+          where: { id: command.roomTypeId, organizationId, propertyId, isActive: true, deletedAt: null },
+          select: { id: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, totalAllotment: true },
+        });
         const plan = await tx.hotelRatePlan.findFirst({ where: { id: command.ratePlanId, organizationId, propertyId, roomTypeId: command.roomTypeId, isActive: true }, include: { nightlyRates: true, cancellationPolicy: true } });
         if (!room || !plan || plan.currency !== property.currency || plan.currency !== "TOMAN") fail("Room, rate plan or currency not available", 422);
         if (!Array.isArray(room!.beds) || !room!.beds.length || room!.beds.some(bed => !bed || typeof bed !== "object" ||

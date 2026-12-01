@@ -997,8 +997,12 @@ test("manager overview presents scoped setup readiness separately from booking a
     await expect(readinessPanel).toContainText("این اطلاعات تکمیل تنظیمات را نشان می‌دهد و به‌تنهایی به معنی امکان رزرو، فروش یا پرداخت نیست.");
     await expect(readinessPanel).toContainText("۰");
     const draftsLink = readinessPanel.getByRole("link", { name: "بازبینی پیش‌نویس واحدها", exact: true });
+    await expect(draftsLink).toHaveAttribute("href", new RegExp(`/hotel-operations/${organizationId}/${propertyId}/accommodations/units$`));
+    await expect(readinessPanel.getByRole("link", { name: "مدیریت واحدهای اقامتی", exact: true })).toHaveAttribute("href", new RegExp(`/hotel-operations/${organizationId}/${propertyId}/accommodations/units$`));
+    await expect(readinessPanel.getByRole("link", { name: "مدیریت نرخ‌ها و تعرفه‌ها", exact: true })).toHaveAttribute("href", new RegExp(`/hotel-operations/${organizationId}/${propertyId}/accommodations/rates$`));
+    await expect(readinessPanel.getByRole("link", { name: "مدیریت انواع واحدهای اقامتی", exact: true })).toHaveAttribute("href", new RegExp(`/hotel-operations/${organizationId}/${propertyId}/accommodations/types$`));
     await draftsLink.click();
-    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${propertyId}/accommodation-drafts$`));
+    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${propertyId}/accommodations/units$`));
   } finally {
     await context.close();
   }
@@ -1309,6 +1313,7 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
 
     const selectorResponse = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/organizations/${encodeURIComponent(organizationId)}/hotels/dashboard-properties`);
     await page.goto(`${appOrigin}/fa/dashboard/hotel-operations/${organizationId}/${propertyId}/accommodation-drafts`, { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${propertyId}/accommodations/units$`));
     const selector = await (await selectorResponse).json();
     expect(selector.scope.organization.id).toBe(organizationId);
     expect(selector.scope.properties).toHaveLength(2);
@@ -1335,7 +1340,7 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     const propertyTabs = page.getByRole("navigation", { name: "انتخاب ملک", exact: true });
     await expect(propertyTabs.getByRole("link", { name: "دمو", exact: true })).toBeVisible();
     await expect(propertyTabs.getByRole("link", { name: operationsProperty.name, exact: true })).toBeVisible();
-    await expect(propertyTabs.getByRole("link", { name: "دمو", exact: true })).toHaveAttribute("href", new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodation-drafts$`));
+    await expect(propertyTabs.getByRole("link", { name: "دمو", exact: true })).toHaveAttribute("href", new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodations/units$`));
 
     const breadcrumb = page.getByRole("navigation", { name: "مسیر صفحه", exact: true });
     await expect(breadcrumb).toContainText(selector.scope.organization.name);
@@ -1343,13 +1348,16 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     await expect(breadcrumb).not.toContainText(organizationId);
     await expect(breadcrumb).not.toContainText(propertyId);
 
-    const section = page.locator("#hotel-draft-accommodations");
-    const toggle = section.getByRole("button", { name: "بررسی اطلاعات منبع واردشده", exact: true });
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const disclosure = page.locator("details").filter({ has: page.getByText("اطلاعات منبع و بازبینی پیش‌نویس‌ها", { exact: true }) });
+    await expect(disclosure).toBeVisible();
+    expect(await disclosure.evaluate((node) => node.open)).toBe(false);
     expect(sourceReads).toHaveLength(0);
     const reviewResponse = page.waitForResponse((response) => new URL(response.url()).pathname === sourceReviewPath && response.request().method() === "GET");
-    await toggle.click();
+    await disclosure.locator("summary").click();
     expect((await reviewResponse).status()).toBe(200);
+    const sourceReadsAfterDisclosure = sourceReads.length;
+    expect(sourceReadsAfterDisclosure).toBeGreaterThan(0);
+    const section = page.locator("#hotel-draft-accommodations");
     const panel = section.locator("#hotel-draft-source-review");
     await expect(panel).toContainText("اتاق دوتخته");
     await expect(panel).toContainText("12,500,000");
@@ -1359,7 +1367,7 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     await panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true }).click();
     await expect.poll(() => sourceWrites.length).toBe(1);
     expect(sourceWrites[0]).toEqual({ path: `${sourceDraftPath}/source-prefill`, body: { version: 1 } });
-    await expect.poll(() => sourceReads.length).toBe(2);
+    await expect.poll(() => sourceReads.length).toBeGreaterThan(sourceReadsAfterDisclosure);
     await expect(panel).toContainText("پیش‌نویس و بررسی منبع در حال تازه‌سازی است");
     await expect(panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true }).click();
@@ -1374,8 +1382,16 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     await expect(panel).toContainText("این نامزد منبع به‌عنوان تأیید مدیر ثبت شد");
 
     await propertyTabs.getByRole("link", { name: "دمو", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodation-drafts$`));
+    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodations/units$`));
     await expect(page.getByRole("navigation", { name: "انتخاب ملک", exact: true }).getByRole("link", { name: "دمو", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText("این فضای آموزشی از عملیات واقعی هتل جداست.", { exact: true })).toBeVisible();
+
+    await page.goto(`${appOrigin}/fa/dashboard/hotel-operations/${organizationId}/${trainingProperty.id}/rooms`, { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodations/units$`));
+    await expect(page.getByText("این فضای آموزشی از عملیات واقعی هتل جداست.", { exact: true })).toBeVisible();
+
+    await page.goto(`${appOrigin}/fa/dashboard/hotel-operations/${organizationId}/${trainingProperty.id}/accommodation-drafts`, { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodations/units$`));
     await expect(page.getByText("این فضای آموزشی از عملیات واقعی هتل جداست.", { exact: true })).toBeVisible();
 
     await sidebar.getByRole("link", { name: "مرکز رزروها", exact: true }).click();

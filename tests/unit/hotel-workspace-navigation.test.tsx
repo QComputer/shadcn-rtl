@@ -25,12 +25,12 @@ test("Hotel workspace shortcuts are localized and stay within the authorized pro
       "hotel-daily-operations",
       "hotel-stay-requests",
       "hotel-request-reception",
-      "hotel-draft-accommodations",
-      "hotel-operational-workspace",
     ]) {
       assert.ok(html.includes(`href="#${target}"`), `${entry.locale} exposes ${target}`);
     }
     assert.ok(html.includes("/org%20%2F%20selected/property%3Fselected/reservations"));
+    assert.ok(html.includes(`/org%20%2F%20selected/property%3Fselected/accommodations/units`));
+    assert.ok(html.includes(`/org%20%2F%20selected/property%3Fselected/accommodations/types`));
   }
 });
 

@@ -21,8 +21,8 @@ const SECTION_ROUTES: Record<HotelWorkspaceSection, { root: "hotel-operations" |
   today: { root: "hotel-operations", suffix: "/today" },
   guestRequests: { root: "hotel-operations", suffix: "/guest-requests" },
   requestSettings: { root: "hotel-operations", suffix: "/request-settings" },
-  drafts: { root: "hotel-operations", suffix: "/accommodation-drafts" },
-  rooms: { root: "hotel-operations", suffix: "/rooms" },
+  drafts: { root: "hotel-operations", suffix: "/accommodations/units" },
+  rooms: { root: "hotel-operations", suffix: "/accommodations/units" },
   accommodationTypes: { root: "hotel-operations", suffix: "/accommodations/types" },
   accommodationUnits: { root: "hotel-operations", suffix: "/accommodations/units" },
   accommodationRates: { root: "hotel-operations", suffix: "/accommodations/rates" },
@@ -77,8 +77,8 @@ export function isHotelWorkspaceSidebarItemActive(pathname: string | null, local
     return (scope.root === "hotel-operations" && suffix === "/guest-requests")
       || (scope.root === "hotel-website" && suffix === "/requests");
   }
-  if (key === "hotelRooms") return scope.root === "hotel-operations" && (suffix === "/rooms" || suffix === "/accommodations/types");
-  if (key === "hotelDrafts") return scope.root === "hotel-operations" && (suffix === "/accommodation-drafts" || suffix === "/accommodations/units");
+  if (key === "hotelRooms") return scope.root === "hotel-operations" && suffix === "/accommodations/types";
+  if (key === "hotelDrafts") return scope.root === "hotel-operations" && suffix === "/accommodations/units";
   if (key === "hotelOperations") return scope.root === route.root && suffix === "";
   if (key === "hotelWebsite") return scope.root === route.root && (suffix === "" || suffix.startsWith("/preview/"));
   return scope.root === route.root && suffix === route.suffix;

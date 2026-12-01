@@ -68,6 +68,7 @@ let browserStopped = true;
 let fixtureCleanupPassed = false;
 let serverStopped = true;
 let stage = "module-load";
+let cleanupFailureAt: string | null = null;
 
 const resultPath = join(process.cwd(), ".tmp", "hotel-operations-p0", "hotel-operations-http.result.json");
 process.on("exit", () => {
@@ -84,6 +85,7 @@ process.on("exit", () => {
       server: { port: Number(port), stopped: serverStopped },
       browser: { channel: "chrome", status: browserPassed ? "PASSED" : "FAILED", stopped: browserStopped },
       cleanup: fixtureCleanupPassed && serverStopped && browserStopped ? "PASSED" : "FAILED",
+      cleanupFailureAt,
     }, null, 2)}\n`, "utf8");
   } catch {
     process.exitCode = 1;
@@ -287,11 +289,13 @@ before(async () => {
 
 after(async () => {
   let cleanupError = false;
+  let cleanupStep = "browser-close";
   try {
     if (browser) {
       try { await browser.close(); browserStopped = true; }
       catch { cleanupError = true; browserStopped = false; }
     }
+    cleanupStep = "server-shutdown";
     if (server && server.exitCode === null) {
       const serverExit = once(server, "exit").then(() => true);
       server.kill();
@@ -304,6 +308,7 @@ after(async () => {
     }
     serverStopped = !server || server.exitCode !== null || server.signalCode !== null;
     if (ownedOrgIds.length) {
+      cleanupStep = "hotel-transactional-records";
       await db.hotelReservation.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelBookingHold.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelStayQuote.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
@@ -316,21 +321,33 @@ after(async () => {
       await db.hotelRoomMaintenanceBlock.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelRoom.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelReceptionWaitlist.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      cleanupStep = "unified-accommodation-records";
+      await db.hotelDraftAccommodation.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelDamoonPhysicalUnitImport.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelRoomTypeAmenity.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelAmenity.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelRoomType.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelProperty.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.organizationMember.deleteMany({ where: { organizationId: { in: ownedOrgIds }, userId: { in: [userId, managerUserId, staffUserId] } } });
       await db.organizationDomain.deleteMany({ where: { organizationId: { in: ownedDomainOrgIds } } });
       await db.organizationCapability.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.auditLog.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      cleanupStep = "organization-and-user-removal";
       await db.organization.deleteMany({ where: { id: { in: ownedOrgIds } } });
       if (userId) await db.user.deleteMany({ where: { id: userId } });
       if (platformUserId) await db.user.deleteMany({ where: { id: platformUserId } });
       if (managerUserId) await db.user.deleteMany({ where: { id: managerUserId } });
       if (staffUserId) await db.user.deleteMany({ where: { id: staffUserId } });
+      cleanupStep = "cleanup-verification";
       assert.equal(await db.organization.count({ where: { id: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelInventory.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelReservation.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelBookingHold.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelDraftAccommodation.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelDamoonPhysicalUnitImport.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelRoomTypeAmenity.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelAmenity.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelRoomType.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelProperty.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       if (userId) assert.equal(await db.user.count({ where: { id: userId } }), 0);
       if (platformUserId) assert.equal(await db.user.count({ where: { id: platformUserId } }), 0);
@@ -340,10 +357,12 @@ after(async () => {
     fixtureCleanupPassed = true;
   } catch {
     cleanupError = true;
+    cleanupFailureAt = cleanupStep;
   } finally {
     await db.$disconnect();
     console.log("HOTEL_OPERATIONS_HTTP_SERVER_OUTPUT_SUPPRESSED");
     console.log(`HOTEL_OPERATIONS_HTTP_CLEANUP=${fixtureCleanupPassed && serverStopped ? "PASSED" : "FAILED"}`);
+    if (cleanupFailureAt) console.log(`HOTEL_OPERATIONS_HTTP_CLEANUP_FAILURE_AT=${cleanupFailureAt}`);
   }
   if (cleanupError || !fixtureCleanupPassed || !serverStopped) throw new Error("Hotel operations HTTP fixture cleanup failed");
 });
@@ -647,7 +666,14 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { timeout: 30_000 });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal(await page.getByRole("link", { name: "Open guest request page" }).getAttribute("href"), `/en/hotel/${orgAId}/${propertyAId}`, "ordinary operational property keeps its existing guest link");
-  const accommodationTypesLink = page.getByRole("link", { name: "Accommodation Unit Types" });
+  const uiAmenityKey = `ui-amenity-${suffix.slice(0, 8)}`;
+  const uiAmenityLabel = `${prefix} UI verified amenity`;
+  const amenitiesPath = `/api/organizations/${orgAId}/hotels/${propertyAId}/amenities`;
+  const amenityCreate = await apiJson<{ amenity: { id: string } }>(amenitiesPath, cookie, "POST", { key: uiAmenityKey, label: uiAmenityLabel });
+  assert.equal(amenityCreate.response.status, 201, `property amenity fixture should be created before loading Unit Types: ${JSON.stringify(amenityCreate.data)}`);
+  const persistedAmenity = await db.hotelAmenity.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, key: uiAmenityKey } });
+  assert.ok(persistedAmenity, "test amenity remains property-scoped");
+  const accommodationTypesLink = page.getByRole("link", { name: "Accommodation Unit Types", exact: true });
   assert.equal(await accommodationTypesLink.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/types`, "Hotel sidebar preserves locale, organization and property scope in the unified type workspace link");
   await accommodationTypesLink.click();
   await page.waitForURL((url) => url.pathname.endsWith(`/hotel-operations/${orgAId}/${propertyAId}/accommodations/types`), { timeout: 30_000 });
@@ -667,6 +693,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await roomTypeForm.getByLabel("Adult capacity").fill("2");
   await roomTypeForm.getByLabel(/Child capacity/).fill("1");
   await roomTypeForm.getByLabel("Total capacity").fill("3");
+  await roomTypeForm.getByLabel("Area (m²)").fill("30");
   const addBed = roomTypeForm.getByRole("button", { name: "Add bed", exact: true });
   await addBed.click();
   await roomTypeForm.getByLabel("Bed type").last().selectOption("queen");
@@ -677,33 +704,27 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.ok(persistedUiType, "unified type workspace submission must create a persisted room type");
   assert.equal(persistedUiType.name, uiName);
   assert.equal(persistedUiType.maxOccupancy, 3);
+  assert.equal(persistedUiType.sizeSqm, 30);
   assert.deepEqual(persistedUiType.beds, [{ kind: "queen", count: 1 }]);
 
-  // Keep the accepted legacy room-management compatibility route covered independently.
-  await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/rooms`, { waitUntil: "domcontentloaded" });
-
-  stage = "browser-create-and-attach-room-type-amenity";
-  const uiAmenityKey = `ui-amenity-${suffix.slice(0, 8)}`;
-  const uiAmenityLabel = `${prefix} UI verified amenity`;
-  const amenityForm = page.locator("form").filter({ has: page.getByLabel("Amenity key") });
-  await amenityForm.getByLabel("Amenity key").fill(uiAmenityKey);
-  await amenityForm.getByLabel("Amenity name").fill(uiAmenityLabel);
-  const amenityCreateResponse = page.waitForResponse((response) => response.url().endsWith("/amenities") && response.request().method() === "POST");
-  await amenityForm.getByRole("button", { name: "Add amenity" }).click();
-  const amenityCreateResult = await amenityCreateResponse;
-  assert.equal(amenityCreateResult.status(), 201, `amenity creation should succeed: ${await amenityCreateResult.text()}`);
-  const persistedAmenity = await db.hotelAmenity.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, key: uiAmenityKey } });
-  assert.ok(persistedAmenity, "manager-created property amenity persists in the tenant and property scope");
-  const roomTypeSection = page.getByRole("heading", { name: "Room types" }).locator("xpath=ancestor::section[1]");
-  const uiTypeItem = roomTypeSection.getByRole("listitem").filter({ hasText: uiName });
-  await uiTypeItem.getByRole("button", { name: "Edit" }).click();
-  const amenityCheckbox = roomTypeSection.getByLabel(uiAmenityLabel);
+  stage = "browser-attach-amenity-to-type-in-unified-types-workspace";
+  const uiTypeItem = page.getByRole("listitem").filter({ hasText: uiName });
+  await uiTypeItem.getByRole("button", { name: "Edit type" }).click();
+  const typeEditor = page.locator("form").filter({ has: page.getByLabel("Type name") });
+  const amenityCheckbox = typeEditor.getByLabel(uiAmenityLabel);
   await amenityCheckbox.check();
   assert.equal(await amenityCheckbox.isChecked(), true, "selected amenity checkbox reflects manager input");
+  const unexpectedTypePatches: string[] = [];
+  const captureTypePatch = (request: import("playwright").Request) => {
+    if (request.method() === "PATCH" && request.url().endsWith(`/unit-types/${persistedUiType.id}`)) unexpectedTypePatches.push(request.postData() ?? "");
+  };
+  page.on("request", captureTypePatch);
   const amenityLinkResponse = page.waitForResponse((response) => response.url().includes(`/room-types/${persistedUiType.id}/amenities`) && response.request().method() === "PUT");
-  await roomTypeSection.getByRole("button", { name: "Save changes" }).click();
+  await typeEditor.getByRole("button", { name: "Save unit type" }).click();
   const amenityLinkResult = await amenityLinkResponse;
+  page.off("request", captureTypePatch);
   assert.equal(amenityLinkResult.status(), 200, `room-type amenity association should succeed: ${await amenityLinkResult.text()}`);
+  assert.deepEqual(unexpectedTypePatches, [], "an amenity-only edit does not resend unchanged type fields to the guarded type PATCH");
   const persistedAmenityLink = await db.hotelRoomTypeAmenity.findFirst({ where: { organizationId: orgAId, roomTypeId: persistedUiType.id, amenityId: persistedAmenity.id } });
   assert.ok(persistedAmenityLink, "room-type amenity assignment persists through the management UI");
   const operationsAmenities = await apiJson<{ roomTypes: Array<{ id: string; amenities: Array<{ id: string; label: string }> }> }>(operationsPath, cookie);
@@ -711,14 +732,202 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.ok(operationsAmenities.data?.roomTypes.find((roomType) => roomType.id === persistedUiType.id)?.amenities.some((amenity) => amenity.id === persistedAmenity.id && amenity.label === uiAmenityLabel), "authorized operations reload includes the scoped amenity assignment");
 
   await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
-  await page.getByText(`${uiName} (${uiSlug})`, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("heading", { name: uiName, exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const persistedAfterReload = await db.hotelRoomType.findFirst({ where: { id: persistedUiType.id, organizationId: orgAId, propertyId: propertyAId } });
   assert.ok(persistedAfterReload, "UI-created room type must survive a full browser reload");
   assert.deepEqual(persistedAfterReload.beds, persistedUiType.beds, "editing amenities preserves the complete bed configuration");
   assert.deepEqual(pageErrors, [], "Hotel operations page must not raise browser runtime errors");
 
+  stage = "browser-unified-unit-create-draft-edit-and-finalize";
+  const unitsPath = `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/units`;
+  await page.goto(`${baseUrl}${unitsPath}`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Accommodation Units", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
+
+  const directUnitCode = `${suffix.slice(0, 5)}-ui-direct`;
+  const directUnitPanel = page.locator("details").filter({ hasText: "Add physical unit" }).first();
+  await directUnitPanel.locator("summary").click();
+  const directUnitForm = directUnitPanel.locator("form");
+  await directUnitForm.getByLabel("Unit code").fill(directUnitCode);
+  await directUnitForm.getByLabel("Unit type").selectOption(persistedUiType.id);
+  const directUnitCreateResponse = page.waitForResponse((response) => response.url().endsWith("/units") && response.request().method() === "POST");
+  await directUnitForm.getByRole("button", { name: "Save", exact: true }).click();
+  assert.equal((await directUnitCreateResponse).status(), 201, "direct physical-unit creation succeeds through the unified UI");
+  const directUnit = await db.hotelRoom.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, code: directUnitCode } });
+  assert.ok(directUnit, "direct physical unit persists in the selected property");
+  assert.equal(directUnit.isOutOfService, true, "directly created physical units start out of service");
+  const directUnitCard = page.getByRole("listitem").filter({ hasText: directUnitCode });
+  await directUnitCard.getByText("2 Adults · 1 Children · 3 total").waitFor({ state: "visible" });
+  await directUnitCard.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
+  await directUnitCard.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
+  await directUnitCard.getByText(`Unit type amenities: ${uiAmenityLabel}`, { exact: true }).waitFor({ state: "visible" });
+
+  const manualDraftCode = `${suffix.slice(0, 5)}-ui-draft`;
+  const draftPanel = page.locator("details").filter({ hasText: "Create unit draft" }).first();
+  await draftPanel.locator("summary").click();
+  const draftForm = draftPanel.locator("form");
+  await draftForm.getByLabel("Temporary code").fill(manualDraftCode);
+  await draftForm.getByLabel("Category").fill("Suite");
+  await draftForm.getByLabel("Unit type").selectOption(persistedUiType.id);
+  await draftForm.getByLabel("Floor").fill("1");
+  await draftForm.getByLabel("Supplementary description").fill("Initial draft description");
+  const draftCreateResponse = page.waitForResponse((response) => response.url().endsWith("/units") && response.request().method() === "POST");
+  await draftForm.getByRole("button", { name: "Save", exact: true }).click();
+  assert.equal((await draftCreateResponse).status(), 201, "manual unit draft is created through the unified UI");
+  let manualDraft = await db.hotelDraftAccommodation.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, temporaryCode: manualDraftCode } });
+  assert.ok(manualDraft, "manual draft persists in the selected property");
+  let manualDraftCard = page.getByRole("listitem").filter({ hasText: manualDraftCode });
+  await manualDraftCard.locator("details").locator("summary").click();
+  const draftEditForm = manualDraftCard.locator("form").first();
+  await draftEditForm.getByLabel("Floor").fill("2");
+  await draftEditForm.getByLabel("Supplementary description").fill("Edited draft description");
+  const draftEditResponse = page.waitForResponse((response) => response.url().endsWith(`/units/drafts/${manualDraft!.id}`) && response.request().method() === "PATCH");
+  await draftEditForm.getByRole("button", { name: "Save changes" }).click();
+  assert.equal((await draftEditResponse).status(), 200, "manual draft edits save through the versioned workflow");
+  manualDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: manualDraft!.id } });
+  assert.equal(manualDraft?.floor, "2");
+  assert.equal(manualDraft?.description, "Edited draft description");
+  manualDraftCard = page.getByRole("listitem").filter({ hasText: manualDraftCode });
+  await manualDraftCard.getByText("Floor: 2").waitFor({ state: "visible" });
+  await manualDraftCard.getByText("Edited draft description", { exact: true }).waitFor({ state: "visible" });
+  await manualDraftCard.locator("details").locator("summary").click();
+  assert.equal(await manualDraftCard.locator("details").evaluate((node) => (node as HTMLDetailsElement).open), true, "draft actions disclosure opens before finalization");
+  const finalizeForm = manualDraftCard.locator("form").filter({ has: page.getByRole("heading", { name: "Finalize unit" }) });
+  await finalizeForm.waitFor({ state: "visible" });
+  await finalizeForm.locator("select").first().waitFor({ state: "visible" });
+  const finalizedUnitCode = `${suffix.slice(0, 5)}-ui-final`;
+  await finalizeForm.locator("select").first().selectOption(persistedUiType.id);
+  await finalizeForm.locator(`input[id="physical-code-${manualDraft!.id}"]`).fill(finalizedUnitCode);
+  await finalizeForm.getByLabel("I confirm this physical unit code").check();
+  await finalizeForm.getByLabel("Floor").check();
+  await finalizeForm.getByLabel("Description").check();
+  const finalizeResponse = page.waitForResponse((response) => response.url().endsWith(`/units/drafts/${manualDraft!.id}/finalize`) && response.request().method() === "POST");
+  await finalizeForm.getByRole("button", { name: "Finalize unit" }).click();
+  assert.equal((await finalizeResponse).status(), 200, "edited manual draft finalizes through the unified UI");
+  const finalizedUnit = await db.hotelRoom.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, code: finalizedUnitCode } });
+  assert.ok(finalizedUnit, "finalized draft creates one physical unit");
+  assert.equal(finalizedUnit.isOutOfService, true, "finalized drafts start out of service");
+  assert.equal(finalizedUnit.floor, "2", "confirmed floor transfers during finalization");
+  assert.equal(finalizedUnit.description, "Edited draft description", "confirmed description transfers during finalization");
+  manualDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: manualDraft!.id } });
+  assert.ok(manualDraft?.promotedRoomId === finalizedUnit.id, "source draft links to its single finalized unit");
+  const finalizedUnitCard = page.getByRole("listitem").filter({ hasText: finalizedUnitCode });
+  await finalizedUnitCard.getByText("2 Adults · 1 Children · 3 total").waitFor({ state: "visible" });
+  await finalizedUnitCard.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
+  await finalizedUnitCard.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
+
+  await finalizedUnitCard.locator("details").locator("summary").click();
+  const finalizedEditForm = finalizedUnitCard.locator("form").first();
+  const areaInput = finalizedEditForm.getByLabel("Unit-specific area (m²)");
+  await areaInput.fill("42");
+  const areaOverrideResponse = page.waitForResponse((response) => response.url().endsWith(`/units/${finalizedUnit!.id}`) && response.request().method() === "PATCH");
+  await finalizedEditForm.getByRole("button", { name: "Save changes" }).click();
+  assert.equal((await areaOverrideResponse).status(), 200, "unit-specific area override saves independently of type capacity and beds");
+  let finalizedUnitRow = await db.hotelRoom.findUnique({ where: { id: finalizedUnit.id } });
+  assert.equal(finalizedUnitRow?.sizeSqmOverride, 42);
+  const overriddenUnitCard = page.getByRole("listitem").filter({ hasText: finalizedUnitCode });
+  await overriddenUnitCard.getByText("42 m² · Set for this unit").waitFor({ state: "visible" });
+  await overriddenUnitCard.locator("details").locator("summary").click();
+  const resetForm = overriddenUnitCard.locator("form").first();
+  await resetForm.getByRole("button", { name: "Reset to type value" }).click();
+  const areaResetResponse = page.waitForResponse((response) => response.url().endsWith(`/units/${finalizedUnit.id}`) && response.request().method() === "PATCH");
+  await resetForm.getByRole("button", { name: "Save changes" }).click();
+  assert.equal((await areaResetResponse).status(), 200, "unit area can reset to inherited type value");
+  finalizedUnitRow = await db.hotelRoom.findUnique({ where: { id: finalizedUnit.id } });
+  assert.equal(finalizedUnitRow?.sizeSqmOverride, null);
+  const resetUnitCard = page.getByRole("listitem").filter({ hasText: finalizedUnitCode });
+  await resetUnitCard.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
+
+  await resetUnitCard.locator("details").locator("summary").click();
+  const activationBlock = resetUnitCard.getByLabel("I confirm this unit has been operationally reviewed");
+  const activateButton = resetUnitCard.getByRole("button", { name: "Set in service" });
+  assert.equal(await activateButton.isDisabled(), true, "activation requires an explicit operational review acknowledgement");
+  await activationBlock.check();
+  const activationResponse = page.waitForResponse((response) => response.url().endsWith(`/units/${finalizedUnit.id}/operational-status`) && response.request().method() === "PATCH");
+  await activateButton.click();
+  assert.equal((await activationResponse).status(), 200, "reviewed activation succeeds through its separate action");
+  finalizedUnitRow = await db.hotelRoom.findUnique({ where: { id: finalizedUnit.id } });
+  assert.equal(finalizedUnitRow?.isOutOfService, false, "explicit activation changes operational status only");
+
+  stage = "browser-source-review-on-demand";
+  const sourceDraftCode = `${suffix.slice(0, 5)}-source-draft`;
+  const sourceSnapshot = {};
+  const sourceDigest = createHash("sha256").update(JSON.stringify(sourceSnapshot)).digest("hex");
+  await db.hotelDamoonPhysicalUnitImport.create({ data: {
+    id: `source-${suffix.slice(0, 24)}`, organizationId: orgAId, propertyId: propertyAId, sourceCode: sourceDraftCode,
+    sourceDigest, category: "Suite", sourceSnapshot, verificationState: "SOURCE_REVIEWED", publicationState: "NOT_PUBLISHED", bookable: false,
+  } });
+  const sourceDraftPanel = page.locator("details").filter({ hasText: "Create unit draft" }).first();
+  if ((await sourceDraftPanel.getAttribute("open")) === null) {
+    await sourceDraftPanel.locator("summary").click();
+  }
+  const sourceDraftForm = sourceDraftPanel.locator("form");
+  await sourceDraftForm.getByLabel("Temporary code").waitFor({ state: "visible" });
+  await sourceDraftForm.getByLabel("Temporary code").fill(sourceDraftCode);
+  await sourceDraftForm.getByLabel("Category").fill("Suite");
+  await sourceDraftForm.getByLabel("Unit type").selectOption(persistedUiType.id);
+  const sourceDraftResponse = page.waitForResponse((response) => response.url().endsWith("/units") && response.request().method() === "POST");
+  await sourceDraftForm.getByRole("button", { name: "Save", exact: true }).click();
+  assert.equal((await sourceDraftResponse).status(), 201, "eligible source-backed draft can be created through the UI");
+  const sourceDraft = await db.hotelDraftAccommodation.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, temporaryCode: sourceDraftCode } });
+  assert.ok(sourceDraft, "source-backed draft is persisted");
+  const sourcePrefill = await apiJson<{ draft?: { version?: number } }>(
+    `/api/organizations/${orgAId}/hotels/${propertyAId}/draft-accommodations/${sourceDraft.id}/source-prefill`,
+    cookie,
+    "POST",
+    { version: sourceDraft.version },
+  );
+  assert.equal(sourcePrefill.response.status, 200, "verified source import is bound to the draft before accommodation review");
+  const linkedSourceDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: sourceDraft.id } });
+  const linkedSourceState = linkedSourceDraft?.sourceFieldReview as { sourceImportId?: string; sourceDigest?: string } | null;
+  assert.equal(linkedSourceState?.sourceDigest, sourceDigest, "source prefill records the digest used by the manager review");
+  assert.ok(linkedSourceState?.sourceImportId, "source prefill binds the reviewed import record");
+  const refreshedSourceList = await apiJson<{ items?: Array<{ kind: string; id: string; maxOccupancy: number | null; source?: { reviewState: string; requiredFields: string[]; pendingFields: string[] } | null }> }>(
+    `/api/organizations/${orgAId}/hotels/${propertyAId}/units?kind=ALL&includeArchived=false&active=ALL&operationalStatus=ALL&limit=50`, cookie,
+  );
+  assert.equal(refreshedSourceList.response.status, 200, "source review state is readable from the scoped unified list");
+  const sourceDraftListItem = refreshedSourceList.data?.items?.find((item) => item.kind === "DRAFT" && item.id === sourceDraft.id);
+  assert.ok(sourceDraftListItem?.source, "unified list includes the source review state");
+  assert.equal(sourceDraftListItem.maxOccupancy, null, "empty source fixture does not invent a draft occupancy");
+  assert.equal(sourceDraftListItem.source.reviewState, "REQUIRED");
+  assert.deepEqual(sourceDraftListItem.source.requiredFields, ["unitType"], "empty source evidence requires only the selected type confirmation");
+  assert.deepEqual(sourceDraftListItem.source.pendingFields, ["unitType"]);
+  const unitsReload = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+  await page.getByRole("button", { name: "Reload", exact: true }).click();
+  assert.equal((await unitsReload).status(), 200, "unified unit list reloads after source prefill");
+  const sourceDraftCard = page.getByRole("listitem").filter({ hasText: sourceDraftCode });
+  await sourceDraftCard.getByText("Review required", { exact: true }).waitFor({ state: "visible" });
+  await sourceDraftCard.locator("details").locator("summary").click();
+  const sourceReviewForm = sourceDraftCard.locator("form").filter({ has: page.getByRole("heading", { name: "Review source and type" }) });
+  await sourceReviewForm.waitFor({ state: "visible" });
+  await sourceReviewForm.locator("select").first().selectOption(persistedUiType.id);
+  const sourceReviewResponse = page.waitForResponse((response) => response.url().endsWith(`/units/drafts/${sourceDraft!.id}/review`) && response.request().method() === "POST");
+  const saveReview = sourceReviewForm.getByRole("button", { name: "Save review" });
+  const sourceReviewConfirmations = sourceReviewForm.locator('fieldset input[type="checkbox"]:not([disabled])');
+  for (let index = 0; index < await sourceReviewConfirmations.count(); index++) {
+    const confirmation = sourceReviewConfirmations.nth(index);
+    if (!await confirmation.isChecked()) await confirmation.check();
+  }
+  const sourceReviewSelectValue = await sourceReviewForm.locator("select").first().inputValue();
+  assert.equal(await saveReview.isEnabled(), true, `manager must be able to save the visible source review; api=${JSON.stringify(sourceDraftListItem.source)}; selectedType=${sourceReviewSelectValue}; reviewForm=${await sourceReviewForm.innerText()}`);
+  await saveReview.click();
+  const sourceReviewResult = await sourceReviewResponse;
+  let sourceReviewError: string | null = null;
+  if (sourceReviewResult.status() !== 200) {
+    const body = await sourceReviewResult.json().catch(() => null) as { error?: unknown; code?: unknown } | null;
+    sourceReviewError = typeof body?.error === "string" ? body.error : typeof body?.code === "string" ? body.code : "No safe API error field";
+  }
+  assert.equal(sourceReviewResult.status(), 200, `manager can explicitly resolve a source-backed type review; apiError=${sourceReviewError ?? "none"}`);
+  const reviewedSourceDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: sourceDraft!.id } });
+  const reviewRecord = reviewedSourceDraft?.sourceFieldReview as { accommodationReview?: { sourceDigest?: string; roomTypeId?: string; confirmedFields?: string[] } } | null;
+  assert.equal(reviewRecord?.accommodationReview?.sourceDigest, sourceDigest);
+  assert.equal(reviewRecord?.accommodationReview?.roomTypeId, persistedUiType.id);
+  assert.deepEqual(reviewRecord?.accommodationReview?.confirmedFields, ["unitType"]);
+  await sourceDraftCard.getByText("Source review complete", { exact: true }).waitFor({ state: "visible" });
+
   stage = "browser-policy-and-rate-plan-configuration";
+  await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/rates`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Rates and Tariffs", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
   const policyForm = page.locator("form").filter({ has: page.getByLabel("Cancellation policy key") });
   const uiPolicyKey = `ui-policy-${suffix.slice(0, 8)}`;
   await policyForm.getByLabel("Cancellation policy key").fill(uiPolicyKey);
@@ -743,9 +952,8 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(persistedUiRate.cancellationPolicyId, persistedPolicy.id, "the rate cannot become guest-reservable without an explicitly selected active policy");
 
   stage = "browser-owner-availability-preview-is-read-only";
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
-  await page.getByRole("listitem").filter({ hasText: `${prefix} UI flexible · 325000 TOMAN` }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/inventory`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Inventory and Availability", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
   const rangeSection = page.getByRole("heading", { name: "Date range" }).locator("xpath=ancestor::section[1]");
   const rangeDates = rangeSection.locator('input[type="date"]');
   await rangeDates.nth(0).fill(from);
@@ -1268,10 +1476,10 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   stage = "browser-mobile-fa-ar-layout";
   await page.setViewportSize({ width: 390, height: 844 });
   for (const locale of ["fa", "ar"] as const) {
-    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/rooms`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: locale === "fa" ? "اتاق‌ها، نرخ‌ها و موجودی" : "الغرف والأسعار والمخزون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
-    await page.getByRole("heading", { name: locale === "fa" ? "عملیات هتل" : "عمليات الفندق" }).waitFor({ state: "visible", timeout: 30_000 });
-    await page.getByText(`${uiName} (${uiSlug})`, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/accommodations/units`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: locale === "fa" ? "واحدهای اقامتی" : "وحدات الإقامة", level: 1, exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    const mobileUnit = page.getByRole("listitem").filter({ hasText: directUnitCode });
+    await mobileUnit.locator("p").filter({ hasText: uiName }).waitFor({ state: "visible", timeout: 30_000 });
     const layout = await page.evaluate(() => ({
       documentFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
       workspaceDirection: document.querySelector("main [dir]")?.getAttribute("dir") ?? document.querySelector("main")?.getAttribute("dir") ?? document.documentElement.getAttribute("dir"),

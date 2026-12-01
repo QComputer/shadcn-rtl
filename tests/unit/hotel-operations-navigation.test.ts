@@ -81,14 +81,18 @@ test("Hotel workspace section routes are direct and retain role-specific boundar
 });
 
 test("property switching and sidebar navigation preserve the current Hotel workspace section", () => {
-  const selected = "/fa/dashboard/hotel-operations/org%2Fid/property%20training/accommodation-drafts";
+  const selected = "/fa/dashboard/hotel-operations/org%2Fid/property%20training/accommodations/units";
   assert.equal(
     hotelWorkspaceSidebarHref(selected, "fa", "hotelReservations", "/hotel-operations"),
     "/fa/dashboard/hotel-operations/org%2Fid/property%20training/reservations",
   );
   assert.equal(
     hotelWorkspaceSectionHref("fa", "org/id", "property training", "drafts"),
-    "/fa/dashboard/hotel-operations/org%2Fid/property%20training/accommodation-drafts",
+    "/fa/dashboard/hotel-operations/org%2Fid/property%20training/accommodations/units",
+  );
+  assert.equal(
+    hotelWorkspaceSectionHref("fa", "org/id", "property training", "rooms"),
+    "/fa/dashboard/hotel-operations/org%2Fid/property%20training/accommodations/units",
   );
   assert.equal(isHotelWorkspaceSidebarItemActive(selected, "fa", "hotelDrafts"), true);
   assert.equal(isHotelWorkspaceSidebarItemActive(selected, "fa", "hotelReservations"), false);

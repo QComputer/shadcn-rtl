@@ -7,8 +7,8 @@ const labels = {
     today: "وضعیت امروز",
     guestRequests: "درخواست‌های مهمان",
     reception: "تنظیم درخواست مهمان",
-    drafts: "پیش‌نویس واحدها",
-    rooms: "اتاق‌ها، نرخ‌ها و موجودی",
+    units: "واحدهای اقامتی",
+    types: "انواع واحدهای اقامتی",
     reservations: "مرکز رزروها",
   },
   en: {
@@ -17,8 +17,8 @@ const labels = {
     today: "Today’s overview",
     guestRequests: "Guest requests",
     reception: "Guest request settings",
-    drafts: "Accommodation drafts",
-    rooms: "Rooms, rates & inventory",
+    units: "Accommodation Units",
+    types: "Accommodation Unit Types",
     reservations: "Reservation center",
   },
   ar: {
@@ -27,8 +27,8 @@ const labels = {
     today: "نظرة اليوم",
     guestRequests: "طلبات الضيوف",
     reception: "إعداد طلبات الضيوف",
-    drafts: "مسودات الإقامة",
-    rooms: "الغرف والأسعار والمخزون",
+    units: "وحدات الإقامة",
+    types: "أنواع وحدات الإقامة",
     reservations: "مركز الحجوزات",
   },
 } as const;
@@ -49,8 +49,8 @@ export function HotelWorkspaceNavigation({
     { href: "#hotel-daily-operations", label: text.today },
     { href: "#hotel-stay-requests", label: text.guestRequests },
     { href: "#hotel-request-reception", label: text.reception },
-    { href: "#hotel-draft-accommodations", label: text.drafts },
-    { href: "#hotel-operational-workspace", label: text.rooms },
+    { href: `${base}/accommodations/units`, label: text.units },
+    { href: `${base}/accommodations/types`, label: text.types },
   ];
 
   return (

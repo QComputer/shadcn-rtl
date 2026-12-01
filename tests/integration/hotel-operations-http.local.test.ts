@@ -714,10 +714,17 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const amenityCheckbox = typeEditor.getByLabel(uiAmenityLabel);
   await amenityCheckbox.check();
   assert.equal(await amenityCheckbox.isChecked(), true, "selected amenity checkbox reflects manager input");
+  const unexpectedTypePatches: string[] = [];
+  const captureTypePatch = (request: import("playwright").Request) => {
+    if (request.method() === "PATCH" && request.url().endsWith(`/unit-types/${persistedUiType.id}`)) unexpectedTypePatches.push(request.postData() ?? "");
+  };
+  page.on("request", captureTypePatch);
   const amenityLinkResponse = page.waitForResponse((response) => response.url().includes(`/room-types/${persistedUiType.id}/amenities`) && response.request().method() === "PUT");
   await typeEditor.getByRole("button", { name: "Save unit type" }).click();
   const amenityLinkResult = await amenityLinkResponse;
+  page.off("request", captureTypePatch);
   assert.equal(amenityLinkResult.status(), 200, `room-type amenity association should succeed: ${await amenityLinkResult.text()}`);
+  assert.deepEqual(unexpectedTypePatches, [], "an amenity-only edit does not resend unchanged type fields to the guarded type PATCH");
   const persistedAmenityLink = await db.hotelRoomTypeAmenity.findFirst({ where: { organizationId: orgAId, roomTypeId: persistedUiType.id, amenityId: persistedAmenity.id } });
   assert.ok(persistedAmenityLink, "room-type amenity assignment persists through the management UI");
   const operationsAmenities = await apiJson<{ roomTypes: Array<{ id: string; amenities: Array<{ id: string; label: string }> }> }>(operationsPath, cookie);
@@ -1469,10 +1476,11 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   stage = "browser-mobile-fa-ar-layout";
   await page.setViewportSize({ width: 390, height: 844 });
   for (const locale of ["fa", "ar"] as const) {
-    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/rooms`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: locale === "fa" ? "اتاق‌ها، نرخ‌ها و موجودی" : "الغرف والأسعار والمخزون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/accommodations/units`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: locale === "fa" ? "واحدهای اقامتی" : "وحدات الإقامة", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     await page.getByRole("heading", { name: locale === "fa" ? "عملیات هتل" : "عمليات الفندق" }).waitFor({ state: "visible", timeout: 30_000 });
-    await page.getByText(`${uiName} (${uiSlug})`, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    const mobileUnit = page.getByRole("listitem").filter({ hasText: directUnitCode });
+    await mobileUnit.getByText(uiName, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const layout = await page.evaluate(() => ({
       documentFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
       workspaceDirection: document.querySelector("main [dir]")?.getAttribute("dir") ?? document.querySelector("main")?.getAttribute("dir") ?? document.documentElement.getAttribute("dir"),

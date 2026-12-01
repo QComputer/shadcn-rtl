@@ -733,7 +733,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const directUnitCard = page.getByRole("listitem").filter({ hasText: directUnitCode });
   await directUnitCard.getByText("2 Adults · 1 Children · 3 total").waitFor({ state: "visible" });
   await directUnitCard.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
-  await directUnitCard.getByText("1 × queen").waitFor({ state: "visible" });
+  await directUnitCard.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
   await directUnitCard.getByText(uiAmenityLabel).waitFor({ state: "visible" });
 
   const manualDraftCode = `${suffix.slice(0, 5)}-ui-draft`;
@@ -783,7 +783,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const finalizedUnitCard = page.getByRole("listitem").filter({ hasText: finalizedUnitCode });
   await finalizedUnitCard.getByText("2 Adults · 1 Children · 3 total").waitFor({ state: "visible" });
   await finalizedUnitCard.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
-  await finalizedUnitCard.getByText("1 × queen").waitFor({ state: "visible" });
+  await finalizedUnitCard.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
 
   await finalizedUnitCard.locator("details").locator("summary").click();
   const finalizedEditForm = finalizedUnitCard.locator("form").first();

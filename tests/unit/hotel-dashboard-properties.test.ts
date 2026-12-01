@@ -49,7 +49,7 @@ test("staff property choices are current-membership scoped, read-only and label 
   assert.equal(membershipQuery.where.isActive, true);
   assert.equal(membershipQuery.where.role, "STAFF");
   const organizationQuery = calls.find(({ model }) => model === "organization")?.args as { where: Record<string, unknown>; select: Record<string, unknown> };
-  assert.deepEqual(organizationQuery.where.capabilities, { some: { key: "HOTEL_BOOKING", status: "ACTIVE", enabledAt: { not: null } } });
+  assert.deepEqual(organizationQuery.where.capabilities, { some: { key: { in: ["HOTEL_BOOKING"] }, status: "ACTIVE", enabledAt: { not: null } } });
   assert.deepEqual(organizationQuery.select.hotelProperties, {
     where: { isActive: true, deletedAt: null },
     orderBy: { name: "asc" },
@@ -94,4 +94,52 @@ test("staff scope denies inactive user, missing active membership, or inactive/n
       organizationId: "org-a",
     }), { status: 403 });
   }
+});
+
+test("manager selector returns only the active authorized organization and its active properties", async () => {
+  const calls: Array<{ model: string; args: Record<string, unknown> }> = [];
+  const db = {
+    user: { findFirst: async (args: Record<string, unknown>) => { calls.push({ model: "user", args }); return { id: "manager-1" }; } },
+    organizationMember: { findFirst: async (args: Record<string, unknown>) => { calls.push({ model: "member", args }); return { role: "MANAGER" }; } },
+    organization: { findFirst: async (args: Record<string, unknown>) => {
+      calls.push({ model: "organization", args });
+      return { id: "org-a", name: "Hotel A", slug: "hotel-a", capabilities: [{ key: "HOTEL_WEBSITE" }], hotelProperties: [{ id: "property-a", name: "Hotel A", slug: "hotel-a", timezone: "Asia/Tehran" }] };
+    } },
+  } as unknown as PrismaClient;
+
+  const result = await new HotelDashboardPropertiesService(db).listForDashboard({
+    actor: { userId: "manager-1", role: "MANAGER", organizationId: "org-a" },
+    organizationId: "org-a",
+  });
+  assert.equal(result.scope.organization.effectiveRole, "MANAGER");
+  assert.deepEqual(result.scope.properties, [{
+    id: "property-a", name: "Hotel A", slug: "hotel-a", timezone: "Asia/Tehran",
+    environment: "OPERATIONS", environmentSource: "ACTIVE_PROPERTY_DEFAULT",
+  }]);
+  const membershipQuery = calls.find(({ model }) => model === "member")?.args as { where: Record<string, unknown> };
+  assert.equal(membershipQuery.where.organizationId, "org-a");
+  assert.deepEqual(membershipQuery.where.role, { in: ["ADMIN", "MANAGER"] });
+  assert.deepEqual((membershipQuery.where.organization as { capabilities: unknown }).capabilities, {
+    some: { key: { in: ["HOTEL_BOOKING", "HOTEL_WEBSITE"] }, status: "ACTIVE", enabledAt: { not: null } },
+  });
+});
+
+test("SUPER_ADMIN selector requires and returns only the explicitly requested organization", async () => {
+  const calls: Array<{ model: string; args: Record<string, unknown> }> = [];
+  const db = {
+    user: { findFirst: async (args: Record<string, unknown>) => { calls.push({ model: "user", args }); return { id: "root-1" }; } },
+    organizationMember: { findFirst: async () => { throw new Error("SUPER_ADMIN must not borrow a tenant membership"); } },
+    organization: { findFirst: async (args: Record<string, unknown>) => {
+      calls.push({ model: "organization", args });
+      return { id: "explicit-org", name: "Explicit Hotel", slug: "explicit-hotel", capabilities: [], hotelProperties: [] };
+    } },
+  } as unknown as PrismaClient;
+
+  const result = await new HotelDashboardPropertiesService(db).listForDashboard({
+    actor: { userId: "root-1", role: "SUPER_ADMIN", organizationId: null },
+    organizationId: "explicit-org",
+  });
+  assert.equal(result.scope.organization.id, "explicit-org");
+  assert.equal(result.scope.organization.effectiveRole, "SUPER_ADMIN");
+  assert.equal(calls.find(({ model }) => model === "organization")?.args && ((calls.find(({ model }) => model === "organization")?.args as { where: Record<string, unknown> }).where.id), "explicit-org");
 });

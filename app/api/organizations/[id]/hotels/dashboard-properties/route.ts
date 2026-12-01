@@ -10,7 +10,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (!organizationId) {
       return NextResponse.json({ error: "Organization is required" }, { status: 400, headers: { "Cache-Control": "private, no-store" } });
     }
-    const result = await new HotelDashboardPropertiesService().listForStaff({
+    const result = await new HotelDashboardPropertiesService().listForDashboard({
       actor: managementPrincipal(session),
       organizationId,
     });

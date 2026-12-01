@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { PrismaClient } from "@prisma/client";
+import type { OrganizationCapabilityKey, PrismaClient } from "@prisma/client";
 import prisma from "@/lib/db";
 import { ApiError } from "@/lib/api-guards";
 import { DAMOON_DEMO_BOOKING, isDamoonDemoOrganizationSlug } from "@/lib/hotel/services/damoon-demo-booking";
@@ -15,75 +15,90 @@ export type HotelDashboardPropertyOption = {
   environmentSource: "EXISTING_DEMO_MARKER" | "ACTIVE_PROPERTY_DEFAULT";
 };
 
-export type HotelDashboardStaffPropertiesResponse = {
+export type HotelDashboardPropertiesResponse = {
   contractVersion: 1;
   scope: {
     organization: {
       id: string;
       name: string;
       vertical: "HOTEL";
-      effectiveRole: "STAFF";
+      effectiveRole: "ADMIN" | "MANAGER" | "STAFF" | "SUPER_ADMIN";
       activeCapabilities: string[];
     };
     properties: HotelDashboardPropertyOption[];
   };
 };
+/** @deprecated Use HotelDashboardPropertiesResponse. */
+export type HotelDashboardStaffPropertiesResponse = HotelDashboardPropertiesResponse;
 
-/** Read-only property choices for the staff dashboard; never grants management scope. */
+/** Read-only property choices for authorized Hotel dashboard sections; never grants write scope. */
 export class HotelDashboardPropertiesService {
   constructor(private readonly db: PrismaClient = prisma) {}
 
-  async listForStaff(input: {
+  /** Shared read-only selector for authorized Hotel dashboard sections. */
+  async listForDashboard(input: {
     actor: HotelBookingActor;
     organizationId: string;
-  }): Promise<HotelDashboardStaffPropertiesResponse> {
+  }): Promise<HotelDashboardPropertiesResponse> {
     const deny = (): never => { throw new ApiError(403, "Forbidden"); };
-    if (input.actor.role !== "STAFF" || input.actor.organizationId !== input.organizationId) deny();
+    const role = input.actor.role;
+    if (!["ADMIN", "MANAGER", "STAFF", "SUPER_ADMIN"].includes(role)) deny();
+    if (role !== "SUPER_ADMIN" && input.actor.organizationId !== input.organizationId) deny();
+    const allowedCapabilities: OrganizationCapabilityKey[] = role === "STAFF"
+      ? ["HOTEL_BOOKING"]
+      : ["HOTEL_BOOKING", "HOTEL_WEBSITE"];
 
-    const [user, membership, organization] = await Promise.all([
-      this.db.user.findFirst({
-        where: { id: input.actor.userId, role: "STAFF", isActive: true, deletedAt: null },
-        select: { id: true },
-      }),
-      this.db.organizationMember.findFirst({
+    const user = await this.db.user.findFirst({
+      where: { id: input.actor.userId, role: role as "ADMIN" | "MANAGER" | "STAFF" | "SUPER_ADMIN", isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+    if (!user) deny();
+
+    let effectiveRole: "ADMIN" | "MANAGER" | "STAFF" | "SUPER_ADMIN";
+    if (role === "SUPER_ADMIN") {
+      // The URL must explicitly select an organization; it never broadens to all tenants.
+      effectiveRole = "SUPER_ADMIN";
+    } else {
+      const membership = await this.db.organizationMember.findFirst({
         where: {
           userId: input.actor.userId,
           organizationId: input.organizationId,
           isActive: true,
-          role: "STAFF",
+          role: role === "STAFF" ? "STAFF" : { in: ["ADMIN", "MANAGER"] },
           organization: {
             vertical: "HOTEL",
             isActive: true,
             deletedAt: null,
-            capabilities: { some: { key: "HOTEL_BOOKING", status: "ACTIVE", enabledAt: { not: null } } },
+            capabilities: { some: { key: { in: allowedCapabilities }, status: "ACTIVE", enabledAt: { not: null } } },
           },
         },
         select: { role: true },
-      }),
-      this.db.organization.findFirst({
-        where: {
-          id: input.organizationId,
-          vertical: "HOTEL",
-          isActive: true,
-          deletedAt: null,
-          capabilities: { some: { key: "HOTEL_BOOKING", status: "ACTIVE", enabledAt: { not: null } } },
-        },
-        select: {
-          id: true,
-          name: true,
-          vertical: true,
-          slug: true,
-          capabilities: { where: { status: "ACTIVE", enabledAt: { not: null } }, select: { key: true } },
-          hotelProperties: {
-            where: { isActive: true, deletedAt: null },
-            orderBy: { name: "asc" },
-            select: { id: true, name: true, slug: true, timezone: true },
-          },
-        },
-      }),
-    ]);
+      });
+      if (!membership) deny();
+      effectiveRole = membership.role as "ADMIN" | "MANAGER" | "STAFF";
+    }
 
-    if (!user || !membership || !organization) deny();
+    const organization = await this.db.organization.findFirst({
+      where: {
+        id: input.organizationId,
+        vertical: "HOTEL",
+        isActive: true,
+        deletedAt: null,
+        capabilities: { some: { key: { in: allowedCapabilities }, status: "ACTIVE", enabledAt: { not: null } } },
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        capabilities: { where: { status: "ACTIVE", enabledAt: { not: null } }, select: { key: true } },
+        hotelProperties: {
+          where: { isActive: true, deletedAt: null },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, slug: true, timezone: true },
+        },
+      },
+    });
+    if (!organization) deny();
     const isDamoonDemo = isDamoonDemoOrganizationSlug(organization.slug);
 
     return {
@@ -93,7 +108,7 @@ export class HotelDashboardPropertiesService {
           id: organization.id,
           name: organization.name,
           vertical: "HOTEL",
-          effectiveRole: "STAFF",
+          effectiveRole,
           activeCapabilities: organization.capabilities.map(({ key }) => key).sort(),
         },
         properties: organization.hotelProperties.map((property) => {
@@ -109,5 +124,15 @@ export class HotelDashboardPropertiesService {
         }),
       },
     };
+  }
+
+  async listForStaff(input: {
+    actor: HotelBookingActor;
+    organizationId: string;
+  }): Promise<HotelDashboardStaffPropertiesResponse> {
+    if (input.actor.role !== "STAFF") throw new ApiError(403, "Forbidden");
+    const result = await this.listForDashboard(input);
+    if (result.scope.organization.effectiveRole !== "STAFF") throw new ApiError(403, "Forbidden");
+    return result;
   }
 }

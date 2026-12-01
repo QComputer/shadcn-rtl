@@ -147,6 +147,39 @@ export const dashboardRouteConfig: Record<string, RouteAccessConfig> = {
     requiredCapability: "HOTEL_BOOKING",
   },
 
+  // Keep the legacy client-side route guard aligned with the capability-aware
+  // Hotel workspace routes. Unknown dashboard paths intentionally redirect,
+  // so every new property-scoped workspace needs an explicit registry entry.
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/today": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/guest-requests": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/request-settings": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/accommodation-drafts": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/rooms": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
   "/dashboard/hotel-operations/[organizationId]/[propertyId]/reservations": {
     allowedRoles: ["ADMIN", "MANAGER", "STAFF", "SUPER_ADMIN"],
     requiresOrgMembership: true,

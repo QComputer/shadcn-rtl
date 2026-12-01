@@ -9,11 +9,14 @@ import {
   Activity,
   Bell,
   Building2,
+  BedDouble,
   Download,
   Globe2,
   Import,
   Inbox,
+  CalendarRange,
   ListChecks,
+  SlidersHorizontal,
   CalendarDays,
   ClipboardList,
   LayoutDashboard,
@@ -50,13 +53,14 @@ import {
 import type { SupportedLocale } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/hooks/use-auth"
+import { hotelWorkspaceSidebarHref, isHotelWorkspaceSidebarItemActive, parseHotelWorkspaceScope } from "@/lib/hotel/dashboard/workspace-navigation"
 import {
   DASHBOARD_NAVIGATION_GROUPS,
   DASHBOARD_NAVIGATION_ITEMS,
   ROLE_NAVIGATION_POLICY,
   getDashboardHref,
   getDashboardRoleFromUser,
-  isDashboardNavigationItemVisible,
+  isNavigationItemVisibleForOrganizationContext,
   type DashboardNavigationGroupKey,
   type DashboardNavigationKey,
   type DashboardRole,
@@ -119,6 +123,12 @@ const NAVIGATION_ICONS = {
   websiteStudio: Globe2,
   hotelWebsite: Building2,
   hotelOperations: Building2,
+  hotelToday: LayoutDashboard,
+  hotelGuestRequests: Inbox,
+  hotelRequestSettings: SlidersHorizontal,
+  hotelDrafts: ClipboardList,
+  hotelRooms: BedDouble,
+  hotelReservations: CalendarRange,
   hotelStaffOverview: LayoutDashboard,
   pilots: BriefcaseBusiness,
 } satisfies Record<DashboardNavigationKey, DashboardIcon>
@@ -186,6 +196,12 @@ const roleAwareNavigationCopy = {
       websiteStudio: "استودیو وب‌سایت",
       hotelWebsite: "استودیو وب‌سایت هتل",
       hotelOperations: "عملیات هتل",
+      hotelToday: "وضعیت امروز",
+      hotelGuestRequests: "درخواست‌های مهمان",
+      hotelRequestSettings: "تنظیم درخواست مهمان",
+      hotelDrafts: "پیش‌نویس واحدها",
+      hotelRooms: "اتاق‌ها، نرخ‌ها و موجودی",
+      hotelReservations: "مرکز رزروها",
       hotelStaffOverview: "نمای روزانه هتل",
       pilots: "عملیات پایلوت",
     },
@@ -251,6 +267,12 @@ const roleAwareNavigationCopy = {
       websiteStudio: "Website studio",
       hotelWebsite: "Hotel website studio",
       hotelOperations: "Hotel operations",
+      hotelToday: "Today’s overview",
+      hotelGuestRequests: "Guest requests",
+      hotelRequestSettings: "Guest request settings",
+      hotelDrafts: "Accommodation drafts",
+      hotelRooms: "Rooms, rates & inventory",
+      hotelReservations: "Reservation center",
       hotelStaffOverview: "Hotel daily overview",
       pilots: "Pilot operations",
     },
@@ -316,6 +338,12 @@ const roleAwareNavigationCopy = {
       websiteStudio: "استوديو الموقع",
       hotelWebsite: "استوديو موقع الفندق",
       hotelOperations: "عمليات الفندق",
+      hotelToday: "نظرة اليوم",
+      hotelGuestRequests: "طلبات الضيوف",
+      hotelRequestSettings: "إعدادات طلبات الضيوف",
+      hotelDrafts: "مسودات الإقامة",
+      hotelRooms: "الغرف والأسعار والمخزون",
+      hotelReservations: "مركز الحجوزات",
       hotelStaffOverview: "نظرة الفندق اليومية",
       pilots: "عمليات التجربة",
     },
@@ -346,14 +374,17 @@ function getNavigationCopy(locale: SupportedLocale) {
   return roleAwareNavigationCopy[locale] ?? roleAwareNavigationCopy.fa
 }
 
-function isVisibleForRole(item: NavigationItem, role: DashboardRole, capabilities: readonly string[]) {
-  return isDashboardNavigationItemVisible(item.key, role, capabilities)
+function isVisibleForRole(item: NavigationItem, role: DashboardRole, capabilities: readonly string[], organizationVertical?: string | null) {
+  return isNavigationItemVisibleForOrganizationContext(item.key, role, capabilities, organizationVertical)
 }
 
-function getVisibleNavGroups(role: DashboardRole, capabilities: readonly string[]) {
+function getVisibleNavGroups(role: DashboardRole, capabilities: readonly string[], organizationVertical?: string | null, hasHotelPropertyScope = false) {
   return NAVIGATION_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => isVisibleForRole(item, role, capabilities)),
+    items: group.items.filter((item) => {
+      const propertyDestination = ["hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations"].includes(item.key)
+      return (!propertyDestination || hasHotelPropertyScope) && isVisibleForRole(item, role, capabilities, organizationVertical)
+    }),
   })).filter((group) => group.items.length > 0)
 }
 
@@ -370,16 +401,19 @@ function SidebarContent({
   locale,
   role,
   capabilities,
+  organizationVertical,
   onNavigate,
 }: {
   locale: SupportedLocale
   role: DashboardRole
   capabilities: readonly string[]
+  organizationVertical?: string | null
   onNavigate?: () => void
 }) {
   const pathname = usePathname()
   const copy = getNavigationCopy(locale)
-  const visibleGroups = getVisibleNavGroups(role, capabilities)
+  const hotelScope = parseHotelWorkspaceScope(pathname, locale)
+  const visibleGroups = getVisibleNavGroups(role, capabilities, organizationVertical, Boolean(hotelScope))
   const [isSigningOut, setIsSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(false)
 
@@ -420,8 +454,9 @@ function SidebarContent({
               <div className="space-y-1">
                 {group.items.map((item) => {
                   const Icon = item.icon
-                  const href = getDashboardHref(locale, item.href)
-                  const isActive = isActivePath(pathname, locale, item.href)
+                  const isHotelItem = item.key.startsWith("hotel") && item.key !== "hotelStaffOverview"
+                  const href = isHotelItem ? hotelWorkspaceSidebarHref(pathname, locale, item.key, item.href) : getDashboardHref(locale, item.href)
+                  const isActive = isHotelItem ? isHotelWorkspaceSidebarItemActive(pathname, locale, item.key) : isActivePath(pathname, locale, item.href)
 
                   return (
                     <Link
@@ -471,6 +506,7 @@ export function DashboardSidebarWithDict({
     organizationMembershipRole: organizationMembership?.role,
   })
   const capabilities = organizationMembership?.organizationCapabilities ?? []
+  const organizationVertical = organizationMembership?.organizationVertical ?? null
   const isRtl = locale === "fa" || locale === "ar"
 
   if (isMobile) {
@@ -485,7 +521,7 @@ export function DashboardSidebarWithDict({
           <SheetHeader className="sr-only">
             <SheetTitle>{copy.sectionLabel}</SheetTitle>
           </SheetHeader>
-          <SidebarContent locale={locale} role={role} capabilities={capabilities} onNavigate={() => onOpenChange?.(false)} />
+          <SidebarContent locale={locale} role={role} capabilities={capabilities} organizationVertical={organizationVertical} onNavigate={() => onOpenChange?.(false)} />
         </SheetContent>
       </Sheet>
     )
@@ -493,7 +529,7 @@ export function DashboardSidebarWithDict({
 
   return (
     <aside className="sticky top-0 h-screen w-72 border-e" aria-label={copy.sectionLabel}>
-      <SidebarContent locale={locale} role={role} capabilities={capabilities} />
+      <SidebarContent locale={locale} role={role} capabilities={capabilities} organizationVertical={organizationVertical} />
       <Separator className="sr-only" />
     </aside>
   )

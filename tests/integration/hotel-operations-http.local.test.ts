@@ -363,6 +363,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(propertyResult.response.status, 201);
   assert.ok(propertyResult.data?.property.id);
   propertyAId = propertyResult.data!.property.id;
+  const propertyAName = propertyResult.data!.property.name;
   const demoProperty = await db.hotelProperty.create({ data: { organizationId: orgAId, organizationSlug: "damoon-hotel", slug: "damoon-demo", name: `${prefix} Demo property`, timezone: "Asia/Tehran" } });
   demoPropertyId = demoProperty.id;
   const propertyB = await db.hotelProperty.create({ data: { organizationId: ownedOrgIds[1]!, organizationSlug: `${prefix}-b`, slug: `${prefix}-property-b`, name: `${prefix} Property B` } });
@@ -616,12 +617,34 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   }).filter((entry) => entry.name && entry.value);
   await context.addCookies(browserCookies);
   const page = await context.newPage();
+  page.setDefaultTimeout(60_000); // The first dedicated workspace route compiles after the lightweight overview.
   page.setDefaultNavigationTimeout(120_000); // First dashboard compile is cold in the isolated Next server.
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.name));
   await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
+  const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
+  const demoTab = propertyTabs.getByRole("link", { name: "Demo", exact: true });
+  assert.equal(await demoTab.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}`, "the authorized Training tab preserves the current Operations section");
+  await demoTab.click();
+  await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${demoPropertyId}`, { timeout: 30_000 });
+  await page.getByRole("status").filter({ hasText: "This training workspace is separate from real Hotel operations." }).waitFor({ state: "visible", timeout: 30_000 });
+  const operationalTab = page.getByRole("navigation", { name: "Choose property" }).getByRole("link", { name: propertyAName, exact: true });
+  await operationalTab.click();
+  await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { timeout: 30_000 });
+  await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal(await page.getByRole("link", { name: "Open guest request page" }).getAttribute("href"), `/en/hotel/${orgAId}/${propertyAId}`, "ordinary operational property keeps its existing guest link");
+  const roomsWorkspaceLink = page.getByRole("link", { name: "Rooms, rates & inventory" });
+  assert.equal(await roomsWorkspaceLink.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/rooms`, "Hotel sidebar preserves locale, organization and property scope in workspace link");
+  await roomsWorkspaceLink.click();
+  await page.waitForURL((url) => url.pathname.endsWith(`/hotel-operations/${orgAId}/${propertyAId}/rooms`), { timeout: 30_000 });
+  try {
+    await page.getByLabel("Room type slug").waitFor({ state: "visible", timeout: 60_000 });
+  } catch {
+    const bodyText = (await page.locator("body").innerText()).slice(0, 1800);
+    const inputLabels = await page.locator("input").evaluateAll((inputs) => inputs.map((input) => ({ label: input.getAttribute("aria-label"), name: input.getAttribute("name"), id: input.id })).slice(0, 30));
+    throw new Error(`Hotel rooms workspace did not expose its room-type form at ${page.url()}; inputs=${JSON.stringify(inputLabels)}; body=${bodyText}`);
+  }
   const uiSlug = `${prefix}-ui-deluxe`;
   const uiName = `${prefix} UI Deluxe`;
   const roomTypeForm = page.locator("form").filter({ has: page.getByLabel("Room type slug") });
@@ -992,7 +1015,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(await calendar.getAttribute("dir"), "rtl", "the reservation calendar uses Persian RTL presentation");
   for (const locale of ["en", "ar"] as const) {
     await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("heading", { name: locale === "en" ? "Reservation center" : "مركز الحجوزات", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    await page.locator("main > div").first().getByRole("heading", { name: locale === "en" ? "Reservation center" : "مركز الحجوزات", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const localizedCenter = page.getByRole("region", { name: locale === "en" ? "Reservation center" : "مركز الحجوزات" });
     assert.equal(await localizedCenter.getAttribute("dir"), locale === "en" ? "ltr" : "rtl", `${locale} reservation center uses the expected direction`);
     const localizedSearchName = locale === "en" ? "Search guest, companion, reference or room" : "البحث عن الضيف أو المرافق أو المرجع أو الغرفة";
@@ -1079,9 +1102,9 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await waitPanel.getByLabel("درخواست‌های باز", { exact: true }).selectOption("BOOKED");
   await waitPanel.getByText(groupRooms[0].guests[0].fullName, { exact: false }).waitFor({ state: "visible", timeout: 30_000 });
 
-  stage = "browser-demo-guest-link-fa-en-ar";
+  stage = "browser-demo-guest-link-training-workspace-fa-en-ar";
   for (const locale of ["fa", "en", "ar"] as const) {
-    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${demoPropertyId}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${demoPropertyId}/request-settings`, { waitUntil: "domcontentloaded" });
     const label = locale === "fa" ? "مشاهده رزرو آزمایشی مهمان" : locale === "en" ? "Open the guest booking demo" : "فتح عرض الحجز للضيف";
     const demoLink = page.getByRole("link", { name: label, exact: true });
     await demoLink.waitFor({ state: "visible", timeout: 30_000 });
@@ -1119,7 +1142,8 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   stage = "browser-mobile-fa-ar-layout";
   await page.setViewportSize({ width: 390, height: 844 });
   for (const locale of ["fa", "ar"] as const) {
-    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/rooms`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: locale === "fa" ? "اتاق‌ها، نرخ‌ها و موجودی" : "الغرف والأسعار والمخزون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     await page.getByRole("heading", { name: locale === "fa" ? "عملیات هتل" : "عمليات الفندق" }).waitFor({ state: "visible", timeout: 30_000 });
     await page.getByText(`${uiName} (${uiSlug})`, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const layout = await page.evaluate(() => ({

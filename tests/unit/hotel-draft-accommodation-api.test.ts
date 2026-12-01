@@ -24,6 +24,8 @@ let drafts: Draft[];
 let writes: number;
 let auditRows: Record<string, unknown>[];
 let failAudit: boolean;
+let sourceFieldReviewColumn: boolean;
+let unrelatedDraftColumnError: boolean;
 let physicalRooms: Record<string, unknown>[];
 let unitImports: Record<string, unknown>[];
 let tariffImports: Record<string, unknown>[];
@@ -43,7 +45,8 @@ const db = {
     try { return await work(db); }
     catch (error) { drafts = draftSnapshot; auditRows = auditSnapshot; physicalRooms = roomSnapshot; writes = writeSnapshot; throw error; }
   },
-  $queryRaw: async () => {
+  $queryRaw: async (query?: { sql?: string }) => {
+    if (query?.sql?.includes("information_schema.columns")) return [{ exists: sourceFieldReviewColumn }];
     transactionQueryIndex++;
     if (transactionQueryIndex === 1) return drafts.filter((draft) => draft.id === params.draftId && draft.organizationId === scope.organizationId && draft.propertyId === scope.propertyId);
     if (transactionQueryIndex === 2) return [{ id: "room-type-a" }];
@@ -76,8 +79,16 @@ const db = {
     ].find((property) => matches(property, where)) ?? null,
   },
   hotelDraftAccommodation: {
-    findMany: async ({ where }: { where: Record<string, unknown> }) => drafts.filter((draft) => matches(draft, where)),
-    findFirst: async ({ where }: { where: Record<string, unknown> }) => drafts.find((draft) => matches(draft, where)) ?? null,
+    findMany: async ({ where, select }: { where: Record<string, unknown>; select?: Record<string, boolean> }) => {
+      if (unrelatedDraftColumnError) throw prismaError("P2022", { column: "HotelDraftAccommodation.layout" });
+      if (select?.sourceFieldReview && !sourceFieldReviewColumn) throw prismaError("P2022", { column: "HotelDraftAccommodation.sourceFieldReview" });
+      return drafts.filter((draft) => matches(draft, where));
+    },
+    findFirst: async ({ where, select }: { where: Record<string, unknown>; select?: Record<string, boolean> }) => {
+      if (unrelatedDraftColumnError) throw prismaError("P2022", { column: "HotelDraftAccommodation.layout" });
+      if (select?.sourceFieldReview && !sourceFieldReviewColumn) throw prismaError("P2022", { column: "HotelDraftAccommodation.sourceFieldReview" });
+      return drafts.find((draft) => matches(draft, where)) ?? null;
+    },
     create: async ({ data }: { data: Omit<Draft, "id" | "version" | "archivedAt"> }) => {
       const key = { organizationId: data.organizationId, propertyId: data.propertyId, temporaryCode: data.temporaryCode };
       if (drafts.some((draft) => matches(draft, key))) throw prismaError("P2002");
@@ -98,7 +109,7 @@ const db = {
     update: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
       const row = drafts.find((draft) => matches(draft, where));
       if (!row || updateConflict) throw prismaError("P2025");
-      assert.deepEqual(where, { ...scope, id: params.draftId, version: row.version, archivedAt: null, promotedRoomId: null });
+      assert.deepEqual(where, { ...scope, id: row.id, version: row.version, archivedAt: null });
       assert.deepEqual(data.version, { increment: 1 });
       for (const [key, value] of Object.entries(data)) {
         if (key !== "version" && value !== undefined) row[key] = value === Prisma.DbNull ? null : value;
@@ -134,8 +145,8 @@ const db = {
   } },
 };
 
-function prismaError(code: string) {
-  return new Prisma.PrismaClientKnownRequestError("synthetic Prisma error", { code, clientVersion: "test" });
+function prismaError(code: string, meta?: Record<string, unknown>) {
+  return new Prisma.PrismaClientKnownRequestError("synthetic Prisma error", { code, clientVersion: "test", meta });
 }
 
 mock.module("@/lib/auth", { namedExports: { auth: async () => session } });
@@ -172,6 +183,8 @@ beforeEach(() => {
   writes = 0;
   auditRows = [];
   failAudit = false;
+  sourceFieldReviewColumn = true;
+  unrelatedDraftColumnError = false;
   physicalRooms = [];
   unitImports = [];
   tariffImports = [];
@@ -398,6 +411,63 @@ test("source review aggregates mapping conflicts and unresolved capacity states 
   assert.equal(serialized.includes("private-b"), false);
   assert.equal(writes, 0);
   assert.equal(auditRows.length, 0);
+});
+
+test("pre-PR255 database schema keeps legacy draft workflows available and disables source writes explicitly", async () => {
+  sourceFieldReviewColumn = false;
+  drafts = [{
+    ...scope, id: params.draftId, temporaryCode: "101", category: "اتاق دو تخته", floor: null,
+    layout: null, description: null, estimatedMinGuests: null, estimatedMaxGuests: null,
+    maxAdults: null, maxChildren: null, maxOccupancy: null, beds: null,
+    version: 1, archivedAt: null, promotedRoomId: null,
+  }];
+  unitImports = [{
+    ...scope, id: "source-101", sourceCode: "101", sourceDigest: "private-source-digest",
+    verificationState: "SOURCE_REVIEWED", sourceSnapshot: { capacity_as_written: { adults: 2, children: 0 } },
+  }];
+
+  const listed = await routes.list.GET(request("GET"), context());
+  assert.equal(listed.status, 200);
+  assert.equal((await listed.json()).drafts[0].temporaryCode, "101");
+
+  const edited = await routes.item.PATCH(request("PATCH", { version: 1, maxAdults: 2 }), context());
+  assert.equal(edited.status, 200);
+  assert.equal((await edited.json()).draft.maxAdults, 2);
+
+  const review = await routes.sourceReview.GET(request("GET"), context());
+  assert.equal(review.status, 200);
+  const reviewBody = (await review.json()).review;
+  assert.equal(reviewBody.sourceFieldReviewStorage, "MIGRATION_REQUIRED");
+  assert.equal(reviewBody.sourceUnits[0].draft.sourceFieldMappings.maxAdults.canPrefill, false);
+
+  const created = await routes.list.POST(request("POST", { temporaryCode: "pre-migration-create", category: "synthetic" }), context());
+  assert.equal(created.status, 201);
+  const createdBody = await created.json();
+  assert.equal("sourceFieldReview" in createdBody.draft, false);
+  const editedCreated = await routes.item.PATCH(request("PATCH", { version: createdBody.draft.version, description: "legacy update" }), context({ draftId: createdBody.draft.id }));
+  assert.equal(editedCreated.status, 200);
+  const archived = await routes.archive.POST(request("POST", { version: (await editedCreated.json()).draft.version }), context({ draftId: createdBody.draft.id }));
+  assert.equal(archived.status, 200);
+  assert.equal("sourceFieldReview" in (await archived.json()).draft, false);
+
+  const prefill = await routes.sourcePrefill.POST(request("POST", { version: 2 }), context());
+  assert.equal(prefill.status, 503);
+  assert.deepEqual(await prefill.json(), {
+    error: "Draft source review storage is unavailable until pending Hotel migrations are applied",
+    code: "HOTEL_DRAFT_SOURCE_REVIEW_MIGRATION_REQUIRED",
+  });
+  const confirmation = await routes.sourceConfirmation.POST(request("POST", { version: 2, fields: ["maxAdults"] }), context());
+  assert.equal(confirmation.status, 503);
+  assert.equal((await confirmation.json()).code, "HOTEL_DRAFT_SOURCE_REVIEW_MIGRATION_REQUIRED");
+  assert.equal(writes, 4, "only the legacy manager edit, create, update and archive may write before migration");
+});
+
+test("pre-PR255 compatibility does not mask unrelated missing-column failures", async () => {
+  sourceFieldReviewColumn = false;
+  unrelatedDraftColumnError = true;
+  const response = await routes.list.GET(request("GET"), context());
+  assert.equal(response.status, 500);
+  assert.notEqual((await response.json()).code, "HOTEL_DRAFT_SOURCE_REVIEW_MIGRATION_REQUIRED");
 });
 
 test("source-backed capacity prefill is scoped, versioned, audited and preserves child dashes, beds and occupancy", async () => {

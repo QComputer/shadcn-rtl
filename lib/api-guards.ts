@@ -42,18 +42,20 @@ function safeApiDiagnostics(value: unknown): ApiErrorDiagnostic[] {
 export class ApiError extends Error {
   status: number;
   diagnostics: ApiErrorDiagnostic[];
+  code?: string;
 
-  constructor(status: number, message: string, diagnostics?: ApiErrorDiagnostic[]) {
+  constructor(status: number, message: string, diagnostics?: ApiErrorDiagnostic[], code?: string) {
     super(message);
     this.status = status;
     this.diagnostics = safeApiDiagnostics(diagnostics);
+    this.code = code;
   }
 }
 
 export function jsonError(error: unknown, fallback = "Internal server error") {
   if (error instanceof ApiError) {
     return NextResponse.json(
-      { error: error.message, ...(error.diagnostics.length ? { diagnostics: error.diagnostics } : {}) },
+      { error: error.message, ...(error.code ? { code: error.code } : {}), ...(error.diagnostics.length ? { diagnostics: error.diagnostics } : {}) },
       { status: error.status },
     );
   }

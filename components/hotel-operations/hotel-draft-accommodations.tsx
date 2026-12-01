@@ -28,7 +28,7 @@ type CompatibleSourceDraft = Omit<SourceDraft, "version" | "sourceFieldMappings"
   sourceFieldMappings?: SourceDraft["sourceFieldMappings"];
 };
 type CompatibleSourceUnit = Omit<SourceUnit, "draft"> & { draft: CompatibleSourceDraft | null };
-export type CompatibleSourceReview = Omit<DraftAccommodationSourceReviewResponse, "counts" | "exceptions" | "sourceUnits" | "unmatchedDrafts" | "tariffs"> & {
+export type CompatibleSourceReview = Omit<DraftAccommodationSourceReviewResponse, "counts" | "exceptions" | "sourceUnits" | "unmatchedDrafts" | "tariffs" | "sourceFieldReviewStorage"> & {
   counts?: DraftAccommodationSourceReviewResponse["counts"];
   exceptions?: DraftAccommodationSourceReviewResponse["exceptions"];
   sourceUnits: CompatibleSourceUnit[];

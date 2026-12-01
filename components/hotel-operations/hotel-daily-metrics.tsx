@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const metricOrder = ["arrivals", "departures", "inHouse", "outOfService"] as const;
 
 type MetricKey = (typeof metricOrder)[number];
@@ -7,9 +9,9 @@ type DailyMetric =
   | { state: "UNAVAILABLE"; reason: "NO_SOURCE" | "SCHEMA_NOT_READY" | "NOT_CONFIGURED" | "NOT_IMPLEMENTED" | "PERMISSION_REQUIRED"; unit: MetricUnit };
 
 const copy = {
-  fa: { title: "وضعیت امروز", date: "تاریخ کاری", updated: "آخرین دریافت", refresh: "به‌روزرسانی", refreshing: "در حال به‌روزرسانی…", training: "محیط آموزشی", unavailable: "در دسترس نیست", labels: ["ورودهای امروز", "خروج‌های امروز", "مهمانان حاضر", "اتاق‌های خارج از سرویس"] },
-  en: { title: "Today’s operations", date: "Business date", updated: "Last received", refresh: "Refresh", refreshing: "Refreshing…", training: "Training property", unavailable: "Unavailable", labels: ["Arrivals today", "Departures today", "In-house guests", "Out-of-service rooms"] },
-  ar: { title: "عمليات اليوم", date: "تاريخ العمل", updated: "آخر استلام", refresh: "تحديث", refreshing: "جارٍ التحديث…", training: "منشأة تدريبية", unavailable: "غير متاح", labels: ["وصول اليوم", "مغادرة اليوم", "الضيوف المقيمون", "الغرف خارج الخدمة"] },
+  fa: { title: "وضعیت امروز", date: "تاریخ کاری", updated: "آخرین دریافت", refresh: "به‌روزرسانی", refreshing: "در حال به‌روزرسانی…", training: "محیط آموزشی", unavailable: "در دسترس نیست", roomsLink: "نمای اتاق‌ها و موجودی", labels: ["ورودهای امروز", "خروج‌های امروز", "مهمانان حاضر", "اتاق‌های خارج از سرویس"] },
+  en: { title: "Today’s operations", date: "Business date", updated: "Last received", refresh: "Refresh", refreshing: "Refreshing…", training: "Training property", unavailable: "Unavailable", roomsLink: "View rooms and inventory", labels: ["Arrivals today", "Departures today", "In-house guests", "Out-of-service rooms"] },
+  ar: { title: "عمليات اليوم", date: "تاريخ العمل", updated: "آخر استلام", refresh: "تحديث", refreshing: "جارٍ التحديث…", training: "منشأة تدريبية", unavailable: "غير متاح", roomsLink: "عرض الغرف والمخزون", labels: ["وصول اليوم", "مغادرة اليوم", "الضيوف المقيمون", "الغرف خارج الخدمة"] },
 } as const;
 
 const unitCopy: Record<keyof typeof copy, Record<MetricUnit, string>> = {
@@ -37,6 +39,7 @@ export function HotelDailyMetrics({
   businessDate,
   generatedAt,
   metrics,
+  roomsHref,
   onRefresh,
   refreshing,
 }: {
@@ -45,6 +48,7 @@ export function HotelDailyMetrics({
   businessDate: string;
   generatedAt: string;
   metrics: Record<MetricKey, DailyMetric>;
+  roomsHref?: string;
   onRefresh: () => void;
   refreshing: boolean;
 }) {
@@ -83,6 +87,7 @@ export function HotelDailyMetrics({
                   ? <div className="flex items-baseline gap-2"><bdi className="text-2xl tabular-nums">{numbers.format(metric.value)}</bdi><span className="text-sm font-normal text-muted-foreground">{unitCopy[locale][metric.unit]}</span></div>
                   : <><span>{text.unavailable}</span><span className="ms-2 text-sm font-normal text-muted-foreground">({unitCopy[locale][metric.unit]})</span><span className="mt-1 block text-sm font-normal text-muted-foreground">{unavailableDetail(metric.reason, locale)}</span></>}
               </dd>
+              {key === "outOfService" && roomsHref ? <p className="mt-3 text-sm"><Link href={roomsHref} className="font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{text.roomsLink}</Link></p> : null}
             </div>
           );
         })}

@@ -13,6 +13,12 @@ const intro = {
   ar: "أدر وصول اليوم ومغادرته وإشغال الغرف والحجوزات من مكان واحد.",
 } as const;
 
+const staffReadOnly = {
+  fa: "دسترسی پذیرش کارکنان فقط برای مشاهده است؛ تغییر رزرو را مدیر انجام می‌دهد.",
+  en: "Staff reception access is read-only. Reservation changes are handled by a manager.",
+  ar: "وصول موظفي الاستقبال للقراءة فقط. يتولى المدير تغيير الحجوزات.",
+} as const;
+
 export default async function HotelReservationCenterPage({ params }: { params: Promise<{ locale: string; organizationId: string; propertyId: string }> }) {
   const { locale, organizationId, propertyId } = await params;
   const session = await auth();
@@ -47,10 +53,12 @@ export default async function HotelReservationCenterPage({ params }: { params: P
 
   const direction = locale === "en" ? "ltr" : "rtl";
   const translatedIntro = intro[locale as keyof typeof intro] ?? intro.fa;
+  const translatedReadOnly = staffReadOnly[locale as keyof typeof staffReadOnly] ?? staffReadOnly.fa;
   return <main className="mx-auto min-w-0 w-full max-w-[1600px] space-y-5 p-3 sm:p-6 [overflow-wrap:anywhere]" dir={direction}>
     <HotelPropertyWorkspaceHeader locale={locale} organization={organization} property={property} properties={properties} section="reservations" effectiveRole={effectiveRole} />
     <p className="text-sm text-muted-foreground">{translatedIntro}</p>
-    <HotelOperationalReservations key={`${organizationId}:${propertyId}:${session.user.id}`} organizationId={organizationId} propertyId={propertyId} locale={locale} mode="reception" canConfigure={session.user.role === "ADMIN" || session.user.role === "SUPER_ADMIN"} centerMode propertyTimezone={access.property.timezone} />
+    {effectiveRole === "STAFF" ? <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{translatedReadOnly}</p> : null}
+    <HotelOperationalReservations key={`${organizationId}:${propertyId}:${session.user.id}`} organizationId={organizationId} propertyId={propertyId} locale={locale} mode="reception" canConfigure={effectiveRole === "ADMIN" || effectiveRole === "SUPER_ADMIN"} canOperate={effectiveRole !== "STAFF"} centerMode propertyTimezone={access.property.timezone} />
     <HotelReservationOccupancyCalendar key={`${organizationId}:${propertyId}:${session.user.id}`} organizationId={organizationId} propertyId={propertyId} propertyTimezone={access.property.timezone} locale={locale} />
   </main>;
 }

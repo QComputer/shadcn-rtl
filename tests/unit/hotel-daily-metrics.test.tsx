@@ -39,6 +39,7 @@ test("daily Hotel metrics preserve priority, real zero and training scope in eve
       property: { name: "Example Hotel", timezone: "Pacific/Kiritimati", environment: "TRAINING" as const },
       businessDate: "2026-11-30",
       generatedAt: "2026-11-30T12:30:00.000Z",
+      roomsHref: `/${entry.locale}/dashboard/hotel-operations/org-a/property-a/rooms`,
       metrics: {
         arrivals: { state: "AVAILABLE", value: 0, unit: "RESERVATIONS", asOf: "2026-11-30", source: "fixture" } as const,
         departures: unavailable,
@@ -61,6 +62,10 @@ test("daily Hotel metrics preserve priority, real zero and training scope in eve
     assert.ok(html.includes(entry.locale === "en" ? "Business date" : entry.locale === "ar" ? "تاريخ العمل" : "تاریخ کاری"));
     assert.ok(html.includes(entry.locale === "en" ? "Last received" : entry.locale === "ar" ? "آخر استلام" : "آخرین دریافت"));
     assert.ok(html.includes(entry.locale === "en" ? "Refresh" : entry.locale === "ar" ? "تحديث" : "به‌روزرسانی"));
+    assert.ok(html.includes(entry.locale === "en" ? "View rooms and inventory" : entry.locale === "ar" ? "عرض الغرف والمخزون" : "نمای اتاق‌ها و موجودی"));
+    assert.ok(html.includes(`href="/${entry.locale}/dashboard/hotel-operations/org-a/property-a/rooms"`));
+    const readOnlyMetrics = renderToStaticMarkup(createElement(HotelDailyMetrics, { ...props, roomsHref: undefined }));
+    assert.ok(!readOnlyMetrics.includes("View rooms and inventory") && !readOnlyMetrics.includes("نمای اتاق‌ها و موجودی") && !readOnlyMetrics.includes("عرض الغرف والمخزون"));
 
     const operations = renderToStaticMarkup(createElement(HotelDailyMetrics, {
       ...props,

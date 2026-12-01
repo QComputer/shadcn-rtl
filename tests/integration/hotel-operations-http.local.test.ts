@@ -629,7 +629,11 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   page.setDefaultTimeout(60_000); // The first dedicated workspace route compiles after the lightweight overview.
   page.setDefaultNavigationTimeout(120_000); // First dashboard compile is cold in the isolated Next server.
   const pageErrors: string[] = [];
+  const pageNavigations: string[] = [];
+  const sectionResponses: Array<{ url: string; status: number }> = [];
   page.on("pageerror", (error) => pageErrors.push(error.name));
+  page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) pageNavigations.push(frame.url()); });
+  page.on("response", (response) => { if (response.url().includes("/accommodations/types")) sectionResponses.push({ url: response.url(), status: response.status() }); });
   await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
@@ -651,7 +655,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     await page.getByRole("heading", { name: "Accommodation Unit Types" }).waitFor({ state: "visible", timeout: 60_000 });
   } catch {
     const bodyText = (await page.locator("body").innerText()).slice(0, 1800);
-    throw new Error(`Unified Accommodation Unit Types page did not render at ${page.url()}; pageErrors=${JSON.stringify(pageErrors)}; body=${bodyText}`);
+    throw new Error(`Unified Accommodation Unit Types page did not render at ${page.url()}; pageErrors=${JSON.stringify(pageErrors)}; navigations=${JSON.stringify(pageNavigations)}; sectionResponses=${JSON.stringify(sectionResponses)}; body=${bodyText}`);
   }
   const uiSlug = `${prefix}-ui-deluxe`;
   const uiName = `${prefix} UI Deluxe`;

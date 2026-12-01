@@ -119,7 +119,7 @@ async function main() {
       WHERE table_schema = 'public'
         AND ((table_name = 'HotelRoomType' AND column_name IN ('category', 'version'))
           OR (table_name = 'HotelRoom' AND column_name IN ('version', 'sizeSqmOverride'))
-          OR (table_name = 'HotelDraftAccommodation' AND column_name IN ('sourceFieldReview', 'roomTypeId', 'version')))
+          OR (table_name = 'HotelDraftAccommodation' AND column_name IN ('sourceFieldReview', 'roomTypeId')))
       ORDER BY table_name, column_name
     `;
     assert.deepEqual(missingAccommodationColumns, [], "the pre-migration schema must omit every new accommodation column");

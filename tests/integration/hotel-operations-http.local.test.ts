@@ -384,6 +384,17 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const secondRoomResult = await apiJson<{ room: { id: string; code: string } }>(`/api/organizations/${orgAId}/hotels/${propertyAId}/rooms`, cookie, "POST", { roomTypeId, code: `${suffix.slice(0, 5)}-102`, floor: "1" });
   assert.equal(secondRoomResult.response.status, 201);
   assert.ok(secondRoomResult.data?.room.id);
+  const roomPath = `/api/organizations/${orgAId}/hotels/${propertyAId}/rooms`;
+  const roomIds = [roomResult.data!.room.id, secondRoomResult.data!.room.id];
+  const setRoomOutOfService = async (roomId: string, isOutOfService: boolean) => {
+    const current = await db.hotelRoom.findUnique({ where: { id: roomId }, select: { version: true } });
+    assert.ok(current, "physical room fixture must exist before a reviewed status change");
+    return apiJson(`${roomPath}/${roomId}`, cookie, "PATCH", { expectedVersion: current.version, isOutOfService, confirmedOperationalReview: true });
+  };
+  for (const roomId of roomIds) {
+    const activate = await setRoomOutOfService(roomId, false);
+    assert.equal(activate.response.status, 200, "new physical rooms require an explicit reviewed action before entering service");
+  }
   await db.hotelRoomMaintenanceBlock.create({ data: {
     organizationId: orgAId, propertyId: propertyAId, roomId: roomResult.data!.room.id,
     from: new Date("2027-08-08T00:00:00.000Z"), to: new Date("2027-08-10T00:00:00.000Z"),
@@ -546,17 +557,6 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(constrainedQuote.quote?.totalAmount, "550000");
 
   stage = "physical-out-of-service-and-disabled-room-capacity";
-  const roomPath = `/api/organizations/${orgAId}/hotels/${propertyAId}/rooms`;
-  const roomIds = [roomResult.data!.room.id, secondRoomResult.data!.room.id];
-  const setRoomOutOfService = async (roomId: string, isOutOfService: boolean) => {
-    const current = await db.hotelRoom.findUnique({ where: { id: roomId }, select: { version: true } });
-    assert.ok(current, "physical room fixture must exist before a reviewed status change");
-    return apiJson(`${roomPath}/${roomId}`, cookie, "PATCH", { expectedVersion: current.version, isOutOfService, confirmedOperationalReview: true });
-  };
-  for (const roomId of roomIds) {
-    const activate = await setRoomOutOfService(roomId, false);
-    assert.equal(activate.response.status, 200, "new physical rooms require an explicit reviewed action before entering service");
-  }
   const disableSecond = await setRoomOutOfService(roomIds[1], true);
   assert.equal(disableSecond.response.status, 200);
   const partialPhysical = await searchPublicHotelAvailability({ scope: { organizationId: orgAId }, propertySlug: `${prefix}-property-a`, query: { propertyId: propertyAId, window: { checkIn: from, checkOut: "2027-06-11" }, occupancy: { adults: 2, children: 0, childAges: [] } } }, repository);

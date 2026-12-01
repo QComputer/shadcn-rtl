@@ -52,6 +52,12 @@ export type DashboardNavigationKey =
   | "websiteStudio"
   | "hotelWebsite"
   | "hotelOperations"
+  | "hotelToday"
+  | "hotelGuestRequests"
+  | "hotelRequestSettings"
+  | "hotelDrafts"
+  | "hotelRooms"
+  | "hotelReservations"
   | "hotelStaffOverview"
   | "pilots"
 
@@ -94,6 +100,12 @@ export const DASHBOARD_NAVIGATION_ITEMS = {
   websiteStudio: "/website-studio",
   hotelWebsite: "/hotel-website",
   hotelOperations: "/hotel-operations",
+  hotelToday: "/hotel-operations",
+  hotelGuestRequests: "/hotel-operations",
+  hotelRequestSettings: "/hotel-operations",
+  hotelDrafts: "/hotel-operations",
+  hotelRooms: "/hotel-operations",
+  hotelReservations: "/hotel-operations",
   hotelStaffOverview: "/hotel-staff",
   pilots: "/pilots",
 } as const satisfies Record<DashboardNavigationKey, string>
@@ -105,7 +117,7 @@ export const DASHBOARD_NAVIGATION_GROUPS = [
   },
   {
     key: "hotel",
-    items: ["hotelStaffOverview", "hotelOperations", "hotelWebsite"],
+    items: ["hotelStaffOverview", "hotelOperations", "hotelWebsite", "hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations"],
   },
   {
     key: "catalog",
@@ -162,6 +174,12 @@ export const ROLE_NAVIGATION_POLICY = {
   websiteStudio: MANAGEMENT_ROLES,
   hotelWebsite: MANAGEMENT_ROLES,
   hotelOperations: MANAGEMENT_ROLES,
+  hotelToday: MANAGEMENT_ROLES,
+  hotelGuestRequests: MANAGEMENT_ROLES,
+  hotelRequestSettings: MANAGEMENT_ROLES,
+  hotelDrafts: MANAGEMENT_ROLES,
+  hotelRooms: MANAGEMENT_ROLES,
+  hotelReservations: ["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF"],
   hotelStaffOverview: ["STAFF"],
   pilots: ["SUPER_ADMIN"],
 } as const satisfies Record<DashboardNavigationKey, readonly DashboardRole[]>
@@ -234,6 +252,11 @@ export const DASHBOARD_ROUTE_POLICY = {
   "/hotel-website/[organizationId]/[propertyId]/preview/[revisionId]": ROLE_NAVIGATION_POLICY.hotelWebsite,
   "/hotel-operations": ROLE_NAVIGATION_POLICY.hotelOperations,
   "/hotel-operations/[organizationId]/[propertyId]": ROLE_NAVIGATION_POLICY.hotelOperations,
+  "/hotel-operations/[organizationId]/[propertyId]/today": ROLE_NAVIGATION_POLICY.hotelToday,
+  "/hotel-operations/[organizationId]/[propertyId]/guest-requests": ROLE_NAVIGATION_POLICY.hotelGuestRequests,
+  "/hotel-operations/[organizationId]/[propertyId]/request-settings": ROLE_NAVIGATION_POLICY.hotelRequestSettings,
+  "/hotel-operations/[organizationId]/[propertyId]/accommodation-drafts": ROLE_NAVIGATION_POLICY.hotelDrafts,
+  "/hotel-operations/[organizationId]/[propertyId]/rooms": ROLE_NAVIGATION_POLICY.hotelRooms,
   "/hotel-operations/[organizationId]/[propertyId]/reservations": ["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF"],
   "/hotel-staff": ROLE_NAVIGATION_POLICY.hotelStaffOverview,
   "/pilots": ROLE_NAVIGATION_POLICY.pilots,
@@ -269,10 +292,42 @@ export function isDashboardNavigationItemVisible(
   if (role === "SUPER_ADMIN") return true
 
   if (key === "hotelWebsite") return capabilities.includes("HOTEL_WEBSITE")
-  if (key === "hotelOperations") return capabilities.includes("HOTEL_BOOKING")
+  if (["hotelOperations", "hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations"].includes(key)) {
+    return capabilities.includes("HOTEL_BOOKING")
+  }
 
   const requiredCapability = requiredCapabilityForNavigation(key)
   return !requiredCapability || capabilities.includes(requiredCapability)
+}
+
+const HOTEL_ONLY_HIDDEN_NAVIGATION_ITEMS = new Set<DashboardNavigationKey>([
+  "businessActivation",
+  "reputation",
+  "websiteStudio",
+  "imports",
+  "exports",
+  "creativeStudio",
+  "qrcode",
+])
+
+export function isHotelOnlyOrganizationContext(input: {
+  vertical?: string | null
+  capabilities?: readonly string[]
+}): boolean {
+  if (input.vertical !== "HOTEL") return false
+  const nonHotelCapabilities = (input.capabilities ?? []).filter((capability) => capability === "SHOP" || capability === "APPOINTMENT")
+  return nonHotelCapabilities.length === 0
+}
+
+export function isNavigationItemVisibleForOrganizationContext(
+  key: DashboardNavigationKey,
+  role: DashboardRole,
+  capabilities: readonly string[],
+  organizationVertical?: string | null,
+): boolean {
+  if (isHotelOnlyOrganizationContext({ vertical: organizationVertical, capabilities })
+    && HOTEL_ONLY_HIDDEN_NAVIGATION_ITEMS.has(key)) return false
+  return isDashboardNavigationItemVisible(key, role, capabilities)
 }
 
 export type DashboardRouteKey = keyof typeof DASHBOARD_ROUTE_POLICY

@@ -118,8 +118,14 @@ export function DashboardBreadcrumb({ locale, customLabels }: DashboardBreadcrum
 
   const segments = parsePathname()
 
+  // Hotel workspace pages render a server-authorized breadcrumb with the
+  // organization/property display names. The generic pathname parser would
+  // expose opaque IDs and route slugs there.
+  const isHotelWorkspacePath = pathname.startsWith(`/${locale}/dashboard/hotel-operations`)
+    || pathname.startsWith(`/${locale}/dashboard/hotel-website`)
+
   // Don't render breadcrumb on main dashboard page (only one segment)
-  if (segments.length < 1) {
+  if (segments.length < 1 || isHotelWorkspacePath) {
     return null
   }
 

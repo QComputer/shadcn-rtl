@@ -12,6 +12,8 @@ import { DashboardRouteAccessBoundary } from "@/components/dashboard/dashboard-r
 import { DashboardPushOptIn } from "@/components/dashboard/dashboard-push-opt-in"
 import type { SupportedLocale } from "@/lib/i18n"
 import { appPath } from "@/lib/app-base-path"
+import { useAuth } from "@/hooks/use-auth"
+import { isHotelOnlyOrganizationContext } from "@/lib/dashboard/navigation-policy"
 
 type DashboardNotification = {
   id: string
@@ -130,6 +132,12 @@ function DashboardNotificationPoller() {
 export function DashboardShell({ children, locale }: DashboardShellProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const pathname = usePathname()
+  const { organizationMembership } = useAuth()
+  const isHotelOnlyWorkspace = isHotelOnlyOrganizationContext({
+    vertical: organizationMembership?.organizationVertical,
+    capabilities: organizationMembership?.organizationCapabilities,
+  })
+  const isHotelManagementRoute = /\/dashboard\/hotel-(operations|website|staff)(?:\/|$)/.test(pathname)
   const copy = getDashboardShellCopy(locale)
 
   // The server preview page independently authenticates and authorizes its
@@ -171,9 +179,7 @@ export function DashboardShell({ children, locale }: DashboardShellProps) {
 
               <div className="hidden border-b px-6 py-2 lg:block">
                 <DashboardBreadcrumb locale={locale} />
-                <div className="mt-4">
-                  <DashboardPushOptIn />
-                </div>
+                {!isHotelOnlyWorkspace && !isHotelManagementRoute && <div className="mt-4"><DashboardPushOptIn /></div>}
               </div>
 
               <main

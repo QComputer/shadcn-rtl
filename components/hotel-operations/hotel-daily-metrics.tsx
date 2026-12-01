@@ -56,13 +56,16 @@ export function HotelDailyMetrics({
     .format(new Date(`${businessDate}T12:00:00Z`));
   const updatedTime = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: property.timezone })
     .format(new Date(generatedAt));
+  const propertyName = property.environment === "TRAINING"
+    ? ({ fa: "دمو", en: "Demo", ar: "تجريبي" } as const)[locale]
+    : property.name;
 
   return (
     <section id="hotel-daily-operations" className="space-y-3 scroll-mt-24" dir={locale === "en" ? "ltr" : "rtl"}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{text.title}</h2>
-          <p className="text-sm text-muted-foreground"><bdi>{property.name}</bdi> · <bdi>{text.date}: {date}</bdi> · <bdi>{property.timezone}</bdi> · <bdi>{text.updated}: {updatedTime}</bdi></p>
+          <p className="text-sm text-muted-foreground"><bdi>{propertyName}</bdi> · <bdi>{text.date}: {date}</bdi> · <bdi>{property.timezone}</bdi> · <bdi>{text.updated}: {updatedTime}</bdi></p>
         </div>
         <button type="button" onClick={onRefresh} disabled={refreshing} className="inline-flex min-h-11 items-center rounded-md border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait disabled:opacity-60">
           {refreshing ? text.refreshing : text.refresh}

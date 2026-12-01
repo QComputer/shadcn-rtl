@@ -1015,6 +1015,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(await calendar.getAttribute("dir"), "rtl", "the reservation calendar uses Persian RTL presentation");
   for (const locale of ["en", "ar"] as const) {
     const dashboardResponsePromise = page.waitForResponse((response) => response.url().endsWith(`/api/organizations/${orgAId}/hotels/${propertyAId}/dashboard`) && response.request().method() === "GET");
+    const initialArrivalsQueueResponsePromise = page.waitForResponse((response) => response.url().includes(`/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue?`) && new URL(response.url()).searchParams.get("queue") === "ARRIVALS" && response.request().method() === "GET");
     await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });
     const dashboardResponse = await dashboardResponsePromise;
     assert.equal(dashboardResponse.status(), 200, `${locale} reservation center loads the authorized daily metrics API`);
@@ -1035,6 +1036,53 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
       } else {
         assert.ok(displayedMetric.includes(locale === "en" ? "Unavailable" : "غير متاح"), `${locale} ${key} remains unavailable instead of being displayed as zero`);
       }
+    }
+    const queueTitle = locale === "en" ? "Today’s reception queues" : "قوائم الاستقبال اليوم";
+    const queueRegion = page.getByRole("region", { name: queueTitle, exact: true });
+    const queueTabLabels = locale === "en"
+      ? { ARRIVALS: "Arrivals today", DEPARTURES: "Departures today", IN_HOUSE: "In-house guests" }
+      : { ARRIVALS: "وصول اليوم", DEPARTURES: "مغادرة اليوم", IN_HOUSE: "الضيوف المقيمون" };
+    const assertQueueResponse = async (response: Awaited<ReturnType<typeof page.waitForResponse>>, queue: "ARRIVALS" | "DEPARTURES" | "IN_HOUSE") => {
+      assert.equal(response.status(), 200, `${locale} ${queue} queue is available for the selected property`);
+      const body = await response.json() as {
+        contractVersion: number; queue: string; businessDate: string; timezone: string;
+        items: Array<{ status: string; checkIn: string; checkOut: string }>;
+        nextCursor: string | null;
+      };
+      assert.equal(body.contractVersion, 1);
+      assert.equal(body.queue, queue);
+      assert.match(body.businessDate, /^\d{4}-\d{2}-\d{2}$/);
+      assert.ok(body.timezone.length > 0);
+      assert.ok(body.items.length <= 50, "daily queues remain bounded");
+      for (const item of body.items) {
+        if (queue === "ARRIVALS") assert.equal(item.status, "CONFIRMED");
+        if (queue === "DEPARTURES") assert.equal(item.status, "CHECKED_IN");
+        if (queue === "IN_HOUSE") assert.equal(item.status, "CHECKED_IN");
+        if (queue === "ARRIVALS") assert.equal(item.checkIn, body.businessDate);
+        if (queue === "DEPARTURES") assert.equal(item.checkOut, body.businessDate);
+        if (queue === "IN_HOUSE") assert.ok(item.checkIn <= body.businessDate && item.checkOut > body.businessDate);
+      }
+      return body;
+    };
+    const arrivalsBodyPromise = initialArrivalsQueueResponsePromise.then((response) => assertQueueResponse(response, "ARRIVALS"));
+    await queueRegion.waitFor({ state: "visible", timeout: 30_000 });
+    await queueRegion.getByRole("tab", { name: queueTabLabels.ARRIVALS, exact: true }).waitFor({ state: "visible" });
+    const arrivalsBody = await arrivalsBodyPromise;
+    assert.ok(arrivalsBody.timezone.length > 0);
+    for (const queue of ["DEPARTURES", "IN_HOUSE"] as const) {
+      const responsePromise = page.waitForResponse((response) => response.url().includes(`/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue?`) && new URL(response.url()).searchParams.get("queue") === queue && response.request().method() === "GET");
+      await queueRegion.getByRole("tab", { name: queueTabLabels[queue], exact: true }).click();
+      const queueBody = await assertQueueResponse(await responsePromise, queue);
+      assert.equal(await queueRegion.getByRole("tab", { name: queueTabLabels[queue], exact: true }).getAttribute("aria-selected"), "true");
+      assert.equal(queueBody.queue, queue);
+    }
+    await queueRegion.getByRole("tab", { name: queueTabLabels.ARRIVALS, exact: true }).click();
+    if (arrivalsBody.nextCursor) {
+      const nextPagePromise = page.waitForResponse((response) => response.url().includes(`/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue?`) && new URL(response.url()).searchParams.get("queue") === "ARRIVALS" && new URL(response.url()).searchParams.has("cursor") && response.request().method() === "GET");
+      await queueRegion.getByRole("button", { name: locale === "en" ? "Load more" : "تحميل المزيد", exact: true }).click();
+      const nextPage = await assertQueueResponse(await nextPagePromise, "ARRIVALS");
+      assert.equal(nextPage.businessDate, arrivalsBody.businessDate, "cursor pages retain the same property business date");
+      assert.equal(nextPage.timezone, arrivalsBody.timezone, "cursor pages retain the same property timezone");
     }
     const dashboardPanelTitle = locale === "en" ? "Today’s operations" : "عمليات اليوم";
     const dashboardPanel = page.locator("#hotel-daily-operations");
@@ -1162,14 +1210,47 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     return { name: value.slice(0, separator), value: value.slice(separator + 1), url: baseUrl };
   }).filter((entry) => entry.name && entry.value));
   const staffPage = await staffContext.newPage();
+  const staffArrivalsResponsePromise = staffPage.waitForResponse((response) => response.url().includes(`/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue?`) && new URL(response.url()).searchParams.get("queue") === "ARRIVALS" && response.request().method() === "GET");
   await staffPage.goto(`${baseUrl}/fa/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });
   await staffPage.getByRole("heading", { name: "مرکز رزرواسیون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  await staffPage.getByText("دسترسی پذیرش کارکنان فقط برای مشاهده است؛ تغییر رزرو را مدیر انجام می‌دهد.", { exact: true }).waitFor({ state: "visible" });
   await staffPage.getByRole("region", { name: "تقویم اشغال اتاق‌ها" }).waitFor({ state: "visible", timeout: 30_000 });
+  assert.equal((await staffArrivalsResponsePromise).status(), 200, "STAFF can read the property-scoped arrivals queue");
+  const staffQueue = staffPage.getByRole("region", { name: "صف‌های پذیرش امروز", exact: true });
+  await staffQueue.getByRole("tab", { name: "ورودهای امروز", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  const staffDeparturesResponsePromise = staffPage.waitForResponse((response) => response.url().includes(`/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue?`) && new URL(response.url()).searchParams.get("queue") === "DEPARTURES" && response.request().method() === "GET");
+  await staffQueue.getByRole("tab", { name: "خروج‌های امروز", exact: true }).click();
+  assert.equal((await staffDeparturesResponsePromise).status(), 200, "STAFF can read the property-scoped departures queue");
+  assert.equal(await staffPage.getByLabel("تاریخ ورود").count(), 0, "STAFF cannot access manual reservation entry");
+  assert.equal(await staffPage.getByRole("link", { name: "نمای اتاق‌ها و موجودی", exact: true }).count(), 0, "STAFF cannot open room management from the reception metrics");
+  assert.equal(await staffQueue.getByRole("button", { name: "تخصیص اتاق", exact: true }).count(), 0, "STAFF cannot assign rooms from the daily queue");
+  for (const actionLabel of ["ثبت ورود", "ثبت خروج"]) {
+    const actionButtons = staffQueue.getByRole("button", { name: actionLabel, exact: true });
+    for (const action of await actionButtons.all()) assert.equal(await action.isDisabled(), true, `STAFF ${actionLabel} remains disabled`);
+  }
   await staffContext.close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${baseUrl}/fa/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "مرکز رزرواسیون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, "reservation center avoids page-level horizontal overflow on mobile");
+  const mockedBusinessDate = "2026-12-01";
+  const makeQueueItem = (index: number) => ({ id: `queue-fixture-${index}`, reference: `QUEUE-PAGE-${index}`, status: "CONFIRMED", checkIn: mockedBusinessDate, checkOut: "2026-12-02", checkedInAt: null, checkedOutAt: null, primaryGuest: { fullName: `Queue Guest ${index}` }, roomType: null, assigned: false, currentRoom: null });
+  const queueRequests: string[] = [];
+  await page.route((url) => url.pathname === `/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue`, async (route) => {
+    const url = new URL(route.request().url());
+    queueRequests.push(url.searchParams.get("cursor") ?? "first");
+    const pageItems = url.searchParams.has("cursor") ? [makeQueueItem(51)] : Array.from({ length: 50 }, (_, index) => makeQueueItem(index + 1));
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ contractVersion: 1, queue: "ARRIVALS", businessDate: mockedBusinessDate, timezone: manualProperty.timezone, items: pageItems, nextCursor: url.searchParams.has("cursor") ? null : "fixture-cursor-2" }) });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const mobileQueue = page.getByRole("region", { name: "صف‌های پذیرش امروز", exact: true });
+  await mobileQueue.getByText("QUEUE-PAGE-1", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  await mobileQueue.getByRole("button", { name: "نمایش موارد بعدی", exact: true }).click();
+  await mobileQueue.getByText("QUEUE-PAGE-51", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  assert.ok(queueRequests.filter((cursor) => cursor === "first").length >= 1, "the reception queue loads its first page");
+  assert.equal(queueRequests.at(-1), "fixture-cursor-2", "the reception queue sends its opaque cursor to the next page request");
+  assert.equal(await mobileQueue.locator("ul > li").count(), 51, "the next queue page is appended without dropping the first page");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, "the paged mobile reception queue remains within the viewport");
 
   stage = "browser-mobile-fa-ar-layout";
   await page.setViewportSize({ width: 390, height: 844 });

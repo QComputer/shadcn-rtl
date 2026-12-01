@@ -41,10 +41,11 @@ const refreshError = {
   ar: "تعذر التحديث. يتم عرض آخر بيانات تم استلامها.",
 } as const;
 
-export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
+export function HotelDailyDashboard({ organizationId, propertyId, locale, canAccessRooms = false }: {
   organizationId: string;
   propertyId: string;
   locale: "fa" | "en" | "ar";
+  canAccessRooms?: boolean;
 }) {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [failedScope, setFailedScope] = useState<string | null>(null);
@@ -109,6 +110,7 @@ export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
       businessDate={currentDashboard.businessDate}
       generatedAt={currentDashboard.generatedAt}
       metrics={currentDashboard.metrics}
+      roomsHref={canAccessRooms ? `/${locale}/dashboard/hotel-operations/${encodeURIComponent(organizationId)}/${encodeURIComponent(propertyId)}/rooms` : undefined}
       onRefresh={refresh}
       refreshing={isLoading}
     />

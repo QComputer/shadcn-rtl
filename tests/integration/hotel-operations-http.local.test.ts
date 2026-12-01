@@ -762,10 +762,13 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(manualDraft?.floor, "2");
   assert.equal(manualDraft?.description, "Edited draft description");
   manualDraftCard = page.getByRole("listitem").filter({ hasText: manualDraftCode });
+  await manualDraftCard.getByText("Floor: 2").waitFor({ state: "visible" });
+  await manualDraftCard.getByText("Edited draft description", { exact: true }).waitFor({ state: "visible" });
   await manualDraftCard.locator("details").locator("summary").click();
   const finalizeForm = manualDraftCard.locator("form").filter({ has: page.getByRole("heading", { name: "Finalize unit" }) });
+  await finalizeForm.waitFor({ state: "visible" });
   const finalizedUnitCode = `${suffix.slice(0, 5)}-ui-final`;
-  await finalizeForm.getByLabel("Unit type").selectOption(persistedUiType.id);
+  await finalizeForm.locator("select").first().selectOption(persistedUiType.id);
   await finalizeForm.locator(`input[id="physical-code-${manualDraft!.id}"]`).fill(finalizedUnitCode);
   await finalizeForm.getByLabel("I confirm this physical unit code").check();
   await finalizeForm.getByLabel("Floor").check();
@@ -838,10 +841,11 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const sourceDraft = await db.hotelDraftAccommodation.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, temporaryCode: sourceDraftCode } });
   assert.ok(sourceDraft, "source-backed draft is persisted");
   const sourceDraftCard = page.getByRole("listitem").filter({ hasText: sourceDraftCode });
+  await sourceDraftCard.getByText("Review required", { exact: true }).waitFor({ state: "visible" });
   await sourceDraftCard.locator("details").locator("summary").click();
   const sourceReviewForm = sourceDraftCard.locator("form").filter({ has: page.getByRole("heading", { name: "Review source and type" }) });
   await sourceReviewForm.waitFor({ state: "visible" });
-  await sourceReviewForm.getByLabel("Unit type").selectOption(persistedUiType.id);
+  await sourceReviewForm.locator("select").first().selectOption(persistedUiType.id);
   const sourceReviewResponse = page.waitForResponse((response) => response.url().endsWith(`/units/drafts/${sourceDraft!.id}/review`) && response.request().method() === "POST");
   await sourceReviewForm.getByRole("button", { name: "Save review" }).click();
   assert.equal((await sourceReviewResponse).status(), 200, "manager can explicitly resolve a source-backed type review");

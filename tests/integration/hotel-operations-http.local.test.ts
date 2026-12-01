@@ -871,6 +871,19 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     { version: sourceDraft.version },
   );
   assert.equal(sourcePrefill.response.status, 200, "verified source import is bound to the draft before accommodation review");
+  const linkedSourceDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: sourceDraft.id } });
+  const linkedSourceState = linkedSourceDraft?.sourceFieldReview as { sourceImportId?: string; sourceDigest?: string } | null;
+  assert.equal(linkedSourceState?.sourceDigest, sourceDigest, "source prefill records the digest used by the manager review");
+  assert.ok(linkedSourceState?.sourceImportId, "source prefill binds the reviewed import record");
+  const refreshedSourceList = await apiJson<{ items?: Array<{ kind: string; id: string; source?: { reviewState: string; requiredFields: string[]; pendingFields: string[] } | null }> }>(
+    `${baseUrl}/units?kind=ALL&includeArchived=false&active=ALL&operationalStatus=ALL&limit=50`, cookie,
+  );
+  assert.equal(refreshedSourceList.response.status, 200, "source review state is readable from the scoped unified list");
+  const sourceDraftListItem = refreshedSourceList.data?.items?.find((item) => item.kind === "DRAFT" && item.id === sourceDraft.id);
+  assert.ok(sourceDraftListItem?.source, "unified list includes the source review state");
+  assert.equal(sourceDraftListItem.source.reviewState, "REQUIRED");
+  assert.deepEqual(sourceDraftListItem.source.requiredFields, ["unitType"], "empty source evidence requires only the selected type confirmation");
+  assert.deepEqual(sourceDraftListItem.source.pendingFields, ["unitType"]);
   const unitsReload = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
   await page.getByRole("button", { name: "Reload", exact: true }).click();
   assert.equal((await unitsReload).status(), 200, "unified unit list reloads after source prefill");
@@ -882,7 +895,13 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await sourceReviewForm.locator("select").first().selectOption(persistedUiType.id);
   const sourceReviewResponse = page.waitForResponse((response) => response.url().endsWith(`/units/drafts/${sourceDraft!.id}/review`) && response.request().method() === "POST");
   const saveReview = sourceReviewForm.getByRole("button", { name: "Save review" });
-  assert.equal(await saveReview.isEnabled(), true, "digest-verified type-only source review can be saved");
+  const sourceReviewConfirmations = sourceReviewForm.locator('fieldset input[type="checkbox"]:not([disabled])');
+  for (let index = 0; index < await sourceReviewConfirmations.count(); index++) {
+    const confirmation = sourceReviewConfirmations.nth(index);
+    if (!await confirmation.isChecked()) await confirmation.check();
+  }
+  const sourceReviewSelectValue = await sourceReviewForm.locator("select").first().inputValue();
+  assert.equal(await saveReview.isEnabled(), true, `manager must be able to save the visible source review; api=${JSON.stringify(sourceDraftListItem.source)}; selectedType=${sourceReviewSelectValue}; reviewForm=${await sourceReviewForm.innerText()}`);
   await saveReview.click();
   assert.equal((await sourceReviewResponse).status(), 200, "manager can explicitly resolve a source-backed type review");
   const reviewedSourceDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: sourceDraft!.id } });

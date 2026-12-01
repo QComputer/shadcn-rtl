@@ -27,7 +27,7 @@ export async function requireAccommodationManagementSchema(db: SchemaQuery = pri
       WHERE NOT EXISTS (
         SELECT 1
         FROM information_schema.columns AS column_record
-        WHERE column_record.table_schema = 'public'
+        WHERE column_record.table_schema = current_schema()
           AND column_record.table_name = required."tableName"
           AND column_record.column_name = required."columnName"
       )

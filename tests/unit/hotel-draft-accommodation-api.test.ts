@@ -63,6 +63,7 @@ let writes: number;
 let auditRows: Record<string, unknown>[];
 let failAudit: boolean;
 let sourceFieldReviewColumn: boolean;
+let accommodationManagementSchemaAvailable: boolean;
 let unrelatedDraftColumnError: boolean;
 let physicalRooms: Record<string, unknown>[];
 let unitImports: Record<string, unknown>[];
@@ -82,6 +83,7 @@ const db = {
     catch (error) { drafts = draftSnapshot; auditRows = auditSnapshot; physicalRooms = roomSnapshot; writes = writeSnapshot; throw error; }
   },
   $queryRaw: async (query?: { sql?: string }) => {
+    if (query?.sql?.includes("AS available")) return [{ available: accommodationManagementSchemaAvailable }];
     if (query?.sql?.includes("information_schema.columns")) return [{ exists: sourceFieldReviewColumn }];
     if (query?.sql?.includes('FROM "HotelRoomType"')) return [{ id: "room-type-a" }];
     if (query?.sql?.includes('FROM "HotelDraftAccommodation"')) return drafts.filter((draft) => draft.id === params.draftId && draft.organizationId === scope.organizationId && draft.propertyId === scope.propertyId);
@@ -225,6 +227,7 @@ beforeEach(() => {
   auditRows = [];
   failAudit = false;
   sourceFieldReviewColumn = true;
+  accommodationManagementSchemaAvailable = true;
   unrelatedDraftColumnError = false;
   physicalRooms = [];
   unitImports = [];
@@ -498,57 +501,24 @@ test("source review aggregates mapping conflicts and unresolved capacity states 
   assert.equal(auditRows.length, 0);
 });
 
-test("pre-PR255 database schema keeps legacy draft workflows available and disables source writes explicitly", async () => {
+test("pre-PR255/PR268 schema fails closed on legacy draft routes with a typed migration response", async () => {
   sourceFieldReviewColumn = false;
-  drafts = [{
-    ...scope, id: params.draftId, temporaryCode: "101", category: "اتاق دو تخته", floor: null,
-    layout: null, description: null, estimatedMinGuests: null, estimatedMaxGuests: null,
-    maxAdults: null, maxChildren: null, maxOccupancy: null, beds: null,
-    version: 1, archivedAt: null, promotedRoomId: null,
-  }];
-  unitImports = [{
-    ...scope, id: "source-101", sourceCode: "101", sourceDigest: "private-source-digest",
-    verificationState: "SOURCE_REVIEWED", sourceSnapshot: { capacity_as_written: { adults: 2, children: 0 } },
-  }];
-
+  accommodationManagementSchemaAvailable = false;
   const listed = await routes.list.GET(request("GET"), context());
-  assert.equal(listed.status, 200);
-  assert.equal((await listed.json()).drafts[0].temporaryCode, "101");
-
-  const edited = await routes.item.PATCH(request("PATCH", { version: 1, maxAdults: 2 }), context());
-  assert.equal(edited.status, 200);
-  assert.equal((await edited.json()).draft.maxAdults, 2);
-
-  const review = await routes.sourceReview.GET(request("GET"), context());
-  assert.equal(review.status, 200);
-  const reviewBody = (await review.json()).review;
-  assert.equal(reviewBody.sourceFieldReviewStorage, "MIGRATION_REQUIRED");
-  assert.equal(reviewBody.sourceUnits[0].draft.sourceFieldMappings.maxAdults.canPrefill, false);
-
-  const created = await routes.list.POST(request("POST", { temporaryCode: "pre-migration-create", category: "synthetic" }), context());
-  assert.equal(created.status, 201);
-  const createdBody = await created.json();
-  assert.equal("sourceFieldReview" in createdBody.draft, false);
-  const editedCreated = await routes.item.PATCH(request("PATCH", { version: createdBody.draft.version, description: "legacy update" }), context({ draftId: createdBody.draft.id }));
-  assert.equal(editedCreated.status, 200);
-  const archived = await routes.archive.POST(request("POST", { version: (await editedCreated.json()).draft.version }), context({ draftId: createdBody.draft.id }));
-  assert.equal(archived.status, 200);
-  assert.equal("sourceFieldReview" in (await archived.json()).draft, false);
-
-  const prefill = await routes.sourcePrefill.POST(request("POST", { version: 2 }), context());
+  assert.equal(listed.status, 503);
+  assert.equal((await listed.json()).code, "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED");
+  const prefill = await routes.sourcePrefill.POST(request("POST", { version: 1 }), context());
   assert.equal(prefill.status, 503);
-  assert.deepEqual(await prefill.json(), {
-    error: "Draft source review storage is unavailable until pending Hotel migrations are applied",
-    code: "HOTEL_DRAFT_SOURCE_REVIEW_MIGRATION_REQUIRED",
-  });
-  const confirmation = await routes.sourceConfirmation.POST(request("POST", { version: 2, fields: ["maxAdults"] }), context());
+  assert.equal((await prefill.json()).code, "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED");
+  const confirmation = await routes.sourceConfirmation.POST(request("POST", { version: 1, fields: ["maxAdults"] }), context());
   assert.equal(confirmation.status, 503);
-  assert.equal((await confirmation.json()).code, "HOTEL_DRAFT_SOURCE_REVIEW_MIGRATION_REQUIRED");
-  assert.equal(writes, 4, "only the legacy manager edit, create, update and archive may write before migration");
+  assert.equal((await confirmation.json()).code, "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED");
+  assert.equal(writes, 0, "draft routes do not query or mutate a schema missing required contract columns");
 });
 
 test("pre-PR255 compatibility does not mask unrelated missing-column failures", async () => {
   sourceFieldReviewColumn = false;
+  accommodationManagementSchemaAvailable = true;
   unrelatedDraftColumnError = true;
   const response = await routes.list.GET(request("GET"), context());
   assert.equal(response.status, 500);

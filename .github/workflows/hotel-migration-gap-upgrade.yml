@@ -8,6 +8,7 @@ on:
       - "prisma/schema.prisma"
       - "prisma/migrations/**"
       - "scripts/db/validate-hotel-migration-gap-upgrade.ts"
+      - "scripts/db/validate-hotel-accommodation-pre-migration.ts"
       - "scripts/db/validate-hotel-production-shape-migrations.ts"
       - "scripts/db/validate-hotel-pr192-proof-upgrade.ts"
       - "scripts/db/validate-hotel-proof-ownership-upgrade.ts"
@@ -72,6 +73,8 @@ jobs:
           pnpm exec prisma generate
       - name: Validate the non-bookable 31-unit draft reconciliation manifest
         run: node scripts/hotel/validate-damoon-room-reconciliation.mjs --plan
+      - name: Verify legacy accommodation compatibility around PR255 and PR268
+        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs scripts/db/validate-hotel-accommodation-pre-migration.ts
       - name: Validate migration lineage guards
         run: node --test tests/unit/hotel-migration-lineage.test.mjs tests/unit/hotel-proof-rehearsal-guard.test.mjs
       - name: Rehearse the historical checkpoint and subsequent migrations

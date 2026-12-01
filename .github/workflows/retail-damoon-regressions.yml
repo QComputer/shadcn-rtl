@@ -106,3 +106,7 @@ jobs:
           tests/unit/hotel-operations-navigation.test.ts
           tests/unit/hotel-reception-professional.test.ts
           tests/unit/hotel-cms/hotel-cms-dashboard-navigation.test.ts
+      - name: Customer Hotel dashboard ownership and temporal projection
+        run: >-
+          pnpm exec node --import tsx --require ./scripts/e2e/register-server-only.cjs
+          --test tests/unit/customer-hotel-dashboard-service.test.ts

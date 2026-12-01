@@ -68,6 +68,7 @@ let browserStopped = true;
 let fixtureCleanupPassed = false;
 let serverStopped = true;
 let stage = "module-load";
+let cleanupFailureAt: string | null = null;
 
 const resultPath = join(process.cwd(), ".tmp", "hotel-operations-p0", "hotel-operations-http.result.json");
 process.on("exit", () => {
@@ -84,6 +85,7 @@ process.on("exit", () => {
       server: { port: Number(port), stopped: serverStopped },
       browser: { channel: "chrome", status: browserPassed ? "PASSED" : "FAILED", stopped: browserStopped },
       cleanup: fixtureCleanupPassed && serverStopped && browserStopped ? "PASSED" : "FAILED",
+      cleanupFailureAt,
     }, null, 2)}\n`, "utf8");
   } catch {
     process.exitCode = 1;
@@ -287,11 +289,13 @@ before(async () => {
 
 after(async () => {
   let cleanupError = false;
+  let cleanupStep = "browser-close";
   try {
     if (browser) {
       try { await browser.close(); browserStopped = true; }
       catch { cleanupError = true; browserStopped = false; }
     }
+    cleanupStep = "server-shutdown";
     if (server && server.exitCode === null) {
       const serverExit = once(server, "exit").then(() => true);
       server.kill();
@@ -304,6 +308,7 @@ after(async () => {
     }
     serverStopped = !server || server.exitCode !== null || server.signalCode !== null;
     if (ownedOrgIds.length) {
+      cleanupStep = "hotel-transactional-records";
       await db.hotelReservation.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelBookingHold.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelStayQuote.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
@@ -316,21 +321,33 @@ after(async () => {
       await db.hotelRoomMaintenanceBlock.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelRoom.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelReceptionWaitlist.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      cleanupStep = "unified-accommodation-records";
+      await db.hotelDraftAccommodation.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelDamoonPhysicalUnitImport.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelRoomTypeAmenity.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelAmenity.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelRoomType.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelProperty.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.organizationMember.deleteMany({ where: { organizationId: { in: ownedOrgIds }, userId: { in: [userId, managerUserId, staffUserId] } } });
       await db.organizationDomain.deleteMany({ where: { organizationId: { in: ownedDomainOrgIds } } });
       await db.organizationCapability.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.auditLog.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      cleanupStep = "organization-and-user-removal";
       await db.organization.deleteMany({ where: { id: { in: ownedOrgIds } } });
       if (userId) await db.user.deleteMany({ where: { id: userId } });
       if (platformUserId) await db.user.deleteMany({ where: { id: platformUserId } });
       if (managerUserId) await db.user.deleteMany({ where: { id: managerUserId } });
       if (staffUserId) await db.user.deleteMany({ where: { id: staffUserId } });
+      cleanupStep = "cleanup-verification";
       assert.equal(await db.organization.count({ where: { id: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelInventory.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelReservation.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelBookingHold.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelDraftAccommodation.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelDamoonPhysicalUnitImport.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelRoomTypeAmenity.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelAmenity.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelRoomType.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelProperty.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       if (userId) assert.equal(await db.user.count({ where: { id: userId } }), 0);
       if (platformUserId) assert.equal(await db.user.count({ where: { id: platformUserId } }), 0);
@@ -340,10 +357,12 @@ after(async () => {
     fixtureCleanupPassed = true;
   } catch {
     cleanupError = true;
+    cleanupFailureAt = cleanupStep;
   } finally {
     await db.$disconnect();
     console.log("HOTEL_OPERATIONS_HTTP_SERVER_OUTPUT_SUPPRESSED");
     console.log(`HOTEL_OPERATIONS_HTTP_CLEANUP=${fixtureCleanupPassed && serverStopped ? "PASSED" : "FAILED"}`);
+    if (cleanupFailureAt) console.log(`HOTEL_OPERATIONS_HTTP_CLEANUP_FAILURE_AT=${cleanupFailureAt}`);
   }
   if (cleanupError || !fixtureCleanupPassed || !serverStopped) throw new Error("Hotel operations HTTP fixture cleanup failed");
 });
@@ -765,8 +784,10 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await manualDraftCard.getByText("Floor: 2").waitFor({ state: "visible" });
   await manualDraftCard.getByText("Edited draft description", { exact: true }).waitFor({ state: "visible" });
   await manualDraftCard.locator("details").locator("summary").click();
+  assert.equal(await manualDraftCard.locator("details").evaluate((node) => (node as HTMLDetailsElement).open), true, "draft actions disclosure opens before finalization");
   const finalizeForm = manualDraftCard.locator("form").filter({ has: page.getByRole("heading", { name: "Finalize unit" }) });
   await finalizeForm.waitFor({ state: "visible" });
+  await finalizeForm.locator("select").first().waitFor({ state: "visible" });
   const finalizedUnitCode = `${suffix.slice(0, 5)}-ui-final`;
   await finalizeForm.locator("select").first().selectOption(persistedUiType.id);
   await finalizeForm.locator(`input[id="physical-code-${manualDraft!.id}"]`).fill(finalizedUnitCode);

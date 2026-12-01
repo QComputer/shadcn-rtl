@@ -10,7 +10,7 @@ const principal: HotelManagementPrincipal = { userId: "manager-1", role: "MANAGE
 const scope = { organizationId: "org-1", propertyId: "property-1" };
 const request = { draftId: "draft-1", expectedVersion: 4, roomTypeId: "type-1", physicalRoomCode: "A-101", confirmPhysicalRoomCode: true, confirmFields: ["floor", "description", "maxAdults", "maxChildren", "maxOccupancy", "beds"] as ("floor" | "description" | "maxAdults" | "maxChildren" | "maxOccupancy" | "beds")[] };
 
-function fixture(options: { archivedAt?: Date | null; promotedRoomId?: string | null; version?: number; incomplete?: boolean; failAudit?: boolean; inactiveRoomType?: boolean; sourceUnavailable?: boolean } = {}) {
+function fixture(options: { archivedAt?: Date | null; promotedRoomId?: string | null; version?: number; incomplete?: boolean; failAudit?: boolean; inactiveRoomType?: boolean; sourceUnavailable?: boolean; sourceBacked?: boolean } = {}) {
   const state = {
     draft: {
       ...scope,
@@ -24,7 +24,7 @@ function fixture(options: { archivedAt?: Date | null; promotedRoomId?: string | 
       maxChildren: 0,
       maxOccupancy: 2,
       beds: [{ type: "Queen", count: 1 }],
-      sourceFieldReview: { contractVersion: 1, sourceImportId: "import-1", sourceDigest: "digest", accommodationReview: { sourceDigest: "digest", roomTypeId: "type-1", confirmedFields: ["unitType", "floor", "description", "maxAdults", "maxChildren", "maxOccupancy", "beds"] as string[] }, accommodationFinalization: { confirmedFields: [] as string[] }, fields: {
+      sourceFieldReview: options.sourceBacked === false ? null : { contractVersion: 1, sourceImportId: "import-1", sourceDigest: "digest", accommodationReview: { sourceDigest: "digest", roomTypeId: "type-1", confirmedFields: ["unitType", "floor", "description", "maxAdults", "maxChildren", "maxOccupancy", "beds"] as string[] }, accommodationFinalization: { confirmedFields: [] as string[] }, fields: {
         maxAdults: { state: "MANAGER_CONFIRMED", sourceValue: 2 },
         maxChildren: { state: "MANAGER_CONFIRMED", sourceValue: 0 },
       } },
@@ -50,12 +50,13 @@ function fixture(options: { archivedAt?: Date | null; promotedRoomId?: string | 
       const workingAudits = [...state.audits];
       let query = 0;
       const tx = {
-        hotelDamoonPhysicalUnitImport: { findFirst: async () => options.sourceUnavailable ? null : ({ id: "import-1", sourceCode: "TMP-1", sourceDigest: "digest", verificationState: "SOURCE_REVIEWED", sourceSnapshot: { category_fa: "Provisional room", floor: 2, capacity_as_written: { adults: 2, children: 0 }, bed_configuration_read: { queen: 1 } } }) },
+        hotelDamoonPhysicalUnitImport: { findFirst: async () => options.sourceUnavailable || options.sourceBacked === false ? null : ({ id: "import-1", sourceCode: "TMP-1", sourceDigest: "digest", verificationState: "SOURCE_REVIEWED", sourceSnapshot: { category_fa: "Provisional room", floor: 2, capacity_as_written: { adults: 2, children: 0 }, bed_configuration_read: { queen: 1 } } }) },
         $queryRaw: async () => {
           query++;
-          if (query === 1) return workingDraft.id ? [{ ...workingDraft }] : [];
-          if (query === 2) return options.inactiveRoomType ? [] : [{ id: request.roomTypeId }];
-          if (query === 3) return [{ configuredRooms: workingRooms.length, availableRooms: workingRooms.filter((room) => room.isOutOfService !== true).length }];
+          if (query === 1) return options.inactiveRoomType ? [] : [{ id: request.roomTypeId }];
+          if (query === 2) return workingDraft.id ? [{ ...workingDraft }] : [];
+          if (query === 3) return options.inactiveRoomType ? [] : [{ id: request.roomTypeId }];
+          if (query === 4) return [{ configuredRooms: workingRooms.length, availableRooms: workingRooms.filter((room) => room.isOutOfService !== true).length }];
           return [{ maxCommitted: 0 }];
         },
         hotelRoom: { create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -126,6 +127,23 @@ test("promotion maps draft beds and requires canonical type capacity and source 
   const review = (unconfirmed.state.draft as unknown as { sourceFieldReview: { fields: Record<string, { state: string }> } }).sourceFieldReview;
   review.fields.maxAdults.state = "SOURCE_CANDIDATE";
   await assert.rejects(unconfirmed.service.promote(principal, scope, request));
+});
+
+test("manual drafts may finalize manager-confirmed capacity without B003 source review", async () => {
+  const manual = fixture({ sourceBacked: false });
+  await assert.rejects(manual.service.promote(principal, scope, {
+    ...request,
+    confirmFields: ["floor", "description", "maxOccupancy", "beds"],
+  }), /Confirm the manual maxAdults value/);
+
+  const reviewedManual = fixture({ sourceBacked: false });
+  const result = await reviewedManual.service.promote(principal, scope, request);
+  assert.equal(result.room.isOutOfService, true);
+  assert.equal(result.room.roomTypeId, "type-1");
+  assert.equal(result.draft.promotedRoomId, result.room.id);
+  const manualReview = reviewedManual.state.draft.sourceFieldReview as { sourceImportId?: string; accommodationFinalization?: { confirmedFields?: string[] } };
+  assert.equal(manualReview.sourceImportId, undefined);
+  assert.deepEqual(manualReview.accommodationFinalization?.confirmedFields, request.confirmFields);
 });
 
 test("promotion requires explicit room-code confirmation and rejects invalid draft state", async () => {

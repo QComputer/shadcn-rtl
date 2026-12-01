@@ -737,6 +737,8 @@ export class DraftAccommodationService extends HotelManagementService {
     await this.authorizeDraftProperty(principal, scope);
     this.requireSourceFieldReviewStorage(await this.sourceFieldReviewColumnExists());
     return this.draftsDb.$transaction(async (tx) => {
+      const typeLock = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${input.roomTypeId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${scope.propertyId} AND "isActive"=true AND "deletedAt" IS NULL FOR UPDATE`);
+      if (!typeLock.length) throw new HotelManagementValidationError("Select an active unit type in this property");
       const rows = await tx.$queryRaw<Array<{
         id: string; version: number; archivedAt: Date | null; promotedRoomId: string | null;
         temporaryCode: string; category: string; floor: string | null; description: string | null;
@@ -823,6 +825,10 @@ export class DraftAccommodationService extends HotelManagementService {
     if (input.confirmPhysicalRoomCode !== true) throw new HotelManagementValidationError("Confirm the real physical room code before promotion");
 
     return this.draftsDb.$transaction(async (tx) => {
+      // Lock the canonical type before the draft so type edits, source reviews,
+      // and finalization all observe one capacity/bed configuration.
+      const typeLock = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${input.roomTypeId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${scope.propertyId} AND "isActive"=true AND "deletedAt" IS NULL FOR UPDATE`);
+      if (!typeLock.length) throw new HotelManagementValidationError("Select an active unit type in this property");
       const locked = await tx.$queryRaw<Array<{
         id: string;
         version: number;
@@ -881,10 +887,13 @@ export class DraftAccommodationService extends HotelManagementService {
       for (const field of ["maxAdults", "maxChildren"] as const) {
         const value = draft[field];
         if (value !== null && value !== selectedType[field]) throw new HotelManagementValidationError(`Draft ${field} must match the selected unit type`);
-        if (value !== null && !["MANAGER_CONFIRMED", "MANAGER_PROVIDED"].includes(String(jsonRecord(reviewFields[field]).state))) throw new HotelManagementValidationError(`Draft ${field} requires source-review confirmation before finalization`);
+        const hasSourceRecord = sourceImport !== null;
+        const sourceConfirmed = ["MANAGER_CONFIRMED", "MANAGER_PROVIDED"].includes(String(jsonRecord(reviewFields[field]).state));
+        if (value !== null && hasSourceRecord && !sourceConfirmed) throw new HotelManagementValidationError(`Draft ${field} requires source-review confirmation before finalization`);
+        if (value !== null && !hasSourceRecord && !confirmFields.includes(field)) throw new HotelManagementValidationError(`Confirm the manual ${field} value before finalizing this draft`);
         if (confirmFields.includes(field)) {
-          const state = jsonRecord(reviewFields[field]).state;
-          if (value === null || (state !== "MANAGER_CONFIRMED" && state !== "MANAGER_PROVIDED")) throw new HotelManagementValidationError(`Draft ${field} requires an explicit source-review confirmation`);
+          if (value === null) throw new HotelManagementValidationError(`A confirmed ${field} value is required`);
+          if (hasSourceRecord && !sourceConfirmed) throw new HotelManagementValidationError(`Draft ${field} requires an explicit source-review confirmation`);
         }
       }
       if (draft.maxOccupancy !== null && draft.maxOccupancy !== selectedType.maxOccupancy) throw new HotelManagementValidationError("Draft maxOccupancy must match the selected unit type");

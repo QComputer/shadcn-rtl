@@ -1,13 +1,13 @@
 import type { NextRequest } from "next/server";
 import { DraftAccommodationService } from "@/lib/hotel/management/draft-accommodation.service";
 import { updateDraftAccommodationSchema } from "@/lib/hotel/management/draft-accommodation-contracts";
-import { managementRequest } from "@/lib/hotel/management/route-support";
+import { accommodationManagementRequest } from "@/lib/hotel/management/accommodation-management-route-support";
 
 type Context = { params: Promise<{ id: string; propertyId: string; draftId: string }> };
 
 export async function PATCH(request: NextRequest, { params }: Context) {
   const { id: organizationId, propertyId, draftId } = await params;
-  return managementRequest(request, organizationId, updateDraftAccommodationSchema, async (principal, body) => ({
+  return accommodationManagementRequest(request, organizationId, updateDraftAccommodationSchema, async (principal, body) => ({
     item: await new DraftAccommodationService().update(principal, { organizationId, propertyId }, draftId, body),
   }));
 }

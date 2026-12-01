@@ -1181,6 +1181,7 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
   let draftVersion = 1;
   let draftAdults = null;
   let adultMappingState = "READY_TO_PREFILL";
+  let conflictNextPrefill = true;
   const sourceReviewPath = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/draft-accommodations/source-review`;
   const sourceDraftPath = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/draft-accommodations/draft-1`;
   try {
@@ -1238,13 +1239,19 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
         sourceWrites.push({ path: new URL(route.request().url()).pathname, body: requestBody });
         expect(requestBody.version).toBe(draftVersion);
         if (actionPath === "source-prefill") {
-          expect(requestBody).toEqual({ version: 1 });
-          draftVersion = 2;
+          expect(requestBody).toEqual({ version: draftVersion });
+          if (conflictNextPrefill) {
+            conflictNextPrefill = false;
+            draftVersion += 1;
+            await route.fulfill({ status: 409, json: { error: "Draft changed" } });
+            return;
+          }
+          draftVersion += 1;
           draftAdults = 2;
           adultMappingState = "SOURCE_CANDIDATE";
         } else {
-          expect(requestBody).toEqual({ version: 2, fields: ["maxAdults"] });
-          draftVersion = 3;
+          expect(requestBody).toEqual({ version: draftVersion, fields: ["maxAdults"] });
+          draftVersion += 1;
           adultMappingState = "MANAGER_CONFIRMED";
         }
         await route.fulfill({ status: 200, json: { draft: {
@@ -1307,12 +1314,18 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     await panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true }).click();
     await expect.poll(() => sourceWrites.length).toBe(1);
     expect(sourceWrites[0]).toEqual({ path: `${sourceDraftPath}/source-prefill`, body: { version: 1 } });
+    await expect.poll(() => sourceReads.length).toBe(2);
+    await expect(panel).toContainText("پیش‌نویس و بررسی منبع در حال تازه‌سازی است");
+    await expect(panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true })).toBeVisible();
+    await panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true }).click();
+    await expect.poll(() => sourceWrites.length).toBe(2);
+    expect(sourceWrites[1]).toEqual({ path: `${sourceDraftPath}/source-prefill`, body: { version: 2 } });
     await expect(panel).toContainText("مقدارهای مجاز منبع به پیش‌نویس منتقل شد");
     await expect(panel.getByRole("button", { name: "تأیید بزرگسال: 2", exact: true })).toBeVisible();
     await expect(panel.getByRole("button", { name: "تأیید کودک: 0", exact: true })).toHaveCount(0);
     await panel.getByRole("button", { name: "تأیید بزرگسال: 2", exact: true }).click();
-    await expect.poll(() => sourceWrites.length).toBe(2);
-    expect(sourceWrites[1]).toEqual({ path: `${sourceDraftPath}/source-confirmation`, body: { version: 2, fields: ["maxAdults"] } });
+    await expect.poll(() => sourceWrites.length).toBe(3);
+    expect(sourceWrites[2]).toEqual({ path: `${sourceDraftPath}/source-confirmation`, body: { version: 3, fields: ["maxAdults"] } });
     await expect(panel).toContainText("این نامزد منبع به‌عنوان تأیید مدیر ثبت شد");
 
     await propertyTabs.getByRole("link", { name: "دمو", exact: true }).click();

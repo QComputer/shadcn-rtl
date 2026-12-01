@@ -3,7 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DraftAccommodationSourceReviewResponse } from "../../lib/hotel/management/draft-accommodation-contracts";
-import { DraftSourceReviewPanel, HotelDraftAccommodations } from "../../components/hotel-operations/hotel-draft-accommodations";
+import { DraftSourceReviewPanel, HotelDraftAccommodations, validateSourceReviewResponse } from "../../components/hotel-operations/hotel-draft-accommodations";
 
 const review: DraftAccommodationSourceReviewResponse = {
   contractVersion: 1,
@@ -86,6 +86,7 @@ test("capacity review shows only contract-authorized actions and bounded excepti
   const markup = renderToStaticMarkup(createElement(DraftSourceReviewPanel, {
     review,
     locale: "en",
+    actionsAvailable: true,
     onAction: () => undefined,
   }));
   assert.ok(markup.includes("Source review priorities"));
@@ -99,6 +100,40 @@ test("capacity review shows only contract-authorized actions and bounded excepti
   assert.ok(markup.includes("do not confirm operational capacity or enable booking"));
   assert.ok(!markup.includes("maxOccupancy"), "unsupported total occupancy field is never offered as an action");
   assert.ok(!markup.includes("Copy beds"));
+});
+
+test("older incomplete source-review DTO keeps verified source facts read-only without invented counts or actions", () => {
+  const { counts: _counts, exceptions: _exceptions, ...olderReview } = review;
+  const sourceUnit = olderReview.sourceUnits[0];
+  const { sourceFieldMappings: _mappings, version: _version, ...olderDraft } = sourceUnit.draft!;
+  void _counts;
+  void _exceptions;
+  void _mappings;
+  void _version;
+  const payload = {
+    review: {
+      ...olderReview,
+      sourceUnits: [{ ...sourceUnit, draft: olderDraft }],
+    },
+  };
+  const parsed = validateSourceReviewResponse(payload.review, "org-selected", "property-selected");
+  assert.ok(parsed, "compatible read-only source facts are retained");
+  assert.equal(parsed.actionsAvailable, false);
+
+  const markup = renderToStaticMarkup(createElement(DraftSourceReviewPanel, {
+    review: parsed.review,
+    locale: "en",
+    actionsAvailable: parsed.actionsAvailable,
+    onAction: () => assert.fail("incomplete DTO must not expose source actions"),
+  }));
+  assert.ok(markup.includes("A-101"));
+  assert.ok(markup.includes("double_bed"));
+  assert.ok(markup.includes("Source summary counts are unavailable."));
+  assert.ok(markup.includes("The complete source exception summary is unavailable."));
+  assert.ok(markup.includes("Capacity mapping controls are unavailable for this source-review response."));
+  assert.ok(markup.includes("no missing values are assumed"));
+  assert.ok(!markup.includes("Copy eligible values to draft"));
+  assert.ok(!markup.includes("Adult values ready to copy"));
 });
 
 test("manager draft workspace keeps source review collapsed until requested", () => {

@@ -15,15 +15,148 @@ import {
   requestDraftPromotion,
   type PromotionRoomType,
 } from "./draft-accommodation-promotion-ui";
-import type { DraftAccommodationSourceReviewResponse } from "@/lib/hotel/management/draft-accommodation-contracts";
+import type {
+  DraftAccommodationSourceFieldMapping,
+  DraftAccommodationSourceReviewResponse,
+} from "@/lib/hotel/management/draft-accommodation-contracts";
 
 type SourceUnit = DraftAccommodationSourceReviewResponse["sourceUnits"][number];
 type SourceDraft = NonNullable<SourceUnit["draft"]>;
 type SourceCapacityField = "maxAdults" | "maxChildren";
+type CompatibleSourceDraft = Omit<SourceDraft, "version" | "sourceFieldMappings"> & {
+  version?: number;
+  sourceFieldMappings?: SourceDraft["sourceFieldMappings"];
+};
+type CompatibleSourceUnit = Omit<SourceUnit, "draft"> & { draft: CompatibleSourceDraft | null };
+export type CompatibleSourceReview = Omit<DraftAccommodationSourceReviewResponse, "counts" | "exceptions" | "sourceUnits" | "unmatchedDrafts" | "tariffs"> & {
+  counts?: DraftAccommodationSourceReviewResponse["counts"];
+  exceptions?: DraftAccommodationSourceReviewResponse["exceptions"];
+  sourceUnits: CompatibleSourceUnit[];
+  unmatchedDrafts?: DraftAccommodationSourceReviewResponse["unmatchedDrafts"];
+  tariffs?: DraftAccommodationSourceReviewResponse["tariffs"];
+};
 type SourceActionRequest =
   | { kind: "prefill"; draft: SourceDraft }
   | { kind: "confirm"; draft: SourceDraft; field: SourceCapacityField };
 type SourceActionNotice = { draftId: string; state: "prefilled" | "confirmed" | "conflict" | "forbidden" | "failed" };
+
+const sourceMappingStates = [
+  "READY_TO_PREFILL", "SOURCE_CANDIDATE", "SOURCE_VALUE_UNAVAILABLE", "SOURCE_VALUE_REQUIRES_REVIEW",
+  "EXISTING_VALUE_REQUIRES_REVIEW", "EXISTING_VALUE_PRESERVED", "MANAGER_CONFIRMED", "MANAGER_PROVIDED",
+] as const satisfies readonly DraftAccommodationSourceFieldMapping["state"][];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isCount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+function isNullableCount(value: unknown): value is number | null {
+  return value === null || isCount(value);
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isSourceFieldMapping(value: unknown): value is DraftAccommodationSourceFieldMapping {
+  return isRecord(value)
+    && isNullableCount(value.sourceValue)
+    && isNullableCount(value.draftValue)
+    && typeof value.state === "string"
+    && sourceMappingStates.includes(value.state as DraftAccommodationSourceFieldMapping["state"])
+    && typeof value.canPrefill === "boolean"
+    && typeof value.canConfirm === "boolean";
+}
+
+function isSourceReviewExceptionSummary(value: unknown): value is DraftAccommodationSourceReviewResponse["exceptions"] {
+  if (!isRecord(value) || !isRecord(value.capacityByField)) return false;
+  for (const field of ["maxAdults", "maxChildren"] as const) {
+    const fieldCounts = value.capacityByField[field];
+    if (!isRecord(fieldCounts) || sourceMappingStates.some((state) => !isCount(fieldCounts[state]))) return false;
+  }
+  return [
+    value.categoryMappingConflicts, value.floorMappingConflicts, value.bedsManualReview,
+    value.maxOccupancyWithoutDeterministicSource, value.tariffsWithUnconfirmedPricingUnit,
+    value.tariffsNotTransactionEligible,
+  ].every(isCount);
+}
+
+function isCompatibleSourceUnit(value: unknown): value is SourceUnit {
+  if (!isRecord(value) || typeof value.sourceCode !== "string" || !value.sourceCode || !isRecord(value.sourceFacts)) return false;
+  const facts = value.sourceFacts;
+  const capacity = facts.capacityAsWritten;
+  const pages = facts.sourcePages;
+  const beds = facts.bedConfigurationAsRead;
+  if (!isRecord(capacity) || !isRecord(pages) || !isRecord(beds)) return false;
+  if (!isNullableString(facts.categoryKey) || !isNullableString(facts.categoryLabelFa)
+    || !(facts.kindAsWritten === null || facts.kindAsWritten === "room" || facts.kindAsWritten === "suite")
+    || !isNullableCount(facts.floorAsWritten)
+    || !isNullableCount(capacity.adults) || !isNullableCount(capacity.children) || !isNullableCount(capacity.extraPersons)
+    || typeof capacity.notePresent !== "boolean"
+    || !isNullableCount(facts.areaSquareMetersAsRead)
+    || !(facts.windowOrNaturalLightAsWritten === null || typeof facts.windowOrNaturalLightAsWritten === "boolean")
+    || !(facts.westernToiletAsWritten === null || typeof facts.westernToiletAsWritten === "boolean")
+    || !(facts.extraServiceAllowedAsPrinted === null || typeof facts.extraServiceAllowedAsPrinted === "boolean")
+    || !isNullableCount(pages.physical) || !isNullableCount(pages.technical)) return false;
+  if (!Object.values(beds).every((item) => item === null || typeof item === "boolean" || typeof item === "string" || isCount(item))) return false;
+  if (!isRecord(value.provenance) || typeof value.provenance.kind !== "string" || typeof value.provenance.verificationState !== "string" || value.provenance.operationallyVerified !== false) return false;
+  if (!isRecord(value.activationState) || typeof value.activationState.publicationState !== "string" || typeof value.activationState.bookable !== "boolean") return false;
+  if (value.draft === null) return true;
+  if (!isRecord(value.draft) || typeof value.draft.id !== "string" || !value.draft.id || typeof value.draft.category !== "string"
+    || typeof value.draft.state !== "string" || !isNullableString(value.draft.floor)
+    || !(value.draft.categoryMapping === "SOURCE_VALUE_UNAVAILABLE" || value.draft.categoryMapping === "MATCH" || value.draft.categoryMapping === "CONFLICT")
+    || !(value.draft.floorMapping === "SOURCE_VALUE_UNAVAILABLE" || value.draft.floorMapping === "MATCH" || value.draft.floorMapping === "CONFLICT")) return false;
+  return value.draft.version === undefined || isCount(value.draft.version) && value.draft.version >= 1;
+}
+
+export function validateSourceReviewResponse(value: unknown, organizationId: string, propertyId: string): {
+  review: CompatibleSourceReview;
+  actionsAvailable: boolean;
+} | null {
+  if (!isRecord(value) || value.contractVersion !== 1 || !isRecord(value.scope)
+    || value.scope.organizationId !== organizationId || value.scope.propertyId !== propertyId
+    || !Array.isArray(value.sourceUnits) || !value.sourceUnits.every(isCompatibleSourceUnit)) return null;
+
+  const countsAreValid = isRecord(value.counts)
+    && [value.counts.sourceUnitRecords, value.counts.matchedDrafts, value.counts.unmatchedDrafts, value.counts.sourceTariffs].every(isCount);
+  const unmatchedAreValid = value.unmatchedDrafts === undefined || Array.isArray(value.unmatchedDrafts) && value.unmatchedDrafts.every((draft) =>
+    isRecord(draft) && typeof draft.id === "string" && typeof draft.temporaryCode === "string" && typeof draft.category === "string"
+      && isNullableString(draft.floor) && isCount(draft.version) && typeof draft.state === "string" && draft.reconciliationState === "NO_SOURCE_IMPORT_MATCH");
+  const tariffsAreValid = value.tariffs === undefined || Array.isArray(value.tariffs) && value.tariffs.every((tariff) =>
+    isRecord(tariff) && typeof tariff.sourceCategory === "string" && typeof tariff.amountIrr === "string" && typeof tariff.currency === "string"
+      && typeof tariff.verificationState === "string" && tariff.operationalUse === "INFORMATIONAL_SOURCE_ONLY"
+      && isRecord(tariff.activationState) && typeof tariff.activationState.publicationState === "string"
+      && typeof tariff.activationState.pricingUnitState === "string" && typeof tariff.activationState.transactionEligible === "boolean");
+  if (!unmatchedAreValid || !tariffsAreValid) return null;
+
+  const sourceUnits = value.sourceUnits.map((unit) => {
+    const draft = unit.draft;
+    if (draft === null) return unit;
+    const mapping = isRecord(draft.sourceFieldMappings)
+      && isSourceFieldMapping(draft.sourceFieldMappings.maxAdults)
+      && isSourceFieldMapping(draft.sourceFieldMappings.maxChildren)
+      && draft.sourceFieldMappings.beds === "MANUAL_REVIEW_REQUIRED"
+      && draft.sourceFieldMappings.maxOccupancy === "NO_DETERMINISTIC_SOURCE"
+      ? draft.sourceFieldMappings as SourceDraft["sourceFieldMappings"]
+      : undefined;
+    return { ...unit, draft: { ...draft, sourceFieldMappings: mapping } };
+  });
+  const exceptions = isSourceReviewExceptionSummary(value.exceptions) ? value.exceptions : undefined;
+  const mappingsAreComplete = sourceUnits.every((unit) => unit.draft === null || unit.draft.sourceFieldMappings !== undefined && unit.draft.version !== undefined);
+  const review = {
+    contractVersion: 1 as const,
+    scope: { organizationId, propertyId },
+    sourceUnits,
+    ...(countsAreValid ? { counts: value.counts as DraftAccommodationSourceReviewResponse["counts"] } : {}),
+    ...(exceptions ? { exceptions } : {}),
+    ...(unmatchedAreValid && value.unmatchedDrafts !== undefined ? { unmatchedDrafts: value.unmatchedDrafts as DraftAccommodationSourceReviewResponse["unmatchedDrafts"] } : {}),
+    ...(tariffsAreValid && value.tariffs !== undefined ? { tariffs: value.tariffs as DraftAccommodationSourceReviewResponse["tariffs"] } : {}),
+  } satisfies CompatibleSourceReview;
+  return { review, actionsAvailable: countsAreValid && exceptions !== undefined && mappingsAreComplete };
+}
 
 const labels = {
   en: {
@@ -100,9 +233,12 @@ const sourceReviewCopy = {
     capacityMappingDetails: "Capacity mapping states", sourceUnavailableState: "Source unavailable", sourceReviewRequired: "Source value needs review", existingReviewRequired: "Existing value needs review",
     occupancyReview: "Total occupancy without a deterministic source", tariffUnitReview: "Tariffs without a confirmed pricing unit", tariffTransactionsBlocked: "Tariffs not eligible for transactions",
     capacityActions: "Capacity actions apply only to the draft’s adult and explicit child fields. They do not confirm operational capacity or enable booking.",
+    compatibleReadOnly: "Some source-review details or actions are unavailable in this environment. Validated source facts remain viewable; no missing values are assumed.",
+    summaryUnavailable: "The complete source exception summary is unavailable.", mappingUnavailable: "Capacity mapping controls are unavailable for this source-review response.",
+    countsUnavailable: "Source summary counts are unavailable.",
     applyCandidates: "Copy eligible values to draft", confirmField: (field: string, value: number) => `Confirm ${field}: ${value}`,
     prefilled: "Eligible source values copied to the draft. Review them before treating them as confirmed.", confirmed: "Source candidate recorded as manager-confirmed. This does not enable operations or booking.",
-    conflictAction: "This draft or source changed. The latest review has been reloaded; verify it before trying again.", forbiddenAction: "You do not have permission to change source mappings.", failedAction: "The source mapping could not be updated. Retry after reviewing the current draft.",
+    conflictAction: "This draft or source changed. The draft and source review are refreshing; verify the current values before trying again.", forbiddenAction: "You do not have permission to change source mappings.", failedAction: "The source mapping could not be updated. Retry after reviewing the current draft.",
     adultsField: "Adults", childrenField: "Children", mappingState: "Draft field state", bedsManual: "Manual review required", occupancyUnknown: "No deterministic source", savingAction: "Updating source mapping…",
   },
   fa: {
@@ -125,9 +261,12 @@ const sourceReviewCopy = {
     capacityMappingDetails: "وضعیت‌های تطبیق ظرفیت", sourceUnavailableState: "مقدار منبع موجود نیست", sourceReviewRequired: "مقدار منبع نیازمند بررسی", existingReviewRequired: "مقدار قبلی نیازمند بررسی",
     occupancyReview: "ظرفیت کل بدون منبع قطعی", tariffUnitReview: "نرخ بدون واحد قیمت‌گذاری تأییدشده", tariffTransactionsBlocked: "نرخ غیرمجاز برای تراکنش",
     capacityActions: "این اقدامات فقط فیلدهای بزرگسال و کودکِ ثبت‌شده در پیش‌نویس را تغییر می‌دهند؛ ظرفیت عملیاتی یا امکان رزرو را تأیید نمی‌کنند.",
+    compatibleReadOnly: "بخشی از جزئیات یا اقدامات بررسی منبع در این محیط در دسترس نیست. اطلاعات معتبر منبع قابل مشاهده است و برای مقدارهای ناموجود فرضی ساخته نمی‌شود.",
+    summaryUnavailable: "خلاصهٔ کامل موارد بررسی منبع در دسترس نیست.", mappingUnavailable: "کنترل‌های تطبیق ظرفیت برای این پاسخ بررسی منبع در دسترس نیست.",
+    countsUnavailable: "تعدادهای خلاصهٔ منبع در دسترس نیست.",
     applyCandidates: "انتقال مقدارهای مجاز به پیش‌نویس", confirmField: (field: string, value: number) => `تأیید ${field}: ${value}`,
     prefilled: "مقدارهای مجاز منبع به پیش‌نویس منتقل شد. پیش از تأیید نهایی آن‌ها را بررسی کنید.", confirmed: "این نامزد منبع به‌عنوان تأیید مدیر ثبت شد؛ عملیات یا رزرو را فعال نمی‌کند.",
-    conflictAction: "پیش‌نویس یا منبع تغییر کرده است. آخرین بررسی بارگیری شد؛ پیش از تلاش دوباره آن را بررسی کنید.", forbiddenAction: "اجازهٔ تغییر تطبیق منبع را ندارید.", failedAction: "به‌روزرسانی تطبیق منبع انجام نشد. پس از بررسی پیش‌نویس دوباره تلاش کنید.",
+    conflictAction: "پیش‌نویس یا منبع تغییر کرده است. پیش‌نویس و بررسی منبع در حال تازه‌سازی است؛ پیش از تلاش دوباره مقدارهای فعلی را بررسی کنید.", forbiddenAction: "اجازهٔ تغییر تطبیق منبع را ندارید.", failedAction: "به‌روزرسانی تطبیق منبع انجام نشد. پس از بررسی پیش‌نویس دوباره تلاش کنید.",
     adultsField: "بزرگسال", childrenField: "کودک", mappingState: "وضعیت فیلد پیش‌نویس", bedsManual: "نیازمند بررسی دستی", occupancyUnknown: "منبع قطعی ندارد", savingAction: "در حال به‌روزرسانی تطبیق منبع…",
   },
   ar: {
@@ -150,9 +289,12 @@ const sourceReviewCopy = {
     capacityMappingDetails: "حالات مطابقة السعة", sourceUnavailableState: "قيمة المصدر غير متاحة", sourceReviewRequired: "قيمة المصدر تحتاج إلى مراجعة", existingReviewRequired: "القيمة الحالية تحتاج إلى مراجعة",
     occupancyReview: "السعة الإجمالية بلا مصدر محدد", tariffUnitReview: "أسعار بلا وحدة تسعير مؤكدة", tariffTransactionsBlocked: "أسعار غير مؤهلة للمعاملات",
     capacityActions: "تؤثر إجراءات السعة على حقلي البالغين والأطفال الصريحين في المسودة فقط. ولا تؤكد السعة التشغيلية أو تتيح الحجز.",
+    compatibleReadOnly: "بعض تفاصيل مراجعة المصدر أو إجراءاتها غير متاحة في هذه البيئة. تظل بيانات المصدر التي تم التحقق منها قابلة للعرض، ولا تُفترض القيم المفقودة.",
+    summaryUnavailable: "ملخص استثناءات المصدر الكامل غير متاح.", mappingUnavailable: "عناصر التحكم في مطابقة السعة غير متاحة لاستجابة مراجعة المصدر هذه.",
+    countsUnavailable: "أعداد ملخص المصدر غير متاحة.",
     applyCandidates: "نسخ القيم المؤهلة إلى المسودة", confirmField: (field: string, value: number) => `تأكيد ${field}: ${value}`,
     prefilled: "نُسخت قيم المصدر المؤهلة إلى المسودة. راجعها قبل اعتبارها مؤكدة.", confirmed: "سُجلت قيمة المصدر كتأكيد من المدير. لا يؤدي ذلك إلى تفعيل التشغيل أو الحجز.",
-    conflictAction: "تغيرت المسودة أو المصدر. أُعيد تحميل أحدث مراجعة؛ تحقق منها قبل المحاولة مجدداً.", forbiddenAction: "ليس لديك إذن لتغيير مطابقات المصدر.", failedAction: "تعذر تحديث مطابقة المصدر. أعد المحاولة بعد مراجعة المسودة الحالية.",
+    conflictAction: "تغيرت المسودة أو المصدر. يجري تحديث المسودة ومراجعة المصدر؛ تحقق من القيم الحالية قبل المحاولة مجدداً.", forbiddenAction: "ليس لديك إذن لتغيير مطابقات المصدر.", failedAction: "تعذر تحديث مطابقة المصدر. أعد المحاولة بعد مراجعة المسودة الحالية.",
     adultsField: "البالغون", childrenField: "الأطفال", mappingState: "حالة حقل المسودة", bedsManual: "تتطلب مراجعة يدوية", occupancyUnknown: "لا يوجد مصدر محدد", savingAction: "جارٍ تحديث مطابقة المصدر…",
   },
 } as const;
@@ -185,15 +327,17 @@ function sourceReviewState(value: string, text: ReturnType<typeof sourceReviewLa
   return value;
 }
 
-export function DraftSourceReviewPanel({ review, locale, busyDraftId = null, notice = null, onAction }: {
-  review: DraftAccommodationSourceReviewResponse;
+export function DraftSourceReviewPanel({ review, locale, actionsAvailable = false, busyDraftId = null, actionsBusy = false, notice = null, onAction }: {
+  review: CompatibleSourceReview;
   locale: string;
+  actionsAvailable?: boolean;
   busyDraftId?: string | null;
+  actionsBusy?: boolean;
   notice?: SourceActionNotice | null;
   onAction?: (action: SourceActionRequest) => void;
 }) {
   const text = sourceReviewLabels(locale);
-  const value = (item: string | number | boolean | null) => item === null ? text.unknown : typeof item === "boolean" ? item ? text.yes : text.no : item;
+  const value = (item: string | number | boolean | null | undefined) => item == null ? text.unknown : typeof item === "boolean" ? item ? text.yes : text.no : item;
   const stateText = (item: string) => sourceReviewState(item, text);
   const capacityLabel = (field: SourceCapacityField) => field === "maxAdults" ? text.adultsField : text.childrenField;
   const capacityStates = [
@@ -206,7 +350,7 @@ export function DraftSourceReviewPanel({ review, locale, busyDraftId = null, not
     ["MANAGER_CONFIRMED", text.managerConfirmed],
     ["MANAGER_PROVIDED", text.managerProvided],
   ] as const;
-  const exceptionItems = [
+  const exceptionItems = review.exceptions ? [
     [text.categoryConflicts, review.exceptions.categoryMappingConflicts],
     [text.floorConflicts, review.exceptions.floorMappingConflicts],
     [text.readyAdults, review.exceptions.capacityByField.maxAdults.READY_TO_PREFILL],
@@ -215,21 +359,24 @@ export function DraftSourceReviewPanel({ review, locale, busyDraftId = null, not
     [text.occupancyReview, review.exceptions.maxOccupancyWithoutDeterministicSource],
     [text.tariffUnitReview, review.exceptions.tariffsWithUnconfirmedPricingUnit],
     [text.tariffTransactionsBlocked, review.exceptions.tariffsNotTransactionEligible],
-  ] as const;
+  ] as const : [];
   return <div className="space-y-4 rounded-lg border bg-background p-3" data-source-review-scope={`${review.scope.organizationId}:${review.scope.propertyId}`}>
     <div className="space-y-1">
       <h3 className="font-semibold">{text.title}</h3>
       <p className="text-sm text-muted-foreground">{text.intro}</p>
-      <p className="text-sm font-medium" role="status">{text.counts(review.counts.sourceUnitRecords, review.counts.matchedDrafts, review.counts.unmatchedDrafts, review.counts.sourceTariffs)}</p>
+      {review.counts
+        ? <p className="text-sm font-medium" role="status">{text.counts(review.counts.sourceUnitRecords, review.counts.matchedDrafts, review.counts.unmatchedDrafts, review.counts.sourceTariffs)}</p>
+        : <p className="text-sm text-muted-foreground" role="status">{text.countsUnavailable}</p>}
     </div>
     <section className="space-y-2 rounded-md bg-muted/50 p-3" aria-labelledby="draft-source-exceptions-title">
       <h4 id="draft-source-exceptions-title" className="text-sm font-semibold">{text.sourceExceptions}</h4>
-      <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
-        {exceptionItems.map(([label, count]) => <div key={label} className="flex items-baseline justify-between gap-3">
-          <dt className="text-muted-foreground">{label}</dt><dd className="font-medium tabular-nums">{count}</dd>
-        </div>)}
-      </dl>
-      <details className="rounded-md border bg-background p-2 text-sm">
+      {review.exceptions ? <>
+        <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {exceptionItems.map(([label, count]) => <div key={label} className="flex items-baseline justify-between gap-3">
+            <dt className="text-muted-foreground">{label}</dt><dd className="font-medium tabular-nums">{count}</dd>
+          </div>)}
+        </dl>
+        <details className="rounded-md border bg-background p-2 text-sm">
         <summary className="cursor-pointer font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{text.capacityMappingDetails}</summary>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           {(["maxAdults", "maxChildren"] as const).map((field) => <section key={field} aria-label={capacityLabel(field)}>
@@ -242,8 +389,10 @@ export function DraftSourceReviewPanel({ review, locale, busyDraftId = null, not
             </dl>
           </section>)}
         </div>
-      </details>
+        </details>
+      </> : <p className="text-sm text-muted-foreground" role="status">{text.summaryUnavailable}</p>}
     </section>
+    {!actionsAvailable && <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground" role="status">{text.compatibleReadOnly}</p>}
     {notice && <p role={notice.state === "failed" || notice.state === "forbidden" || notice.state === "conflict" ? "alert" : "status"} className="rounded-md border bg-background p-3 text-sm">
       {notice.state === "prefilled" ? text.prefilled : notice.state === "confirmed" ? text.confirmed : notice.state === "conflict" ? text.conflictAction : notice.state === "forbidden" ? text.forbiddenAction : text.failedAction}
     </p>}
@@ -271,9 +420,9 @@ export function DraftSourceReviewPanel({ review, locale, busyDraftId = null, not
         </dl>
       {unit.draft && <div className="space-y-2 break-words text-sm" aria-busy={busyDraftId === unit.draft.id}>
           <p>{text.draft}: <bdi>{unit.draft.category}</bdi> · {text.draftState}: {stateText(unit.draft.state)} · {text.mapping}: {text.category} {stateText(unit.draft.categoryMapping)}, {text.floor} {stateText(unit.draft.floorMapping)}</p>
-          <dl className="grid gap-2 sm:grid-cols-2">
+          {unit.draft.sourceFieldMappings ? <dl className="grid gap-2 sm:grid-cols-2">
             {(["maxAdults", "maxChildren"] as const).map((field) => {
-              const mapping = unit.draft!.sourceFieldMappings[field];
+              const mapping = unit.draft!.sourceFieldMappings![field];
               const label = capacityLabel(field);
               return <div key={field} className="rounded-md border p-2">
                 <dt className="text-muted-foreground">{label}</dt>
@@ -282,36 +431,36 @@ export function DraftSourceReviewPanel({ review, locale, busyDraftId = null, not
                   <span>· {text.draft}: <bdi>{value(mapping.draftValue)}</bdi></span>
                   <span>· {text.mappingState}: {stateText(mapping.state)}</span>
                 </dd>
-                {mapping.canConfirm && onAction && mapping.sourceValue !== null && <Button type="button" variant="outline" size="sm" className="mt-2" disabled={busyDraftId === unit.draft!.id}
-                  onClick={() => onAction({ kind: "confirm", draft: unit.draft!, field })}>
+                {actionsAvailable && unit.draft.version !== undefined && unit.draft.sourceFieldMappings && mapping.canConfirm && onAction && mapping.sourceValue !== null && <Button type="button" variant="outline" size="sm" className="mt-2" disabled={actionsBusy || busyDraftId === unit.draft.id}
+                  onClick={() => onAction({ kind: "confirm", draft: unit.draft as SourceDraft, field })}>
                   {text.confirmField(label, mapping.sourceValue)}
                 </Button>}
               </div>;
             })}
-          </dl>
-          {unit.draft.sourceFieldMappings.beds === "MANUAL_REVIEW_REQUIRED" && <p className="text-muted-foreground">{text.beds}: {text.bedsManual}</p>}
-          {unit.draft.sourceFieldMappings.maxOccupancy === "NO_DETERMINISTIC_SOURCE" && <p className="text-muted-foreground">{text.capacity}: {text.occupancyUnknown}</p>}
-          {(unit.draft.sourceFieldMappings.maxAdults.canPrefill || unit.draft.sourceFieldMappings.maxChildren.canPrefill) && onAction && <div className="space-y-2">
-            <Button type="button" variant="outline" size="sm" disabled={busyDraftId === unit.draft.id}
-              onClick={() => onAction({ kind: "prefill", draft: unit.draft! })}>{text.applyCandidates}</Button>
+          </dl> : <p className="text-muted-foreground" role="status">{text.mappingUnavailable}</p>}
+          {unit.draft.sourceFieldMappings?.beds === "MANUAL_REVIEW_REQUIRED" && <p className="text-muted-foreground">{text.beds}: {text.bedsManual}</p>}
+          {unit.draft.sourceFieldMappings?.maxOccupancy === "NO_DETERMINISTIC_SOURCE" && <p className="text-muted-foreground">{text.capacity}: {text.occupancyUnknown}</p>}
+          {actionsAvailable && unit.draft.version !== undefined && unit.draft.sourceFieldMappings && (unit.draft.sourceFieldMappings.maxAdults.canPrefill || unit.draft.sourceFieldMappings.maxChildren.canPrefill) && onAction && <div className="space-y-2">
+            <Button type="button" variant="outline" size="sm" disabled={actionsBusy || busyDraftId === unit.draft.id}
+              onClick={() => onAction({ kind: "prefill", draft: unit.draft as SourceDraft })}>{text.applyCandidates}</Button>
             <p className="text-xs text-muted-foreground">{text.capacityActions}</p>
           </div>}
           {busyDraftId === unit.draft.id && <p role="status" className="text-xs text-muted-foreground">{text.savingAction}</p>}
         </div>}
       </article>)}
-      {review.unmatchedDrafts.length > 0 && <section className="space-y-2" aria-labelledby="draft-source-unmatched-title">
+      {(review.unmatchedDrafts?.length ?? 0) > 0 && <section className="space-y-2" aria-labelledby="draft-source-unmatched-title">
         <h4 id="draft-source-unmatched-title" className="font-medium">{text.unmatched}</h4>
         <ul className="divide-y rounded-md border">
-          {review.unmatchedDrafts.map((draft) => <li key={draft.id} className="flex flex-wrap justify-between gap-2 p-2 text-sm">
+          {review.unmatchedDrafts?.map((draft) => <li key={draft.id} className="flex flex-wrap justify-between gap-2 p-2 text-sm">
             <span><bdi>{draft.temporaryCode}</bdi> · {draft.category} · {text.floor}: {value(draft.floor)}</span>
             <span>{stateText(draft.state)} · {text.noSourceMatch}</span>
           </li>)}
         </ul>
       </section>}
-      {review.tariffs.length > 0 && <section className="space-y-2" aria-labelledby="draft-source-tariffs-title">
+      {(review.tariffs?.length ?? 0) > 0 && <section className="space-y-2" aria-labelledby="draft-source-tariffs-title">
         <h4 id="draft-source-tariffs-title" className="font-medium">{text.tariffs}</h4>
         <ul className="divide-y rounded-md border">
-          {review.tariffs.map((tariff, index) => <li key={`${tariff.sourceCategory}:${index}`} className="space-y-1 p-2 text-sm">
+          {review.tariffs?.map((tariff, index) => <li key={`${tariff.sourceCategory}:${index}`} className="space-y-1 p-2 text-sm">
             <p><bdi>{tariff.sourceCategory}</bdi> · {text.amount}: <bdi>{tariff.amountIrr}</bdi> <bdi>{tariff.currency}</bdi> · {text.informational}</p>
             <p className="text-muted-foreground">{text.tariffReview}: {stateText(tariff.verificationState)} · {text.publication}: {stateText(tariff.activationState.publicationState)} · {text.pricingUnit}: {stateText(tariff.activationState.pricingUnitState)} · {text.transactions}: {tariff.activationState.transactionEligible ? text.eligible : text.notEligible}</p>
           </li>)}
@@ -408,7 +557,8 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
   const [message, setMessage] = useState<{ text: string; error?: boolean; conflict?: boolean } | null>(null);
   const [search, setSearch] = useState("");
   const [sourceReviewOpen, setSourceReviewOpen] = useState(false);
-  const [sourceReview, setSourceReview] = useState<DraftAccommodationSourceReviewResponse | null>(null);
+  const [sourceReview, setSourceReview] = useState<CompatibleSourceReview | null>(null);
+  const [sourceReviewActionsAvailable, setSourceReviewActionsAvailable] = useState(false);
   const [sourceReviewError, setSourceReviewError] = useState<"forbidden" | "unavailable" | null>(null);
   const [sourceReviewLoading, setSourceReviewLoading] = useState(false);
   const [sourceReviewRetry, setSourceReviewRetry] = useState(0);
@@ -448,12 +598,14 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
           if (!controller.signal.aborted) setSourceReviewError(response.status === 401 || response.status === 403 ? "forbidden" : "unavailable");
           return;
         }
-        const result: { review?: DraftAccommodationSourceReviewResponse } = await response.json();
-        const review = result.review;
-        if (!review || review.contractVersion !== 1 || review.scope.organizationId !== organizationId || review.scope.propertyId !== propertyId) {
+        const parsed = validateSourceReviewResponse(await response.json(), organizationId, propertyId);
+        if (!parsed) {
           throw new Error("Source review scope mismatch");
         }
-        if (!controller.signal.aborted) setSourceReview(review);
+        if (!controller.signal.aborted) {
+          setSourceReview(parsed.review);
+          setSourceReviewActionsAvailable(parsed.actionsAvailable);
+        }
       } catch {
         if (!controller.signal.aborted) setSourceReviewError("unavailable");
       } finally {
@@ -464,14 +616,22 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
     return () => controller.abort();
   }, [organizationId, propertyId, sourceReviewEndpoint, sourceReviewOpen, sourceReview, sourceReviewRetry]);
 
+  function refreshSourceReview() {
+    setSourceReview(null);
+    setSourceReviewActionsAvailable(false);
+    setSourceReviewError(null);
+    setSourceReviewRetry((attempt) => attempt + 1);
+  }
+
   async function updateSourceMapping(action: SourceActionRequest) {
-    if (sourceActionBusyDraftId) return;
+    if (busy || sourceActionBusyDraftId) return;
     const draftId = action.draft.id;
     const actionPath = action.kind === "prefill" ? "source-prefill" : "source-confirmation";
     const body = action.kind === "prefill"
       ? { version: action.draft.version }
       : { version: action.draft.version, fields: [action.field] };
     const url = `${endpoint}/${encodeURIComponent(draftId)}/${actionPath}`;
+    setBusy(true);
     setSourceActionBusyDraftId(draftId);
     setSourceActionNotice(null);
     try {
@@ -488,9 +648,10 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
           : response.status === 409 ? "conflict" : "failed";
         setSourceActionNotice({ draftId, state });
         if (state === "conflict") {
-          setSourceReview(null);
-          setSourceReviewError(null);
-          setSourceReviewRetry((attempt) => attempt + 1);
+          setDrafts(null);
+          setLoadError("");
+          setReload((attempt) => attempt + 1);
+          refreshSourceReview();
         }
         return;
       }
@@ -498,13 +659,12 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
       if (!result.draft || result.draft.id !== draftId) throw new Error("Source action draft mismatch");
       setDrafts((current) => current?.map((draft) => draft.id === result.draft!.id ? result.draft! : draft) ?? null);
       setSourceActionNotice({ draftId, state: action.kind === "prefill" ? "prefilled" : "confirmed" });
-      setSourceReview(null);
-      setSourceReviewError(null);
-      setSourceReviewRetry((attempt) => attempt + 1);
+      refreshSourceReview();
     } catch {
       setSourceActionNotice({ draftId, state: "failed" });
     } finally {
       setSourceActionBusyDraftId(null);
+      setBusy(false);
     }
   }
 
@@ -555,10 +715,13 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
     setMessage(null);
     setDrafts(null);
     setLoadError("");
+    setSourceActionNotice(null);
     setReload((current) => current + 1);
+    refreshSourceReview();
   }
 
   async function mutate(url: string, method: "POST" | "PATCH", data: unknown, mode: "draft" | "archive" | "promotion" = "draft") {
+    if (sourceActionBusyDraftId) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -569,7 +732,13 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
           return { ok: raw.ok, status: raw.status, body: raw.ok ? await raw.json() as { draft: Draft } : null };
         })();
       if (!response.ok || !response.body) {
-        setMessage(promotionMessageForStatus(response.status, text));
+        const statusMessage = promotionMessageForStatus(response.status, text);
+        if (statusMessage.conflict) {
+          reloadDrafts();
+          setMessage(statusMessage);
+        } else {
+          setMessage(statusMessage);
+        }
         return;
       }
       if (mode === "promotion") {
@@ -583,6 +752,8 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
             setDrafts(null);
             setLoadError("");
             setReload((current) => current + 1);
+            setSourceActionNotice(null);
+            refreshSourceReview();
           },
           notify: (message) => setMessage({ text: message }),
         });
@@ -595,6 +766,8 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
       });
       setEditor(null);
       setArchive(null);
+      setSourceActionNotice(null);
+      refreshSourceReview();
       setMessage({ text: mode === "archive" ? text.archived : text.saved });
     } catch {
       setMessage({ text: text.failed, error: true });
@@ -654,11 +827,11 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
     <section id="hotel-draft-accommodations" dir={locale === "en" ? "ltr" : "rtl"} className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4" aria-labelledby="hotel-draft-accommodations-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="hotel-draft-accommodations-title" className="text-lg font-semibold">{text.title}</h2>
-        {drafts && !editor && !archive && !promotionDraft && <Button type="button" onClick={() => openEditor()}>{text.create}</Button>}
+        {drafts && !editor && !archive && !promotionDraft && <Button type="button" disabled={busy} onClick={() => openEditor()}>{text.create}</Button>}
       </div>
       <p className="rounded-md bg-muted p-3 text-sm">{text.warning}</p>
       <div className="space-y-3">
-        <Button type="button" variant="outline" aria-expanded={sourceReviewOpen} aria-controls="hotel-draft-source-review" onClick={() => setSourceReviewOpen((open) => !open)}>
+        <Button type="button" variant="outline" aria-expanded={sourceReviewOpen} aria-controls="hotel-draft-source-review" disabled={busy} onClick={() => setSourceReviewOpen((open) => !open)}>
           {sourceReviewOpen ? sourceText.close : sourceText.open}
         </Button>
         <div id="hotel-draft-source-review" className="space-y-3" hidden={!sourceReviewOpen}>
@@ -674,6 +847,8 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
           {scopedSourceReview && <DraftSourceReviewPanel
             review={scopedSourceReview}
             locale={locale}
+            actionsAvailable={sourceReviewActionsAvailable}
+            actionsBusy={busy}
             busyDraftId={sourceActionBusyDraftId}
             notice={sourceActionNotice && scopedSourceReview.sourceUnits.some((unit) => unit.draft?.id === sourceActionNotice.draftId) ? sourceActionNotice : null}
             onAction={(action) => { void updateSourceMapping(action); }}

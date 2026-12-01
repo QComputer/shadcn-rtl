@@ -904,7 +904,13 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const sourceReviewSelectValue = await sourceReviewForm.locator("select").first().inputValue();
   assert.equal(await saveReview.isEnabled(), true, `manager must be able to save the visible source review; api=${JSON.stringify(sourceDraftListItem.source)}; selectedType=${sourceReviewSelectValue}; reviewForm=${await sourceReviewForm.innerText()}`);
   await saveReview.click();
-  assert.equal((await sourceReviewResponse).status(), 200, "manager can explicitly resolve a source-backed type review");
+  const sourceReviewResult = await sourceReviewResponse;
+  let sourceReviewError: string | null = null;
+  if (sourceReviewResult.status() !== 200) {
+    const body = await sourceReviewResult.json().catch(() => null) as { error?: unknown; code?: unknown } | null;
+    sourceReviewError = typeof body?.error === "string" ? body.error : typeof body?.code === "string" ? body.code : "No safe API error field";
+  }
+  assert.equal(sourceReviewResult.status(), 200, `manager can explicitly resolve a source-backed type review; apiError=${sourceReviewError ?? "none"}`);
   const reviewedSourceDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: sourceDraft!.id } });
   const reviewRecord = reviewedSourceDraft?.sourceFieldReview as { accommodationReview?: { sourceDigest?: string; roomTypeId?: string; confirmedFields?: string[] } } | null;
   assert.equal(reviewRecord?.accommodationReview?.sourceDigest, sourceDigest);

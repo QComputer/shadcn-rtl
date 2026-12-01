@@ -29,6 +29,7 @@ The primary checkout `C:\Users\disso\Project\shadcn-rtl-payments` is a separate 
 ## Open PRs and coordination
 
 - Agent 5 PR261, [draft schema compatibility](https://github.com/QComputer/shadcn-rtl/pull/261), remains OPEN at head `5ddd3d4876dde6d2016a8112b211abc94cd5f3f9`. Its base is stale at `7276c69665a7ba061767482702cc2a713326a235`; GitHub reports `DIRTY` against current main. Its five engineering checks and the Retail Website Studio check passed on that exact head; Vercel is suspended. Agent 5 should refresh/reconcile it onto `c4237efd` before merge. Agent 4 did not edit the PR261 branch or restore environment.
+- During PR261 integration, Agent 5 identified a TypeScript contract mismatch: PR261 makes sourceFieldReviewStorage required in the backend DTO, while PR262 intentionally keeps it optional in the frontend compatibility view for older runtime DTOs. The narrow fix is to include sourceFieldReviewStorage in the Omit list before redeclaring it optional as the exact AVAILABLE | MIGRATION_REQUIRED union. Agent 5 owns and will apply this on PR261; Agent 4 made no change to the PR261 branch.
 - PR221 (older A/D visual branch) remains OPEN at old head `9baaf72b4861696c9b15b119358f042546fd8291`, based on stale `ba97619a2b9f021a218ccffee087cb29a342de7e`. Integrated visual work was delivered through PR224 and merged earlier; do not use PR221 as the current release path. Agent 5 can decide whether to close it.
 - PR262 is MERGED; no open PR from the readiness branch remains.
 

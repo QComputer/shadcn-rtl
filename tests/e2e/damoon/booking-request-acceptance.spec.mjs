@@ -1194,6 +1194,7 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
       await route.fulfill({ status: 200, json: { review: {
         contractVersion: 1,
         scope: { organizationId, propertyId },
+        sourceFieldReviewStorage: "AVAILABLE",
         counts: { sourceUnitRecords: 1, matchedDrafts: 1, unmatchedDrafts: 1, sourceTariffs: 1 },
         exceptions: {
           categoryMappingConflicts: 0,

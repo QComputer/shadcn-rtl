@@ -34,11 +34,19 @@ export type CompatibleSourceReview = Omit<DraftAccommodationSourceReviewResponse
   sourceUnits: CompatibleSourceUnit[];
   unmatchedDrafts?: DraftAccommodationSourceReviewResponse["unmatchedDrafts"];
   tariffs?: DraftAccommodationSourceReviewResponse["tariffs"];
+  sourceFieldReviewStorage?: string;
 };
 type SourceActionRequest =
   | { kind: "prefill"; draft: SourceDraft }
   | { kind: "confirm"; draft: SourceDraft; field: SourceCapacityField };
-type SourceActionNotice = { draftId: string; state: "prefilled" | "confirmed" | "conflict" | "forbidden" | "failed" };
+type SourceActionNotice = { draftId: string; state: "prefilled" | "confirmed" | "conflict" | "forbidden" | "failed" | "migration-required" };
+
+export function sourceActionFailureState(status: number, errorCode?: string): SourceActionNotice["state"] {
+  if (status === 401 || status === 403) return "forbidden";
+  if (status === 409) return "conflict";
+  if (status === 503 && errorCode === "HOTEL_DRAFT_SOURCE_REVIEW_MIGRATION_REQUIRED") return "migration-required";
+  return "failed";
+}
 
 const sourceMappingStates = [
   "READY_TO_PREFILL", "SOURCE_CANDIDATE", "SOURCE_VALUE_UNAVAILABLE", "SOURCE_VALUE_REQUIRES_REVIEW",
@@ -119,6 +127,7 @@ export function validateSourceReviewResponse(value: unknown, organizationId: str
   if (!isRecord(value) || value.contractVersion !== 1 || !isRecord(value.scope)
     || value.scope.organizationId !== organizationId || value.scope.propertyId !== propertyId
     || !Array.isArray(value.sourceUnits) || !value.sourceUnits.every(isCompatibleSourceUnit)) return null;
+  if (value.sourceFieldReviewStorage !== undefined && typeof value.sourceFieldReviewStorage !== "string") return null;
 
   const countsAreValid = isRecord(value.counts)
     && [value.counts.sourceUnitRecords, value.counts.matchedDrafts, value.counts.unmatchedDrafts, value.counts.sourceTariffs].every(isCount);
@@ -154,8 +163,9 @@ export function validateSourceReviewResponse(value: unknown, organizationId: str
     ...(exceptions ? { exceptions } : {}),
     ...(unmatchedAreValid && value.unmatchedDrafts !== undefined ? { unmatchedDrafts: value.unmatchedDrafts as DraftAccommodationSourceReviewResponse["unmatchedDrafts"] } : {}),
     ...(tariffsAreValid && value.tariffs !== undefined ? { tariffs: value.tariffs as DraftAccommodationSourceReviewResponse["tariffs"] } : {}),
+    ...(typeof value.sourceFieldReviewStorage === "string" ? { sourceFieldReviewStorage: value.sourceFieldReviewStorage } : {}),
   } satisfies CompatibleSourceReview;
-  return { review, actionsAvailable: countsAreValid && exceptions !== undefined && mappingsAreComplete };
+  return { review, actionsAvailable: value.sourceFieldReviewStorage === "AVAILABLE" && countsAreValid && exceptions !== undefined && mappingsAreComplete };
 }
 
 const labels = {
@@ -234,6 +244,8 @@ const sourceReviewCopy = {
     occupancyReview: "Total occupancy without a deterministic source", tariffUnitReview: "Tariffs without a confirmed pricing unit", tariffTransactionsBlocked: "Tariffs not eligible for transactions",
     capacityActions: "Capacity actions apply only to the draft’s adult and explicit child fields. They do not confirm operational capacity or enable booking.",
     compatibleReadOnly: "Some source-review details or actions are unavailable in this environment. Validated source facts remain viewable; no missing values are assumed.",
+    migrationRequired: "Capacity mapping actions are unavailable until the required Hotel data update is applied. Source facts remain read-only.",
+    migrationAction: "Capacity mapping actions are temporarily unavailable because the required Hotel data update has not been applied.",
     summaryUnavailable: "The complete source exception summary is unavailable.", mappingUnavailable: "Capacity mapping controls are unavailable for this source-review response.",
     countsUnavailable: "Source summary counts are unavailable.",
     applyCandidates: "Copy eligible values to draft", confirmField: (field: string, value: number) => `Confirm ${field}: ${value}`,
@@ -262,6 +274,8 @@ const sourceReviewCopy = {
     occupancyReview: "ظرفیت کل بدون منبع قطعی", tariffUnitReview: "نرخ بدون واحد قیمت‌گذاری تأییدشده", tariffTransactionsBlocked: "نرخ غیرمجاز برای تراکنش",
     capacityActions: "این اقدامات فقط فیلدهای بزرگسال و کودکِ ثبت‌شده در پیش‌نویس را تغییر می‌دهند؛ ظرفیت عملیاتی یا امکان رزرو را تأیید نمی‌کنند.",
     compatibleReadOnly: "بخشی از جزئیات یا اقدامات بررسی منبع در این محیط در دسترس نیست. اطلاعات معتبر منبع قابل مشاهده است و برای مقدارهای ناموجود فرضی ساخته نمی‌شود.",
+    migrationRequired: "اقدامات تطبیق ظرفیت تا اعمال به‌روزرسانی داده‌های موردنیاز هتل در دسترس نیست. اطلاعات منبع فقط خواندنی باقی می‌ماند.",
+    migrationAction: "اقدامات تطبیق ظرفیت موقتاً در دسترس نیست؛ به‌روزرسانی داده‌های موردنیاز هتل هنوز اعمال نشده است.",
     summaryUnavailable: "خلاصهٔ کامل موارد بررسی منبع در دسترس نیست.", mappingUnavailable: "کنترل‌های تطبیق ظرفیت برای این پاسخ بررسی منبع در دسترس نیست.",
     countsUnavailable: "تعدادهای خلاصهٔ منبع در دسترس نیست.",
     applyCandidates: "انتقال مقدارهای مجاز به پیش‌نویس", confirmField: (field: string, value: number) => `تأیید ${field}: ${value}`,
@@ -290,6 +304,8 @@ const sourceReviewCopy = {
     occupancyReview: "السعة الإجمالية بلا مصدر محدد", tariffUnitReview: "أسعار بلا وحدة تسعير مؤكدة", tariffTransactionsBlocked: "أسعار غير مؤهلة للمعاملات",
     capacityActions: "تؤثر إجراءات السعة على حقلي البالغين والأطفال الصريحين في المسودة فقط. ولا تؤكد السعة التشغيلية أو تتيح الحجز.",
     compatibleReadOnly: "بعض تفاصيل مراجعة المصدر أو إجراءاتها غير متاحة في هذه البيئة. تظل بيانات المصدر التي تم التحقق منها قابلة للعرض، ولا تُفترض القيم المفقودة.",
+    migrationRequired: "إجراءات مطابقة السعة غير متاحة حتى تطبيق تحديث بيانات الفندق المطلوب. تظل بيانات المصدر للقراءة فقط.",
+    migrationAction: "إجراءات مطابقة السعة غير متاحة مؤقتاً لأن تحديث بيانات الفندق المطلوب لم يُطبق بعد.",
     summaryUnavailable: "ملخص استثناءات المصدر الكامل غير متاح.", mappingUnavailable: "عناصر التحكم في مطابقة السعة غير متاحة لاستجابة مراجعة المصدر هذه.",
     countsUnavailable: "أعداد ملخص المصدر غير متاحة.",
     applyCandidates: "نسخ القيم المؤهلة إلى المسودة", confirmField: (field: string, value: number) => `تأكيد ${field}: ${value}`,
@@ -392,9 +408,9 @@ export function DraftSourceReviewPanel({ review, locale, actionsAvailable = fals
         </details>
       </> : <p className="text-sm text-muted-foreground" role="status">{text.summaryUnavailable}</p>}
     </section>
-    {!actionsAvailable && <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground" role="status">{text.compatibleReadOnly}</p>}
-    {notice && <p role={notice.state === "failed" || notice.state === "forbidden" || notice.state === "conflict" ? "alert" : "status"} className="rounded-md border bg-background p-3 text-sm">
-      {notice.state === "prefilled" ? text.prefilled : notice.state === "confirmed" ? text.confirmed : notice.state === "conflict" ? text.conflictAction : notice.state === "forbidden" ? text.forbiddenAction : text.failedAction}
+    {!actionsAvailable && <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground" role="status">{review.sourceFieldReviewStorage === "MIGRATION_REQUIRED" ? text.migrationRequired : text.compatibleReadOnly}</p>}
+    {notice && <p role={notice.state === "failed" || notice.state === "forbidden" || notice.state === "conflict" || notice.state === "migration-required" ? "alert" : "status"} className="rounded-md border bg-background p-3 text-sm">
+      {notice.state === "prefilled" ? text.prefilled : notice.state === "confirmed" ? text.confirmed : notice.state === "conflict" ? text.conflictAction : notice.state === "forbidden" ? text.forbiddenAction : notice.state === "migration-required" ? text.migrationAction : text.failedAction}
     </p>}
     <div className="space-y-3">
       {review.sourceUnits.map((unit) => <article key={unit.sourceCode} className="space-y-2 rounded-md border p-3">
@@ -643,14 +659,19 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
         body: JSON.stringify(body),
       });
       if (!response.ok) {
-        const state = response.status === 401 || response.status === 403
-          ? "forbidden"
-          : response.status === 409 ? "conflict" : "failed";
+        let errorCode: string | undefined;
+        try {
+          const errorBody: unknown = await response.json();
+          if (isRecord(errorBody) && typeof errorBody.code === "string") errorCode = errorBody.code;
+        } catch { /* Older handlers may return an empty or non-JSON error body. */ }
+        const state = sourceActionFailureState(response.status, errorCode);
         setSourceActionNotice({ draftId, state });
         if (state === "conflict") {
           setDrafts(null);
           setLoadError("");
           setReload((attempt) => attempt + 1);
+          refreshSourceReview();
+        } else if (state === "migration-required") {
           refreshSourceReview();
         }
         return;

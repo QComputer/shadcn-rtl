@@ -3,7 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DraftAccommodationSourceReviewResponse } from "../../lib/hotel/management/draft-accommodation-contracts";
-import { DraftSourceReviewPanel, HotelDraftAccommodations, validateSourceReviewResponse } from "../../components/hotel-operations/hotel-draft-accommodations";
+import { DraftSourceReviewPanel, HotelDraftAccommodations, sourceActionFailureState, validateSourceReviewResponse } from "../../components/hotel-operations/hotel-draft-accommodations";
 
 const review: DraftAccommodationSourceReviewResponse = {
   contractVersion: 1,
@@ -134,6 +134,23 @@ test("older incomplete source-review DTO keeps verified source facts read-only w
   assert.ok(markup.includes("no missing values are assumed"));
   assert.ok(!markup.includes("Copy eligible values to draft"));
   assert.ok(!markup.includes("Adult values ready to copy"));
+});
+
+test("migration-required source storage preserves review facts but disables actions with a clear state", () => {
+  const parsed = validateSourceReviewResponse({ ...review, sourceFieldReviewStorage: "MIGRATION_REQUIRED" }, "org-selected", "property-selected");
+  assert.ok(parsed);
+  assert.equal(parsed.actionsAvailable, false);
+  const markup = renderToStaticMarkup(createElement(DraftSourceReviewPanel, {
+    review: parsed.review,
+    locale: "en",
+    actionsAvailable: parsed.actionsAvailable,
+    onAction: () => assert.fail("migration-required state must not expose source actions"),
+  }));
+  assert.ok(markup.includes("Capacity mapping actions are unavailable until the required Hotel data update is applied."));
+  assert.ok(markup.includes("A-101"));
+  assert.ok(!markup.includes("Copy eligible values to draft"));
+  assert.equal(sourceActionFailureState(503, "HOTEL_DRAFT_SOURCE_REVIEW_MIGRATION_REQUIRED"), "migration-required");
+  assert.equal(sourceActionFailureState(503, "OTHER_UNAVAILABLE"), "failed");
 });
 
 test("manager draft workspace keeps source review collapsed until requested", () => {

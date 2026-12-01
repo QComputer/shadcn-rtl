@@ -960,6 +960,50 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
  */
 
 // The request-only path does not depend on published rates or inventory.
+test("manager overview presents scoped setup readiness separately from booking availability", async ({ browser }) => {
+  test.setTimeout(60_000);
+  failClosed();
+  const { context, page } = await loginManager(browser);
+  const readinessPath = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/readiness`;
+  const readiness = {
+    contractVersion: 1,
+    scope: {
+      organization: { id: organizationId, name: "Damoon Hotel", vertical: "HOTEL", effectiveRole: "MANAGER", activeCapabilities: ["HOTEL_BOOKING"] },
+      property: { id: propertyId, name: "Damoon Operations", timezone: "Asia/Tehran", environment: "OPERATIONS", environmentSource: "ACTIVE_PROPERTY_DEFAULT" },
+    },
+    businessDate: "2026-12-01",
+    generatedAt: "2026-12-01T10:00:00.000Z",
+    sourceAccommodation: { importedRows: 31, matchedDrafts: 31, draftsWithoutSourceMatch: 9 },
+    operationalSetup: {
+      inventory: { activeRoomTypes: 2, activePhysicalRooms: 1, outOfServicePhysicalRooms: 0, roomTypesWithInventoryForBusinessDate: 1, state: "DAILY_INVENTORY_INCOMPLETE" },
+      rates: { activeRatePlans: 0, sourceTariffs: 8, sourceTariffsWithoutConfirmedUnit: 8, transactionEligibleSourceTariffs: 0 },
+      amenities: { activePropertyAmenities: 0 },
+      website: { activePublishedPages: 0 },
+    },
+  };
+  try {
+    await page.route((url) => url.origin === appOrigin && url.pathname === readinessPath, async (route) => {
+      expect(route.request().method()).toBe("GET");
+      await route.fulfill({ status: 200, json: readiness, headers: { "Cache-Control": "private, no-store" } });
+    });
+    const responsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === readinessPath);
+    await page.goto(`${appOrigin}/fa/dashboard/hotel-operations/${organizationId}/${propertyId}`, { waitUntil: "domcontentloaded" });
+    expect((await responsePromise).status()).toBe(200);
+    await expect(page.getByRole("heading", { name: "آمادگی راه‌اندازی هتل", exact: true })).toBeVisible();
+    const readinessPanel = page.getByRole("region", { name: "آمادگی راه‌اندازی هتل", exact: true });
+    await expect(readinessPanel).toContainText("۳۱");
+    await expect(readinessPanel).toContainText("۹");
+    await expect(readinessPanel).toContainText("نیازمند تکمیل");
+    await expect(readinessPanel).toContainText("این اطلاعات تکمیل تنظیمات را نشان می‌دهد و به‌تنهایی به معنی امکان رزرو، فروش یا پرداخت نیست.");
+    await expect(readinessPanel).toContainText("۰");
+    const draftsLink = readinessPanel.getByRole("link", { name: "بازبینی پیش‌نویس واحدها", exact: true });
+    await draftsLink.click();
+    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${propertyId}/accommodation-drafts$`));
+  } finally {
+    await context.close();
+  }
+});
+
 test('inventory-free request reaches reception and tracks without creating a booking', async ({ browser }) => {
   test.setTimeout(120_000);
   failClosed();

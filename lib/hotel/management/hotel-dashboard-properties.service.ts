@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { PrismaClient } from "@prisma/client";
+import type { OrganizationCapabilityKey, PrismaClient } from "@prisma/client";
 import prisma from "@/lib/db";
 import { ApiError } from "@/lib/api-guards";
 import { DAMOON_DEMO_BOOKING, isDamoonDemoOrganizationSlug } from "@/lib/hotel/services/damoon-demo-booking";
@@ -44,7 +44,9 @@ export class HotelDashboardPropertiesService {
     const role = input.actor.role;
     if (!["ADMIN", "MANAGER", "STAFF", "SUPER_ADMIN"].includes(role)) deny();
     if (role !== "SUPER_ADMIN" && input.actor.organizationId !== input.organizationId) deny();
-    const allowedCapabilities = role === "STAFF" ? ["HOTEL_BOOKING"] : ["HOTEL_BOOKING", "HOTEL_WEBSITE"];
+    const allowedCapabilities: OrganizationCapabilityKey[] = role === "STAFF"
+      ? ["HOTEL_BOOKING"]
+      : ["HOTEL_BOOKING", "HOTEL_WEBSITE"];
 
     const user = await this.db.user.findFirst({
       where: { id: input.actor.userId, role: role as "ADMIN" | "MANAGER" | "STAFF" | "SUPER_ADMIN", isActive: true, deletedAt: null },

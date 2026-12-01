@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HotelDailyMetrics } from "../../components/hotel-operations/hotel-daily-metrics";
 import { isHotelDashboardForScope } from "../../components/hotel-operations/hotel-daily-dashboard";
+import { refreshMatches } from "../../lib/hotel/management/reservation-center-feedback";
 
 test("daily metrics never reuse a snapshot outside its organization and property scope", () => {
   const dashboard = {
@@ -14,6 +15,14 @@ test("daily metrics never reuse a snapshot outside its organization and property
   assert.equal(isHotelDashboardForScope(dashboard, "org-b", "property-a"), false);
   assert.equal(isHotelDashboardForScope(dashboard, "org-a", "property-b"), false);
   assert.equal(isHotelDashboardForScope(null, "org-a", "property-a"), false);
+});
+
+test("reservation refresh events only refresh the matching organization and property", () => {
+  const scope = { organizationId: "org-a", propertyId: "property-a" };
+  assert.equal(refreshMatches(scope, scope), true);
+  assert.equal(refreshMatches({ organizationId: "org-b", propertyId: "property-a" }, scope), false);
+  assert.equal(refreshMatches({ organizationId: "org-a", propertyId: "property-b" }, scope), false);
+  assert.equal(refreshMatches(null, scope), false);
 });
 
 test("daily Hotel metrics preserve priority, real zero and training scope in every locale", () => {

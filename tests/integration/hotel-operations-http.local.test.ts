@@ -1014,10 +1014,42 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await calendar.getByRole("row").filter({ hasText: manualRoom.code }).waitFor({ state: "visible" });
   assert.equal(await calendar.getAttribute("dir"), "rtl", "the reservation calendar uses Persian RTL presentation");
   for (const locale of ["en", "ar"] as const) {
+    const dashboardResponsePromise = page.waitForResponse((response) => response.url().endsWith(`/api/organizations/${orgAId}/hotels/${propertyAId}/dashboard`) && response.request().method() === "GET");
     await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });
+    const dashboardResponse = await dashboardResponsePromise;
+    assert.equal(dashboardResponse.status(), 200, `${locale} reservation center loads the authorized daily metrics API`);
+    const dashboard = await dashboardResponse.json() as { metrics: Record<string, { state: "AVAILABLE" | "UNAVAILABLE"; value?: number; unit: string }> };
     await page.locator("main > div").first().getByRole("heading", { name: locale === "en" ? "Reservation center" : "مركز الحجوزات", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const localizedCenter = page.getByRole("region", { name: locale === "en" ? "Reservation center" : "مركز الحجوزات" });
     assert.equal(await localizedCenter.getAttribute("dir"), locale === "en" ? "ltr" : "rtl", `${locale} reservation center uses the expected direction`);
+    const dailyLabels = locale === "en"
+      ? { arrivals: "Arrivals today", departures: "Departures today", inHouse: "In-house guests", outOfService: "Out-of-service rooms" }
+      : { arrivals: "وصول اليوم", departures: "مغادرة اليوم", inHouse: "الضيوف المقيمون", outOfService: "الغرف خارج الخدمة" };
+    for (const key of ["arrivals", "departures", "inHouse", "outOfService"] as const) {
+      const metricLabel = dailyLabels[key];
+      const metricCard = page.getByText(metricLabel, { exact: true }).locator("..");
+      const displayedMetric = await metricCard.locator("dd").innerText();
+      const apiMetric = dashboard.metrics[key];
+      if (apiMetric.state === "AVAILABLE") {
+        assert.ok(displayedMetric.includes(new Intl.NumberFormat(locale).format(apiMetric.value!)), `${locale} ${key} matches its property-scoped API value`);
+      } else {
+        assert.ok(displayedMetric.includes(locale === "en" ? "Unavailable" : "غير متاح"), `${locale} ${key} remains unavailable instead of being displayed as zero`);
+      }
+    }
+    const dashboardPanelTitle = locale === "en" ? "Today’s operations" : "عمليات اليوم";
+    const dashboardPanel = page.locator("#hotel-daily-operations");
+    await dashboardPanel.getByRole("heading", { name: dashboardPanelTitle, exact: true }).waitFor({ state: "visible" });
+    const refreshLabel = locale === "en" ? "Refresh" : "تحديث";
+    const dashboardRefresh = page.waitForResponse((response) => response.url().endsWith(`/api/organizations/${orgAId}/hotels/${propertyAId}/dashboard`) && response.request().method() === "GET");
+    await dashboardPanel.getByRole("button", { name: refreshLabel, exact: true }).click();
+    assert.equal((await dashboardRefresh).status(), 200, `${locale} daily metrics can be refreshed independently`);
+    await page.waitForFunction(() => {
+      const refreshButton = document.querySelector<HTMLButtonElement>("#hotel-daily-operations button");
+      return refreshButton !== null && !refreshButton.disabled;
+    });
+    const receptionRefresh = page.waitForResponse((response) => response.url().endsWith(`/api/organizations/${orgAId}/hotels/${propertyAId}/dashboard`) && response.request().method() === "GET");
+    await page.evaluate(([organizationId, propertyId]) => window.dispatchEvent(new CustomEvent("hotel:reservation-center:refresh", { detail: { organizationId, propertyId } })), [orgAId, propertyAId]);
+    assert.equal((await receptionRefresh).status(), 200, `${locale} reception workflow refresh events update daily metrics for their property`);
     const localizedSearchName = locale === "en" ? "Search guest, companion, reference or room" : "البحث عن الضيف أو المرافق أو المرجع أو الغرفة";
     await localizedCenter.getByRole("searchbox", { name: localizedSearchName, exact: true }).waitFor({ state: "visible" });
     await page.getByRole("region", { name: locale === "en" ? "Room occupancy calendar" : "تقويم إشغال الغرف" }).waitFor({ state: "visible", timeout: 30_000 });

@@ -734,7 +734,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await directUnitCard.getByText("2 Adults · 1 Children · 3 total").waitFor({ state: "visible" });
   await directUnitCard.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
   await directUnitCard.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
-  await directUnitCard.getByText(uiAmenityLabel).waitFor({ state: "visible" });
+  await directUnitCard.getByText(`Unit type amenities: ${uiAmenityLabel}`, { exact: true }).waitFor({ state: "visible" });
 
   const manualDraftCode = `${suffix.slice(0, 5)}-ui-draft`;
   const draftPanel = page.locator("details").filter({ hasText: "Create unit draft" }).first();

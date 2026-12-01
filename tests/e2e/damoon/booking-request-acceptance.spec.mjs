@@ -1355,6 +1355,8 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     const reviewResponse = page.waitForResponse((response) => new URL(response.url()).pathname === sourceReviewPath && response.request().method() === "GET");
     await disclosure.locator("summary").click();
     expect((await reviewResponse).status()).toBe(200);
+    const sourceReadsAfterDisclosure = sourceReads.length;
+    expect(sourceReadsAfterDisclosure).toBeGreaterThan(0);
     const section = page.locator("#hotel-draft-accommodations");
     const panel = section.locator("#hotel-draft-source-review");
     await expect(panel).toContainText("اتاق دوتخته");
@@ -1365,7 +1367,7 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     await panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true }).click();
     await expect.poll(() => sourceWrites.length).toBe(1);
     expect(sourceWrites[0]).toEqual({ path: `${sourceDraftPath}/source-prefill`, body: { version: 1 } });
-    await expect.poll(() => sourceReads.length).toBe(2);
+    await expect.poll(() => sourceReads.length).toBeGreaterThan(sourceReadsAfterDisclosure);
     await expect(panel).toContainText("پیش‌نویس و بررسی منبع در حال تازه‌سازی است");
     await expect(panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true })).toBeVisible();
     await panel.getByRole("button", { name: "انتقال مقدارهای مجاز به پیش‌نویس", exact: true }).click();

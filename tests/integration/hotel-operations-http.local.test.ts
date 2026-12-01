@@ -691,11 +691,12 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   stage = "browser-attach-amenity-to-type-in-unified-types-workspace";
   const uiTypeItem = page.getByRole("listitem").filter({ hasText: uiName });
   await uiTypeItem.getByRole("button", { name: "Edit type" }).click();
-  const amenityCheckbox = uiTypeItem.getByLabel(uiAmenityLabel);
+  const typeEditor = page.locator("form").filter({ has: page.getByLabel("Type name") });
+  const amenityCheckbox = typeEditor.getByLabel(uiAmenityLabel);
   await amenityCheckbox.check();
   assert.equal(await amenityCheckbox.isChecked(), true, "selected amenity checkbox reflects manager input");
   const amenityLinkResponse = page.waitForResponse((response) => response.url().includes(`/room-types/${persistedUiType.id}/amenities`) && response.request().method() === "PUT");
-  await uiTypeItem.getByRole("button", { name: "Save unit type" }).click();
+  await typeEditor.getByRole("button", { name: "Save unit type" }).click();
   const amenityLinkResult = await amenityLinkResponse;
   assert.equal(amenityLinkResult.status(), 200, `room-type amenity association should succeed: ${await amenityLinkResult.text()}`);
   const persistedAmenityLink = await db.hotelRoomTypeAmenity.findFirst({ where: { organizationId: orgAId, roomTypeId: persistedUiType.id, amenityId: persistedAmenity.id } });

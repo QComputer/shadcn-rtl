@@ -1037,7 +1037,8 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
       }
     }
     const dashboardPanelTitle = locale === "en" ? "Today’s operations" : "عمليات اليوم";
-    const dashboardPanel = page.getByRole("heading", { name: dashboardPanelTitle, exact: true }).locator("..");
+    const dashboardPanel = page.locator("#hotel-daily-operations");
+    await dashboardPanel.getByRole("heading", { name: dashboardPanelTitle, exact: true }).waitFor({ state: "visible" });
     const refreshLabel = locale === "en" ? "Refresh" : "تحديث";
     const dashboardRefresh = page.waitForResponse((response) => response.url().endsWith(`/api/organizations/${orgAId}/hotels/${propertyAId}/dashboard`) && response.request().method() === "GET");
     await dashboardPanel.getByRole("button", { name: refreshLabel, exact: true }).click();

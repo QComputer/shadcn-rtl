@@ -652,10 +652,10 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await accommodationTypesLink.click();
   await page.waitForURL((url) => url.pathname.endsWith(`/hotel-operations/${orgAId}/${propertyAId}/accommodations/types`), { timeout: 30_000 });
   try {
-    await page.getByRole("heading", { name: "Accommodation Unit Types" }).waitFor({ state: "visible", timeout: 60_000 });
-  } catch {
+    await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 60_000 });
+  } catch (error) {
     const bodyText = (await page.locator("body").innerText()).slice(0, 1800);
-    throw new Error(`Unified Accommodation Unit Types page did not render at ${page.url()}; pageErrors=${JSON.stringify(pageErrors)}; navigations=${JSON.stringify(pageNavigations)}; sectionResponses=${JSON.stringify(sectionResponses)}; body=${bodyText}`);
+    throw new Error(`Unified Accommodation Unit Types page did not render at ${page.url()}; cause=${error instanceof Error ? error.message : String(error)}; pageErrors=${JSON.stringify(pageErrors)}; navigations=${JSON.stringify(pageNavigations)}; sectionResponses=${JSON.stringify(sectionResponses)}; body=${bodyText}`);
   }
   const uiSlug = `${prefix}-ui-deluxe`;
   const uiName = `${prefix} UI Deluxe`;

@@ -61,7 +61,7 @@ const review: DraftAccommodationSourceReviewResponse = {
   }],
 };
 
-test("source review is localized, read-only, scope-bound and distinguishes source facts from operations", () => {
+test("source review is localized, scope-bound and distinguishes source facts from operations", () => {
   for (const [locale, expected, unmatched, unknown] of [
     ["en", "Not operationally verified", "No source import match", "Unknown"],
     ["fa", "از نظر عملیاتی تأیید نشده", "تطبیقی با واردات منبع ندارد", "نامشخص"],
@@ -80,6 +80,25 @@ test("source review is localized, read-only, scope-bound and distinguishes sourc
     assert.ok(markup.includes("aria-labelledby=\"draft-source-unmatched-title\""));
     assert.ok(markup.includes("NOT_PUBLISHED") === false, "status codes are presented as localized labels");
   }
+});
+
+test("capacity review shows only contract-authorized actions and bounded exception counts", () => {
+  const markup = renderToStaticMarkup(createElement(DraftSourceReviewPanel, {
+    review,
+    locale: "en",
+    onAction: () => undefined,
+  }));
+  assert.ok(markup.includes("Source review priorities"));
+  assert.ok(markup.includes("Adult values ready to copy"));
+  assert.ok(markup.includes("Bed configurations needing manual review"));
+  assert.ok(markup.includes("Capacity mapping states"));
+  assert.ok(markup.includes("Existing value preserved"));
+  assert.ok(markup.includes("Copy eligible values to draft"));
+  assert.ok(markup.includes("Adults"));
+  assert.ok(markup.includes("Children"));
+  assert.ok(markup.includes("do not confirm operational capacity or enable booking"));
+  assert.ok(!markup.includes("maxOccupancy"), "unsupported total occupancy field is never offered as an action");
+  assert.ok(!markup.includes("Copy beds"));
 });
 
 test("manager draft workspace keeps source review collapsed until requested", () => {

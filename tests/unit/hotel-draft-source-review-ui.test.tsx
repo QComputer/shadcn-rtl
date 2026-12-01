@@ -9,6 +9,18 @@ const review: DraftAccommodationSourceReviewResponse = {
   contractVersion: 1,
   scope: { organizationId: "org-selected", propertyId: "property-selected" },
   counts: { sourceUnitRecords: 1, matchedDrafts: 1, unmatchedDrafts: 1, sourceTariffs: 1 },
+  exceptions: {
+    categoryMappingConflicts: 0,
+    floorMappingConflicts: 0,
+    capacityByField: {
+      maxAdults: { READY_TO_PREFILL: 1, SOURCE_CANDIDATE: 0, SOURCE_VALUE_UNAVAILABLE: 0, SOURCE_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_PRESERVED: 0, MANAGER_CONFIRMED: 0, MANAGER_PROVIDED: 0 },
+      maxChildren: { READY_TO_PREFILL: 0, SOURCE_CANDIDATE: 0, SOURCE_VALUE_UNAVAILABLE: 1, SOURCE_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_PRESERVED: 0, MANAGER_CONFIRMED: 0, MANAGER_PROVIDED: 0 },
+    },
+    bedsManualReview: 1,
+    maxOccupancyWithoutDeterministicSource: 1,
+    tariffsWithUnconfirmedPricingUnit: 1,
+    tariffsNotTransactionEligible: 1,
+  },
   sourceUnits: [{
     sourceCode: "A-101",
     sourceCategoryKey: "double",

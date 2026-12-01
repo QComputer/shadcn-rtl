@@ -290,6 +290,18 @@ test("source review joins exact physical codes, preserves unknowns and separates
   const body = await response.json();
   assert.equal(body.review.contractVersion, 1);
   assert.deepEqual(body.review.counts, { sourceUnitRecords: 1, matchedDrafts: 1, unmatchedDrafts: 1, sourceTariffs: 1 });
+  assert.deepEqual(body.review.exceptions, {
+    categoryMappingConflicts: 0,
+    floorMappingConflicts: 0,
+    capacityByField: {
+      maxAdults: { READY_TO_PREFILL: 1, SOURCE_CANDIDATE: 0, SOURCE_VALUE_UNAVAILABLE: 0, SOURCE_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_PRESERVED: 0, MANAGER_CONFIRMED: 0, MANAGER_PROVIDED: 0 },
+      maxChildren: { READY_TO_PREFILL: 0, SOURCE_CANDIDATE: 0, SOURCE_VALUE_UNAVAILABLE: 1, SOURCE_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_PRESERVED: 0, MANAGER_CONFIRMED: 0, MANAGER_PROVIDED: 0 },
+    },
+    bedsManualReview: 1,
+    maxOccupancyWithoutDeterministicSource: 1,
+    tariffsWithUnconfirmedPricingUnit: 1,
+    tariffsNotTransactionEligible: 1,
+  });
   assert.deepEqual(body.review.sourceUnits[0], {
     sourceCode: "101",
     sourceCategoryKey: "double",
@@ -352,6 +364,42 @@ test("source review stays organization/property scoped and rejects staff", async
   assert.equal(writes, 0);
 });
 
+test("source review aggregates mapping conflicts and unresolved capacity states without exposing source internals", async () => {
+  drafts = [
+    { ...scope, id: "source-draft-101", temporaryCode: "101", category: "عنوان متفاوت", floor: "1", version: 1, archivedAt: null, promotedRoomId: null, maxAdults: null, maxChildren: null },
+    { ...scope, id: "source-draft-102", temporaryCode: "102", category: "اتاق", floor: "3", version: 1, archivedAt: null, promotedRoomId: null, maxAdults: 1, maxChildren: 3 },
+  ];
+  unitImports = [
+    { ...scope, id: "source-101", sourceCode: "101", sourceDigest: "private-a", verificationState: "SOURCE_REVIEWED", sourceSnapshot: { category_fa: "اتاق", floor: 2, capacity_as_written: { adults: 0, children: 0 } } },
+    { ...scope, id: "source-102", sourceCode: "102", sourceDigest: "private-b", verificationState: "SOURCE_REVIEWED", sourceSnapshot: { category_fa: "اتاق", floor: 3, capacity_as_written: { adults: 1, children: 2 } } },
+  ];
+  tariffImports = [
+    { ...scope, sourceCategory: "one", amountIrr: BigInt("1000000"), currency: "IRR", verificationState: "SOURCE_REVIEWED", publicationState: "NOT_PUBLISHED", pricingUnitState: "UNCONFIRMED", transactionEligible: false },
+    { ...scope, sourceCategory: "two", amountIrr: BigInt("2000000"), currency: "IRR", verificationState: "SOURCE_REVIEWED", publicationState: "NOT_PUBLISHED", pricingUnitState: "CONFIRMED", transactionEligible: true },
+  ];
+
+  const response = await routes.sourceReview.GET(request("GET"), context());
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.review.exceptions, {
+    categoryMappingConflicts: 1,
+    floorMappingConflicts: 1,
+    capacityByField: {
+      maxAdults: { READY_TO_PREFILL: 0, SOURCE_CANDIDATE: 0, SOURCE_VALUE_UNAVAILABLE: 0, SOURCE_VALUE_REQUIRES_REVIEW: 1, EXISTING_VALUE_REQUIRES_REVIEW: 1, EXISTING_VALUE_PRESERVED: 0, MANAGER_CONFIRMED: 0, MANAGER_PROVIDED: 0 },
+      maxChildren: { READY_TO_PREFILL: 1, SOURCE_CANDIDATE: 0, SOURCE_VALUE_UNAVAILABLE: 0, SOURCE_VALUE_REQUIRES_REVIEW: 0, EXISTING_VALUE_REQUIRES_REVIEW: 1, EXISTING_VALUE_PRESERVED: 0, MANAGER_CONFIRMED: 0, MANAGER_PROVIDED: 0 },
+    },
+    bedsManualReview: 2,
+    maxOccupancyWithoutDeterministicSource: 2,
+    tariffsWithUnconfirmedPricingUnit: 1,
+    tariffsNotTransactionEligible: 1,
+  });
+  const serialized = JSON.stringify(body);
+  assert.equal(serialized.includes("private-a"), false);
+  assert.equal(serialized.includes("private-b"), false);
+  assert.equal(writes, 0);
+  assert.equal(auditRows.length, 0);
+});
+
 test("source-backed capacity prefill is scoped, versioned, audited and preserves child dashes, beds and occupancy", async () => {
   drafts = [{
     ...scope, id: params.draftId, temporaryCode: "101", category: "اتاق دو تخته", floor: null,
@@ -387,6 +435,8 @@ test("source-backed capacity prefill is scoped, versioned, audited and preserves
   });
 
   const review = await (await routes.sourceReview.GET(request("GET"), context())).json();
+  assert.equal(review.review.exceptions.capacityByField.maxAdults.SOURCE_CANDIDATE, 1);
+  assert.equal(review.review.exceptions.capacityByField.maxAdults.READY_TO_PREFILL, 0);
   assert.deepEqual(review.review.sourceUnits[0].draft.sourceFieldMappings, {
     maxAdults: { sourceValue: 2, draftValue: 2, state: "SOURCE_CANDIDATE", canPrefill: false, canConfirm: true },
     maxChildren: { sourceValue: null, draftValue: null, state: "SOURCE_VALUE_UNAVAILABLE", canPrefill: false, canConfirm: false },
@@ -402,6 +452,7 @@ test("source-backed capacity prefill is scoped, versioned, audited and preserves
   assert.equal("sourceFieldReview" in confirmedBody.draft, false);
   assert.equal(auditRows.at(-1)?.userId, admin.user.id);
   const confirmedReview = await (await routes.sourceReview.GET(request("GET"), context())).json();
+  assert.equal(confirmedReview.review.exceptions.capacityByField.maxAdults.MANAGER_CONFIRMED, 1);
   assert.equal(confirmedReview.review.sourceUnits[0].draft.sourceFieldMappings.maxAdults.state, "MANAGER_CONFIRMED");
   assert.equal(confirmedReview.review.sourceUnits[0].draft.sourceFieldMappings.maxAdults.canConfirm, false);
   const listed = await (await routes.list.GET(request("GET"), context())).json();

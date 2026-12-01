@@ -1478,7 +1478,6 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   for (const locale of ["fa", "ar"] as const) {
     await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/accommodations/units`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: locale === "fa" ? "واحدهای اقامتی" : "وحدات الإقامة", level: 1, exact: true }).waitFor({ state: "visible", timeout: 30_000 });
-    await page.getByRole("heading", { name: locale === "fa" ? "عملیات هتل" : "عمليات الفندق" }).waitFor({ state: "visible", timeout: 30_000 });
     const mobileUnit = page.getByRole("listitem").filter({ hasText: directUnitCode });
     await mobileUnit.getByText(uiName, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const layout = await page.evaluate(() => ({

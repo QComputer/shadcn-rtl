@@ -6,6 +6,7 @@ const nullableText = (max: number) => z.string().trim().min(1).max(max).nullable
 
 const createSchema = z.strictObject({
   temporaryCode: z.string().trim().min(1).max(80),
+  roomTypeId: z.string().trim().min(1).max(128).nullable().optional(),
   category: z.string().trim().min(1).max(100),
   floor: nullableText(80),
   layout: nullableText(500),
@@ -40,11 +41,14 @@ const promoteSchema = z.strictObject({
   roomTypeId: z.string().trim().min(1).max(100),
   physicalRoomCode: z.string().trim().min(1).max(64),
   confirmPhysicalRoomCode: z.literal(true),
+  confirmFields: z.array(z.enum(["floor", "description", "maxAdults", "maxChildren", "maxOccupancy", "beds"]))
+    .max(6).optional()
+    .refine((fields) => new Set(fields).size === fields.length, "Duplicate confirmed field"),
 });
 
 const updateSchema = createSchema.partial()
   .extend(archiveSchema.shape)
-  .refine(({ version: _version, ...patch }) => Object.keys(patch).length > 0);
+  .refine((value) => Object.keys(value).some((key) => key !== "version"));
 
 function managementSchema<T>(schema: z.ZodType<T>) {
   return {

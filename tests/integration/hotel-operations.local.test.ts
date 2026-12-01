@@ -103,7 +103,8 @@ test("Hotel operations read model and inventory initialization are tenant-scoped
     const physicalRoom = await service.createPhysicalRoom(principal(managerA.id, "MANAGER", organizationA.id), { organizationId: organizationA.id }, {
       propertyId: property.id, roomTypeId: roomType.id, code: `201-${suffix}`, floor: "2",
     });
-    await Promise.all([202, 203, 204].map((number) => service.createPhysicalRoom(principal(managerA.id, "MANAGER", organizationA.id), { organizationId: organizationA.id }, { propertyId: property.id, roomTypeId: roomType.id, code: `${number}-${suffix}`, floor: "2" })));
+    const additionalPhysicalRooms = await Promise.all([202, 203, 204].map((number) => service.createPhysicalRoom(principal(managerA.id, "MANAGER", organizationA.id), { organizationId: organizationA.id }, { propertyId: property.id, roomTypeId: roomType.id, code: `${number}-${suffix}`, floor: "2" })));
+    await Promise.all([physicalRoom, ...additionalPhysicalRooms].map((room) => service.updatePhysicalRoom(principal(managerA.id, "MANAGER", organizationA.id), { organizationId: organizationA.id }, room.id, { expectedVersion: room.version, isOutOfService: false, confirmedOperationalReview: true })));
     const ratePlan = await service.createRatePlan(principal(managerA.id, "MANAGER", organizationA.id), { organizationId: organizationA.id }, {
       propertyId: property.id, roomTypeId: roomType.id, code: `flex-${suffix}`, name: "Flexible",
       baseNightlyRate: BigInt(125000), minNights: 1, isRefundable: true,

@@ -5328,6 +5328,9 @@ model HotelDraftAccommodation {
   maxOccupancy       Int?
   beds               Json?
   sourceFieldReview  Json?
+  /// Optional manager-selected operational type association. Never inferred from
+  /// a draft category; finalized drafts resolve to their linked physical unit.
+  roomTypeId         String?
   promotedRoomId     String?   @unique(map: "HotelDraftAccommodation_promoted_room_key")
   promotedAt         DateTime?
   version            Int       @default(1)
@@ -5336,9 +5339,11 @@ model HotelDraftAccommodation {
   updatedAt          DateTime  @updatedAt
 
   property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade, map: "HotelDraftAccommodation_property_scope_fkey")
+  roomType HotelRoomType? @relation(fields: [roomTypeId, propertyId], references: [id, propertyId], onDelete: Restrict, map: "HotelDraftAccommodation_room_type_property_fkey")
 
   @@unique([organizationId, propertyId, temporaryCode], map: "HotelDraftAccommodation_scope_code_key")
   @@index([organizationId, propertyId, archivedAt], map: "HotelDraftAccommodation_scope_archived_idx")
+  @@index([organizationId, propertyId, roomTypeId], map: "HotelDraftAccommodation_scope_room_type_idx")
 }
 
 /// A server-priced quote bound to the tenant, property and authenticated user.
@@ -5388,6 +5393,8 @@ model HotelRoomType {
   name           String
   description    String?
   localizedContent Json?
+  /// Null means the legacy type category has not been verified.
+  category       String? @db.VarChar(100)
   // Occupancy limits as real columns so the database can index and constrain
   // them. Mirrors HotelCapacity in lib/hotel/domain/types.ts.
   maxAdults      Int
@@ -5404,6 +5411,7 @@ model HotelRoomType {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   deletedAt      DateTime?
+  version        Int     @default(1)
 
   property     HotelProperty       @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
   rooms        HotelRoom[]
@@ -5414,6 +5422,7 @@ model HotelRoomType {
   holds        HotelBookingHold[]
   reservations HotelReservation[]
   receptionWaitlist HotelReceptionWaitlist[]
+  accommodationDrafts HotelDraftAccommodation[]
 
   @@unique([propertyId, slug])
   @@unique([id, organizationId])
@@ -5435,11 +5444,14 @@ model HotelRoom {
   code           String
   floor          String?
   description    String?
+  /// Optional descriptive physical-area override. Null inherits from the type.
+  sizeSqmOverride Int?
   isOutOfService Boolean @default(false)
   isActive       Boolean @default(true)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   deletedAt      DateTime?
+  version        Int     @default(1)
 
   property         HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
   roomType         HotelRoomType @relation(fields: [roomTypeId, propertyId], references: [id, propertyId], onDelete: Restrict)

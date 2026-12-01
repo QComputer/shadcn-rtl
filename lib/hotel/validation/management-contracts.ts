@@ -37,6 +37,7 @@ export const operationalRoomBedsSchema = z.array(z.looseObject({
   count: z.number().int().safe().min(1),
 })).min(1).max(20);
 const roomTypeFields = {
+  category: z.string().trim().min(1).max(100).nullable(),
   name: z.string().trim().min(1).max(200),
   description: z.string().max(4000),
   localizedContent: localizedContent.optional(),
@@ -44,12 +45,14 @@ const roomTypeFields = {
   maxChildren: z.number().int().safe().min(0),
   maxOccupancy: z.number().int().safe().min(1),
   beds: operationalRoomBedsSchema,
+  sizeSqm: z.number().int().safe().min(1).max(100000).nullable(),
   isActive: z.boolean(),
 };
 
 export const createRoomTypeSchema = z
   .object({
     slug: z.string().trim().min(1).max(100),
+    category: roomTypeFields.category.optional(),
     name: roomTypeFields.name,
     description: roomTypeFields.description.optional(),
     localizedContent: roomTypeFields.localizedContent,
@@ -57,10 +60,11 @@ export const createRoomTypeSchema = z
     maxChildren: roomTypeFields.maxChildren.optional(),
     maxOccupancy: roomTypeFields.maxOccupancy,
     beds: roomTypeFields.beds,
+    sizeSqm: roomTypeFields.sizeSqm.optional(),
   })
   .strict();
 
-export const updateRoomTypeSchema = z.object(roomTypeFields).partial().strict();
+export const updateRoomTypeSchema = z.object(roomTypeFields).partial().extend({ expectedVersion: z.number().int().safe().min(1).optional() }).strict();
 
 export type CreatePropertyInput = z.infer<typeof createPropertySchema>;
 export type UpdatePropertyInput = z.infer<typeof updatePropertySchema>;
@@ -77,16 +81,23 @@ export const createPhysicalRoomSchema = z.object({
   code: z.string().trim().min(1).max(64),
   floor: z.string().max(100).optional(),
   description: jsonText.optional(),
+  sizeSqmOverride: z.number().int().safe().min(1).max(100000).nullable().optional(),
   isOutOfService: z.boolean().optional(),
 }).strict();
 export const updatePhysicalRoomSchema = z.object({
+  expectedVersion: z.number().int().safe().min(1).optional(),
   code: z.string().trim().min(1).max(64).optional(),
   roomTypeId: id.optional(),
   floor: z.string().max(100).nullable().optional(),
   description: jsonText.nullable().optional(),
+  sizeSqmOverride: z.number().int().safe().min(1).max(100000).nullable().optional(),
   isOutOfService: z.boolean().optional(),
   isActive: z.boolean().optional(),
-}).strict();
+  confirmedOperationalReview: z.literal(true).optional(),
+}).strict().refine((value) => {
+  const changesOperationalState = value.isOutOfService !== undefined || value.isActive !== undefined;
+  return !changesOperationalState || (value.confirmedOperationalReview === true && value.expectedVersion !== undefined);
+}, { message: "Operational status changes require an explicit review confirmation and expected version" });
 export const createAmenitySchema = z.object({ key: z.string().trim().min(1).max(64), label: z.string().trim().min(1).max(200), description: jsonText.optional(), localizedContent: localizedContent.optional() }).strict();
 export const updateAmenitySchema = z.object({ label: z.string().trim().min(1).max(200).optional(), description: jsonText.nullable().optional(), localizedContent: localizedContent.optional(), isActive: z.boolean().optional() }).strict();
 export const roomTypeAmenitiesSchema = z.object({ amenityIds: z.array(id).max(100) }).strict();

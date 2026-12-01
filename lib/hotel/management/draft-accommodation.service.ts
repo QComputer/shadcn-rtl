@@ -1,5 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { ApiError } from "@/lib/api-guards";
+import { BED_CAPACITY, type BedConfiguration } from "@/lib/hotel/domain/types";
+import { deriveAccommodationReviewState } from "./accommodation-review";
 import { prisma as defaultPrisma } from "@/lib/db-runtime";
 import {
   assertDraftAccommodationOccupancy,
@@ -11,14 +13,18 @@ import {
   type DraftAccommodationSourcePrefillInput,
   type DraftAccommodationSourceReviewResponse,
 } from "./draft-accommodation-contracts";
+import type { z } from "zod";
+import { reviewAccommodationDraftSchema } from "./unified-accommodation-contracts";
 import {
   HotelManagementConflictError,
+  HotelManagementAuthorizationError,
   HotelManagementValidationError,
   type HotelManagementPrincipal,
   HotelManagementService,
 } from "./hotel-management.service";
 
 type DraftScope = { organizationId: string; propertyId: string };
+type ReviewInput = z.infer<typeof reviewAccommodationDraftSchema>;
 
 type JsonRecord = Record<string, unknown>;
 
@@ -48,6 +54,37 @@ function sourceBoolean(value: unknown): boolean | null {
 
 function sourceText(value: unknown, maximum: number): string | null {
   return typeof value === "string" && value.trim().length > 0 && value.length <= maximum ? value : null;
+}
+
+const draftBedAliases: Record<string, BedConfiguration["kind"]> = {
+  single: "single", singlebed: "single", twin: "single",
+  double: "double", doublebed: "double",
+  queen: "queen", queenbed: "queen",
+  king: "king", kingbed: "king",
+  sofa: "sofa", sofabed: "sofa",
+  bunk: "bunk", bunkbed: "bunk",
+  crib: "crib", cot: "crib",
+};
+
+function mapDraftBeds(value: unknown): Array<{ kind: BedConfiguration["kind"]; count: number }> | null {
+  if (!Array.isArray(value)) return null;
+  const mapped: Array<{ kind: BedConfiguration["kind"]; count: number }> = [];
+  for (const entry of value) {
+    const raw = jsonRecord(entry);
+    if (typeof raw.type !== "string" || !Number.isSafeInteger(raw.count) || (raw.count as number) < 1) return null;
+    const key = raw.type.toLowerCase().replace(/[\s_-]/g, "");
+    const kind = draftBedAliases[key];
+    if (!kind || !(kind in BED_CAPACITY)) return null;
+    mapped.push({ kind, count: raw.count as number });
+  }
+  return mapped;
+}
+
+function sameCanonicalBeds(left: unknown, right: unknown) {
+  const canonical = (value: unknown) => Array.isArray(value)
+    ? value.map((entry) => { const raw = jsonRecord(entry); return `${String(raw.kind)}:${String(raw.count)}`; }).sort().join("|")
+    : "";
+  return canonical(left) === canonical(right);
 }
 
 function sourcePage(value: unknown): number | null {
@@ -117,6 +154,7 @@ const draftWithoutSourceReviewSelect = {
   organizationId: true,
   propertyId: true,
   temporaryCode: true,
+  roomTypeId: true,
   category: true,
   floor: true,
   layout: true,
@@ -588,6 +626,7 @@ export class DraftAccommodationService extends HotelManagementService {
   async create(principal: HotelManagementPrincipal, scope: DraftScope, input: DraftAccommodationInput) {
     await this.authorizeDraftProperty(principal, scope);
     assertDraftAccommodationOccupancy(input);
+    if (input.roomTypeId && !await this.draftsDb.hotelRoomType.findFirst({ where: { id: input.roomTypeId, organizationId: scope.organizationId, propertyId: scope.propertyId }, select: { id: true } })) throw new HotelManagementAuthorizationError("Unit type is outside the property scope");
     const { beds, ...fields } = input;
     return this.draftsDb.$transaction(async (tx) => {
       const draft = await tx.hotelDraftAccommodation.create({
@@ -611,6 +650,7 @@ export class DraftAccommodationService extends HotelManagementService {
     await this.authorizeDraftProperty(principal, scope);
     const { version, beds, ...fields } = input;
     const draft = await this.getActiveDraft(scope, draftId, version);
+    if (fields.roomTypeId && !await this.draftsDb.hotelRoomType.findFirst({ where: { id: fields.roomTypeId, organizationId: scope.organizationId, propertyId: scope.propertyId }, select: { id: true } })) throw new HotelManagementAuthorizationError("Unit type is outside the property scope");
     assertDraftAccommodationOccupancy({ ...draft, ...fields });
     const sourceFieldReview = fields.maxAdults === undefined && fields.maxChildren === undefined
       ? null
@@ -633,6 +673,18 @@ export class DraftAccommodationService extends HotelManagementService {
       beds: beds === null ? Prisma.DbNull : beds,
       ...(sourceFieldReview && managerProvidedSourceFields.length ? { sourceFieldReview: sourceFieldReview as Prisma.InputJsonValue } : {}),
     };
+    const storedSourceReview = await this.readSourceFieldReview(scope, draftId);
+    const rawSourceReview = jsonRecord(storedSourceReview.value);
+    const accommodationReview = jsonRecord(rawSourceReview.accommodationReview);
+    const reviewedTypeId = typeof accommodationReview.roomTypeId === "string" ? accommodationReview.roomTypeId : null;
+    const reviewInvalidated = Object.keys(fields).some((field) => ["category", "floor", "description", "maxAdults", "maxChildren", "maxOccupancy"].includes(field)) || beds !== undefined || (fields.roomTypeId !== undefined && fields.roomTypeId !== reviewedTypeId);
+    if (reviewInvalidated) {
+      if (Object.keys(rawSourceReview).length) {
+        const preserved = { ...rawSourceReview };
+        delete preserved.accommodationReview;
+        data.sourceFieldReview = preserved as Prisma.InputJsonValue;
+      }
+    }
     return this.draftsDb.$transaction(async (tx) => {
       const changed = await tx.hotelDraftAccommodation.update({
         where: { ...scope, id: draftId, version, archivedAt: null },
@@ -681,6 +733,85 @@ export class DraftAccommodationService extends HotelManagementService {
     });
   }
 
+  async review(principal: HotelManagementPrincipal, scope: DraftScope, draftId: string, input: ReviewInput) {
+    await this.authorizeDraftProperty(principal, scope);
+    this.requireSourceFieldReviewStorage(await this.sourceFieldReviewColumnExists());
+    return this.draftsDb.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{
+        id: string; version: number; archivedAt: Date | null; promotedRoomId: string | null;
+        temporaryCode: string; category: string; floor: string | null; description: string | null;
+        maxAdults: number | null; maxChildren: number | null; maxOccupancy: number | null;
+        beds: Prisma.JsonValue | null; roomTypeId: string | null; sourceFieldReview: Prisma.JsonValue | null;
+      }>>(Prisma.sql`SELECT "id","version","archivedAt","promotedRoomId","temporaryCode","category","floor","description","maxAdults","maxChildren","maxOccupancy","beds","roomTypeId","sourceFieldReview" FROM "HotelDraftAccommodation" WHERE "id"=${draftId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${scope.propertyId} FOR UPDATE`);
+      const draft = rows[0];
+      if (!draft) throw new ApiError(404, "Draft accommodation not found");
+      if (draft.archivedAt || draft.promotedRoomId) throw new HotelManagementConflictError("Only active, unfinalized drafts can be reviewed");
+      if (draft.version !== input.expectedVersion) throw new HotelManagementConflictError("Draft version changed; reload and retry");
+      const source = await tx.hotelDamoonPhysicalUnitImport.findFirst({
+        where: { organizationId: scope.organizationId, propertyId: scope.propertyId, sourceCode: draft.temporaryCode },
+        select: { id: true, sourceCode: true, sourceDigest: true, verificationState: true, sourceSnapshot: true },
+      });
+      if (!source) throw new HotelManagementValidationError("This draft has no verified source record to review");
+      if (!["SOURCE_REVIEWED", "SOURCE_IDENTIFIERS_VERIFIED"].includes(source.verificationState)) throw new HotelManagementConflictError("Source evidence is not in a reviewable state");
+      const type = await tx.hotelRoomType.findFirst({
+        where: { id: input.roomTypeId, organizationId: scope.organizationId, propertyId: scope.propertyId, isActive: true, deletedAt: null },
+        select: { id: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true },
+      });
+      if (!type) throw new HotelManagementValidationError("Select an active unit type in this property");
+      const sourceFields = jsonRecord(jsonRecord(draft.sourceFieldReview).fields);
+      for (const field of ["maxAdults", "maxChildren"] as const) {
+        const value = draft[field];
+        if (value !== null && value !== type[field]) throw new HotelManagementValidationError(`Draft ${field} must match the selected unit type`);
+        if (input.confirmedFields.includes(field) && (value === null || !["MANAGER_CONFIRMED", "MANAGER_PROVIDED"].includes(String(jsonRecord(sourceFields[field]).state)))) {
+          throw new HotelManagementValidationError(`Confirm ${field} through the B003 source-confirmation action first`);
+        }
+      }
+      if (draft.maxOccupancy !== null && draft.maxOccupancy !== type.maxOccupancy) throw new HotelManagementValidationError("Draft maxOccupancy must match the selected unit type");
+      if (input.confirmedFields.includes("category") && !draft.category.trim()) throw new HotelManagementValidationError("A category value is required");
+      if (input.confirmedFields.includes("floor") && !draft.floor?.trim()) throw new HotelManagementValidationError("A floor value is required");
+      if (input.confirmedFields.includes("description") && !draft.description?.trim()) throw new HotelManagementValidationError("A description value is required");
+      if (input.confirmedFields.includes("maxOccupancy") && draft.maxOccupancy === null) throw new HotelManagementValidationError("A maxOccupancy value is required");
+      if (draft.beds !== null) {
+        const mappedBeds = mapDraftBeds(draft.beds);
+        if (!mappedBeds) throw new HotelManagementValidationError("Draft bed configuration contains unsupported values");
+        if (!sameCanonicalBeds(mappedBeds, type.beds)) throw new HotelManagementValidationError("Draft beds must match the selected unit type");
+      }
+      if (input.confirmedFields.includes("beds") && draft.beds === null) throw new HotelManagementValidationError("A bed configuration is required");
+
+      const previousReview = jsonRecord(draft.sourceFieldReview);
+      const priorAccommodationReview = jsonRecord(previousReview.accommodationReview);
+      const previousConfirmed = priorAccommodationReview.roomTypeId === type.id && priorAccommodationReview.sourceDigest === source.sourceDigest
+        ? Array.isArray(priorAccommodationReview.confirmedFields) ? priorAccommodationReview.confirmedFields.filter((field): field is string => typeof field === "string") : []
+        : [];
+      const confirmedFields = [...new Set(["unitType", ...previousConfirmed, ...input.confirmedFields])];
+      const sourceFieldReview = {
+        ...previousReview,
+        contractVersion: 1,
+        sourceImportId: source.id,
+        sourceDigest: source.sourceDigest,
+        fields: jsonRecord(previousReview.fields),
+        accommodationReview: { sourceDigest: source.sourceDigest, roomTypeId: type.id, confirmedFields, confirmedAt: new Date().toISOString(), confirmedBy: principal.userId },
+      } as Prisma.InputJsonValue;
+      const changed = await tx.hotelDraftAccommodation.update({
+        where: { ...scope, id: draftId, version: input.expectedVersion, archivedAt: null, promotedRoomId: null },
+        data: { roomTypeId: type.id, sourceFieldReview, version: { increment: 1 } },
+        select: draftWithoutSourceReviewSelect,
+      }).catch((error: unknown) => this.rethrowVersionConflict(error));
+      const reviewState = deriveAccommodationReviewState({
+        sourceRecordExists: true, sourceDigestMatches: true, sourceDigest: source.sourceDigest,
+        sourceVerificationState: source.verificationState, sourceSnapshot: source.sourceSnapshot, sourceFieldReview,
+        roomTypeId: type.id, draft, roomType: type,
+      });
+      await tx.auditLog.create({ data: {
+        action: "UPDATE", entityType: "HotelDraftAccommodation", entityId: draftId, userId: principal.userId,
+        organizationId: scope.organizationId, description: "Reviewed source-backed accommodation draft",
+        previousValue: { propertyId: scope.propertyId, version: input.expectedVersion },
+        newValue: { propertyId: scope.propertyId, version: changed.version, roomTypeId: type.id, confirmedFields: reviewState.confirmedFields, pendingFields: reviewState.pendingFields, sourceCode: draft.temporaryCode },
+      } });
+      return { ...publicDraft(changed), source: { sourceCode: source.sourceCode, verificationState: source.verificationState, ...reviewState } };
+    }, { maxWait: 5000, timeout: 10000 });
+  }
+
   async promote(
     principal: HotelManagementPrincipal,
     scope: DraftScope,
@@ -699,7 +830,14 @@ export class DraftAccommodationService extends HotelManagementService {
         promotedRoomId: string | null;
         temporaryCode: string;
         category: string;
-      }>>(Prisma.sql`SELECT "id","version","archivedAt","promotedRoomId","temporaryCode","category" FROM "HotelDraftAccommodation" WHERE "id"=${input.draftId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${scope.propertyId} FOR UPDATE`);
+        floor: string | null;
+        description: string | null;
+        maxAdults: number | null;
+        maxChildren: number | null;
+        maxOccupancy: number | null;
+        beds: Prisma.JsonValue | null;
+        sourceFieldReview: Prisma.JsonValue | null;
+      }>>(Prisma.sql`SELECT "id","version","archivedAt","promotedRoomId","temporaryCode","category","floor","description","maxAdults","maxChildren","maxOccupancy","beds","sourceFieldReview" FROM "HotelDraftAccommodation" WHERE "id"=${input.draftId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${scope.propertyId} FOR UPDATE`);
       const draft = locked[0];
       if (!draft) throw new ApiError(404, "Draft accommodation not found");
       if (draft.archivedAt) throw new HotelManagementConflictError("Archived drafts cannot be promoted");
@@ -707,13 +845,80 @@ export class DraftAccommodationService extends HotelManagementService {
       if (draft.version !== input.expectedVersion) throw new HotelManagementConflictError("Draft version changed");
       if (!draft.temporaryCode.trim() || !draft.category.trim()) throw new HotelManagementValidationError("Draft accommodation is incomplete");
 
-      // Only the explicitly confirmed operational code and selected active room type cross
-      // the draft boundary. Provisional beds, occupancy, floor and descriptions are not copied.
+      const selectedType = await tx.hotelRoomType.findFirst({
+        where: { id: input.roomTypeId, organizationId: scope.organizationId, propertyId: scope.propertyId, isActive: true, deletedAt: null },
+        select: { id: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true },
+      });
+      if (!selectedType) throw new HotelManagementValidationError("Select an active unit type in this property");
+      const sourceImport = await tx.hotelDamoonPhysicalUnitImport.findFirst({
+        where: { organizationId: scope.organizationId, propertyId: scope.propertyId, sourceCode: draft.temporaryCode },
+        select: { id: true, sourceCode: true, sourceDigest: true, verificationState: true, sourceSnapshot: true },
+      });
+      const sourceReview = jsonRecord(draft.sourceFieldReview);
+      if (typeof sourceReview.sourceImportId === "string" && !sourceImport) throw new HotelManagementConflictError("Linked source evidence is unavailable; reconcile the draft before finalizing");
+      if (sourceImport) {
+        const reviewState = deriveAccommodationReviewState({
+          sourceRecordExists: true,
+          sourceDigestMatches: sourceReview.sourceImportId === sourceImport.id && sourceReview.sourceDigest === sourceImport.sourceDigest,
+          sourceDigest: sourceImport.sourceDigest,
+          sourceVerificationState: sourceImport.verificationState,
+          sourceSnapshot: sourceImport.sourceSnapshot,
+          sourceFieldReview: draft.sourceFieldReview,
+          roomTypeId: input.roomTypeId,
+          draft,
+          roomType: selectedType,
+        });
+        if (reviewState.reviewState !== "RESOLVED") throw new HotelManagementConflictError("Complete the source review before finalizing this accommodation draft");
+      }
+      const confirmFields = input.confirmFields ?? [];
+      for (const [field, value] of [["floor", draft.floor], ["description", draft.description], ["beds", draft.beds], ["maxOccupancy", draft.maxOccupancy]] as const) {
+        if (value !== null && value !== undefined && !confirmFields.includes(field)) throw new HotelManagementValidationError(`Confirm the ${field} value before finalizing this draft`);
+      }
+      if (confirmFields.includes("floor") && !draft.floor?.trim()) throw new HotelManagementValidationError("A confirmed floor value is required");
+      if (confirmFields.includes("description") && !draft.description?.trim()) throw new HotelManagementValidationError("A confirmed description value is required");
+      const review = jsonRecord(draft.sourceFieldReview);
+      const reviewFields = jsonRecord(review.fields);
+      for (const field of ["maxAdults", "maxChildren"] as const) {
+        const value = draft[field];
+        if (value !== null && value !== selectedType[field]) throw new HotelManagementValidationError(`Draft ${field} must match the selected unit type`);
+        if (value !== null && !["MANAGER_CONFIRMED", "MANAGER_PROVIDED"].includes(String(jsonRecord(reviewFields[field]).state))) throw new HotelManagementValidationError(`Draft ${field} requires source-review confirmation before finalization`);
+        if (confirmFields.includes(field)) {
+          const state = jsonRecord(reviewFields[field]).state;
+          if (value === null || (state !== "MANAGER_CONFIRMED" && state !== "MANAGER_PROVIDED")) throw new HotelManagementValidationError(`Draft ${field} requires an explicit source-review confirmation`);
+        }
+      }
+      if (draft.maxOccupancy !== null && draft.maxOccupancy !== selectedType.maxOccupancy) throw new HotelManagementValidationError("Draft maxOccupancy must match the selected unit type");
+      if (confirmFields.includes("maxOccupancy") && draft.maxOccupancy === null) throw new HotelManagementValidationError("A confirmed maxOccupancy value is required");
+      if (draft.beds !== null) {
+        const mappedBeds = mapDraftBeds(draft.beds);
+        if (!mappedBeds) throw new HotelManagementValidationError("Draft bed configuration contains unsupported values; review it against a supported unit type");
+        if (!sameCanonicalBeds(mappedBeds, selectedType.beds)) throw new HotelManagementValidationError("Draft beds must match the selected unit type; use a separate type for different configurations");
+      }
+      if (confirmFields.includes("beds") && draft.beds === null) throw new HotelManagementValidationError("A confirmed bed configuration is required");
+
+      // Only operationally supported details cross the boundary, and only after
+      // explicit confirmation. Capacity and bed facts remain canonical on type.
       const room = await this.createPhysicalRoomInTransaction(tx, scope, {
         propertyId: scope.propertyId,
         roomTypeId: input.roomTypeId,
         code: input.physicalRoomCode,
+        ...(confirmFields.includes("floor") && draft.floor ? { floor: draft.floor } : {}),
+        ...(confirmFields.includes("description") && draft.description ? { description: draft.description } : {}),
         isOutOfService: true,
+      });
+      const sourceFieldReview = {
+        ...jsonRecord(draft.sourceFieldReview),
+        accommodationFinalization: {
+          roomTypeId: input.roomTypeId,
+          confirmedFields: confirmFields,
+          transferredFields: confirmFields.filter((field) => field === "floor" || field === "description"),
+          confirmedAt: new Date().toISOString(),
+          confirmedBy: principal.userId,
+        },
+      } as Prisma.InputJsonValue;
+      await tx.hotelDraftAccommodation.update({
+        where: { id: draft.id },
+        data: { roomTypeId: input.roomTypeId, sourceFieldReview },
       });
       const promotedAt = new Date();
       const marked = await tx.hotelDraftAccommodation.updateMany({
@@ -734,7 +939,7 @@ export class DraftAccommodationService extends HotelManagementService {
         organizationId: scope.organizationId,
         description: "Promoted draft accommodation to a physical room",
         previousValue: { propertyId: scope.propertyId, version: draft.version, promotedRoomId: null },
-        newValue: { propertyId: scope.propertyId, version: promotedDraft.version, promotedRoomId: room.id, promotedAt: promotedAt.toISOString(), roomTypeId: input.roomTypeId, physicalRoomCode: room.code },
+        newValue: { propertyId: scope.propertyId, version: promotedDraft.version, promotedRoomId: room.id, promotedAt: promotedAt.toISOString(), roomTypeId: input.roomTypeId, physicalRoomCode: room.code, confirmedFields: confirmFields, transferredFields: confirmFields.filter((field) => field === "floor" || field === "description"), operationalStatus: "OUT_OF_SERVICE" },
       } });
       return { draft: publicDraft(promotedDraft), room };
     }, { maxWait: 5000, timeout: 10000 });

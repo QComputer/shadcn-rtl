@@ -104,7 +104,7 @@ describe("H3-C2 hotel management PostgreSQL acceptance", () => {
     const secondType = await service.createRoomType(principal(managerId, "MANAGER"), { organizationId }, { propertyId, slug: "superior", name: "Superior", maxAdults: 2, maxOccupancy: 3, beds: [{ kind: "king", count: 1 }], localizedContent: { en: "Superior" } });
     const room = await service.createPhysicalRoom(principal(managerId, "MANAGER"), { organizationId }, { propertyId, roomTypeId, code: "101", isOutOfService: false });
     await assert.rejects(() => service.createPhysicalRoom(principal(managerId, "MANAGER"), { organizationId }, { propertyId, roomTypeId, code: "101" }), /code/i);
-    const moved = await service.updatePhysicalRoom(principal(managerId, "MANAGER"), { organizationId }, room.id, { code: "102", roomTypeId: secondType.id, isOutOfService: true });
+    const moved = await service.updatePhysicalRoom(principal(managerId, "MANAGER"), { organizationId }, room.id, { expectedVersion: room.version, code: "102", roomTypeId: secondType.id, isOutOfService: true, confirmedOperationalReview: true });
     assert.equal(moved.code, "102");
     const inactive = await service.archivePhysicalRoom(principal(managerId, "MANAGER"), { organizationId }, room.id);
     assert.equal(inactive.count, 1);

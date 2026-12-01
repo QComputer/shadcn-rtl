@@ -625,6 +625,13 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(await page.getByRole("link", { name: "Open guest request page" }).getAttribute("href"), `/en/hotel/${orgAId}/${propertyAId}`, "ordinary operational property keeps its existing guest link");
   await page.getByRole("link", { name: "Rooms, rates & inventory" }).click();
   await page.waitForURL((url) => url.pathname.endsWith(`/hotel-operations/${orgAId}/${propertyAId}/rooms`), { timeout: 30_000 });
+  try {
+    await page.getByLabel("Room type slug").waitFor({ state: "visible", timeout: 60_000 });
+  } catch {
+    const bodyText = (await page.locator("body").innerText()).slice(0, 1800);
+    const inputLabels = await page.locator("input").evaluateAll((inputs) => inputs.map((input) => ({ label: input.getAttribute("aria-label"), name: input.getAttribute("name"), id: input.id })).slice(0, 30));
+    throw new Error(`Hotel rooms workspace did not expose its room-type form at ${page.url()}; inputs=${JSON.stringify(inputLabels)}; body=${bodyText}`);
+  }
   const uiSlug = `${prefix}-ui-deluxe`;
   const uiName = `${prefix} UI Deluxe`;
   const roomTypeForm = page.locator("form").filter({ has: page.getByLabel("Room type slug") });

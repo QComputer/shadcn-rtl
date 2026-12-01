@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { HotelReceptionLifecycle, type ReceptionSchedule } from "@/components/hotel-operations/hotel-reception-lifecycle";
+import { HotelStayActions } from "@/components/hotel-operations/hotel-stay-actions";
+import { Button } from "@/components/ui/button";
 import { refreshMatches, reservationCenterRefreshEvent } from "@/lib/hotel/management/reservation-center-feedback";
 import { isHotelDailyQueuePage, hotelDailyQueueNames, type HotelDailyQueueItem, type HotelDailyQueueName, type HotelDailyQueuePage } from "@/lib/hotel/management/daily-queue";
 
@@ -10,21 +12,21 @@ const copy = {
     title: "صف‌های پذیرش امروز", arrivals: "ورودهای امروز", departures: "خروج‌های امروز", inHouse: "مهمانان حاضر",
     refresh: "به‌روزرسانی صف", loading: "در حال بارگذاری…", loadingMore: "در حال بارگذاری موارد بعدی…", more: "نمایش موارد بعدی",
     empty: "موردی در این صف نیست.", unavailable: "صف امروز در دسترس نیست؛ بعداً دوباره تلاش کنید.", changed: "صف هنگام صفحه‌بندی تغییر کرده است؛ صف را تازه‌سازی کنید.",
-    businessDate: "تاریخ کاری", reference: "کد رزرو", dates: "اقامت", guest: "مهمان اصلی", roomType: "نوع اتاق", room: "اتاق فعلی", unassigned: "اتاق تخصیص نیافته", schedule: "برنامه پذیرش در دسترس نیست.",
+    businessDate: "تاریخ کاری", reference: "کد رزرو", dates: "اقامت", guest: "مهمان اصلی", roomType: "نوع اتاق", room: "اتاق فعلی", unassigned: "اتاق تخصیص نیافته", schedule: "برنامه پذیرش در دسترس نیست.", assign: "تخصیص اتاق", noRooms: "اتاق فعالی برای این نوع اتاق موجود نیست.",
     statuses: { CONFIRMED: "تأییدشده", CHECKED_IN: "ورود ثبت‌شده" },
   },
   en: {
     title: "Today’s reception queues", arrivals: "Arrivals today", departures: "Departures today", inHouse: "In-house guests",
     refresh: "Refresh queue", loading: "Loading…", loadingMore: "Loading more…", more: "Load more",
     empty: "There are no reservations in this queue.", unavailable: "Today’s queue is unavailable. Try again later.", changed: "The queue changed while paging. Refresh the queue.",
-    businessDate: "Business date", reference: "Reference", dates: "Stay", guest: "Primary guest", roomType: "Room type", room: "Current room", unassigned: "Room not assigned", schedule: "The reception schedule is unavailable.",
+    businessDate: "Business date", reference: "Reference", dates: "Stay", guest: "Primary guest", roomType: "Room type", room: "Current room", unassigned: "Room not assigned", schedule: "The reception schedule is unavailable.", assign: "Assign room", noRooms: "No active room is available for this room type.",
     statuses: { CONFIRMED: "Confirmed", CHECKED_IN: "Checked in" },
   },
   ar: {
     title: "قوائم الاستقبال اليوم", arrivals: "وصول اليوم", departures: "مغادرة اليوم", inHouse: "الضيوف المقيمون",
     refresh: "تحديث القائمة", loading: "جارٍ التحميل…", loadingMore: "جارٍ تحميل المزيد…", more: "تحميل المزيد",
     empty: "لا توجد حجوزات في هذه القائمة.", unavailable: "قائمة اليوم غير متاحة. حاول مرة أخرى لاحقاً.", changed: "تغيرت القائمة أثناء التصفح. حدّث القائمة.",
-    businessDate: "تاريخ العمل", reference: "المرجع", dates: "الإقامة", guest: "الضيف الرئيسي", roomType: "نوع الغرفة", room: "الغرفة الحالية", unassigned: "لم تُخصص غرفة", schedule: "جدول الاستقبال غير متاح.",
+    businessDate: "تاريخ العمل", reference: "المرجع", dates: "الإقامة", guest: "الضيف الرئيسي", roomType: "نوع الغرفة", room: "الغرفة الحالية", unassigned: "لم تُخصص غرفة", schedule: "جدول الاستقبال غير متاح.", assign: "تخصيص الغرفة", noRooms: "لا توجد غرفة نشطة متاحة لهذا النوع.",
     statuses: { CONFIRMED: "مؤكد", CHECKED_IN: "تم تسجيل الوصول" },
   },
 } as const;
@@ -44,15 +46,22 @@ function requestUrl(organizationId: string, propertyId: string, queue: HotelDail
   return `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/reservations/daily-queue?${query.toString()}`;
 }
 
-export function HotelDailyReservationQueues({ organizationId, propertyId, locale, schedule, canManage, busy, onArrival, onDeparture }: {
+export function HotelDailyReservationQueues({ organizationId, propertyId, locale, schedule, today, rooms, canManage, canCheckIn, canAssignRooms, canMoveRooms, busy, onArrival, onDeparture, onAssignRoom, onMoveRoom }: {
   organizationId: string;
   propertyId: string;
   locale: string;
   schedule?: ReceptionSchedule;
+  today: string;
+  rooms: Array<{ id: string; code: string; roomTypeId: string }>;
   canManage: boolean;
+  canCheckIn: boolean;
+  canAssignRooms: boolean;
+  canMoveRooms: boolean;
   busy: boolean;
   onArrival: (reservationId: string, allowEarlyArrival: boolean) => void;
   onDeparture: (reservationId: string, retainBookedNights: boolean) => void;
+  onAssignRoom: (reservationId: string, roomId: string) => void;
+  onMoveRoom: (reservationId: string, roomId: string, expectedRoomId: string) => void;
 }) {
   const language = locale === "en" || locale === "ar" ? locale : "fa";
   const t = copy[language];
@@ -61,6 +70,7 @@ export function HotelDailyReservationQueues({ organizationId, propertyId, locale
   const [failedRequestKey, setFailedRequestKey] = useState<string | null>(null);
   const [loadingMoreRequestKey, setLoadingMoreRequestKey] = useState<string | null>(null);
   const [moreFailedRequestKey, setMoreFailedRequestKey] = useState<string | null>(null);
+  const [selectedRooms, setSelectedRooms] = useState<Record<string, string>>({});
   const [refreshVersion, setRefreshVersion] = useState(0);
   const requestId = useRef(0);
   const controller = useRef<AbortController | null>(null);
@@ -167,14 +177,28 @@ export function HotelDailyReservationQueues({ organizationId, propertyId, locale
           <div><dt className="text-muted-foreground">{t.roomType}</dt><dd>{item.roomType?.name ?? "—"}</dd></div>
           <div><dt className="text-muted-foreground">{t.room}</dt><dd><bdi dir="ltr">{item.currentRoom?.code ?? t.unassigned}</bdi></dd></div>
         </dl>
+        {canAssignRooms && item.status === "CONFIRMED" ? <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-0 space-y-1 text-sm"><span>{t.room}</span><select className="h-10 min-w-48 rounded-md border bg-background px-2" value={selectedRooms[item.id] ?? item.currentRoom?.id ?? ""} disabled={busy || !item.roomType} onChange={(event) => setSelectedRooms((current) => ({ ...current, [item.id]: event.target.value }))}>
+            <option value="" />{rooms.filter((room) => room.roomTypeId === item.roomType?.id).map((room) => <option key={room.id} value={room.id}>{room.code}</option>)}
+          </select></label>
+          <Button type="button" size="sm" variant="outline" disabled={busy || !item.roomType || !rooms.some((room) => room.roomTypeId === item.roomType?.id) || !(selectedRooms[item.id] ?? item.currentRoom?.id) || (selectedRooms[item.id] ?? item.currentRoom?.id) === item.currentRoom?.id} onClick={() => { const roomId = selectedRooms[item.id] ?? item.currentRoom?.id; if (roomId) onAssignRoom(item.id, roomId); }}>{t.assign}</Button>
+          {item.roomType && !rooms.some((room) => room.roomTypeId === item.roomType?.id) ? <p role="status" className="text-xs text-muted-foreground">{t.noRooms}</p> : null}
+        </div> : null}
         {schedule ? <HotelReceptionLifecycle
           key={`${item.id}:${item.status}:${item.checkIn}:${item.checkOut}:${item.assigned}`}
           locale={locale} schedule={schedule} status={item.status} checkIn={item.checkIn} checkOut={item.checkOut}
-          checkedInAt={item.checkedInAt} checkedOutAt={item.checkedOutAt} assigned={item.assigned} busy={busy || !canManage} canPreview={false}
+          checkedInAt={item.checkedInAt} checkedOutAt={item.checkedOutAt} assigned={item.assigned} busy={busy || !canManage || (item.status === "CONFIRMED" && !canCheckIn)} canPreview={false}
           onArrival={(allowEarlyArrival) => onArrival(item.id, allowEarlyArrival)}
           onDeparture={(retainBookedNights) => onDeparture(item.id, retainBookedNights)}
           onPreview={() => undefined} onEarlyDeparture={() => undefined}
         /> : <p className="text-sm text-muted-foreground">{t.schedule}</p>}
+        {canMoveRooms && item.status === "CHECKED_IN" && item.currentRoom ? <HotelStayActions
+          key={`${item.id}:${item.checkIn}:${item.checkOut}:${item.currentRoom.id}`}
+          locale={locale} busy={busy} status={item.status} today={today} checkIn={item.checkIn} checkOut={item.checkOut}
+          currentRoomId={item.currentRoom.id} roomTypeId={item.roomType?.id} rooms={rooms} canAmend={false}
+          onPreview={() => undefined} onApply={() => undefined}
+          onMove={(roomId, expectedRoomId) => onMoveRoom(item.id, roomId, expectedRoomId)}
+        /> : null}
       </li>)}</ul> : null}
       {moreFailed ? <p role="status" className="text-sm text-destructive">{t.changed}</p> : null}
       {page?.nextCursor && !loading ? <div className="flex justify-center"><button type="button" className="min-h-11 rounded-md border px-4 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60" disabled={loadingMore || busy} onClick={() => void loadMore()}>{loadingMore ? t.loadingMore : t.more}</button></div> : null}

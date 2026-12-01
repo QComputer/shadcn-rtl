@@ -221,9 +221,13 @@ export function HotelOperationalReservations({ organizationId, propertyId, local
     {centerMode && mode === "reception" ? <HotelDailyDashboard organizationId={organizationId} propertyId={propertyId} locale={locale === "en" || locale === "ar" ? locale : "fa"} canAccessRooms={canOperate} /> : null}
     {centerReception ? <HotelDailyReservationQueues
       organizationId={organizationId} propertyId={propertyId} locale={locale} schedule={snapshot?.receptionSchedule}
-      canManage={canOperate} busy={busy}
+      today={today} rooms={snapshot?.rooms ?? []} canManage={canOperate} canCheckIn={snapshot?.maintenanceAvailable !== false}
+      canAssignRooms={canOperate && snapshot?.maintenanceAvailable !== false}
+      canMoveRooms={canOperate && snapshot?.manualRoomManagementEnabled === true && snapshot.maintenanceAvailable !== false} busy={busy}
       onArrival={(reservationId, allowEarlyArrival) => void run(() => post({ action: "check-in", reservationId, allowEarlyArrival }), true)}
       onDeparture={(reservationId, retainBookedNights) => void run(() => post({ action: "check-out", reservationId, retainBookedNights }), true)}
+      onAssignRoom={(reservationId, roomId) => void run(() => post({ action: "assign-room", reservationId, roomId }), true)}
+      onMoveRoom={(reservationId, roomId, expectedRoomId) => void run(() => post({ action: "move-room", reservationId, roomId, expectedRoomId }), true)}
     /> : null}
     {mode === "reception" && canConfigure && !centerMode && snapshot?.mode !== "MANUAL" && snapshot?.confirmationPolicy ? <HotelOfflinePolicySettings key={JSON.stringify(snapshot.confirmationPolicy)} organizationId={organizationId} propertyId={propertyId} locale={locale} initialValues={snapshot.confirmationPolicy} apiWired onSaved={() => void run(load)} /> : null}
     {showReservationInputs ? <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">

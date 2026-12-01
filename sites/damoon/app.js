@@ -32,6 +32,12 @@ function prefixFor(localeCode = locale) {
   return /^\/fa(?:\/|$)/.test(window.location.pathname) ? "/fa" : "";
 }
 const routeHref = (href) => `${prefixFor()}${href === "/" ? "/" : href}`;
+function guestDashboardHref() {
+  const href = routeHref("/hotel-reservations/guest");
+  const brand = document.documentElement.dataset.brand;
+  if (brand !== "A" && brand !== "D") return href;
+  return `${href}?brand=${encodeURIComponent(brand)}`;
+}
 function stayHref(href) {
   const target = withStaySelection(new URL(routeHref(href), window.location.origin), readStaySelection());
   const room = roomForPath(normalizePath(window.location.pathname), locale)?.slug;
@@ -64,7 +70,7 @@ function updateThemeButton(theme) {
   }
 }
 
-function languageSwitcher(path) {
+function languageSwitcher() {
   const choices = [["fa", "فارسی"], ["en", "English"], ["ar", "العربية"]];
   const current = choices.find(([code]) => code === locale) || choices[0];
   return `<details class="language-switcher"><summary aria-label="${safeText(locale === "en" ? "Language" : locale === "ar" ? "اللغة" : "زبان سایت")}"><span>${current[0].toUpperCase()}</span><span aria-hidden="true">⌄</span></summary><div class="language-switcher__options">${choices.map(([code, label]) => `<a href="${safeText(languageHref(code))}" lang="${code}" hreflang="${code}"${locale === code ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</div></details>`;
@@ -84,7 +90,7 @@ function header(path) {
   const navItems = [...navigation.filter(([href]) => href !== "/hotel-reservations/guest"), ["/hotel-reservations/guest", myStayLabel]];
   const nav = navItems.map(([href, label]) => {
     const active = href === path || (href === "/rooms" && path.startsWith("/rooms/")) || (href === "/attractions" && path.startsWith("/attractions/"));
-    const target = href === "/hotel-reservations/guest" ? routeHref(href) : stayHref(href);
+    const target = href === "/hotel-reservations/guest" ? guestDashboardHref() : stayHref(href);
     return `<a class="site-nav__link${active ? " is-active" : ""}" href="${safeText(target)}"${active ? ' aria-current="page"' : ""}>${safeText(label)}</a>`;
   }).join("");
   const brandLabel = locale === "fa" ? `${site.name}، صفحهٔ اصلی` : `${site.name}, home`;
@@ -97,7 +103,7 @@ function header(path) {
         </a>
         <nav class="site-nav" aria-label="${safeText(ui.mainMenu)}">${nav}</nav>
         <div class="site-header__actions">
-          ${languageSwitcher(path)}
+          ${languageSwitcher()}
           <div class="theme-controls" id="theme-controls" role="group" aria-label="${safeText(ui.appearanceSettings)}">
             <div class="brand-switcher" role="group" aria-label="${safeText(brandLabels.group)}">
               <button class="brand-choice" type="button" data-brand-choice="A" aria-label="${safeText(brandLabels.A)}" aria-pressed="false">A</button>
@@ -118,7 +124,7 @@ function footer() {
   const myStayLabel = locale === "fa" ? "اقامت من" : locale === "ar" ? "إقامتي" : "My stay";
   const footerLinks = [["/rooms", ui.rooms], ["/attractions", attractionsLabel], ["/facilities", ui.facilities], ["/gallery", ui.gallery], ["/about", ui.aboutDamoon], ["/contact", ui.contact], ["/hotel-reservations/guest", myStayLabel], ["/policies", ui.policies], ["/virtual-tour", ui.virtualTour]];
   const alwaysOpen = locale === "fa" ? "هماهنگی با پذیرش" : locale === "ar" ? "التنسيق مع الاستقبال" : "Coordinate with reception";
-  return `<footer class="site-footer"><div class="site-footer__main"><div class="site-footer__brand"><img class="site-footer__logo" data-damoon-logo src="${damoonBrandAssetUrl(document.documentElement.dataset.brand || "A", document.documentElement.dataset.mode || "light", "logo.svg")}" alt="" width="144" height="48"><div><strong>${safeText(site.name)}</strong><p>${safeText(site.city)}</p></div></div><p class="site-footer__note">${safeText(site.address)} · ${alwaysOpen}</p><nav class="footer-links" aria-label="${safeText(ui.footerLinks)}">${footerLinks.map(([href, label]) => href === "/hotel-reservations/guest" ? `<a href="${safeText(routeHref(href))}">${safeText(label)}</a>` : link(href, label)).join("")}</nav></div><div class="site-footer__bottom"><span>© ${new Date().getFullYear()} ${safeText(site.name)}</span><a href="tel:${site.phone}">${safeText(ui.reception)}: <bdi>${safeText(site.phoneDisplay)}</bdi></a></div></footer>`;
+  return `<footer class="site-footer"><div class="site-footer__main"><div class="site-footer__brand"><img class="site-footer__logo" data-damoon-logo src="${damoonBrandAssetUrl(document.documentElement.dataset.brand || "A", document.documentElement.dataset.mode || "light", "logo.svg")}" alt="" width="144" height="48"><div><strong>${safeText(site.name)}</strong><p>${safeText(site.city)}</p></div></div><p class="site-footer__note">${safeText(site.address)} · ${alwaysOpen}</p><nav class="footer-links" aria-label="${safeText(ui.footerLinks)}">${footerLinks.map(([href, label]) => href === "/hotel-reservations/guest" ? `<a href="${safeText(guestDashboardHref())}">${safeText(label)}</a>` : link(href, label)).join("")}</nav></div><div class="site-footer__bottom"><span>© ${new Date().getFullYear()} ${safeText(site.name)}</span><a href="tel:${site.phone}">${safeText(ui.reception)}: <bdi>${safeText(site.phoneDisplay)}</bdi></a></div></footer>`;
 }
 
 function breadcrumb(path, title) {

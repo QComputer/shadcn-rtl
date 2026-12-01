@@ -6,14 +6,21 @@ import { auth } from "@/lib/auth";
 import { resolveCustomerAuthContext } from "@/lib/customer-auth/context.server";
 import { guestClaimHttpEnabled } from "@/lib/customer-auth/guest-claim-http.contract";
 import { resolveHotelTenantForHost } from "@/lib/hotel/services/hotel-publication.service";
+import { resolveTenantPwaRequestContext } from "@/lib/tenant-pwa-context.server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
-export default async function HotelGuestHomePage({ params }: { params: Promise<{ locale: string }> }) {
-  const [{ locale }, requestHeaders, session] = await Promise.all([params, headers(), auth()]);
+export default async function HotelGuestHomePage({ params, searchParams }: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ brand?: string | string[] }>;
+}) {
+  const [{ locale }, search, requestHeaders, session] = await Promise.all([params, searchParams, headers(), auth()]);
   const host = requestHeaders.get("host");
-  const tenant = await resolveHotelTenantForHost(host);
+  const [tenant, pwaContext] = await Promise.all([
+    resolveHotelTenantForHost(host),
+    resolveTenantPwaRequestContext(requestHeaders).catch(() => ({ kind: "unknown" as const })),
+  ]);
   if (!tenant) notFound();
 
   let customerSlug: string | null = null;
@@ -28,6 +35,9 @@ export default async function HotelGuestHomePage({ params }: { params: Promise<{
   return <HotelGuestHome
     locale={locale}
     customerSlug={customerSlug}
-    stayAccessEnabled={Boolean(customerSlug && guestClaimHttpEnabled() && process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED === "1")}
+    claimEnabled={Boolean(customerSlug && guestClaimHttpEnabled() && process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED === "1")}
+    brandColor={pwaContext.kind === "tenant" ? pwaContext.branding.themeColor : null}
+    brandName={pwaContext.kind === "tenant" ? pwaContext.branding.displayName : null}
+    brandDirection={search.brand === "A" || search.brand === "D" ? search.brand : null}
   />;
 }

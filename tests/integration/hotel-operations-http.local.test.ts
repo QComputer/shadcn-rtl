@@ -1091,9 +1091,9 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await waitPanel.getByLabel("درخواست‌های باز", { exact: true }).selectOption("BOOKED");
   await waitPanel.getByText(groupRooms[0].guests[0].fullName, { exact: false }).waitFor({ state: "visible", timeout: 30_000 });
 
-  stage = "browser-demo-guest-link-fa-en-ar";
+  stage = "browser-demo-guest-link-training-workspace-fa-en-ar";
   for (const locale of ["fa", "en", "ar"] as const) {
-    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${demoPropertyId}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${demoPropertyId}/request-settings`, { waitUntil: "domcontentloaded" });
     const label = locale === "fa" ? "مشاهده رزرو آزمایشی مهمان" : locale === "en" ? "Open the guest booking demo" : "فتح عرض الحجز للضيف";
     const demoLink = page.getByRole("link", { name: label, exact: true });
     await demoLink.waitFor({ state: "visible", timeout: 30_000 });

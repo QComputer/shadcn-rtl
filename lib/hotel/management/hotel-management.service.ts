@@ -12,6 +12,7 @@ import { isDamoonDemoOrganizationSlug } from "@/lib/hotel/services/damoon-demo-b
 import { ApiError } from "@/lib/api-guards";
 import { HOTEL_MAINTENANCE_SCHEMA_NOT_READY, isMissingHotelMaintenanceTableError } from "@/lib/hotel/services/hotel-maintenance-schema";
 import { operationalRoomBedsSchema } from "@/lib/hotel/validation/management-contracts";
+import { deriveAccommodationReviewState } from "./accommodation-review";
 
 export type HotelManagementPrincipal = {
   readonly userId: string;
@@ -20,7 +21,7 @@ export type HotelManagementPrincipal = {
 };
 
 export type HotelManagementScope = { readonly organizationId: string };
-export type PhysicalRoomCreationInput = { propertyId: string; roomTypeId: string; code: string; floor?: string; description?: string; isOutOfService?: boolean };
+export type PhysicalRoomCreationInput = { propertyId: string; roomTypeId: string; code: string; floor?: string; description?: string; sizeSqmOverride?: number | null; isOutOfService?: boolean };
 type Db = PrismaClient;
 export type HotelInventoryInitializationResult = {
   from: string; to: string; requestedNights: number; createdNights: string[];
@@ -77,6 +78,29 @@ function assertTiers(tiers: readonly CancellationTier[] | undefined) {
 
 function assertInteger(value: number, name: string, minimum = 0) {
   if (!Number.isSafeInteger(value) || value < minimum) throw new HotelManagementValidationError(`${name} must be a safe integer >= ${minimum}`);
+}
+
+type AccommodationPosition = { createdAt: string; id: string };
+type AccommodationCursor = {
+  createdAt: string; id: string; kind: "DRAFT" | "UNIT";
+  scan?: { review: "REQUIRED" | "NOT_REQUIRED"; draft?: AccommodationPosition; unit?: AccommodationPosition };
+};
+function jsonObject(value: unknown): Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}; }
+function encodeAccommodationCursor(value: AccommodationCursor) { return Buffer.from(JSON.stringify(value), "utf8").toString("base64url"); }
+function decodeAccommodationCursor(value?: string): AccommodationCursor | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Partial<AccommodationCursor>;
+    const date = typeof parsed.createdAt === "string" ? new Date(parsed.createdAt) : null;
+    if (!date || !Number.isFinite(date.getTime()) || typeof parsed.id !== "string" || !parsed.id || (parsed.kind !== "DRAFT" && parsed.kind !== "UNIT")) throw new Error("invalid");
+    const scan = parsed.scan;
+    if (scan !== undefined) {
+      if ((scan.review !== "REQUIRED" && scan.review !== "NOT_REQUIRED") ||
+        (scan.draft && (typeof scan.draft.id !== "string" || !Number.isFinite(new Date(scan.draft.createdAt).getTime()))) ||
+        (scan.unit && (typeof scan.unit.id !== "string" || !Number.isFinite(new Date(scan.unit.createdAt).getTime())))) throw new Error("invalid");
+    }
+    return { createdAt: date.toISOString(), id: parsed.id, kind: parsed.kind, ...(scan ? { scan } : {}) };
+  } catch { throw new HotelManagementValidationError("Invalid accommodation listing cursor"); }
 }
 
 export class HotelManagementService {
@@ -358,27 +382,44 @@ export class HotelManagementService {
     return this.db.hotelProperty.update({ where: { id: propertyId, organizationId: scope.organizationId }, data: { isActive: false, deletedAt: new Date() } });
   }
 
-  async createRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, input: { propertyId: string; slug: string; name: string; description?: string; localizedContent?: LocalizedContent; maxAdults: number; maxChildren?: number; maxOccupancy: number; beds: Prisma.InputJsonValue }) {
-    await this.authorize(principal, scope);
+  async createRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, input: { propertyId: string; slug: string; name: string; category?: string | null; description?: string; localizedContent?: LocalizedContent; maxAdults: number; maxChildren?: number; maxOccupancy: number; beds: Prisma.InputJsonValue; sizeSqm?: number | null }) {
+    await this.authorizeOperations(principal, scope);
     assertInteger(input.maxAdults, "maxAdults", 1); assertInteger(input.maxChildren ?? 0, "maxChildren"); assertInteger(input.maxOccupancy, "maxOccupancy", 1);
     if (input.maxOccupancy < input.maxAdults || input.maxOccupancy < (input.maxChildren ?? 0)) throw new HotelManagementValidationError("Occupancy is below configured limits");
     if (!operationalRoomBedsSchema.safeParse(input.beds).success) throw new HotelManagementValidationError("Invalid room bed configuration");
     assertText(input.name, "Room type name"); assertLocalizedContent(input.localizedContent);
+    if (input.category != null) assertText(input.category, "Accommodation category", 100);
+    if (input.sizeSqm != null) assertInteger(input.sizeSqm, "sizeSqm", 1);
     const property = await this.db.hotelProperty.findFirst({ where: { id: input.propertyId, organizationId: scope.organizationId } });
     if (!property) throw new HotelManagementAuthorizationError("Property is outside the organization scope");
-    return this.db.hotelRoomType.create({ data: { organizationId: scope.organizationId, propertyId: input.propertyId, slug: input.slug, name: input.name.trim(), description: input.description, localizedContent: input.localizedContent, maxAdults: input.maxAdults, maxChildren: input.maxChildren ?? 0, maxOccupancy: input.maxOccupancy, beds: input.beds } });
+    return this.db.$transaction(async (tx) => {
+      const created = await tx.hotelRoomType.create({ data: { organizationId: scope.organizationId, propertyId: input.propertyId, slug: input.slug, name: input.name.trim(), category: input.category?.trim() || null, description: input.description, localizedContent: input.localizedContent, maxAdults: input.maxAdults, maxChildren: input.maxChildren ?? 0, maxOccupancy: input.maxOccupancy, beds: input.beds, sizeSqm: input.sizeSqm ?? null } });
+      await tx.auditLog.create({ data: { action: "CREATE", entityType: "HotelRoomType", entityId: created.id, userId: principal.userId, organizationId: scope.organizationId, description: "Created accommodation unit type", newValue: { propertyId: input.propertyId, version: created.version, category: created.category, slug: created.slug } } });
+      return created;
+    });
   }
 
-  async updateRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomTypeId: string, patch: { name?: string; description?: string | null; localizedContent?: LocalizedContent; maxAdults?: number; maxChildren?: number; maxOccupancy?: number; beds?: Prisma.InputJsonValue; isActive?: boolean }) {
-    await this.authorize(principal, scope); if (patch.name !== undefined) assertText(patch.name, "Room type name"); assertLocalizedContent(patch.localizedContent);
+  async updateRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomTypeId: string, patch: { expectedVersion?: number; category?: string | null; name?: string; description?: string | null; localizedContent?: LocalizedContent; maxAdults?: number; maxChildren?: number; maxOccupancy?: number; beds?: Prisma.InputJsonValue; sizeSqm?: number | null; isActive?: boolean }) {
+    await this.authorizeOperations(principal, scope); if (patch.name !== undefined) assertText(patch.name, "Room type name"); assertLocalizedContent(patch.localizedContent);
+    if (patch.category !== undefined && patch.category !== null) assertText(patch.category, "Accommodation category", 100);
+    if (patch.sizeSqm !== undefined && patch.sizeSqm !== null) assertInteger(patch.sizeSqm, "sizeSqm", 1);
     if (patch.beds !== undefined && !operationalRoomBedsSchema.safeParse(patch.beds).success) throw new HotelManagementValidationError("Invalid room bed configuration");
     for (const [key, value] of Object.entries({ maxAdults: patch.maxAdults, maxChildren: patch.maxChildren, maxOccupancy: patch.maxOccupancy })) if (value !== undefined) assertInteger(value, key, key === "maxChildren" ? 0 : 1);
     return this.db.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${roomTypeId} AND "organizationId"=${scope.organizationId} FOR UPDATE`);
       const row = locked.length ? await tx.hotelRoomType.findFirst({ where: { id: roomTypeId, organizationId: scope.organizationId } }) : null;
       if (!row) throw new HotelManagementAuthorizationError("Room type is outside the organization scope");
+      if (patch.expectedVersion !== undefined && patch.expectedVersion !== row.version) throw new HotelManagementConflictError("Room type version changed; reload and retry");
       const adults = patch.maxAdults ?? row.maxAdults, children = patch.maxChildren ?? row.maxChildren, occupancy = patch.maxOccupancy ?? row.maxOccupancy;
       if (occupancy < adults || occupancy < children) throw new HotelManagementValidationError("Occupancy is below configured limits");
+      if (patch.maxAdults !== undefined || patch.maxChildren !== undefined || patch.maxOccupancy !== undefined || patch.beds !== undefined) {
+        const where = { organizationId: scope.organizationId, propertyId: row.propertyId, roomTypeId };
+        const [hold, reservation] = await Promise.all([
+          tx.hotelBookingHold.findFirst({ where: { ...where, status: { in: ["ACTIVE", "CONSUMED"] } }, select: { id: true } }),
+          tx.hotelReservation.findFirst({ where: { ...where, status: { in: ["HELD", "PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"] } }, select: { id: true } }),
+        ]);
+        if (hold || reservation) throw new HotelManagementValidationError("Active hotel commitments prevent changing type capacity or beds");
+      }
       if (patch.isActive === false) {
         const where = { organizationId: scope.organizationId, propertyId: row.propertyId, roomTypeId };
         const [hold, reservation] = await Promise.all([
@@ -387,32 +428,44 @@ export class HotelManagementService {
         ]);
         if (hold || reservation) throw new HotelManagementValidationError("Active hotel commitments prevent deactivation");
       }
-      return tx.hotelRoomType.update({ where: { id: roomTypeId }, data: { ...patch, name: patch.name?.trim() } as never });
+      const changes = Object.fromEntries(Object.entries(patch).filter(([key]) => key !== "expectedVersion"));
+      const updated = await tx.hotelRoomType.update({ where: { id: roomTypeId }, data: { ...changes, name: patch.name?.trim(), category: patch.category?.trim() || (patch.category === null ? null : undefined), version: { increment: 1 } } as never });
+      await tx.auditLog.create({ data: { action: "UPDATE", entityType: "HotelRoomType", entityId: roomTypeId, userId: principal.userId, organizationId: scope.organizationId, description: "Updated accommodation unit type", previousValue: { propertyId: row.propertyId, version: row.version }, newValue: { propertyId: row.propertyId, version: updated.version, changedFields: Object.keys(changes) } } });
+      return updated;
     }, { maxWait: 5000, timeout: 10000 });
   }
 
-  async archiveRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomTypeId: string) {
-    await this.authorize(principal, scope);
+  async archiveRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomTypeId: string, expectedVersion?: number) {
+    await this.authorizeOperations(principal, scope);
     return this.db.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string; propertyId: string }>>(Prisma.sql`SELECT "id","propertyId" FROM "HotelRoomType" WHERE "id"=${roomTypeId} AND "organizationId"=${scope.organizationId} FOR UPDATE`);
       const row = locked[0];
       if (!row) throw new HotelManagementAuthorizationError("Room type is outside the organization scope");
+      const current = await tx.hotelRoomType.findFirst({ where: { id: roomTypeId, organizationId: scope.organizationId }, select: { version: true, isActive: true, deletedAt: true } });
+      if (!current) throw new HotelManagementAuthorizationError("Room type is outside the organization scope");
+      if (expectedVersion !== undefined && current.version !== expectedVersion) throw new HotelManagementConflictError("Room type version changed; reload and retry");
       const where = { organizationId: scope.organizationId, propertyId: row.propertyId, roomTypeId };
       const [hold, reservation] = await Promise.all([
         tx.hotelBookingHold.findFirst({ where: { ...where, status: { in: ["ACTIVE", "CONSUMED"] } } }),
         tx.hotelReservation.findFirst({ where: { ...where, status: { in: ["HELD", "PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"] } } }),
       ]);
       if (hold || reservation) throw new HotelManagementValidationError("Active hotel commitments prevent deactivation");
-      return tx.hotelRoomType.update({ where: { id: roomTypeId }, data: { isActive: false, deletedAt: new Date() } });
+      const archived = await tx.hotelRoomType.update({ where: { id: roomTypeId }, data: { isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
+      await tx.auditLog.create({ data: { action: "UPDATE", entityType: "HotelRoomType", entityId: roomTypeId, userId: principal.userId, organizationId: scope.organizationId, description: "Archived accommodation unit type", previousValue: { propertyId: row.propertyId, version: current.version }, newValue: { propertyId: row.propertyId, version: archived.version, isActive: false, archived: true } } });
+      return archived;
     }, { maxWait: 5000, timeout: 10000 });
   }
 
   async createPhysicalRoom(principal: HotelManagementPrincipal, scope: HotelManagementScope, input: PhysicalRoomCreationInput) {
-    await this.authorize(principal, scope);
+    await this.authorizeOperations(principal, scope);
     const roomType = await this.db.hotelRoomType.findFirst({ where: { id: input.roomTypeId, propertyId: input.propertyId, organizationId: scope.organizationId } });
     if (!roomType) throw new HotelManagementAuthorizationError("Room type does not belong to this property");
     assertText(input.code, "Room code", 64);
-    return this.db.$transaction((tx) => this.createPhysicalRoomInTransaction(tx, scope, input), { maxWait: 5000, timeout: 10000 });
+    return this.db.$transaction(async (tx) => {
+      const room = await this.createPhysicalRoomInTransaction(tx, scope, input);
+      await tx.auditLog.create({ data: { action: "CREATE", entityType: "HotelRoom", entityId: room.id, userId: principal.userId, organizationId: scope.organizationId, description: "Created accommodation unit in out-of-service state", newValue: { propertyId: input.propertyId, roomTypeId: room.roomTypeId, code: room.code, version: room.version, operationalStatus: "OUT_OF_SERVICE" } } });
+      return room;
+    }, { maxWait: 5000, timeout: 10000 });
   }
 
   /** Creates a room using the caller's transaction, for atomic workflows that also mutate related records. */
@@ -420,7 +473,9 @@ export class HotelManagementService {
     assertText(input.code, "Room code", 64);
     const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${input.roomTypeId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${input.propertyId} AND "isActive"=true AND "deletedAt" IS NULL FOR UPDATE`);
     if (!locked.length) throw new HotelManagementAuthorizationError("Room type is outside the active property scope");
-    const created = await tx.hotelRoom.create({ data: { organizationId: scope.organizationId, propertyId: input.propertyId, roomTypeId: input.roomTypeId, code: input.code.trim(), floor: input.floor, description: input.description, isOutOfService: input.isOutOfService ?? false } });
+    // Both direct creation and draft finalization produce a non-sellable physical
+    // unit. A separate versioned manager action is required to put it in service.
+    const created = await tx.hotelRoom.create({ data: { organizationId: scope.organizationId, propertyId: input.propertyId, roomTypeId: input.roomTypeId, code: input.code.trim(), floor: input.floor, description: input.description, sizeSqmOverride: input.sizeSqmOverride ?? null, isOutOfService: true } });
     const counts = await tx.$queryRaw<Array<{ configuredRooms: number; availableRooms: number }>>(Prisma.sql`SELECT COUNT(*)::int AS "configuredRooms", COUNT(*) FILTER (WHERE "isActive"=true AND "deletedAt" IS NULL AND "isOutOfService"=false)::int AS "availableRooms" FROM "HotelRoom" WHERE "organizationId"=${scope.organizationId} AND "propertyId"=${input.propertyId} AND "roomTypeId"=${input.roomTypeId}`);
     const today = new Date(); today.setUTCHours(0, 0, 0, 0);
     const commitments = await tx.$queryRaw<Array<{ maxCommitted: number | null }>>(Prisma.sql`SELECT MAX("booked" + "held")::int AS "maxCommitted" FROM "HotelInventory" WHERE "organizationId"=${scope.organizationId} AND "propertyId"=${input.propertyId} AND "roomTypeId"=${input.roomTypeId} AND "date">=${today}`);
@@ -428,22 +483,25 @@ export class HotelManagementService {
     return created;
   }
 
-  async updatePhysicalRoom(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomId: string, patch: { code?: string; roomTypeId?: string; floor?: string | null; description?: string | null; isOutOfService?: boolean; isActive?: boolean }) {
-    await this.authorize(principal, scope); const room = await this.db.hotelRoom.findFirst({ where: { id: roomId, organizationId: scope.organizationId } }); if (!room) throw new HotelManagementAuthorizationError("Room is outside the organization scope");
+  async updatePhysicalRoom(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomId: string, patch: { expectedVersion?: number; code?: string; roomTypeId?: string; floor?: string | null; description?: string | null; sizeSqmOverride?: number | null; isOutOfService?: boolean; isActive?: boolean; confirmedOperationalReview?: boolean }) {
+    await this.authorizeOperations(principal, scope); const room = await this.db.hotelRoom.findFirst({ where: { id: roomId, organizationId: scope.organizationId } }); if (!room) throw new HotelManagementAuthorizationError("Room is outside the organization scope");
+    if ((patch.isOutOfService !== undefined || patch.isActive !== undefined) && (patch.confirmedOperationalReview !== true || patch.expectedVersion === undefined)) throw new HotelManagementValidationError("Operational status changes require an explicit review confirmation and expected version");
     if (patch.code !== undefined) assertText(patch.code, "Room code", 64);
+    if (patch.sizeSqmOverride !== undefined && patch.sizeSqmOverride !== null) assertInteger(patch.sizeSqmOverride, "sizeSqmOverride", 1);
     if (patch.roomTypeId && patch.roomTypeId !== room.roomTypeId) { const target = await this.db.hotelRoomType.findFirst({ where: { id: patch.roomTypeId, propertyId: room.propertyId, organizationId: scope.organizationId, isActive: true } }); if (!target) throw new HotelManagementAuthorizationError("Target room type is outside the property scope"); await this.assertNoRoomAllocations(roomId); await this.assertNoActiveCommitments(scope, room.propertyId, room.roomTypeId); }
     if (patch.isActive === false || patch.isOutOfService === true) await this.assertNoRoomAllocations(roomId);
     const affectedTypes = [...new Set([room.roomTypeId, patch.roomTypeId ?? room.roomTypeId])].sort();
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "organizationId"=${scope.organizationId} AND "propertyId"=${room.propertyId} AND "id" IN (${Prisma.join(affectedTypes)}) ORDER BY "id" FOR UPDATE`);
+      await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoom" WHERE "id"=${roomId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${room.propertyId} FOR UPDATE`);
       const reducesPhysicalCapacity = patch.isActive === false || patch.isOutOfService === true || Boolean(patch.roomTypeId && patch.roomTypeId !== room.roomTypeId);
       if (reducesPhysicalCapacity) {
-        await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoom" WHERE "id"=${roomId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${room.propertyId} FOR UPDATE`);
         const assignment = await tx.hotelReservationRoom.findFirst({ where: { organizationId: scope.organizationId, roomId, reservation: { status: { in: ["HELD", "PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"] } } }, select: { id: true } });
         if (assignment) throw new HotelManagementValidationError("Room has an active reservation allocation");
       }
       const current = await tx.hotelRoom.findFirst({ where: { id: roomId, organizationId: scope.organizationId, propertyId: room.propertyId } });
       if (!current) throw new HotelManagementAuthorizationError("Room is outside the organization scope");
+      if (patch.expectedVersion !== undefined && patch.expectedVersion !== current.version) throw new HotelManagementConflictError("Physical unit version changed; reload and retry");
       // A concurrent move changes the source type whose commitments must be protected.
       // Reject the stale operation; a retry will lock the correct types in order.
       if (current.roomTypeId !== room.roomTypeId) throw new HotelManagementValidationError("Room changed concurrently; reload and retry");
@@ -451,7 +509,9 @@ export class HotelManagementService {
         const target = await tx.hotelRoomType.findFirst({ where: { id: patch.roomTypeId, propertyId: room.propertyId, organizationId: scope.organizationId, isActive: true, deletedAt: null }, select: { id: true } });
         if (!target) throw new HotelManagementAuthorizationError("Target room type is outside the active property scope");
       }
-      const updated = await tx.hotelRoom.update({ where: { id: roomId }, data: { ...patch, code: patch.code?.trim() } as never });
+      const changes = Object.fromEntries(Object.entries(patch).filter(([key]) => key !== "expectedVersion" && key !== "confirmedOperationalReview"));
+      const updated = await tx.hotelRoom.update({ where: { id: roomId }, data: { ...changes, code: patch.code?.trim(), version: { increment: 1 } } as never });
+      await tx.auditLog.create({ data: { action: "UPDATE", entityType: "HotelRoom", entityId: roomId, userId: principal.userId, organizationId: scope.organizationId, description: "Updated accommodation unit", previousValue: { propertyId: room.propertyId, roomTypeId: current.roomTypeId, code: current.code, isActive: current.isActive, isOutOfService: current.isOutOfService, version: current.version }, newValue: { propertyId: room.propertyId, roomTypeId: updated.roomTypeId, code: updated.code, isActive: updated.isActive, isOutOfService: updated.isOutOfService, version: updated.version, changedFields: Object.keys(changes), ...(patch.confirmedOperationalReview === true ? { confirmedOperationalReview: true } : {}) } } });
       const today = new Date(); today.setUTCHours(0, 0, 0, 0);
       for (const typeId of affectedTypes) {
         const counts = await tx.$queryRaw<Array<{ configuredRooms: number; availableRooms: number }>>(Prisma.sql`SELECT COUNT(*)::int AS "configuredRooms", COUNT(*) FILTER (WHERE "isActive"=true AND "deletedAt" IS NULL AND "isOutOfService"=false)::int AS "availableRooms" FROM "HotelRoom" WHERE "organizationId"=${scope.organizationId} AND "propertyId"=${room.propertyId} AND "roomTypeId"=${typeId}`);
@@ -463,7 +523,232 @@ export class HotelManagementService {
     }, { maxWait: 5000, timeout: 10000 });
   }
 
-  async archivePhysicalRoom(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomId: string) { await this.authorize(principal, scope); const room = await this.db.hotelRoom.findFirst({ where: { id: roomId, organizationId: scope.organizationId } }); if (!room) throw new HotelManagementAuthorizationError("Room is outside the organization scope"); await this.updatePhysicalRoom(principal, scope, roomId, { isActive: false }); return this.db.hotelRoom.updateMany({ where: { id: roomId, organizationId: scope.organizationId }, data: { deletedAt: new Date() } }); }
+  async archivePhysicalRoom(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomId: string, expectedVersion?: number) {
+    await this.authorizeOperations(principal, scope);
+    return this.db.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string; propertyId: string; roomTypeId: string }>>(Prisma.sql`SELECT "id","propertyId","roomTypeId" FROM "HotelRoom" WHERE "id"=${roomId} AND "organizationId"=${scope.organizationId} FOR UPDATE`);
+      const row = locked[0];
+      if (!row) throw new HotelManagementAuthorizationError("Room is outside the organization scope");
+      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${row.roomTypeId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${row.propertyId} FOR UPDATE`);
+      const current = await tx.hotelRoom.findFirst({ where: { id: roomId, organizationId: scope.organizationId, propertyId: row.propertyId } });
+      if (!current) throw new HotelManagementAuthorizationError("Room is outside the organization scope");
+      if (expectedVersion !== undefined && current.version !== expectedVersion) throw new HotelManagementConflictError("Physical unit version changed; reload and retry");
+      const assignment = await tx.hotelReservationRoom.findFirst({ where: { organizationId: scope.organizationId, roomId, reservation: { status: { in: ["HELD", "PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"] } } }, select: { id: true } });
+      if (assignment) throw new HotelManagementValidationError("Room has an active reservation allocation");
+      const archived = await tx.hotelRoom.update({ where: { id: roomId }, data: { isActive: false, deletedAt: new Date(), version: { increment: 1 } } });
+      const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+      const [capacity, commitments] = await Promise.all([
+        tx.$queryRaw<Array<{ availableRooms: number }>>(Prisma.sql`SELECT COUNT(*) FILTER (WHERE "isActive"=true AND "deletedAt" IS NULL AND "isOutOfService"=false)::int AS "availableRooms" FROM "HotelRoom" WHERE "organizationId"=${scope.organizationId} AND "propertyId"=${row.propertyId} AND "roomTypeId"=${row.roomTypeId}`),
+        tx.$queryRaw<Array<{ maxCommitted: number | null }>>(Prisma.sql`SELECT MAX("booked" + "held")::int AS "maxCommitted" FROM "HotelInventory" WHERE "organizationId"=${scope.organizationId} AND "propertyId"=${row.propertyId} AND "roomTypeId"=${row.roomTypeId} AND "date">=${today}`),
+      ]);
+      if ((commitments[0]?.maxCommitted ?? 0) > (capacity[0]?.availableRooms ?? 0)) throw new HotelManagementValidationError("Cannot archive physical capacity below existing bookings and holds");
+      await tx.auditLog.create({ data: { action: "UPDATE", entityType: "HotelRoom", entityId: roomId, userId: principal.userId, organizationId: scope.organizationId, description: "Archived accommodation unit", previousValue: { propertyId: row.propertyId, roomTypeId: current.roomTypeId, version: current.version }, newValue: { propertyId: row.propertyId, roomTypeId: current.roomTypeId, version: archived.version, isActive: false, archived: true } } });
+      return { count: 1, room: archived };
+    }, { maxWait: 5000, timeout: 10000 });
+  }
+
+  /** Date-independent management listing; operations previews remain a separate date-range read model. */
+  async listAccommodationUnits(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, options: {
+    kind: "ALL" | "DRAFT" | "UNIT"; includeArchived: boolean; active: "ALL" | "ACTIVE" | "INACTIVE";
+    operationalStatus: "ALL" | "IN_SERVICE" | "OUT_OF_SERVICE"; review: "ALL" | "REQUIRED" | "NOT_REQUIRED"; unitTypeId?: string; floor?: string;
+    search?: string; cursor?: string; limit: number;
+  }) {
+    await this.authorizeOperations(principal, scope);
+    await this.assertProperty(scope, propertyId);
+    const cursor = decodeAccommodationCursor(options.cursor);
+    if (cursor?.scan && (options.review === "ALL" || cursor.scan.review !== options.review)) throw new HotelManagementValidationError("Review-filter cursor does not match the current listing filter");
+    const cursorDate = cursor ? new Date(cursor.createdAt) : null;
+    const makeAfterCursor = (kind: "DRAFT" | "UNIT") => {
+      const position = cursor?.scan ? cursor.scan[kind === "DRAFT" ? "draft" : "unit"] : null;
+      if (position) {
+        const date = new Date(position.createdAt);
+        return { OR: [{ createdAt: { gt: date } }, { createdAt: date, id: { gt: position.id } }] };
+      }
+      if (cursor?.scan) return { id: { in: [] } };
+      return cursorDate ? { OR: [
+      { createdAt: { gt: cursorDate } },
+      { createdAt: cursorDate, id: { gt: cursor!.id } },
+      ...(kind === "UNIT" && cursor!.kind === "DRAFT" ? [{ createdAt: cursorDate, id: cursor!.id }] : []),
+      ] } : {};
+    };
+    const search = options.search?.trim();
+    const draftWhere: Prisma.HotelDraftAccommodationWhereInput = {
+      organizationId: scope.organizationId,
+      propertyId,
+      ...(options.includeArchived ? {} : { archivedAt: null }),
+      ...(options.unitTypeId ? { roomTypeId: options.unitTypeId } : {}),
+      ...(options.floor ? { floor: { contains: options.floor, mode: "insensitive" } } : {}),
+      ...(search ? { AND: [{ OR: [
+        { temporaryCode: { contains: search, mode: "insensitive" } },
+        { category: { contains: search, mode: "insensitive" } },
+        { description: { contains: search, mode: "insensitive" } },
+      ] }] } : {}),
+      ...makeAfterCursor("DRAFT"),
+    };
+    const roomWhere: Prisma.HotelRoomWhereInput = {
+      organizationId: scope.organizationId,
+      propertyId,
+      ...(options.includeArchived ? {} : { deletedAt: null }),
+      ...(options.active === "ACTIVE" ? { isActive: true, deletedAt: null } : options.active === "INACTIVE" ? { isActive: false, ...(options.includeArchived ? {} : { deletedAt: null }) } : {}),
+      ...(options.operationalStatus === "IN_SERVICE" ? { isOutOfService: false } : options.operationalStatus === "OUT_OF_SERVICE" ? { isOutOfService: true } : {}),
+      ...(options.unitTypeId ? { roomTypeId: options.unitTypeId } : {}),
+      ...(options.floor ? { floor: { contains: options.floor, mode: "insensitive" } } : {}),
+      ...(search ? { AND: [{ OR: [
+        { code: { contains: search, mode: "insensitive" } },
+        { description: { contains: search, mode: "insensitive" } },
+        { roomType: { name: { contains: search, mode: "insensitive" } } },
+        { roomType: { category: { contains: search, mode: "insensitive" } } },
+      ] }] } : {}),
+      ...makeAfterCursor("UNIT"),
+    };
+    const [drafts, rooms] = await Promise.all([
+      options.kind === "UNIT" ? [] : this.db.hotelDraftAccommodation.findMany({
+        where: draftWhere, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: options.limit + 1,
+        select: { id: true, temporaryCode: true, category: true, floor: true, layout: true, description: true, estimatedMinGuests: true, estimatedMaxGuests: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, roomTypeId: true, sourceFieldReview: true, promotedRoomId: true, promotedAt: true, archivedAt: true, version: true, createdAt: true, updatedAt: true },
+      }),
+      options.kind === "DRAFT" ? [] : this.db.hotelRoom.findMany({
+        where: roomWhere, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: options.limit + 1,
+        select: { id: true, roomTypeId: true, code: true, floor: true, description: true, sizeSqmOverride: true, isActive: true, isOutOfService: true, deletedAt: true, version: true, createdAt: true, updatedAt: true, roomType: { select: { id: true, version: true, category: true, slug: true, name: true, description: true, localizedContent: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, sizeSqm: true, isActive: true, deletedAt: true, amenities: { where: { organizationId: scope.organizationId }, select: { amenity: { select: { id: true, key: true, label: true, description: true, isActive: true } } } } } } },
+      }),
+    ]);
+    const sourceDraftRows = rooms.length ? await this.db.hotelDraftAccommodation.findMany({
+      where: { organizationId: scope.organizationId, propertyId, promotedRoomId: { in: rooms.map((room) => room.id) } },
+      select: { id: true, temporaryCode: true, sourceFieldReview: true, promotedRoomId: true, category: true, floor: true, description: true, maxAdults: true, maxChildren: true, maxOccupancy: true, roomTypeId: true },
+    }) : [];
+    const sourceDraftByRoom = new Map(sourceDraftRows.map((draft) => [draft.promotedRoomId!, draft]));
+    const sourceCandidates = [...drafts, ...sourceDraftRows].flatMap((draft) => {
+      const state = jsonObject(draft.sourceFieldReview);
+      return [{ id: typeof state.sourceImportId === "string" ? state.sourceImportId : null, digest: state.sourceDigest, code: draft.temporaryCode, review: draft.sourceFieldReview }];
+    });
+    const sourceImports = sourceCandidates.length ? await this.db.hotelDamoonPhysicalUnitImport.findMany({
+      where: { organizationId: scope.organizationId, propertyId, OR: [
+        { id: { in: [...new Set(sourceCandidates.flatMap((candidate) => candidate.id ? [candidate.id] : []))] } },
+        { sourceCode: { in: [...new Set(sourceCandidates.map((candidate) => candidate.code))] } },
+      ] },
+      select: { id: true, sourceCode: true, sourceDigest: true, verificationState: true, sourceSnapshot: true },
+    }) : [];
+    const sourceImportById = new Map(sourceImports.map((source) => [source.id, source]));
+    const sourceImportByCode = new Map(sourceImports.map((source) => [source.sourceCode, source]));
+    const draftTypeIds = [...new Set(drafts.flatMap((draft) => draft.roomTypeId ? [draft.roomTypeId] : []))];
+    const draftTypes = draftTypeIds.length ? await this.db.hotelRoomType.findMany({ where: { id: { in: draftTypeIds }, organizationId: scope.organizationId, propertyId }, select: { id: true, maxAdults: true, maxChildren: true, maxOccupancy: true } }) : [];
+    const draftTypeById = new Map(draftTypes.map((type) => [type.id, type]));
+    const sourceSummary = (code: string, value: unknown, draft: {
+      category: string; floor: string | null; description: string | null; maxAdults: number | null;
+      maxChildren: number | null; maxOccupancy: number | null; roomTypeId: string | null;
+    }, roomType?: { id: string; maxAdults: number; maxChildren: number; maxOccupancy: number } | null) => {
+      const review = jsonObject(value);
+      const imported = typeof review.sourceImportId === "string" ? sourceImportById.get(review.sourceImportId) ?? sourceImportByCode.get(code) : sourceImportByCode.get(code);
+      const digestMatches = Boolean(imported && review.sourceImportId === imported.id && imported.sourceDigest === review.sourceDigest && imported.sourceCode === code);
+      const verificationState: "SOURCE_REVIEWED" | "SOURCE_IDENTIFIERS_VERIFIED" | "UNKNOWN" =
+        digestMatches && imported?.verificationState === "SOURCE_REVIEWED" ? "SOURCE_REVIEWED"
+          : digestMatches && imported?.verificationState === "SOURCE_IDENTIFIERS_VERIFIED" ? "SOURCE_IDENTIFIERS_VERIFIED" : "UNKNOWN";
+      const importForState = imported ?? sourceImportByCode.get(code);
+      const reviewState = deriveAccommodationReviewState({
+        sourceRecordExists: Boolean(importForState) || typeof review.sourceImportId === "string",
+        sourceDigestMatches: digestMatches,
+        sourceDigest: importForState?.sourceDigest ?? null,
+        sourceVerificationState: importForState?.verificationState ?? null,
+        sourceSnapshot: importForState?.sourceSnapshot,
+        sourceFieldReview: value,
+        roomTypeId: draft.roomTypeId,
+        draft,
+        roomType: roomType ?? (draft.roomTypeId ? draftTypeById.get(draft.roomTypeId) ?? null : null),
+      });
+      return { sourceCode: importForState?.sourceCode ?? code, verificationState, ...reviewState };
+    };
+    const draftItems = drafts.flatMap((draft) => draft.promotedRoomId ? [] : [{
+      kind: "DRAFT" as const, id: draft.id, version: draft.version, temporaryCode: draft.temporaryCode, category: draft.category,
+      floor: draft.floor, layout: draft.layout, description: draft.description, estimatedMinGuests: draft.estimatedMinGuests,
+      estimatedMaxGuests: draft.estimatedMaxGuests, maxAdults: draft.maxAdults, maxChildren: draft.maxChildren, maxOccupancy: draft.maxOccupancy,
+      beds: draft.beds, roomTypeId: draft.roomTypeId,
+      source: sourceImportByCode.has(draft.temporaryCode) || draft.sourceFieldReview ? sourceSummary(draft.temporaryCode, draft.sourceFieldReview, draft) : null,
+      archivedAt: draft.archivedAt?.toISOString() ?? null, createdAt: draft.createdAt.toISOString(), updatedAt: draft.updatedAt.toISOString(),
+    }]);
+    const unitItems = rooms.map((room) => ({
+      kind: "UNIT" as const, id: room.id, version: room.version, roomTypeId: room.roomTypeId, code: room.code, floor: room.floor,
+      description: room.description, sizeSqmOverride: room.sizeSqmOverride,
+      effectiveSizeSqm: room.sizeSqmOverride ?? room.roomType.sizeSqm,
+      sizeSqmState: room.sizeSqmOverride !== null ? "OVERRIDDEN" as const : room.roomType.sizeSqm === null ? "UNKNOWN" as const : "INHERITED" as const,
+      effectiveDescription: { type: room.roomType.description, unit: room.description },
+      isActive: room.isActive, isOutOfService: room.isOutOfService, deletedAt: room.deletedAt?.toISOString() ?? null,
+      createdAt: room.createdAt.toISOString(), updatedAt: room.updatedAt.toISOString(),
+      unitType: { ...room.roomType, amenities: room.roomType.amenities.map((link) => link.amenity) },
+      sourceDraft: (() => {
+        const draft = sourceDraftByRoom.get(room.id);
+        if (!draft) return null;
+        const source = sourceSummary(draft.temporaryCode, draft.sourceFieldReview, { ...draft, roomTypeId: room.roomTypeId }, room.roomType);
+        return { id: draft.id, temporaryCode: draft.temporaryCode, ...source };
+      })(),
+    }));
+    const sortedItems = [...draftItems, ...unitItems].sort((a, b) => {
+      const byCreatedAt = a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
+      if (byCreatedAt) return byCreatedAt;
+      const byId = a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+      if (byId) return byId;
+      return a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0;
+    });
+    const filteredItems = options.review === "ALL" ? sortedItems : sortedItems.filter((item) => {
+      const reviewState = item.kind === "DRAFT" ? item.source?.reviewState ?? "NOT_APPLICABLE" : item.sourceDraft?.reviewState ?? "NOT_APPLICABLE";
+      return options.review === "REQUIRED" ? reviewState === "REQUIRED" : reviewState !== "REQUIRED";
+    });
+    const page = filteredItems.slice(0, options.limit);
+    const hasMoreMatchesInBuffer = filteredItems.length > options.limit;
+    const hasMoreRowsInStorage = drafts.length > options.limit || rooms.length > options.limit;
+    if (options.review === "ALL") {
+      const nextPosition = page.at(-1);
+      return { contractVersion: 1 as const, scope: { organizationId: scope.organizationId, propertyId }, items: page, nextCursor: nextPosition ? encodeAccommodationCursor({ createdAt: nextPosition.createdAt, id: nextPosition.id, kind: nextPosition.kind }) : null };
+    }
+    let nextScan: AccommodationCursor["scan"] | undefined;
+    if (hasMoreRowsInStorage || hasMoreMatchesInBuffer) {
+      const lastReturned = hasMoreMatchesInBuffer ? page.at(-1) : undefined;
+      const isAtOrBeforeBoundary = (createdAt: Date, id: string, kind: "DRAFT" | "UNIT") => !lastReturned ||
+        createdAt < new Date(lastReturned.createdAt) || (createdAt.getTime() === new Date(lastReturned.createdAt).getTime() &&
+          (id < lastReturned.id || (id === lastReturned.id && kind <= lastReturned.kind)));
+      const draftConsumed = drafts.filter((row) => isAtOrBeforeBoundary(row.createdAt, row.id, "DRAFT")).at(-1);
+      const unitConsumed = rooms.filter((row) => isAtOrBeforeBoundary(row.createdAt, row.id, "UNIT")).at(-1);
+      const draftPrior = cursor?.scan?.draft;
+      const unitPrior = cursor?.scan?.unit;
+      nextScan = {
+        review: options.review,
+        ...(draftConsumed ? { draft: { createdAt: draftConsumed.createdAt.toISOString(), id: draftConsumed.id } } : draftPrior ? { draft: draftPrior } : {}),
+        ...(unitConsumed ? { unit: { createdAt: unitConsumed.createdAt.toISOString(), id: unitConsumed.id } } : unitPrior ? { unit: unitPrior } : {}),
+      };
+    }
+    const nextCursor = nextScan ? encodeAccommodationCursor({ createdAt: "1970-01-01T00:00:00.000Z", id: "review-scan", kind: "DRAFT", scan: nextScan }) : null;
+    return { contractVersion: 1 as const, scope: { organizationId: scope.organizationId, propertyId }, items: page, nextCursor };
+  }
+
+  async listAccommodationUnitTypes(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, options: { includeArchived?: boolean; active?: "ALL" | "ACTIVE" | "INACTIVE" } = {}) {
+    await this.authorizeOperations(principal, scope);
+    await this.assertProperty(scope, propertyId);
+    const active = options.active ?? "ALL";
+    const rows = await this.db.hotelRoomType.findMany({
+      where: {
+        organizationId: scope.organizationId, propertyId,
+        ...(options.includeArchived ? {} : { deletedAt: null }),
+        ...(active === "ACTIVE" ? { isActive: true, deletedAt: null } : active === "INACTIVE" ? { isActive: false, ...(options.includeArchived ? {} : { deletedAt: null }) } : {}),
+      },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
+      select: {
+        id: true, version: true, category: true, slug: true, name: true, description: true, localizedContent: true,
+        maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, sizeSqm: true, totalAllotment: true,
+        isActive: true, deletedAt: true, createdAt: true, updatedAt: true,
+        amenities: { where: { organizationId: scope.organizationId }, select: { amenity: { select: { id: true, key: true, label: true, description: true, isActive: true } } } },
+      },
+    });
+    return { contractVersion: 1 as const, scope: { organizationId: scope.organizationId, propertyId }, items: rows.map((row) => ({ ...row, amenities: row.amenities.map((link) => link.amenity) })) };
+  }
+
+  async listAccommodationAmenities(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, active: "ALL" | "ACTIVE" = "ACTIVE") {
+    await this.authorizeOperations(principal, scope);
+    await this.assertProperty(scope, propertyId);
+    const items = await this.db.hotelAmenity.findMany({
+      where: { organizationId: scope.organizationId, propertyId, ...(active === "ACTIVE" ? { isActive: true } : {}) },
+      orderBy: [{ label: "asc" }, { key: "asc" }, { id: "asc" }],
+      select: { id: true, key: true, label: true, description: true, isActive: true },
+    });
+    return { contractVersion: 1 as const, scope: { organizationId: scope.organizationId, propertyId }, items };
+  }
 
   async listGuestBookingRequests(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, options: { cursor?: string; status?: string; search?: string; sort?: string } = {}) {
     await this.authorize(principal, scope);

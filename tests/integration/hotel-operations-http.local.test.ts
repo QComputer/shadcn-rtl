@@ -384,6 +384,17 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const secondRoomResult = await apiJson<{ room: { id: string; code: string } }>(`/api/organizations/${orgAId}/hotels/${propertyAId}/rooms`, cookie, "POST", { roomTypeId, code: `${suffix.slice(0, 5)}-102`, floor: "1" });
   assert.equal(secondRoomResult.response.status, 201);
   assert.ok(secondRoomResult.data?.room.id);
+  const roomPath = `/api/organizations/${orgAId}/hotels/${propertyAId}/rooms`;
+  const roomIds = [roomResult.data!.room.id, secondRoomResult.data!.room.id];
+  const setRoomOutOfService = async (roomId: string, isOutOfService: boolean) => {
+    const current = await db.hotelRoom.findUnique({ where: { id: roomId }, select: { version: true } });
+    assert.ok(current, "physical room fixture must exist before a reviewed status change");
+    return apiJson(`${roomPath}/${roomId}`, cookie, "PATCH", { expectedVersion: current.version, isOutOfService, confirmedOperationalReview: true });
+  };
+  for (const roomId of roomIds) {
+    const activate = await setRoomOutOfService(roomId, false);
+    assert.equal(activate.response.status, 200, "new physical rooms require an explicit reviewed action before entering service");
+  }
   await db.hotelRoomMaintenanceBlock.create({ data: {
     organizationId: orgAId, propertyId: propertyAId, roomId: roomResult.data!.room.id,
     from: new Date("2027-08-08T00:00:00.000Z"), to: new Date("2027-08-10T00:00:00.000Z"),
@@ -546,21 +557,19 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(constrainedQuote.quote?.totalAmount, "550000");
 
   stage = "physical-out-of-service-and-disabled-room-capacity";
-  const roomPath = `/api/organizations/${orgAId}/hotels/${propertyAId}/rooms`;
-  const roomIds = [roomResult.data!.room.id, secondRoomResult.data!.room.id];
-  const disableSecond = await apiJson(`${roomPath}/${roomIds[1]}`, cookie, "PATCH", { isOutOfService: true });
+  const disableSecond = await setRoomOutOfService(roomIds[1], true);
   assert.equal(disableSecond.response.status, 200);
   const partialPhysical = await searchPublicHotelAvailability({ scope: { organizationId: orgAId }, propertySlug: `${prefix}-property-a`, query: { propertyId: propertyAId, window: { checkIn: from, checkOut: "2027-06-11" }, occupancy: { adults: 2, children: 0, childAges: [] } } }, repository);
   const partialOption = partialPhysical?.options.find((option) => option.roomType.id === roomTypeId);
   assert.equal(partialOption?.availableRoomCount, 1, "inactive physical capacity constrains the higher aggregate inventory");
 
-  const disableFirst = await apiJson(`${roomPath}/${roomIds[0]}`, cookie, "PATCH", { isOutOfService: true });
+  const disableFirst = await setRoomOutOfService(roomIds[0], true);
   assert.equal(disableFirst.response.status, 200);
   const noRooms = await searchPublicHotelAvailability({ scope: { organizationId: orgAId }, propertySlug: `${prefix}-property-a`, query: { propertyId: propertyAId, window: { checkIn: from, checkOut: "2027-06-11" }, occupancy: { adults: 2, children: 0, childAges: [] } } }, repository);
   assert.equal(noRooms?.options.find((option) => option.roomType.id === roomTypeId)?.availableRoomCount, 0, "configured but disabled physical rooms are not treated as legacy unconfigured inventory");
   await assert.rejects(() => db.$transaction((tx) => priceHotelStay(tx, quoteProperty, userId, { action: "quote", roomTypeId, ratePlanId, checkIn: from, checkOut: "2027-06-11", adults: 2, childAges: [] }, new Date("2027-01-01T00:00:00.000Z"))), /No inventory/i);
 
-  const restoreFirst = await apiJson(`${roomPath}/${roomIds[0]}`, cookie, "PATCH", { isOutOfService: false });
+  const restoreFirst = await setRoomOutOfService(roomIds[0], false);
   assert.equal(restoreFirst.response.status, 200);
   const tenantLeak = await repository.getPhysicalRoomCapacities({ organizationId: ownedOrgIds[1]! }, propertyAId, [roomTypeId]);
   assert.deepEqual(tenantLeak, [], "physical capacity reads remain property and tenant scoped");
@@ -574,14 +583,14 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(racingHolds.filter((result) => result.isClaimed).length, 1, "only one concurrent hold may claim the final physical room");
   const claimedHold = racingHolds.find((result) => result.isClaimed);
   assert.ok(claimedHold?.hold?.id);
-  const cannotDisableCommittedRoom = await apiJson(`${roomPath}/${roomIds[0]}`, cookie, "PATCH", { isOutOfService: true });
+  const cannotDisableCommittedRoom = await setRoomOutOfService(roomIds[0], true);
   assert.equal(cannotDisableCommittedRoom.response.status, 422, "manager cannot remove capacity beneath an active hold");
   const released = await repository.releaseHold({ organizationId: orgAId }, claimedHold!.hold!.id, new Date("2027-01-01T00:01:00.000Z"));
   assert.equal(released.isReleased, true);
 
   const [racingHold, racingRoomDeactivation] = await Promise.all([
     attemptHold(2),
-    apiJson(`${roomPath}/${roomIds[0]}`, cookie, "PATCH", { isOutOfService: true }),
+    setRoomOutOfService(roomIds[0], true),
   ]);
   assert.ok(
     (racingHold.isClaimed && racingRoomDeactivation.response.status === 422) ||
@@ -591,7 +600,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   if (racingHold.isClaimed && racingHold.hold?.id) {
     assert.equal((await repository.releaseHold({ organizationId: orgAId }, racingHold.hold.id, new Date("2027-01-01T00:02:00.000Z"))).isReleased, true);
   } else {
-    assert.equal((await apiJson(`${roomPath}/${roomIds[0]}`, cookie, "PATCH", { isOutOfService: false })).response.status, 200);
+    assert.equal((await setRoomOutOfService(roomIds[0], false)).response.status, 200);
   }
 
   stage = "missing-inventory-is-not-synthesized";
@@ -1105,7 +1114,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   stage = "group-reservation-atomic-creation-replay-and-isolation";
   // The earlier physical-capacity scenario deliberately leaves the second room out of service.
   // Restore it only here, after all single-room scenarios, before taking the group mutation baseline.
-  const restoreSecondForGroup = await apiJson(`${roomPath}/${roomIds[1]}`, cookie, "PATCH", { isOutOfService: false });
+  const restoreSecondForGroup = await setRoomOutOfService(roomIds[1], false);
   assert.equal(restoreSecondForGroup.response.status, 200, `restore second group fixture room: ${JSON.stringify(restoreSecondForGroup.data)}`);
   assert.equal(await db.hotelRoom.count({ where: { id: { in: roomIds }, organizationId: orgAId, propertyId: propertyAId, roomTypeId, isActive: true, deletedAt: null, isOutOfService: false } }), 2, "both group fixture rooms must be sellable");
   const groupPath = `/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/groups`;

@@ -21,7 +21,8 @@ function serviceFixture(options: { availableRooms?: number; maxCommitted?: numbe
       calls.commitments++;
       return [{ maxCommitted: options.maxCommitted ?? 0 }];
     },
-    hotelRoom: { create: async ({ data }: { data: Record<string, unknown> }) => { calls.creates++; return { id: "room-1", ...data }; } },
+      hotelRoom: { create: async ({ data }: { data: Record<string, unknown> }) => { calls.creates++; return { id: "room-1", ...data }; } },
+      auditLog: { create: async () => ({ id: "audit-1" }) },
   };
   const db = {
     hotelRoomType: { findFirst: async () => ({ id: "type-1" }) },
@@ -33,10 +34,11 @@ function serviceFixture(options: { availableRooms?: number; maxCommitted?: numbe
   } as unknown as PrismaClient;
   const service = new HotelManagementService(db);
   (service as unknown as { authorize: () => Promise<void> }).authorize = async () => undefined;
+  (service as unknown as { authorizeOperations: () => Promise<void> }).authorizeOperations = async () => undefined;
   return { service, calls };
 }
 
-test("createPhysicalRoom keeps its public behavior and runs room creation in one transaction", async () => {
+test("createPhysicalRoom starts out of service and audits within one transaction", async () => {
   const { service, calls } = serviceFixture();
 
   const room = await service.createPhysicalRoom(principal, scope, input);
@@ -45,7 +47,7 @@ test("createPhysicalRoom keeps its public behavior and runs room creation in one
   assert.equal(room.organizationId, "org-1");
   assert.equal(room.propertyId, "property-1");
   assert.equal(room.roomTypeId, "type-1");
-  assert.equal(room.isOutOfService, false);
+  assert.equal(room.isOutOfService, true);
   assert.equal(calls.transactions, 1);
   assert.equal(calls.locks, 1);
   assert.equal(calls.counts, 1);

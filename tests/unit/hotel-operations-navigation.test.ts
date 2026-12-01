@@ -113,6 +113,10 @@ test("legacy dashboard access guard recognizes every new property workspace with
     "/dashboard/hotel-operations/org/property/request-settings",
     "/dashboard/hotel-operations/org/property/accommodation-drafts",
     "/dashboard/hotel-operations/org/property/rooms",
+    "/dashboard/hotel-operations/org/property/accommodations/types",
+    "/dashboard/hotel-operations/org/property/accommodations/units",
+    "/dashboard/hotel-operations/org/property/accommodations/rates",
+    "/dashboard/hotel-operations/org/property/accommodations/inventory",
   ];
   for (const route of operationsPaths) {
     assert.equal(checkRouteAccess(route, { userId: "manager", userRole: "MANAGER", organizationId: "org", organizationCapabilities: ["HOTEL_BOOKING"] }).hasAccess, true, route);

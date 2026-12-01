@@ -8,6 +8,10 @@ export type HotelWorkspaceSection =
   | "requestSettings"
   | "drafts"
   | "rooms"
+  | "accommodationTypes"
+  | "accommodationUnits"
+  | "accommodationRates"
+  | "accommodationInventory"
   | "reservations"
   | "websiteRequests";
 
@@ -19,6 +23,10 @@ const SECTION_ROUTES: Record<HotelWorkspaceSection, { root: "hotel-operations" |
   requestSettings: { root: "hotel-operations", suffix: "/request-settings" },
   drafts: { root: "hotel-operations", suffix: "/accommodation-drafts" },
   rooms: { root: "hotel-operations", suffix: "/rooms" },
+  accommodationTypes: { root: "hotel-operations", suffix: "/accommodations/types" },
+  accommodationUnits: { root: "hotel-operations", suffix: "/accommodations/units" },
+  accommodationRates: { root: "hotel-operations", suffix: "/accommodations/rates" },
+  accommodationInventory: { root: "hotel-operations", suffix: "/accommodations/inventory" },
   reservations: { root: "hotel-operations", suffix: "/reservations" },
   websiteRequests: { root: "hotel-website", suffix: "/requests" },
 };
@@ -29,8 +37,8 @@ const SIDEBAR_SECTIONS: Partial<Record<DashboardNavigationKey, HotelWorkspaceSec
   hotelToday: "today",
   hotelGuestRequests: "guestRequests",
   hotelRequestSettings: "requestSettings",
-  hotelDrafts: "drafts",
-  hotelRooms: "rooms",
+  hotelDrafts: "accommodationUnits",
+  hotelRooms: "accommodationTypes",
   hotelReservations: "reservations",
 };
 
@@ -69,6 +77,8 @@ export function isHotelWorkspaceSidebarItemActive(pathname: string | null, local
     return (scope.root === "hotel-operations" && suffix === "/guest-requests")
       || (scope.root === "hotel-website" && suffix === "/requests");
   }
+  if (key === "hotelRooms") return scope.root === "hotel-operations" && (suffix === "/rooms" || suffix === "/accommodations/types");
+  if (key === "hotelDrafts") return scope.root === "hotel-operations" && (suffix === "/accommodation-drafts" || suffix === "/accommodations/units");
   if (key === "hotelOperations") return scope.root === route.root && suffix === "";
   if (key === "hotelWebsite") return scope.root === route.root && (suffix === "" || suffix.startsWith("/preview/"));
   return scope.root === route.root && suffix === route.suffix;

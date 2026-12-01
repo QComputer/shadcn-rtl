@@ -629,7 +629,11 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   page.setDefaultTimeout(60_000); // The first dedicated workspace route compiles after the lightweight overview.
   page.setDefaultNavigationTimeout(120_000); // First dashboard compile is cold in the isolated Next server.
   const pageErrors: string[] = [];
+  const pageNavigations: string[] = [];
+  const sectionResponses: Array<{ url: string; status: number }> = [];
   page.on("pageerror", (error) => pageErrors.push(error.name));
+  page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) pageNavigations.push(frame.url()); });
+  page.on("response", (response) => { if (response.url().includes("/accommodations/types")) sectionResponses.push({ url: response.url(), status: response.status() }); });
   await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
@@ -643,40 +647,40 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { timeout: 30_000 });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal(await page.getByRole("link", { name: "Open guest request page" }).getAttribute("href"), `/en/hotel/${orgAId}/${propertyAId}`, "ordinary operational property keeps its existing guest link");
-  const roomsWorkspaceLink = page.getByRole("link", { name: "Rooms, rates & inventory" });
-  assert.equal(await roomsWorkspaceLink.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/rooms`, "Hotel sidebar preserves locale, organization and property scope in workspace link");
-  await roomsWorkspaceLink.click();
-  await page.waitForURL((url) => url.pathname.endsWith(`/hotel-operations/${orgAId}/${propertyAId}/rooms`), { timeout: 30_000 });
+  const accommodationTypesLink = page.getByRole("link", { name: "Accommodation Unit Types" });
+  assert.equal(await accommodationTypesLink.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/types`, "Hotel sidebar preserves locale, organization and property scope in the unified type workspace link");
+  await accommodationTypesLink.click();
+  await page.waitForURL((url) => url.pathname.endsWith(`/hotel-operations/${orgAId}/${propertyAId}/accommodations/types`), { timeout: 30_000 });
   try {
-    await page.getByLabel("Room type slug").waitFor({ state: "visible", timeout: 60_000 });
-  } catch {
+    await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 60_000 });
+  } catch (error) {
     const bodyText = (await page.locator("body").innerText()).slice(0, 1800);
-    const inputLabels = await page.locator("input").evaluateAll((inputs) => inputs.map((input) => ({ label: input.getAttribute("aria-label"), name: input.getAttribute("name"), id: input.id })).slice(0, 30));
-    throw new Error(`Hotel rooms workspace did not expose its room-type form at ${page.url()}; inputs=${JSON.stringify(inputLabels)}; body=${bodyText}`);
+    throw new Error(`Unified Accommodation Unit Types page did not render at ${page.url()}; cause=${error instanceof Error ? error.message : String(error)}; pageErrors=${JSON.stringify(pageErrors)}; navigations=${JSON.stringify(pageNavigations)}; sectionResponses=${JSON.stringify(sectionResponses)}; body=${bodyText}`);
   }
   const uiSlug = `${prefix}-ui-deluxe`;
   const uiName = `${prefix} UI Deluxe`;
-  const roomTypeForm = page.locator("form").filter({ has: page.getByLabel("Room type slug") });
-  await roomTypeForm.getByLabel("Room type slug").fill(uiSlug);
-  await roomTypeForm.getByLabel("Name").fill(uiName);
-  await roomTypeForm.getByLabel("Description").fill("Created through authenticated Hotel operations UI");
-  await roomTypeForm.getByLabel("Adults").fill("2");
-  await roomTypeForm.getByLabel("Children").fill("1");
-  await roomTypeForm.getByLabel("Max occupancy").fill("3");
+  await page.getByRole("button", { name: "Create unit type" }).click();
+  const roomTypeForm = page.locator("form").filter({ has: page.getByLabel("Short identifier") });
+  await roomTypeForm.getByLabel("Short identifier").fill(uiSlug);
+  await roomTypeForm.getByLabel("Type name").fill(uiName);
+  await roomTypeForm.getByLabel("Description", { exact: true }).fill("Created through authenticated Hotel operations UI");
+  await roomTypeForm.getByLabel("Adult capacity").fill("2");
+  await roomTypeForm.getByLabel(/Child capacity/).fill("1");
+  await roomTypeForm.getByLabel("Total capacity").fill("3");
   const addBed = roomTypeForm.getByRole("button", { name: "Add bed", exact: true });
   await addBed.click();
-  await roomTypeForm.getByLabel("Bed type").first().selectOption("queen");
+  await roomTypeForm.getByLabel("Bed type").last().selectOption("queen");
   await roomTypeForm.getByLabel("Count", { exact: true }).first().fill("1");
-  await addBed.click();
-  await roomTypeForm.getByLabel("Bed type").last().selectOption("single");
-  await roomTypeForm.getByLabel("Count", { exact: true }).last().fill("1");
-  await roomTypeForm.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByText(`${uiName} (${uiSlug})`, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  await roomTypeForm.getByRole("button", { name: "Save unit type" }).click();
+  await page.getByRole("heading", { name: uiName, exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const persistedUiType = await db.hotelRoomType.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, slug: uiSlug } });
-  assert.ok(persistedUiType, "UI submission must create a persisted room type");
+  assert.ok(persistedUiType, "unified type workspace submission must create a persisted room type");
   assert.equal(persistedUiType.name, uiName);
   assert.equal(persistedUiType.maxOccupancy, 3);
-  assert.deepEqual(persistedUiType.beds, [{ kind: "queen", count: 1 }, { kind: "single", count: 1 }]);
+  assert.deepEqual(persistedUiType.beds, [{ kind: "queen", count: 1 }]);
+
+  // Keep the accepted legacy room-management compatibility route covered independently.
+  await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/rooms`, { waitUntil: "domcontentloaded" });
 
   stage = "browser-create-and-attach-room-type-amenity";
   const uiAmenityKey = `ui-amenity-${suffix.slice(0, 8)}`;

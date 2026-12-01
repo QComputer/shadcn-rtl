@@ -3,6 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HotelWorkspaceNavigation } from "../../components/hotel-operations/hotel-workspace-navigation";
+import { hotelWorkspaceSectionHref, isHotelWorkspaceSidebarItemActive } from "../../lib/hotel/dashboard/workspace-navigation";
 
 test("Hotel workspace shortcuts are localized and stay within the authorized property scope", () => {
   const cases = [
@@ -31,4 +32,16 @@ test("Hotel workspace shortcuts are localized and stay within the authorized pro
     }
     assert.ok(html.includes("/org%20%2F%20selected/property%3Fselected/reservations"));
   }
+});
+
+test("Accommodation sections stay property-scoped and select only their matching sidebar entry", () => {
+  const sections = ["accommodationTypes", "accommodationUnits", "accommodationRates", "accommodationInventory"] as const;
+  const paths = sections.map((section) => hotelWorkspaceSectionHref("fa", "org / selected", "property?selected", section));
+
+  assert.deepEqual(paths.map((path) => path.split("/").slice(-1)[0]), ["types", "units", "rates", "inventory"]);
+  assert.ok(paths.every((path) => path.includes("org%20%2F%20selected/property%3Fselected/accommodations/")));
+  assert.equal(isHotelWorkspaceSidebarItemActive(paths[0], "fa", "hotelRooms"), true);
+  assert.equal(isHotelWorkspaceSidebarItemActive(paths[0], "fa", "hotelDrafts"), false);
+  assert.equal(isHotelWorkspaceSidebarItemActive(paths[1], "fa", "hotelRooms"), false);
+  assert.equal(isHotelWorkspaceSidebarItemActive(paths[1], "fa", "hotelDrafts"), true);
 });

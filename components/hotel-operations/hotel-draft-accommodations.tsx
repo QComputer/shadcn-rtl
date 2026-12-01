@@ -549,10 +549,11 @@ function toPayload(form: Form) {
   };
 }
 
-export function HotelDraftAccommodations({ organizationId, propertyId, locale }: {
+export function HotelDraftAccommodations({ organizationId, propertyId, locale, sourceReviewOnly = false }: {
   organizationId: string;
   propertyId: string;
   locale: string;
+  sourceReviewOnly?: boolean;
 }) {
   const text = useMemo(() => hotelDraftLabels(locale), [locale]);
   const endpoint = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/draft-accommodations`;
@@ -574,7 +575,7 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean; conflict?: boolean } | null>(null);
   const [search, setSearch] = useState("");
-  const [sourceReviewOpen, setSourceReviewOpen] = useState(false);
+  const [sourceReviewOpen, setSourceReviewOpen] = useState(sourceReviewOnly);
   const [sourceReview, setSourceReview] = useState<CompatibleSourceReview | null>(null);
   const [sourceReviewActionsAvailable, setSourceReviewActionsAvailable] = useState(false);
   const [sourceReviewError, setSourceReviewError] = useState<"forbidden" | "unavailable" | null>(null);
@@ -584,6 +585,7 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
   const [sourceActionNotice, setSourceActionNotice] = useState<SourceActionNotice | null>(null);
 
   useEffect(() => {
+    if (sourceReviewOnly) return;
     const controller = new AbortController();
     async function load() {
       try {
@@ -602,7 +604,7 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
     }
     void load();
     return () => controller.abort();
-  }, [endpoint, reload, text]);
+  }, [endpoint, reload, text, sourceReviewOnly]);
 
   useEffect(() => {
     if (!sourceReviewOpen || sourceReview) return;
@@ -848,16 +850,18 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
     ? sourceReview
     : null;
   return (
-    <section id="hotel-draft-accommodations" dir={locale === "en" ? "ltr" : "rtl"} className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4" aria-labelledby="hotel-draft-accommodations-title">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="hotel-draft-accommodations-title" className="text-lg font-semibold">{text.title}</h2>
-        {drafts && !editor && !archive && !promotionDraft && <Button type="button" disabled={busy} onClick={() => openEditor()}>{text.create}</Button>}
-      </div>
-      <p className="rounded-md bg-muted p-3 text-sm">{text.warning}</p>
+    <section id="hotel-draft-accommodations" dir={locale === "en" ? "ltr" : "rtl"} className="scroll-mt-24 space-y-4 rounded-xl border bg-card p-4" aria-labelledby={!sourceReviewOnly ? "hotel-draft-accommodations-title" : undefined} aria-label={sourceReviewOnly ? sourceText.open : undefined}>
+      {!sourceReviewOnly ? <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="hotel-draft-accommodations-title" className="text-lg font-semibold">{text.title}</h2>
+          {drafts && !editor && !archive && !promotionDraft && <Button type="button" disabled={busy} onClick={() => openEditor()}>{text.create}</Button>}
+        </div>
+        <p className="rounded-md bg-muted p-3 text-sm">{text.warning}</p>
+      </> : null}
       <div className="space-y-3">
-        <Button type="button" variant="outline" aria-expanded={sourceReviewOpen} aria-controls="hotel-draft-source-review" disabled={busy} onClick={() => setSourceReviewOpen((open) => !open)}>
+        {!sourceReviewOnly ? <Button type="button" variant="outline" aria-expanded={sourceReviewOpen} aria-controls="hotel-draft-source-review" disabled={busy} onClick={() => setSourceReviewOpen((open) => !open)}>
           {sourceReviewOpen ? sourceText.close : sourceText.open}
-        </Button>
+        </Button> : null}
         <div id="hotel-draft-source-review" className="space-y-3" hidden={!sourceReviewOpen}>
           {sourceReviewLoading && !sourceReview && <p role="status" className="text-sm">{sourceText.loading}</p>}
           {sourceReviewError && <div className="flex flex-wrap items-center gap-2">
@@ -879,6 +883,7 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
           />}
         </div>
       </div>
+      {!sourceReviewOnly ? <>
       {drafts && <>
         <p className="text-sm font-medium" role="status">{text.counts(pendingCount, promotedCount)}</p>
         <label className="block space-y-1 text-sm"><span>{text.search}</span>
@@ -962,6 +967,7 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
         </li>)}
       </ul> : <p className="text-sm text-muted-foreground">{text.noMatches}</p>)}
       {!!drafts?.length && <p className="text-xs text-muted-foreground">{text.promotionCaveat}</p>}
+      </> : null}
     </section>
   );
 }

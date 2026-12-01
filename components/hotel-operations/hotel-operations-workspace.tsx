@@ -126,8 +126,9 @@ function idempotencyKey() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function HotelOperationsWorkspace({ organizationId, propertyId, propertyName, propertyTimezone, locale, canPreviewAvailability }: {
+export function HotelOperationsWorkspace({ organizationId, propertyId, propertyName, propertyTimezone, locale, canPreviewAvailability, workspaceSection }: {
   organizationId: string; propertyId: string; propertyName: string; propertyTimezone: string; locale: string; canPreviewAvailability: boolean;
+  workspaceSection?: "types" | "units" | "rates" | "inventory";
 }) {
   const text = labels[locale as keyof typeof labels] ?? labels.fa;
   const baseUrl = useMemo(() => `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}`, [organizationId, propertyId]);
@@ -428,7 +429,7 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
       {notice ? <p role="status" className="mt-3 text-sm text-green-700">{notice}</p> : null}
       {isLoading ? <p className="mt-3 text-sm" role="status">{text.loading}</p> : null}
       {activeData ? <div className="mt-3 space-y-1 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="status"><p>{text.setupIncomplete}</p>{activeData.roomTypes.length === 0 ? <p>{text.noRoomsConfigured}</p> : null}{roomTypesWithoutRates.map((room) => <p key={`rate:${room.id}`}>{room.name}: {text.noRateConfigured}</p>)}{roomTypesWithoutFullInventory.map((room) => <p key={`inventory:${room.id}`}>{room.name}: {text.noInventoryConfigured}</p>)}</div> : null}
-      {canPreviewAvailability ? <section className="mt-4 space-y-3 rounded-lg border p-3" aria-labelledby="guest-availability-preview-title">
+      {canPreviewAvailability && (!workspaceSection || workspaceSection === "inventory") ? <section className="mt-4 space-y-3 rounded-lg border p-3" aria-labelledby="guest-availability-preview-title">
         <div><h3 id="guest-availability-preview-title" className="font-semibold">{text.previewTitle}</h3><p className="mt-1 text-sm text-amber-800">{text.previewDemo}</p><p className="mt-1 text-sm text-muted-foreground">{text.previewNoMutation} {text.previewPublicGate}</p><p className="mt-1 text-xs text-muted-foreground">{text.previewDates}</p></div>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label={text.previewAdults} value={previewAdults} setValue={setPreviewAdults} type="number" required />
@@ -456,7 +457,7 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
       </section> : null}
     </section>
 
-    <section className="space-y-4 rounded-xl border bg-card p-4">
+    {!workspaceSection ? <section className="space-y-4 rounded-xl border bg-card p-4">
       <h2 className="text-lg font-semibold">{text.roomTypes}</h2>
       <ul className="grid gap-2 sm:grid-cols-2">{(activeData?.roomTypes ?? []).map((item) => <li key={item.id} className="flex min-w-0 items-center justify-between gap-2 rounded-lg border p-3"><span className="min-w-0 break-all">{item.name} <span className="text-xs text-muted-foreground">({item.slug})</span></span><Button type="button" variant="outline" size="sm" onClick={() => startTypeEdit(item)}>{text.edit}</Button></li>)}</ul>
       {!activeData?.roomTypes.length ? <p className="text-sm text-muted-foreground">{text.none}</p> : null}
@@ -492,9 +493,9 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
         <div className="flex gap-2"><Button type="submit" disabled={busy || !typeName}>{editingTypeId ? text.update : text.add}</Button>{editingTypeId ? <Button type="button" variant="outline" onClick={resetTypeForm}>{text.cancel}</Button> : null}</div>
       </form>
       <form onSubmit={createAmenity} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2"><Field label={text.amenityKey} value={amenityKey} setValue={setAmenityKey} required /><Field label={text.amenityLabel} value={amenityLabel} setValue={setAmenityLabel} required /><Button type="submit" disabled={busy || !amenityKey.trim() || !amenityLabel.trim()}>{text.addAmenity}</Button></form>
-    </section>
+    </section> : null}
 
-    <section className="space-y-4 rounded-xl border bg-card p-4">
+    {!workspaceSection ? <section className="space-y-4 rounded-xl border bg-card p-4">
       <h2 className="text-lg font-semibold">{text.rooms}</h2>
       <div className="space-y-2">
         <h3 className="font-medium">{text.roomBoard}</h3>
@@ -536,9 +537,9 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
         {editingRoomId ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={roomActive} onChange={(event) => setRoomActive(event.target.checked)} />{text.active}</label> : null}
         <div className="flex gap-2"><Button type="submit" disabled={busy || !roomTypeId || !roomCode}>{editingRoomId ? text.update : text.add}</Button>{editingRoomId ? <Button type="button" variant="outline" onClick={resetRoomForm}>{text.cancel}</Button> : null}</div>
       </form>
-    </section>
+    </section> : null}
 
-    <section className="space-y-4 rounded-xl border bg-card p-4">
+    {(!workspaceSection || workspaceSection === "rates") ? <section className="space-y-4 rounded-xl border bg-card p-4">
       <h2 className="text-lg font-semibold">{text.rates}</h2>
       <ul className="space-y-2 text-sm">{(activeData?.ratePlans ?? []).map((plan) => <li key={plan.id} className="rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-medium">{plan.name} · {plan.baseNightlyRate} {plan.currency}</h3><Button type="button" size="sm" variant="outline" aria-label={`${text.editPlan}: ${plan.name}`} onClick={() => startRatePlanEdit(plan)}>{text.editPlan}</Button></div>{plan.validFrom || plan.validTo ? <p className="mt-1 text-xs text-muted-foreground">{text.planValidity}: {plan.validFrom ?? "—"} – {plan.validTo ?? "—"}</p> : null}{!plan.cancellationPolicyId ? <p className="mt-1 text-xs text-amber-700">{text.noPolicy}</p> : null}<ul className="mt-2 text-xs text-muted-foreground">{plan.nightlyRates.map((rate) => <li key={rate.id}>{rate.from} – {rate.to}: {rate.nightlyRate ?? "—"}</li>)}</ul></li>)}</ul>
       <div className="rounded-lg border p-3">
@@ -564,9 +565,9 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
         <Field label={text.from} value={rateFrom} setValue={setRateFrom} type="date" required /><Field label={text.to} value={rateTo} setValue={setRateTo} type="date" required /><Field label={text.nightlyRate} value={nightlyRate} setValue={setNightlyRate} type="number" required />
         <Button type="submit" disabled={busy || !ratePlanId || !nightlyRate}>{text.saveNightly}</Button>
       </form>
-    </section>
+    </section> : null}
 
-    <section className="space-y-4 rounded-xl border bg-card p-4">
+    {(!workspaceSection || workspaceSection === "inventory") ? <section className="space-y-4 rounded-xl border bg-card p-4">
       <h2 className="text-lg font-semibold">{text.inventory}</h2>
       <form onSubmit={initializeInventory} className="grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-sm"><span>{text.roomType}</span><select className="h-10 min-w-0 w-full rounded-md border bg-background px-3" value={inventoryTypeId} onChange={(event) => setInventoryTypeId(event.target.value)} required>{(activeData?.roomTypes ?? []).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
@@ -580,7 +581,7 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
       </form>
       <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr><th className="p-2">{text.date}</th><th className="p-2">{text.roomType}</th><th className="p-2">{text.allotment}</th><th className="p-2">{text.booked}</th><th className="p-2">{text.held}</th><th className="p-2">{text.oos}</th><th className="p-2">{text.available}</th></tr></thead><tbody>{(activeData?.inventory ?? []).map((night) => <tr key={night.id} className="border-t"><td className="p-2" dir="ltr">{night.date}</td><td className="p-2">{activeData?.roomTypes.find((item) => item.id === night.roomTypeId)?.name ?? "—"}</td><td className="p-2">{night.allotment}</td><td className="p-2">{night.booked}</td><td className="p-2">{night.held}</td><td className="p-2">{night.outOfService}</td><td className="p-2">{night.available ?? text.availabilityUnknown}</td></tr>)}</tbody></table></div>
       {!activeData?.inventory.length ? <p className="text-sm text-muted-foreground">{text.none}</p> : null}
-    </section>
+    </section> : null}
   </div>;
 }
 

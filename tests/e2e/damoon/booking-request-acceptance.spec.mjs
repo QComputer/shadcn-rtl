@@ -1324,7 +1324,7 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     const hotelItems = (await hotelGroup.getByRole("link").allTextContents()).map((label) => label.trim());
     expect(hotelItems).toEqual([
       "عملیات هتل", "استودیو وب‌سایت هتل", "وضعیت امروز", "درخواست‌های مهمان",
-      "تنظیم درخواست مهمان", "پیش‌نویس واحدها", "اتاق‌ها، نرخ‌ها و موجودی", "مرکز رزروها",
+      "تنظیم درخواست مهمان", "واحدهای اقامتی", "انواع واحدهای اقامتی", "مرکز رزروها",
     ]);
     for (const hidden of ["فعال‌سازی کسب‌وکار", "اعتبار کسب‌وکار", "استودیو وب‌سایت", "مرکز واردسازی", "مرکز خروجی", "استودیوی خلاقیت", "کد QR"]) {
       await expect(sidebar.getByText(hidden, { exact: true })).toHaveCount(0);

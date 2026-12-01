@@ -180,6 +180,30 @@ export const dashboardRouteConfig: Record<string, RouteAccessConfig> = {
     requiredCapability: "HOTEL_BOOKING",
   },
 
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/accommodations/types": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/accommodations/units": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/accommodations/rates": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/accommodations/inventory": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
   "/dashboard/hotel-operations/[organizationId]/[propertyId]/reservations": {
     allowedRoles: ["ADMIN", "MANAGER", "STAFF", "SUPER_ADMIN"],
     requiresOrgMembership: true,

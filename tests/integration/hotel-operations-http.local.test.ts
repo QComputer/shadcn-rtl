@@ -864,6 +864,16 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal((await sourceDraftResponse).status(), 201, "eligible source-backed draft can be created through the UI");
   const sourceDraft = await db.hotelDraftAccommodation.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, temporaryCode: sourceDraftCode } });
   assert.ok(sourceDraft, "source-backed draft is persisted");
+  const sourcePrefill = await apiJson<{ draft?: { version?: number } }>(
+    `/api/organizations/${orgAId}/hotels/${propertyAId}/draft-accommodations/${sourceDraft.id}/source-prefill`,
+    cookie,
+    "POST",
+    { version: sourceDraft.version },
+  );
+  assert.equal(sourcePrefill.response.status, 200, "verified source import is bound to the draft before accommodation review");
+  const unitsReload = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+  await page.getByRole("button", { name: "Reload", exact: true }).click();
+  assert.equal((await unitsReload).status(), 200, "unified unit list reloads after source prefill");
   const sourceDraftCard = page.getByRole("listitem").filter({ hasText: sourceDraftCode });
   await sourceDraftCard.getByText("Review required", { exact: true }).waitFor({ state: "visible" });
   await sourceDraftCard.locator("details").locator("summary").click();
@@ -871,7 +881,9 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await sourceReviewForm.waitFor({ state: "visible" });
   await sourceReviewForm.locator("select").first().selectOption(persistedUiType.id);
   const sourceReviewResponse = page.waitForResponse((response) => response.url().endsWith(`/units/drafts/${sourceDraft!.id}/review`) && response.request().method() === "POST");
-  await sourceReviewForm.getByRole("button", { name: "Save review" }).click();
+  const saveReview = sourceReviewForm.getByRole("button", { name: "Save review" });
+  assert.equal(await saveReview.isEnabled(), true, "digest-verified type-only source review can be saved");
+  await saveReview.click();
   assert.equal((await sourceReviewResponse).status(), 200, "manager can explicitly resolve a source-backed type review");
   const reviewedSourceDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: sourceDraft!.id } });
   const reviewRecord = reviewedSourceDraft?.sourceFieldReview as { accommodationReview?: { sourceDigest?: string; roomTypeId?: string; confirmedFields?: string[] } } | null;

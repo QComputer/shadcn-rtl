@@ -616,6 +616,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   }).filter((entry) => entry.name && entry.value);
   await context.addCookies(browserCookies);
   const page = await context.newPage();
+  page.setDefaultTimeout(60_000); // The first dedicated workspace route compiles after the lightweight overview.
   page.setDefaultNavigationTimeout(120_000); // First dashboard compile is cold in the isolated Next server.
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.name));

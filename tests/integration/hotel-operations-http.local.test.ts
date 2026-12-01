@@ -654,7 +654,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(amenityCreate.response.status, 201, `property amenity fixture should be created before loading Unit Types: ${JSON.stringify(amenityCreate.data)}`);
   const persistedAmenity = await db.hotelAmenity.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, key: uiAmenityKey } });
   assert.ok(persistedAmenity, "test amenity remains property-scoped");
-  const accommodationTypesLink = page.getByRole("link", { name: "Accommodation Unit Types" });
+  const accommodationTypesLink = page.getByRole("link", { name: "Accommodation Unit Types", exact: true });
   assert.equal(await accommodationTypesLink.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/types`, "Hotel sidebar preserves locale, organization and property scope in the unified type workspace link");
   await accommodationTypesLink.click();
   await page.waitForURL((url) => url.pathname.endsWith(`/hotel-operations/${orgAId}/${propertyAId}/accommodations/types`), { timeout: 30_000 });

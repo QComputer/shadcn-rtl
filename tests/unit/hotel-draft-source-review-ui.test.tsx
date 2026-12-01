@@ -30,6 +30,12 @@ const review: DraftAccommodationSourceReviewResponse = {
     draft: {
       id: "draft-1", version: 1, state: "ACTIVE_DRAFT", category: "double", floor: "1",
       categoryMapping: "MATCH", floorMapping: "MATCH",
+      sourceFieldMappings: {
+        maxAdults: { sourceValue: 2, draftValue: null, state: "READY_TO_PREFILL", canPrefill: true, canConfirm: false },
+        maxChildren: { sourceValue: null, draftValue: null, state: "SOURCE_VALUE_UNAVAILABLE", canPrefill: false, canConfirm: false },
+        beds: "MANUAL_REVIEW_REQUIRED",
+        maxOccupancy: "NO_DETERMINISTIC_SOURCE",
+      },
     },
   }],
   unmatchedDrafts: [{

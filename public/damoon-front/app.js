@@ -70,7 +70,7 @@ function updateThemeButton(theme) {
   }
 }
 
-function languageSwitcher(path) {
+function languageSwitcher() {
   const choices = [["fa", "فارسی"], ["en", "English"], ["ar", "العربية"]];
   const current = choices.find(([code]) => code === locale) || choices[0];
   return `<details class="language-switcher"><summary aria-label="${safeText(locale === "en" ? "Language" : locale === "ar" ? "اللغة" : "زبان سایت")}"><span>${current[0].toUpperCase()}</span><span aria-hidden="true">⌄</span></summary><div class="language-switcher__options">${choices.map(([code, label]) => `<a href="${safeText(languageHref(code))}" lang="${code}" hreflang="${code}"${locale === code ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</div></details>`;
@@ -103,7 +103,7 @@ function header(path) {
         </a>
         <nav class="site-nav" aria-label="${safeText(ui.mainMenu)}">${nav}</nav>
         <div class="site-header__actions">
-          ${languageSwitcher(path)}
+          ${languageSwitcher()}
           <div class="theme-controls" id="theme-controls" role="group" aria-label="${safeText(ui.appearanceSettings)}">
             <div class="brand-switcher" role="group" aria-label="${safeText(brandLabels.group)}">
               <button class="brand-choice" type="button" data-brand-choice="A" aria-label="${safeText(brandLabels.A)}" aria-pressed="false">A</button>

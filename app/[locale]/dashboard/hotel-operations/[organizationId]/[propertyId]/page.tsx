@@ -1,6 +1,7 @@
 import { getHotelWorkspacePageContext } from "@/lib/hotel/dashboard/workspace-page-context.server";
 import { HotelPropertyWorkspaceHeader } from "@/components/hotel-operations/hotel-property-workspace";
 import { HotelOperationsOverview } from "@/components/hotel-operations/hotel-operations-overview";
+import { HotelSetupReadiness } from "@/components/hotel-operations/hotel-setup-readiness";
 
 export default async function HotelOperationsPropertyPage({ params }: { params: Promise<{ locale: string; organizationId: string; propertyId: string }> }) {
   const context = await getHotelWorkspacePageContext({ ...(await params), surface: "operations" });
@@ -11,5 +12,6 @@ export default async function HotelOperationsPropertyPage({ params }: { params: 
   return <main className="mx-auto min-w-0 w-full max-w-[1600px] space-y-5 p-3 sm:p-6">
     <HotelPropertyWorkspaceHeader locale={context.locale} organization={context.organization} property={selectedProperty} properties={context.properties} section="operations" effectiveRole={context.organization.role} />
     <HotelOperationsOverview locale={context.locale} organizationId={context.organization.id} propertyId={context.property.id} propertyName={propertyLabel} />
+    <HotelSetupReadiness key={`setup:${context.organization.id}:${context.property.id}`} locale={context.locale} organizationId={context.organization.id} propertyId={context.property.id} />
   </main>;
 }

@@ -131,7 +131,7 @@ test("older incomplete source-review DTO keeps verified source facts read-only w
   assert.ok(markup.includes("double_bed"));
   assert.ok(markup.includes("Source summary counts are unavailable."));
   assert.ok(markup.includes("The complete source exception summary is unavailable."));
-  assert.ok(markup.includes("Capacity mapping controls are unavailable for this source-review response."));
+  assert.ok(markup.includes("Some source-review details or actions are unavailable in this environment. Validated source facts remain viewable; no missing values are assumed."));
   assert.ok(markup.includes("no missing values are assumed"));
   assert.ok(!markup.includes("Copy eligible values to draft"));
   assert.ok(!markup.includes("Adult values ready to copy"));
@@ -152,6 +152,22 @@ test("migration-required source storage preserves review facts but disables acti
   assert.ok(!markup.includes("Copy eligible values to draft"));
   assert.equal(sourceActionFailureState(503, "HOTEL_DRAFT_SOURCE_REVIEW_MIGRATION_REQUIRED"), "migration-required");
   assert.equal(sourceActionFailureState(503, "OTHER_UNAVAILABLE"), "failed");
+});
+
+test("unknown source-review storage states preserve facts read-only and fail closed", () => {
+  const parsed = validateSourceReviewResponse({ ...review, sourceFieldReviewStorage: "FUTURE_STATE" }, "org-selected", "property-selected");
+  assert.ok(parsed);
+  assert.equal(parsed.actionsAvailable, false);
+  assert.equal(parsed.review.sourceFieldReviewStorage, undefined);
+  const markup = renderToStaticMarkup(createElement(DraftSourceReviewPanel, {
+    review: parsed.review,
+    locale: "en",
+    actionsAvailable: parsed.actionsAvailable,
+    onAction: () => assert.fail("unknown storage states must never permit source actions"),
+  }));
+  assert.ok(markup.includes("A-101"), "verified source facts remain readable");
+  assert.ok(markup.includes("Some source-review details or actions are unavailable in this environment. Validated source facts remain viewable; no missing values are assumed."));
+  assert.ok(!markup.includes("Copy eligible values to draft"));
 });
 
 test("manager draft workspace keeps source review collapsed until requested", () => {

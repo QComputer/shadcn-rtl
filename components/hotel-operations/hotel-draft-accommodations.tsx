@@ -28,13 +28,13 @@ type CompatibleSourceDraft = Omit<SourceDraft, "version" | "sourceFieldMappings"
   sourceFieldMappings?: SourceDraft["sourceFieldMappings"];
 };
 type CompatibleSourceUnit = Omit<SourceUnit, "draft"> & { draft: CompatibleSourceDraft | null };
-export type CompatibleSourceReview = Omit<DraftAccommodationSourceReviewResponse, "counts" | "exceptions" | "sourceUnits" | "unmatchedDrafts" | "tariffs"> & {
+export type CompatibleSourceReview = Omit<DraftAccommodationSourceReviewResponse, "counts" | "exceptions" | "sourceUnits" | "unmatchedDrafts" | "tariffs" | "sourceFieldReviewStorage"> & {
   counts?: DraftAccommodationSourceReviewResponse["counts"];
   exceptions?: DraftAccommodationSourceReviewResponse["exceptions"];
   sourceUnits: CompatibleSourceUnit[];
   unmatchedDrafts?: DraftAccommodationSourceReviewResponse["unmatchedDrafts"];
   tariffs?: DraftAccommodationSourceReviewResponse["tariffs"];
-  sourceFieldReviewStorage?: string;
+  sourceFieldReviewStorage?: "AVAILABLE" | "MIGRATION_REQUIRED";
 };
 type SourceActionRequest =
   | { kind: "prefill"; draft: SourceDraft }
@@ -163,7 +163,9 @@ export function validateSourceReviewResponse(value: unknown, organizationId: str
     ...(exceptions ? { exceptions } : {}),
     ...(unmatchedAreValid && value.unmatchedDrafts !== undefined ? { unmatchedDrafts: value.unmatchedDrafts as DraftAccommodationSourceReviewResponse["unmatchedDrafts"] } : {}),
     ...(tariffsAreValid && value.tariffs !== undefined ? { tariffs: value.tariffs as DraftAccommodationSourceReviewResponse["tariffs"] } : {}),
-    ...(typeof value.sourceFieldReviewStorage === "string" ? { sourceFieldReviewStorage: value.sourceFieldReviewStorage } : {}),
+    ...(value.sourceFieldReviewStorage === "AVAILABLE" || value.sourceFieldReviewStorage === "MIGRATION_REQUIRED"
+      ? { sourceFieldReviewStorage: value.sourceFieldReviewStorage }
+      : {}),
   } satisfies CompatibleSourceReview;
   return { review, actionsAvailable: value.sourceFieldReviewStorage === "AVAILABLE" && countsAreValid && exceptions !== undefined && mappingsAreComplete };
 }

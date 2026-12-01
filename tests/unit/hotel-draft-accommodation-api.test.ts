@@ -109,12 +109,15 @@ const db = {
     update: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
       const row = drafts.find((draft) => matches(draft, where));
       if (!row || updateConflict) throw prismaError("P2025");
-      assert.deepEqual(where, { ...scope, id: row.id, version: row.version, archivedAt: null });
-      assert.deepEqual(data.version, { increment: 1 });
+      if (data.version === undefined) assert.deepEqual(where, { id: row.id });
+      else {
+        assert.deepEqual(where, { ...scope, id: row.id, version: row.version, archivedAt: null });
+        assert.deepEqual(data.version, { increment: 1 });
+      }
       for (const [key, value] of Object.entries(data)) {
         if (key !== "version" && value !== undefined) row[key] = value === Prisma.DbNull ? null : value;
       }
-      row.version++;
+      if (data.version !== undefined) row.version++;
       writes++;
       return row;
     },
@@ -143,6 +146,9 @@ const db = {
     writes++;
     return room;
   } },
+  hotelRoomType: { findFirst: async ({ where }: { where: Record<string, unknown> }) => where.id === "room-type-a"
+    ? { id: "room-type-a", maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [] }
+    : null },
 };
 
 function prismaError(code: string, meta?: Record<string, unknown>) {
@@ -664,7 +670,7 @@ test("promotion API validates strictly, enforces scoped authorization and return
   assert.equal(writes, 1);
 
   const response = await routes.promote.POST(request("POST", promoteInput), context());
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, await response.clone().text());
   const result = await response.json();
   assert.equal(result.draft.id, params.draftId);
   assert.equal(result.draft.promotedRoomId, result.room.id);

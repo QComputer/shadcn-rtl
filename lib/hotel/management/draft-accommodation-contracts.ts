@@ -43,7 +43,7 @@ const promoteSchema = z.strictObject({
   confirmPhysicalRoomCode: z.literal(true),
   confirmFields: z.array(z.enum(["floor", "description", "maxAdults", "maxChildren", "maxOccupancy", "beds"]))
     .max(6).optional()
-    .refine((fields) => new Set(fields).size === fields.length, "Duplicate confirmed field"),
+    .refine((fields) => fields === undefined || new Set(fields).size === fields.length, "Duplicate confirmed field"),
 });
 
 const updateSchema = createSchema.partial()

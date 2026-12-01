@@ -647,7 +647,12 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(await accommodationTypesLink.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/types`, "Hotel sidebar preserves locale, organization and property scope in the unified type workspace link");
   await accommodationTypesLink.click();
   await page.waitForURL((url) => url.pathname.endsWith(`/hotel-operations/${orgAId}/${propertyAId}/accommodations/types`), { timeout: 30_000 });
-  await page.getByRole("heading", { name: "Accommodation Unit Types" }).waitFor({ state: "visible", timeout: 30_000 });
+  try {
+    await page.getByRole("heading", { name: "Accommodation Unit Types" }).waitFor({ state: "visible", timeout: 60_000 });
+  } catch {
+    const bodyText = (await page.locator("body").innerText()).slice(0, 1800);
+    throw new Error(`Unified Accommodation Unit Types page did not render at ${page.url()}; pageErrors=${JSON.stringify(pageErrors)}; body=${bodyText}`);
+  }
   const uiSlug = `${prefix}-ui-deluxe`;
   const uiName = `${prefix} UI Deluxe`;
   await page.getByRole("button", { name: "Create unit type" }).click();

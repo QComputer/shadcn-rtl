@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { HotelDailyMetrics } from "./hotel-daily-metrics";
+import { refreshMatches, reservationCenterRefreshEvent } from "@/lib/hotel/management/reservation-center-feedback";
 
 type MetricUnit = "RESERVATIONS" | "GUESTS" | "ROOMS";
 type Metric =
@@ -57,6 +58,14 @@ export function HotelDailyDashboard({ organizationId, propertyId, locale }: {
     setIsLoading(true);
     setRequestNumber((current) => current + 1);
   }
+
+  useEffect(() => {
+    const listener = (event: Event) => {
+      if (refreshMatches((event as CustomEvent<unknown>).detail, { organizationId, propertyId })) refresh();
+    };
+    window.addEventListener(reservationCenterRefreshEvent, listener);
+    return () => window.removeEventListener(reservationCenterRefreshEvent, listener);
+  }, [organizationId, propertyId]);
 
   useEffect(() => {
     const controller = new AbortController();

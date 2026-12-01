@@ -1,6 +1,6 @@
 # Bazarbaaz Delivery Roadmap — Hotel First
 
-Updated 2026-12-01 against verified main `8c9369bda6a2fad8b9ec3cd4ccf9960c91207b35` (PR260 merged). PR238/239/245/246/247/248/249/251/252/253/254/255/256/257/258/259/260 are merged with evidence recorded. PR261 pre/post-schema compatibility correction is open for supervisory source review. Exact Docker/runtime identity remains UNVERIFIED. B003 source facts remain unapproved for operational activation. Keep implementation, test, merge, deployment, runtime verification, operational acceptance and feature activation distinct.
+Updated 2026-12-01 against verified main `c4237efde93ac9d0200d39c7304b1f7e0632e3f8` (PR262 merged). PR238/239/245/246/247/248/249/251/252/253/254/255/256/257/258/259/260 are merged with evidence recorded. PR261 pre/post-schema compatibility correction is open for supervisory source review and needs exact-head integration checks against current main. Exact Docker/runtime identity remains UNVERIFIED. B003 source facts remain unapproved for operational activation. Keep implementation, test, merge, deployment, runtime verification, operational acceptance and feature activation distinct.
 
 | Priority | Workstream | Owner | Current boundary / completion |
 |---|---|---|---|

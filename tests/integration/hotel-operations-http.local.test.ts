@@ -876,7 +876,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(linkedSourceState?.sourceDigest, sourceDigest, "source prefill records the digest used by the manager review");
   assert.ok(linkedSourceState?.sourceImportId, "source prefill binds the reviewed import record");
   const refreshedSourceList = await apiJson<{ items?: Array<{ kind: string; id: string; source?: { reviewState: string; requiredFields: string[]; pendingFields: string[] } | null }> }>(
-    `${baseUrl}/units?kind=ALL&includeArchived=false&active=ALL&operationalStatus=ALL&limit=50`, cookie,
+    `/api/organizations/${orgAId}/hotels/${propertyAId}/units?kind=ALL&includeArchived=false&active=ALL&operationalStatus=ALL&limit=50`, cookie,
   );
   assert.equal(refreshedSourceList.response.status, 200, "source review state is readable from the scoped unified list");
   const sourceDraftListItem = refreshedSourceList.data?.items?.find((item) => item.kind === "DRAFT" && item.id === sourceDraft.id);

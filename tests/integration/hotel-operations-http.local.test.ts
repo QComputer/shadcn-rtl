@@ -875,12 +875,13 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const linkedSourceState = linkedSourceDraft?.sourceFieldReview as { sourceImportId?: string; sourceDigest?: string } | null;
   assert.equal(linkedSourceState?.sourceDigest, sourceDigest, "source prefill records the digest used by the manager review");
   assert.ok(linkedSourceState?.sourceImportId, "source prefill binds the reviewed import record");
-  const refreshedSourceList = await apiJson<{ items?: Array<{ kind: string; id: string; source?: { reviewState: string; requiredFields: string[]; pendingFields: string[] } | null }> }>(
+  const refreshedSourceList = await apiJson<{ items?: Array<{ kind: string; id: string; maxOccupancy: number | null; source?: { reviewState: string; requiredFields: string[]; pendingFields: string[] } | null }> }>(
     `/api/organizations/${orgAId}/hotels/${propertyAId}/units?kind=ALL&includeArchived=false&active=ALL&operationalStatus=ALL&limit=50`, cookie,
   );
   assert.equal(refreshedSourceList.response.status, 200, "source review state is readable from the scoped unified list");
   const sourceDraftListItem = refreshedSourceList.data?.items?.find((item) => item.kind === "DRAFT" && item.id === sourceDraft.id);
   assert.ok(sourceDraftListItem?.source, "unified list includes the source review state");
+  assert.equal(sourceDraftListItem.maxOccupancy, null, "empty source fixture does not invent a draft occupancy");
   assert.equal(sourceDraftListItem.source.reviewState, "REQUIRED");
   assert.deepEqual(sourceDraftListItem.source.requiredFields, ["unitType"], "empty source evidence requires only the selected type confirmation");
   assert.deepEqual(sourceDraftListItem.source.pendingFields, ["unitType"]);

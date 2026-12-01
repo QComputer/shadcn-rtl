@@ -363,6 +363,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(propertyResult.response.status, 201);
   assert.ok(propertyResult.data?.property.id);
   propertyAId = propertyResult.data!.property.id;
+  const propertyAName = propertyResult.data!.property.name;
   const demoProperty = await db.hotelProperty.create({ data: { organizationId: orgAId, organizationSlug: "damoon-hotel", slug: "damoon-demo", name: `${prefix} Demo property`, timezone: "Asia/Tehran" } });
   demoPropertyId = demoProperty.id;
   const propertyB = await db.hotelProperty.create({ data: { organizationId: ownedOrgIds[1]!, organizationSlug: `${prefix}-b`, slug: `${prefix}-property-b`, name: `${prefix} Property B` } });
@@ -621,6 +622,16 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.name));
   await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
+  const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
+  const demoTab = propertyTabs.getByRole("link", { name: "Demo", exact: true });
+  assert.equal(await demoTab.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}`, "the authorized Training tab preserves the current Operations section");
+  await demoTab.click();
+  await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${demoPropertyId}`, { timeout: 30_000 });
+  await page.getByRole("status").filter({ hasText: "This training workspace is separate from real Hotel operations." }).waitFor({ state: "visible", timeout: 30_000 });
+  const operationalTab = page.getByRole("navigation", { name: "Choose property" }).getByRole("link", { name: propertyAName, exact: true });
+  await operationalTab.click();
+  await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { timeout: 30_000 });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal(await page.getByRole("link", { name: "Open guest request page" }).getAttribute("href"), `/en/hotel/${orgAId}/${propertyAId}`, "ordinary operational property keeps its existing guest link");
   const roomsWorkspaceLink = page.getByRole("link", { name: "Rooms, rates & inventory" });

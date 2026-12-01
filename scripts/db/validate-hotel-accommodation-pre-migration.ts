@@ -10,7 +10,6 @@ import { HotelManagementService } from "../../lib/hotel/management/hotel-managem
 import { requireAccommodationManagementSchema } from "../../lib/hotel/management/accommodation-management-route-support";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const SCHEMA_NAME = "hotel_accommodation_pre_migration_compat";
 const ORGANIZATION_ID = "org_accommodation_compat";
 const PROPERTY_ID = "property_accommodation_compat";
 const ROOM_TYPE_ID = "type_accommodation_compat";
@@ -85,21 +84,21 @@ async function main() {
   const admin = new PrismaClient({ datasourceUrl: database.toString() });
   const compatDatabaseUrl = new URL(database);
   const compatDirectUrl = new URL(direct);
-  compatDatabaseUrl.searchParams.set("schema", SCHEMA_NAME);
-  compatDirectUrl.searchParams.set("schema", SCHEMA_NAME);
+  // Several historical migrations explicitly qualify public.*; use the clean
+  // CI database's public schema rather than a custom schema search path.
+  compatDatabaseUrl.searchParams.set("schema", "public");
+  compatDirectUrl.searchParams.set("schema", "public");
   const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), "hotel-accommodation-compat-"));
   const schemaPath = path.join(temporaryDirectory, "schema.prisma");
   const migrationsPath = path.join(temporaryDirectory, "migrations");
   let preMigration: PrismaClient | undefined;
   let postMigration: PrismaClient | undefined;
-  let schemaCreated = false;
   try {
-    const existing = await admin.$queryRaw<Array<{ exists: boolean }>>`
-      SELECT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = ${SCHEMA_NAME}) AS "exists"
+    const existing = await admin.$queryRaw<Array<{ occupied: boolean }>>`
+      SELECT to_regclass('public._prisma_migrations') IS NOT NULL
+        OR to_regclass('public."Organization"') IS NOT NULL AS occupied
     `;
-    assert.equal(existing[0]?.exists, false, "compatibility schema must be newly created by this disposable run");
-    await admin.$executeRawUnsafe(`CREATE SCHEMA "${SCHEMA_NAME}"`);
-    schemaCreated = true;
+    assert.equal(existing[0]?.occupied, false, "compatibility rehearsal requires a fresh disposable CI database");
 
     const prismaPath = path.join(REPO_ROOT, "prisma");
     await cp(path.join(prismaPath, "schema.prisma"), schemaPath);
@@ -110,14 +109,14 @@ async function main() {
       await rm(migrationPath, { recursive: true, force: true });
     }
 
-    console.log("Applying all existing Hotel migrations except the two pending accommodation migrations to an isolated schema.");
+    console.log("Applying all existing Hotel migrations except the two pending accommodation migrations to the clean public schema of the disposable CI database.");
     runPrismaMigrateDeploy(schemaPath, compatDatabaseUrl, compatDirectUrl);
     preMigration = new PrismaClient({ datasourceUrl: compatDatabaseUrl.toString() });
     await seedExistingAccommodation(preMigration);
 
     const missingAccommodationColumns = await preMigration.$queryRaw<Array<{ table_name: string; column_name: string }>>`
       SELECT table_name, column_name FROM information_schema.columns
-      WHERE table_schema = ${SCHEMA_NAME}
+      WHERE table_schema = 'public'
         AND ((table_name = 'HotelRoomType' AND column_name IN ('category', 'version'))
           OR (table_name = 'HotelRoom' AND column_name IN ('version', 'sizeSqmOverride'))
           OR (table_name = 'HotelDraftAccommodation' AND column_name IN ('sourceFieldReview', 'roomTypeId', 'version')))
@@ -182,7 +181,6 @@ async function main() {
   } finally {
     if (preMigration) await preMigration.$disconnect();
     if (postMigration) await postMigration.$disconnect();
-    if (schemaCreated) await admin.$executeRawUnsafe(`DROP SCHEMA "${SCHEMA_NAME}" CASCADE`);
     await admin.$disconnect();
     await rm(temporaryDirectory, { recursive: true, force: true });
   }

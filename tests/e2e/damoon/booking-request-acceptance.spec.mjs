@@ -1171,3 +1171,105 @@ test('inventory-free request reaches reception and tracks without creating a boo
     await db.$disconnect();
   }
 });
+
+test("Hotel workspace navigation stays property-scoped and the source review remains on demand", async ({ browser }) => {
+  test.setTimeout(90_000);
+  failClosed();
+  const { context, page } = await loginManager(browser);
+  const sourceReads = [];
+  const sourceWrites = [];
+  const sourceReviewPath = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/draft-accommodations/source-review`;
+  try {
+    await page.route((url) => url.origin === appOrigin && url.pathname === sourceReviewPath, async (route) => {
+      if (route.request().method() !== "GET") {
+        sourceWrites.push(route.request().method());
+        await route.fulfill({ status: 405, json: { error: "Method not allowed" } });
+        return;
+      }
+      sourceReads.push(route.request().url());
+      await route.fulfill({ status: 200, json: { review: {
+        contractVersion: 1,
+        scope: { organizationId, propertyId },
+        counts: { sourceUnitRecords: 1, matchedDrafts: 1, unmatchedDrafts: 1, sourceTariffs: 1 },
+        sourceUnits: [{
+          sourceCode: "A-101", sourceCategoryKey: "double",
+          sourceFacts: {
+            categoryKey: "double", categoryLabelFa: "اتاق دوتخته", kindAsWritten: "room", floorAsWritten: 1,
+            capacityAsWritten: { adults: 2, children: null, extraPersons: null, notePresent: true },
+            bedConfigurationAsRead: { double_bed: 1 }, areaSquareMetersAsRead: null,
+            windowOrNaturalLightAsWritten: true, westernToiletAsWritten: false, extraServiceAllowedAsPrinted: null,
+            sourcePages: { physical: 3, technical: null }, privateNote: "DO_NOT_RENDER_SOURCE_NOTE",
+          },
+          provenance: { kind: "DAMOON_QUESTIONNAIRE_IMPORT", verificationState: "SOURCE_REVIEWED", operationallyVerified: false },
+          activationState: { publicationState: "NOT_PUBLISHED", bookable: false },
+          draft: { id: "draft-1", version: 1, state: "ACTIVE_DRAFT", category: "double", floor: "1", categoryMapping: "MATCH", floorMapping: "MATCH" },
+        }],
+        unmatchedDrafts: [{ id: "legacy-1", temporaryCode: "LEGACY-4", category: "legacy", floor: null, version: 1, state: "ACTIVE", reconciliationState: "NO_SOURCE_IMPORT_MATCH" }],
+        tariffs: [{ sourceCategory: "double", amountIrr: "12,500,000", currency: "IRR", verificationState: "SOURCE_REVIEWED", activationState: { publicationState: "NOT_PUBLISHED", pricingUnitState: "UNCONFIRMED", transactionEligible: false }, operationalUse: "INFORMATIONAL_SOURCE_ONLY" }],
+        privateSourceNote: "DO_NOT_RENDER_PRIVATE_NOTE",
+      } } });
+    });
+
+    const selectorResponse = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/organizations/${encodeURIComponent(organizationId)}/hotels/dashboard-properties`);
+    await page.goto(`${appOrigin}/fa/dashboard/hotel-operations/${organizationId}/${propertyId}/accommodation-drafts`, { waitUntil: "domcontentloaded" });
+    const selector = await (await selectorResponse).json();
+    expect(selector.scope.organization.id).toBe(organizationId);
+    expect(selector.scope.properties).toHaveLength(2);
+    const operationsProperty = selector.scope.properties.find((item) => item.environment === "OPERATIONS");
+    const trainingProperty = selector.scope.properties.find((item) => item.environment === "TRAINING");
+    expect(operationsProperty).toBeTruthy();
+    expect(trainingProperty).toBeTruthy();
+
+    const sidebar = page.getByRole("navigation", { name: "ناوبری داشبورد", exact: true });
+    const hotelGroup = sidebar.locator("section").filter({ has: sidebar.getByRole("heading", { name: "هتل", exact: true }) });
+    const hotelItems = (await hotelGroup.getByRole("link").allTextContents()).map((label) => label.trim());
+    expect(hotelItems).toEqual([
+      "عملیات هتل", "استودیو وب‌سایت هتل", "وضعیت امروز", "درخواست‌های مهمان",
+      "تنظیم درخواست مهمان", "پیش‌نویس واحدها", "اتاق‌ها، نرخ‌ها و موجودی", "مرکز رزروها",
+    ]);
+    for (const hidden of ["فعال‌سازی کسب‌وکار", "اعتبار کسب‌وکار", "استودیو وب‌سایت", "مرکز واردسازی", "مرکز خروجی", "استودیوی خلاقیت", "کد QR"]) {
+      await expect(sidebar.getByText(hidden, { exact: true })).toHaveCount(0);
+    }
+    for (const preserved of ["اعضا", "تنظیمات", "تنظیمات سازمان"]) await expect(sidebar.getByText(preserved, { exact: true })).toBeVisible();
+    await expect(page.getByText("اعلان مرورگر برای مدیران فروشگاه", { exact: true })).toHaveCount(0);
+
+    const propertyTabs = page.getByRole("navigation", { name: "انتخاب ملک", exact: true });
+    await expect(propertyTabs.getByRole("link", { name: "دمو", exact: true })).toBeVisible();
+    await expect(propertyTabs.getByRole("link", { name: operationsProperty.name, exact: true })).toBeVisible();
+    await expect(propertyTabs.getByRole("link", { name: "دمو", exact: true })).toHaveAttribute("href", new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodation-drafts$`));
+
+    const breadcrumb = page.getByRole("navigation", { name: "مسیر صفحه", exact: true });
+    await expect(breadcrumb).toContainText(selector.scope.organization.name);
+    await expect(breadcrumb).toContainText(operationsProperty.name);
+    await expect(breadcrumb).not.toContainText(organizationId);
+    await expect(breadcrumb).not.toContainText(propertyId);
+
+    const section = page.locator("#hotel-draft-accommodations");
+    const toggle = section.getByRole("button", { name: "بررسی اطلاعات منبع واردشده", exact: true });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(sourceReads).toHaveLength(0);
+    const reviewResponse = page.waitForResponse((response) => new URL(response.url()).pathname === sourceReviewPath && response.request().method() === "GET");
+    await toggle.click();
+    expect((await reviewResponse).status()).toBe(200);
+    const panel = section.locator("#hotel-draft-source-review");
+    await expect(panel).toContainText("اتاق دوتخته");
+    await expect(panel).toContainText("12,500,000");
+    await expect(panel).toContainText("LEGACY-4");
+    await expect(panel).not.toContainText("DO_NOT_RENDER_SOURCE_NOTE");
+    await expect(panel).not.toContainText("DO_NOT_RENDER_PRIVATE_NOTE");
+    expect(sourceWrites).toEqual([]);
+
+    await propertyTabs.getByRole("link", { name: "دمو", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodation-drafts$`));
+    await expect(page.getByRole("navigation", { name: "انتخاب ملک", exact: true }).getByRole("link", { name: "دمو", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByText("این فضای آموزشی از عملیات واقعی هتل جداست.", { exact: true })).toBeVisible();
+
+    await sidebar.getByRole("link", { name: "مرکز رزروها", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/reservations$`));
+    await expect(page.getByRole("navigation", { name: "انتخاب ملک", exact: true }).getByRole("link", { name: "دمو", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("navigation", { name: "انتخاب ملک", exact: true }).getByRole("link", { name: operationsProperty.name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${operationsProperty.id}/reservations$`));
+  } finally {
+    await context.close();
+  }
+});

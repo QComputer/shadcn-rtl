@@ -243,6 +243,51 @@ function context(overrides: Partial<typeof params> = {}) {
   return { params: Promise.resolve({ ...params, ...overrides }) };
 }
 
+test("source-backed type review uses scoped conditional update for nullable promotion state", async () => {
+  const draft = {
+    ...scope,
+    id: params.draftId,
+    temporaryCode: "SOURCE-01",
+    category: "Suite",
+    floor: null,
+    description: null,
+    maxAdults: null,
+    maxChildren: null,
+    maxOccupancy: null,
+    beds: null,
+    roomTypeId: "room-type-a",
+    sourceFieldReview: { sourceImportId: "source-a", sourceDigest: "digest-1", fields: {} },
+    version: 2,
+    archivedAt: null,
+    promotedRoomId: null,
+  } as Draft;
+  drafts = [draft];
+  unitImports = [{
+    ...scope,
+    id: "source-a",
+    sourceCode: draft.temporaryCode,
+    sourceDigest: "digest-1",
+    verificationState: "SOURCE_REVIEWED",
+    sourceSnapshot: {},
+  }];
+
+  const { DraftAccommodationService } = await import("../../lib/hotel/management/draft-accommodation.service");
+  const service = new DraftAccommodationService(db as never);
+  const result = await service.review(
+    { userId: admin.user.id, role: "ADMIN", organizationId: scope.organizationId } as never,
+    scope,
+    draft.id,
+    { expectedVersion: 2, roomTypeId: "room-type-a", confirmedFields: [] },
+  );
+
+  assert.equal(result.version, 3);
+  assert.equal(result.roomTypeId, "room-type-a");
+  assert.equal(result.source.reviewState, "RESOLVED");
+  assert.deepEqual(result.source.confirmedFields, ["unitType"]);
+  assert.equal(writes, 1);
+  assert.equal(auditRows.length, 1);
+});
+
 test("draft routes reject unauthenticated, cross-origin, cross-tenant and unauthorized requests", async () => {
   session = null;
   assert.equal((await routes.list.GET(request("GET"), context())).status, 401);

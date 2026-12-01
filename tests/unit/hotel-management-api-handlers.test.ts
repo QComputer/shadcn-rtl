@@ -26,6 +26,7 @@ mock.module("@/lib/api-guards", {
 mock.module("@/lib/db", {
   namedExports: {
     prisma: {
+      $queryRaw: async () => [{ available: true }],
       organization: { findFirst: async () => ({ slug: "org-one" }) },
       hotelRoomType: { findFirst: async () => (scopedRoomTypePresent ? { id: "room-type-1" } : null) },
     },

@@ -12,7 +12,7 @@ mock.module("@/lib/api-guards", { namedExports: {
   requireSameOriginMutation: () => undefined,
   requireAuthSession: async () => { if (!session) throw new TestApiError(401, "Unauthorized"); return session; },
 } });
-mock.module("@/lib/db", { namedExports: { prisma: new Proxy({}, { get: () => new Proxy({}, { get: () => async () => scopedResource ? { id: "resource-1" } : null }) }) } });
+mock.module("@/lib/db", { namedExports: { prisma: new Proxy({}, { get: (_target, key) => key === "$queryRaw" ? async () => [{ available: true }] : new Proxy({}, { get: () => async () => scopedResource ? { id: "resource-1" } : null }) }) } });
 mock.module("@/lib/hotel/management/api-adapter", { namedExports: {
   managementPrincipal: (s: typeof session) => ({ userId: s!.user.id, role: s!.user.role, organizationId: s!.user.organizationId }),
   parseJsonObject: (v: unknown) => v,

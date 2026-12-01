@@ -1131,7 +1131,8 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   stage = "browser-mobile-fa-ar-layout";
   await page.setViewportSize({ width: 390, height: 844 });
   for (const locale of ["fa", "ar"] as const) {
-    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/rooms`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: locale === "fa" ? "اتاق‌ها، نرخ‌ها و موجودی" : "الغرف والأسعار والمخزون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     await page.getByRole("heading", { name: locale === "fa" ? "عملیات هتل" : "عمليات الفندق" }).waitFor({ state: "visible", timeout: 30_000 });
     await page.getByText(`${uiName} (${uiSlug})`, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const layout = await page.evaluate(() => ({

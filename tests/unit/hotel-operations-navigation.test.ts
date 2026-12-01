@@ -105,3 +105,20 @@ test("reservation center dashboard route admits authorized reception roles while
   assert.equal(getDashboardRouteAccessDecision({ locale: "fa", pathname: path, role: "STAFF", capabilities: ["HOTEL_WEBSITE"] }).isAllowed, false);
   assert.equal(getDashboardRouteAccessDecision({ locale: "fa", pathname: path, role: "USER", capabilities: ["HOTEL_BOOKING"] }).isAllowed, false);
 });
+
+test("legacy dashboard access guard recognizes every new property workspace without widening staff access", () => {
+  const operationsPaths = [
+    "/dashboard/hotel-operations/org/property/today",
+    "/dashboard/hotel-operations/org/property/guest-requests",
+    "/dashboard/hotel-operations/org/property/request-settings",
+    "/dashboard/hotel-operations/org/property/accommodation-drafts",
+    "/dashboard/hotel-operations/org/property/rooms",
+  ];
+  for (const route of operationsPaths) {
+    assert.equal(checkRouteAccess(route, { userId: "manager", userRole: "MANAGER", organizationId: "org", organizationCapabilities: ["HOTEL_BOOKING"] }).hasAccess, true, route);
+    assert.equal(checkRouteAccess(route, { userId: "manager", userRole: "MANAGER", organizationId: "org", organizationCapabilities: [] }).hasAccess, false, route);
+    assert.equal(checkRouteAccess(route, { userId: "staff", userRole: "STAFF", organizationId: "org", organizationCapabilities: ["HOTEL_BOOKING"] }).hasAccess, false, route);
+  }
+  assert.equal(checkRouteAccess("/dashboard/hotel-website/org/property/requests", { userId: "manager", userRole: "MANAGER", organizationId: "org", organizationCapabilities: ["HOTEL_WEBSITE"] }).hasAccess, true);
+  assert.equal(checkRouteAccess("/dashboard/hotel-website/org/property/requests", { userId: "manager", userRole: "MANAGER", organizationId: "org", organizationCapabilities: ["HOTEL_BOOKING"] }).hasAccess, false);
+});

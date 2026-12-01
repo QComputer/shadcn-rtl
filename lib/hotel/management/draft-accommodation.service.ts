@@ -6,6 +6,9 @@ import {
   type DraftAccommodationInput,
   type DraftAccommodationPatch,
   type DraftAccommodationPromotionInput,
+  type DraftAccommodationSourceConfirmationInput,
+  type DraftAccommodationSourceFieldMapping,
+  type DraftAccommodationSourcePrefillInput,
   type DraftAccommodationSourceReviewResponse,
 } from "./draft-accommodation-contracts";
 import {
@@ -31,6 +34,14 @@ function sourceMeasurement(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+function sourceCapacityCandidates(snapshot: unknown) {
+  const capacity = jsonRecord(jsonRecord(snapshot).capacity_as_written);
+  return {
+    adults: sourceInteger(capacity.adults),
+    children: sourceInteger(capacity.children),
+  };
+}
+
 function sourceBoolean(value: unknown): boolean | null {
   return typeof value === "boolean" ? value : null;
 }
@@ -42,6 +53,68 @@ function sourceText(value: unknown, maximum: number): string | null {
 function sourcePage(value: unknown): number | null {
   const page = sourceInteger(value);
   return page !== null && page > 0 ? page : null;
+}
+
+type SourceCandidateState = DraftAccommodationSourceFieldMapping["state"];
+type SourceCandidate = {
+  state: SourceCandidateState;
+  sourceValue: number | null;
+  confirmedAt?: string;
+  confirmedBy?: string;
+};
+type SourceFieldReviewState = {
+  contractVersion: 1;
+  sourceImportId: string;
+  sourceDigest: string;
+  fields: { maxAdults: SourceCandidate; maxChildren: SourceCandidate };
+};
+
+const sourceCandidateStates = new Set<SourceCandidateState>([
+  "READY_TO_PREFILL", "SOURCE_CANDIDATE", "SOURCE_VALUE_UNAVAILABLE", "SOURCE_VALUE_REQUIRES_REVIEW",
+  "EXISTING_VALUE_REQUIRES_REVIEW", "EXISTING_VALUE_PRESERVED", "MANAGER_CONFIRMED", "MANAGER_PROVIDED",
+]);
+
+function parseSourceFieldReviewState(value: unknown): SourceFieldReviewState | null {
+  const state = jsonRecord(value);
+  const fields = jsonRecord(state.fields);
+  const readCandidate = (candidate: unknown): SourceCandidate | null => {
+    const raw = jsonRecord(candidate);
+    if (typeof raw.state !== "string" || !sourceCandidateStates.has(raw.state as SourceCandidateState)) return null;
+    if (raw.sourceValue !== null && !Number.isSafeInteger(raw.sourceValue)) return null;
+    return {
+      state: raw.state as SourceCandidateState,
+      sourceValue: raw.sourceValue as number | null,
+      ...(typeof raw.confirmedAt === "string" ? { confirmedAt: raw.confirmedAt } : {}),
+      ...(typeof raw.confirmedBy === "string" ? { confirmedBy: raw.confirmedBy } : {}),
+    };
+  };
+  const maxAdults = readCandidate(fields.maxAdults);
+  const maxChildren = readCandidate(fields.maxChildren);
+  if (state.contractVersion !== 1 || typeof state.sourceImportId !== "string" || typeof state.sourceDigest !== "string" || !maxAdults || !maxChildren) return null;
+  return { contractVersion: 1, sourceImportId: state.sourceImportId, sourceDigest: state.sourceDigest, fields: { maxAdults, maxChildren } };
+}
+
+function publicDraft<T extends { sourceFieldReview?: unknown }>(draft: T) {
+  const safeDraft = { ...draft } as Record<string, unknown>;
+  delete safeDraft.sourceFieldReview;
+  return safeDraft as Omit<T, "sourceFieldReview">;
+}
+
+function candidateMapping(sourceValue: number | null, draftValue: number | null, stored: SourceCandidate | null, minimum = 1): DraftAccommodationSourceFieldMapping {
+  if (stored) {
+    if (stored.state === "SOURCE_CANDIDATE" && sourceValue === stored.sourceValue && draftValue === stored.sourceValue) {
+      return { sourceValue, draftValue, state: stored.state, canPrefill: false, canConfirm: true };
+    }
+    if (stored.state === "MANAGER_CONFIRMED" || stored.state === "MANAGER_PROVIDED") {
+      return { sourceValue, draftValue, state: stored.state, canPrefill: false, canConfirm: false };
+    }
+    if (stored.state === "SOURCE_VALUE_UNAVAILABLE" || stored.state === "SOURCE_VALUE_REQUIRES_REVIEW") {
+      return { sourceValue, draftValue, state: stored.state, canPrefill: false, canConfirm: false };
+    }
+  }
+  if (sourceValue === null) return { sourceValue, draftValue, state: "SOURCE_VALUE_UNAVAILABLE", canPrefill: false, canConfirm: false };
+  if (draftValue === null) return { sourceValue, draftValue, state: sourceValue >= minimum ? "READY_TO_PREFILL" : "SOURCE_VALUE_REQUIRES_REVIEW", canPrefill: sourceValue >= minimum, canConfirm: false };
+  return { sourceValue, draftValue, state: "EXISTING_VALUE_REQUIRES_REVIEW", canPrefill: false, canConfirm: false };
 }
 
 function sourceBedConfiguration(value: unknown): Record<string, number | string | boolean | null> {
@@ -77,7 +150,7 @@ function damoonSourceFacts(snapshot: unknown) {
       extraPersons: sourceInteger(capacity.extra_persons),
       notePresent: typeof capacity.note === "string" && capacity.note.trim().length > 0,
     },
-      bedConfigurationAsRead: sourceBedConfiguration(beds),
+    bedConfigurationAsRead: sourceBedConfiguration(beds),
     areaSquareMetersAsRead: sourceMeasurement(source.area_m2_read),
     windowOrNaturalLightAsWritten: sourceBoolean(source.window_or_natural_light),
     westernToiletAsWritten: sourceBoolean(source.western_toilet),
@@ -119,10 +192,13 @@ export class DraftAccommodationService extends HotelManagementService {
 
   async list(principal: HotelManagementPrincipal, scope: DraftScope) {
     await this.authorizeDraftProperty(principal, scope);
-    return this.draftsDb.hotelDraftAccommodation.findMany({
+    const drafts = await this.draftsDb.hotelDraftAccommodation.findMany({
       where: { ...scope, archivedAt: null },
       orderBy: { temporaryCode: "asc" },
     });
+    // The internal state binds source confirmations to an import digest. It is
+    // returned only through the sanitized source-review projection below.
+    return drafts.map(publicDraft);
   }
 
   /**
@@ -140,9 +216,12 @@ export class DraftAccommodationService extends HotelManagementService {
           temporaryCode: true,
           category: true,
           floor: true,
+          maxAdults: true,
+          maxChildren: true,
           version: true,
           archivedAt: true,
           promotedRoomId: true,
+          sourceFieldReview: true,
         },
       }),
       this.draftsDb.hotelDamoonPhysicalUnitImport.findMany({
@@ -150,6 +229,8 @@ export class DraftAccommodationService extends HotelManagementService {
         orderBy: { sourceCode: "asc" },
         select: {
           sourceCode: true,
+          id: true,
+          sourceDigest: true,
           category: true,
           sourceSnapshot: true,
           verificationState: true,
@@ -190,6 +271,9 @@ export class DraftAccommodationService extends HotelManagementService {
       const floorMapping: "SOURCE_VALUE_UNAVAILABLE" | "MATCH" | "CONFLICT" = sourceFacts.floorAsWritten === null
         ? "SOURCE_VALUE_UNAVAILABLE"
         : String(sourceFacts.floorAsWritten) === draft?.floor ? "MATCH" : "CONFLICT";
+      const savedFieldReview = draft ? parseSourceFieldReviewState(draft.sourceFieldReview) : null;
+      const matchingFieldReview = savedFieldReview !== null && savedFieldReview.sourceImportId === unit.id && savedFieldReview.sourceDigest === unit.sourceDigest
+        ? savedFieldReview : null;
 
       return {
         sourceCode: unit.sourceCode,
@@ -212,6 +296,12 @@ export class DraftAccommodationService extends HotelManagementService {
           floor: draft.floor,
           categoryMapping,
           floorMapping,
+          sourceFieldMappings: {
+            maxAdults: candidateMapping(sourceFacts.capacityAsWritten.adults, sourceInteger(draft.maxAdults), matchingFieldReview?.fields.maxAdults ?? null),
+            maxChildren: candidateMapping(sourceFacts.capacityAsWritten.children, sourceInteger(draft.maxChildren), matchingFieldReview?.fields.maxChildren ?? null, 0),
+            beds: "MANUAL_REVIEW_REQUIRED" as const,
+            maxOccupancy: "NO_DETERMINISTIC_SOURCE" as const,
+          },
         } : null,
       };
     });
@@ -256,6 +346,127 @@ export class DraftAccommodationService extends HotelManagementService {
     };
   }
 
+  async prefillFromSource(
+    principal: HotelManagementPrincipal,
+    scope: DraftScope,
+    draftId: string,
+    input: DraftAccommodationSourcePrefillInput,
+  ) {
+    await this.authorizeDraftProperty(principal, scope);
+    const draft = await this.getActiveDraft(scope, draftId, input.version);
+    const source = await this.draftsDb.hotelDamoonPhysicalUnitImport.findFirst({
+      where: { ...scope, sourceCode: draft.temporaryCode },
+      select: { id: true, sourceDigest: true, sourceSnapshot: true, verificationState: true },
+    });
+    if (!source) throw new ApiError(404, "Source-backed accommodation not found");
+    if (!(["SOURCE_REVIEWED", "SOURCE_IDENTIFIERS_VERIFIED"] as string[]).includes(source.verificationState)) {
+      throw new HotelManagementConflictError("Source identity must be reviewed before draft prefill");
+    }
+
+    const previousState = parseSourceFieldReviewState(draft.sourceFieldReview);
+    if (previousState) {
+      if (previousState.sourceImportId !== source.id || previousState.sourceDigest !== source.sourceDigest) {
+        throw new HotelManagementConflictError("Source import changed; reconcile the draft before applying candidates");
+      }
+      return publicDraft(draft);
+    }
+
+    const { adults, children } = sourceCapacityCandidates(source.sourceSnapshot);
+    const fields: SourceFieldReviewState["fields"] = {
+      maxAdults: {
+        state: adults === null ? "SOURCE_VALUE_UNAVAILABLE" : adults < 1 ? "SOURCE_VALUE_REQUIRES_REVIEW" : draft.maxAdults === null ? "SOURCE_CANDIDATE" : "EXISTING_VALUE_REQUIRES_REVIEW",
+        sourceValue: adults,
+      },
+      maxChildren: {
+        state: children === null ? "SOURCE_VALUE_UNAVAILABLE" : children < 0 ? "SOURCE_VALUE_REQUIRES_REVIEW" : draft.maxChildren === null ? "SOURCE_CANDIDATE" : "EXISTING_VALUE_REQUIRES_REVIEW",
+        sourceValue: children,
+      },
+    };
+    const sourceFieldReview: SourceFieldReviewState = {
+      contractVersion: 1,
+      sourceImportId: source.id,
+      sourceDigest: source.sourceDigest,
+      fields,
+    };
+    const data: Prisma.HotelDraftAccommodationUpdateInput = {
+      ...(fields.maxAdults.state === "SOURCE_CANDIDATE" ? { maxAdults: adults! } : {}),
+      ...(fields.maxChildren.state === "SOURCE_CANDIDATE" ? { maxChildren: children! } : {}),
+      sourceFieldReview: sourceFieldReview as Prisma.InputJsonValue,
+    };
+    const changedFields = [
+      ...(fields.maxAdults.state === "SOURCE_CANDIDATE" ? ["maxAdults"] : []),
+      ...(fields.maxChildren.state === "SOURCE_CANDIDATE" ? ["maxChildren"] : []),
+    ];
+
+    return this.draftsDb.$transaction(async (tx) => {
+      const changed = await tx.hotelDraftAccommodation.update({
+        where: { ...scope, id: draftId, version: input.version, archivedAt: null, promotedRoomId: null },
+        data: { ...data, version: { increment: 1 } },
+      }).catch((error: unknown) => this.rethrowVersionConflict(error));
+      await tx.auditLog.create({ data: {
+        action: "UPDATE",
+        entityType: "HotelDraftAccommodation",
+        entityId: draftId,
+        userId: principal.userId,
+        organizationId: scope.organizationId,
+        description: "Applied B003 source candidates to draft accommodation",
+        previousValue: { propertyId: scope.propertyId, version: input.version },
+        newValue: { propertyId: scope.propertyId, version: changed.version, sourceCode: draft.temporaryCode, sourceCandidateFields: changedFields, maxOccupancyMapped: false, bedsMapped: false },
+      } });
+      return publicDraft(changed);
+    });
+  }
+
+  async confirmSourceFields(
+    principal: HotelManagementPrincipal,
+    scope: DraftScope,
+    draftId: string,
+    input: DraftAccommodationSourceConfirmationInput,
+  ) {
+    await this.authorizeDraftProperty(principal, scope);
+    const draft = await this.getActiveDraft(scope, draftId, input.version);
+    const state = parseSourceFieldReviewState(draft.sourceFieldReview);
+    if (!state) throw new HotelManagementConflictError("Apply source candidates before confirming them");
+    const source = await this.draftsDb.hotelDamoonPhysicalUnitImport.findFirst({
+      where: { ...scope, id: state.sourceImportId, sourceCode: draft.temporaryCode },
+      select: { id: true, sourceDigest: true, sourceSnapshot: true },
+    });
+    if (!source || source.sourceDigest !== state.sourceDigest) throw new HotelManagementConflictError("Source import changed; reconcile the draft before confirming candidates");
+
+    const candidates = sourceCapacityCandidates(source.sourceSnapshot);
+    const now = new Date();
+    for (const field of input.fields) {
+      const candidate = state.fields[field];
+      const currentValue = field === "maxAdults" ? draft.maxAdults : draft.maxChildren;
+      const sourceValue = candidates[field === "maxAdults" ? "adults" : "children"];
+      if (candidate.state !== "SOURCE_CANDIDATE" || candidate.sourceValue === null || sourceValue !== candidate.sourceValue || currentValue !== candidate.sourceValue) {
+        throw new HotelManagementConflictError("Only unchanged, available source candidates can be confirmed");
+      }
+      candidate.state = "MANAGER_CONFIRMED";
+      candidate.confirmedAt = now.toISOString();
+      candidate.confirmedBy = principal.userId;
+    }
+    const sourceFieldReview: SourceFieldReviewState = { ...state, fields: state.fields };
+
+    return this.draftsDb.$transaction(async (tx) => {
+      const changed = await tx.hotelDraftAccommodation.update({
+        where: { ...scope, id: draftId, version: input.version, archivedAt: null, promotedRoomId: null },
+        data: { sourceFieldReview: sourceFieldReview as Prisma.InputJsonValue, version: { increment: 1 } },
+      }).catch((error: unknown) => this.rethrowVersionConflict(error));
+      await tx.auditLog.create({ data: {
+        action: "UPDATE",
+        entityType: "HotelDraftAccommodation",
+        entityId: draftId,
+        userId: principal.userId,
+        organizationId: scope.organizationId,
+        description: "Confirmed B003 source candidate fields for draft accommodation",
+        previousValue: { propertyId: scope.propertyId, version: input.version },
+        newValue: { propertyId: scope.propertyId, version: changed.version, sourceCode: draft.temporaryCode, confirmedSourceFields: input.fields },
+      } });
+      return publicDraft(changed);
+    });
+  }
+
   async create(principal: HotelManagementPrincipal, scope: DraftScope, input: DraftAccommodationInput) {
     await this.authorizeDraftProperty(principal, scope);
     assertDraftAccommodationOccupancy(input);
@@ -273,7 +484,7 @@ export class DraftAccommodationService extends HotelManagementService {
         description: "Created draft hotel accommodation",
         newValue: { propertyId: scope.propertyId, temporaryCode: draft.temporaryCode, category: draft.category, version: draft.version },
       } });
-      return draft;
+      return publicDraft(draft);
     });
   }
 
@@ -282,7 +493,25 @@ export class DraftAccommodationService extends HotelManagementService {
     const { version, beds, ...fields } = input;
     const draft = await this.getActiveDraft(scope, draftId, version);
     assertDraftAccommodationOccupancy({ ...draft, ...fields });
-    const data = { ...fields, beds: beds === null ? Prisma.DbNull : beds };
+    const sourceFieldReview = parseSourceFieldReviewState(draft.sourceFieldReview);
+    const confirmedAt = new Date().toISOString();
+    const managerProvidedSourceFields: string[] = [];
+    if (sourceFieldReview) {
+      for (const field of ["maxAdults", "maxChildren"] as const) {
+        if (fields[field] === undefined) continue;
+        const candidate = sourceFieldReview.fields[field];
+        const wasSourceCandidate = candidate.state === "SOURCE_CANDIDATE";
+        candidate.state = wasSourceCandidate && fields[field] === candidate.sourceValue ? "MANAGER_CONFIRMED" : "MANAGER_PROVIDED";
+        candidate.confirmedAt = confirmedAt;
+        candidate.confirmedBy = principal.userId;
+        managerProvidedSourceFields.push(field);
+      }
+    }
+    const data = {
+      ...fields,
+      beds: beds === null ? Prisma.DbNull : beds,
+      ...(sourceFieldReview && managerProvidedSourceFields.length ? { sourceFieldReview: sourceFieldReview as Prisma.InputJsonValue } : {}),
+    };
     return this.draftsDb.$transaction(async (tx) => {
       const changed = await tx.hotelDraftAccommodation.update({
         where: { ...scope, id: draftId, version, archivedAt: null, promotedRoomId: null },
@@ -296,9 +525,14 @@ export class DraftAccommodationService extends HotelManagementService {
         organizationId: scope.organizationId,
         description: "Updated draft hotel accommodation",
         previousValue: { propertyId: scope.propertyId, version },
-        newValue: { propertyId: scope.propertyId, version: changed.version, changedFields: Object.keys(fields).concat(beds !== undefined ? ["beds"] : []) },
+        newValue: {
+          propertyId: scope.propertyId,
+          version: changed.version,
+          changedFields: Object.keys(fields).concat(beds !== undefined ? ["beds"] : []),
+          ...(managerProvidedSourceFields.length ? { sourceFieldConfirmationFields: managerProvidedSourceFields } : {}),
+        },
       } });
-      return changed;
+      return publicDraft(changed);
     });
   }
 
@@ -320,7 +554,7 @@ export class DraftAccommodationService extends HotelManagementService {
         previousValue: { propertyId: scope.propertyId, version },
         newValue: { propertyId: scope.propertyId, version: archived.version, archived: true },
       } });
-      return archived;
+      return publicDraft(archived);
     });
   }
 
@@ -378,7 +612,7 @@ export class DraftAccommodationService extends HotelManagementService {
         previousValue: { propertyId: scope.propertyId, version: draft.version, promotedRoomId: null },
         newValue: { propertyId: scope.propertyId, version: promotedDraft.version, promotedRoomId: room.id, promotedAt: promotedAt.toISOString(), roomTypeId: input.roomTypeId, physicalRoomCode: room.code },
       } });
-      return { draft: promotedDraft, room };
+      return { draft: publicDraft(promotedDraft), room };
     }, { maxWait: 5000, timeout: 10000 });
   }
 

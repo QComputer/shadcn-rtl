@@ -25,6 +25,16 @@ const archiveSchema = z.strictObject({
   version: z.number().int().min(1).max(2147483646),
 });
 
+const sourcePrefillSchema = z.strictObject({
+  version: z.number().int().min(1).max(2147483646),
+});
+
+const sourceConfirmationSchema = z.strictObject({
+  version: z.number().int().min(1).max(2147483646),
+  fields: z.array(z.enum(["maxAdults", "maxChildren"])).min(1).max(2)
+    .refine((fields) => new Set(fields).size === fields.length),
+});
+
 const promoteSchema = z.strictObject({
   expectedVersion: z.number().int().min(1).max(2147483646),
   roomTypeId: z.string().trim().min(1).max(100),
@@ -50,10 +60,30 @@ export const createDraftAccommodationSchema = managementSchema(createSchema);
 export const updateDraftAccommodationSchema = managementSchema(updateSchema);
 export const archiveDraftAccommodationSchema = managementSchema(archiveSchema);
 export const promoteDraftAccommodationSchema = managementSchema(promoteSchema);
+export const prefillDraftAccommodationSourceSchema = managementSchema(sourcePrefillSchema);
+export const confirmDraftAccommodationSourceSchema = managementSchema(sourceConfirmationSchema);
 
 export type DraftAccommodationInput = z.infer<typeof createSchema>;
 export type DraftAccommodationPatch = z.infer<typeof updateSchema>;
 export type DraftAccommodationPromotionInput = z.infer<typeof promoteSchema>;
+export type DraftAccommodationSourcePrefillInput = z.infer<typeof sourcePrefillSchema>;
+export type DraftAccommodationSourceConfirmationInput = z.infer<typeof sourceConfirmationSchema>;
+
+export type DraftAccommodationSourceFieldMapping = {
+  sourceValue: number | null;
+  draftValue: number | null;
+  state:
+    | "READY_TO_PREFILL"
+    | "SOURCE_CANDIDATE"
+    | "SOURCE_VALUE_UNAVAILABLE"
+    | "SOURCE_VALUE_REQUIRES_REVIEW"
+    | "EXISTING_VALUE_REQUIRES_REVIEW"
+    | "EXISTING_VALUE_PRESERVED"
+    | "MANAGER_CONFIRMED"
+    | "MANAGER_PROVIDED";
+  canPrefill: boolean;
+  canConfirm: boolean;
+};
 
 export type DraftAccommodationSourceReviewResponse = {
   contractVersion: 1;
@@ -85,6 +115,12 @@ export type DraftAccommodationSourceReviewResponse = {
       floor: string | null;
       categoryMapping: "SOURCE_VALUE_UNAVAILABLE" | "MATCH" | "CONFLICT";
       floorMapping: "SOURCE_VALUE_UNAVAILABLE" | "MATCH" | "CONFLICT";
+      sourceFieldMappings: {
+        maxAdults: DraftAccommodationSourceFieldMapping;
+        maxChildren: DraftAccommodationSourceFieldMapping;
+        beds: "MANUAL_REVIEW_REQUIRED";
+        maxOccupancy: "NO_DETERMINISTIC_SOURCE";
+      };
     };
   }>;
   unmatchedDrafts: Array<{

@@ -120,6 +120,7 @@ const db = {
   },
   hotelDamoonPhysicalUnitImport: {
     findMany: async ({ where }: { where: Record<string, unknown> }) => unitImports.filter((row) => matches(row, where)),
+    findFirst: async ({ where }: { where: Record<string, unknown> }) => unitImports.find((row) => matches(row, where)) ?? null,
   },
   hotelDamoonTariffImport: {
     findMany: async ({ where }: { where: Record<string, unknown> }) => tariffImports.filter((row) => matches(row, where)),
@@ -147,6 +148,8 @@ let routes: {
   item: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/route");
   archive: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/archive/route");
   promote: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/promote/route");
+  sourcePrefill: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/source-prefill/route");
+  sourceConfirmation: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/source-confirmation/route");
 };
 
 before(async () => {
@@ -156,6 +159,8 @@ before(async () => {
     item: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/route"),
     archive: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/archive/route"),
     promote: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/promote/route"),
+    sourcePrefill: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/source-prefill/route"),
+    sourceConfirmation: await import("../../app/api/organizations/[id]/hotels/[propertyId]/draft-accommodations/[draftId]/source-confirmation/route"),
   };
 });
 
@@ -280,7 +285,7 @@ test("source review joins exact physical codes, preserves unknowns and separates
   }];
 
   const response = await routes.sourceReview.GET(request("GET"), context());
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   const body = await response.json();
   assert.equal(body.review.contractVersion, 1);
@@ -311,6 +316,12 @@ test("source review joins exact physical codes, preserves unknowns and separates
       floor: "1",
       categoryMapping: "MATCH",
       floorMapping: "MATCH",
+      sourceFieldMappings: {
+        maxAdults: { sourceValue: 2, draftValue: null, state: "READY_TO_PREFILL", canPrefill: true, canConfirm: false },
+        maxChildren: { sourceValue: null, draftValue: null, state: "SOURCE_VALUE_UNAVAILABLE", canPrefill: false, canConfirm: false },
+        beds: "MANUAL_REVIEW_REQUIRED",
+        maxOccupancy: "NO_DETERMINISTIC_SOURCE",
+      },
     },
   });
   assert.deepEqual(body.review.unmatchedDrafts, [{
@@ -339,6 +350,91 @@ test("source review stays organization/property scoped and rejects staff", async
   session = { user: { ...admin.user, role: "STAFF" } };
   assert.equal((await routes.sourceReview.GET(request("GET"), context())).status, 403);
   assert.equal(writes, 0);
+});
+
+test("source-backed capacity prefill is scoped, versioned, audited and preserves child dashes, beds and occupancy", async () => {
+  drafts = [{
+    ...scope, id: params.draftId, temporaryCode: "101", category: "اتاق دو تخته", floor: null,
+    version: 3, archivedAt: null, promotedRoomId: null, maxAdults: null, maxChildren: null,
+    maxOccupancy: null, beds: null, sourceFieldReview: null,
+  }];
+  unitImports = [{
+    ...scope, id: "source-101", sourceCode: "101", sourceDigest: "private-source-digest",
+    verificationState: "SOURCE_REVIEWED", sourceSnapshot: {
+      capacity_as_written: { adults: 2, children: null, extra_persons: 1 },
+      bed_configuration_read: { double: 1 },
+    },
+  }];
+
+  assert.equal((await routes.sourcePrefill.POST(request("POST", { version: 3 }), context({ id: "org-b" }))).status, 403);
+  assert.equal((await routes.sourcePrefill.POST(request("POST", { version: 3 }), context({ propertyId: "property-inactive" }))).status, 404);
+  session = { user: { ...admin.user, role: "STAFF" } };
+  assert.equal((await routes.sourcePrefill.POST(request("POST", { version: 3 }), context())).status, 403);
+  session = admin;
+  assert.equal((await routes.sourcePrefill.POST(request("POST", { version: 3, maxOccupancy: 3 }), context())).status, 422);
+  const response = await routes.sourcePrefill.POST(request("POST", { version: 3 }), context());
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.draft.maxAdults, 2);
+  assert.equal(body.draft.maxChildren, null);
+  assert.equal(body.draft.maxOccupancy, null);
+  assert.equal(body.draft.beds, null);
+  assert.equal("sourceFieldReview" in body.draft, false);
+  assert.equal(body.draft.version, 4);
+  assert.deepEqual(auditRows.at(-1)?.newValue, {
+    propertyId: params.propertyId, version: 4, sourceCode: "101",
+    sourceCandidateFields: ["maxAdults"], maxOccupancyMapped: false, bedsMapped: false,
+  });
+
+  const review = await (await routes.sourceReview.GET(request("GET"), context())).json();
+  assert.deepEqual(review.review.sourceUnits[0].draft.sourceFieldMappings, {
+    maxAdults: { sourceValue: 2, draftValue: 2, state: "SOURCE_CANDIDATE", canPrefill: false, canConfirm: true },
+    maxChildren: { sourceValue: null, draftValue: null, state: "SOURCE_VALUE_UNAVAILABLE", canPrefill: false, canConfirm: false },
+    beds: "MANUAL_REVIEW_REQUIRED",
+    maxOccupancy: "NO_DETERMINISTIC_SOURCE",
+  });
+  assert.equal(JSON.stringify(review).includes("private-source-digest"), false);
+
+  const confirmed = await routes.sourceConfirmation.POST(request("POST", { version: 4, fields: ["maxAdults"] }), context());
+  assert.equal(confirmed.status, 200);
+  const confirmedBody = await confirmed.json();
+  assert.equal(confirmedBody.draft.version, 5);
+  assert.equal("sourceFieldReview" in confirmedBody.draft, false);
+  assert.equal(auditRows.at(-1)?.userId, admin.user.id);
+  const confirmedReview = await (await routes.sourceReview.GET(request("GET"), context())).json();
+  assert.equal(confirmedReview.review.sourceUnits[0].draft.sourceFieldMappings.maxAdults.state, "MANAGER_CONFIRMED");
+  assert.equal(confirmedReview.review.sourceUnits[0].draft.sourceFieldMappings.maxAdults.canConfirm, false);
+  const listed = await (await routes.list.GET(request("GET"), context())).json();
+  assert.equal("sourceFieldReview" in listed.drafts[0], false);
+  const archived = await routes.archive.POST(request("POST", { version: 5 }), context());
+  assert.equal(archived.status, 200);
+  assert.equal("sourceFieldReview" in (await archived.json()).draft, false);
+});
+
+test("source prefill treats explicit child zero as data and rejects unreviewed sources and stale confirmations", async () => {
+  drafts = [{
+    ...scope, id: params.draftId, temporaryCode: "101", category: "اتاق دو تخته", floor: null,
+    version: 1, archivedAt: null, promotedRoomId: null, maxAdults: null, maxChildren: null,
+    maxOccupancy: null, beds: null, sourceFieldReview: null,
+  }];
+  unitImports = [{
+    ...scope, id: "source-101", sourceCode: "101", sourceDigest: "digest-1",
+    verificationState: "SOURCE_IDENTIFIERS_VERIFIED", sourceSnapshot: { capacity_as_written: { adults: 2, children: 0 } },
+  }];
+  const response = await routes.sourcePrefill.POST(request("POST", { version: 1 }), context());
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).draft.maxChildren, 0);
+
+  assert.equal((await routes.item.PATCH(request("PATCH", { version: 2, maxAdults: 3 }), context())).status, 200);
+  assert.equal((await routes.sourceConfirmation.POST(request("POST", { version: 3, fields: ["maxAdults"] }), context())).status, 409);
+
+  unitImports[0].verificationState = "SOURCE_TRANSCRIBED";
+  assert.equal((await routes.sourcePrefill.POST(request("POST", { version: 3 }), context())).status, 409);
+
+  unitImports[0].verificationState = "SOURCE_REVIEWED";
+  unitImports[0].sourceDigest = "digest-2";
+  assert.equal((await routes.sourceConfirmation.POST(request("POST", { version: 3, fields: ["maxAdults"] }), context())).status, 409);
+  assert.equal((await routes.sourceConfirmation.POST(request("POST", { version: 3, fields: ["maxAdults", "maxAdults"] }), context())).status, 422);
 });
 
 test("invalid input and merged occupancy constraints reject writes", async () => {

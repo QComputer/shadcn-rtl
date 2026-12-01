@@ -29,6 +29,7 @@ test("customer dashboard principal must match the tenant and cannot be a team me
 
 test("dashboard projection queries only permanent customer ownership and returns property-local classifications", async () => {
   const where: unknown[] = [];
+  const propertyQueries: unknown[] = [];
   const db = {
     $queryRaw: async () => [{ ready: true }],
     hotelStayRequest: { findMany: async (args: { where: unknown }) => { where.push(args.where); return [{
@@ -43,6 +44,7 @@ test("dashboard projection queries only permanent customer ownership and returns
         checkedInAt: null, checkedOutAt: null, property: { id: "property-a", slug: "damoon", name: "Damoon", timezone: "Asia/Tehran" }, roomType: { name: "Standard" },
       },
     }]; } },
+    hotelProperty: { findMany: async (args: unknown) => { propertyQueries.push(args); return [{ id: "property-a", slug: "damoon", name: "Damoon", timezone: "Asia/Tehran" }]; } },
   } as unknown as PrismaClient;
   const service = new CustomerHotelDashboardService(db, () => new Date("2026-12-02T21:00:00Z"));
   const originalPortalFlag = process.env.HOTEL_GUEST_PORTAL_ENABLED;
@@ -68,6 +70,14 @@ test("dashboard projection queries only permanent customer ownership and returns
   assert.equal(result.requests[0].property.businessDate, "2026-12-03");
   assert.deepEqual(result.requests[0].permittedActions, ["VIEW"]);
   assert.deepEqual(portalEnabledResult.requests[0].permittedActions, ["VIEW", "CANCEL"]);
+  assert.deepEqual(result.requestProperties, []);
+  assert.deepEqual(portalEnabledResult.requestProperties, [{ id: "property-a", slug: "damoon", name: "Damoon", timezone: "Asia/Tehran" }]);
+  assert.deepEqual(propertyQueries, [{
+    where: { organizationId: "org-a", isActive: true, deletedAt: null, operationalMode: { not: "DISABLED" } },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    take: 51,
+    select: { id: true, slug: true, name: true, timezone: true },
+  }]);
   assert.equal(result.stays[0].phase, "UPCOMING");
   assert.equal(result.stays[0].property.businessDate, "2026-12-03");
   assert.deepEqual(result.stays[0].permittedActions, ["VIEW", "CONTACT_RECEPTION"]);

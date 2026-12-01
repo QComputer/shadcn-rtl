@@ -851,8 +851,11 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     sourceDigest, category: "Suite", sourceSnapshot, verificationState: "SOURCE_REVIEWED", publicationState: "NOT_PUBLISHED", bookable: false,
   } });
   const sourceDraftPanel = page.locator("details").filter({ hasText: "Create unit draft" }).first();
-  await sourceDraftPanel.locator("summary").click();
+  if ((await sourceDraftPanel.getAttribute("open")) === null) {
+    await sourceDraftPanel.locator("summary").click();
+  }
   const sourceDraftForm = sourceDraftPanel.locator("form");
+  await sourceDraftForm.getByLabel("Temporary code").waitFor({ state: "visible" });
   await sourceDraftForm.getByLabel("Temporary code").fill(sourceDraftCode);
   await sourceDraftForm.getByLabel("Category").fill("Suite");
   await sourceDraftForm.getByLabel("Unit type").selectOption(persistedUiType.id);

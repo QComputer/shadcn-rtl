@@ -614,7 +614,8 @@ export function HotelDraftAccommodations({ organizationId, propertyId, locale }:
           if (!controller.signal.aborted) setSourceReviewError(response.status === 401 || response.status === 403 ? "forbidden" : "unavailable");
           return;
         }
-        const parsed = validateSourceReviewResponse(await response.json(), organizationId, propertyId);
+        const envelope: unknown = await response.json();
+        const parsed = validateSourceReviewResponse(isRecord(envelope) ? envelope.review : undefined, organizationId, propertyId);
         if (!parsed) {
           throw new Error("Source review scope mismatch");
         }

@@ -93,12 +93,14 @@ async function main() {
   const migrationsPath = path.join(temporaryDirectory, "migrations");
   let preMigration: PrismaClient | undefined;
   let postMigration: PrismaClient | undefined;
+  let ownsPublicSchema = false;
   try {
     const existing = await admin.$queryRaw<Array<{ occupied: boolean }>>`
       SELECT to_regclass('public._prisma_migrations') IS NOT NULL
         OR to_regclass('public."Organization"') IS NOT NULL AS occupied
     `;
     assert.equal(existing[0]?.occupied, false, "compatibility rehearsal requires a fresh disposable CI database");
+    ownsPublicSchema = true;
 
     const prismaPath = path.join(REPO_ROOT, "prisma");
     await cp(path.join(prismaPath, "schema.prisma"), schemaPath);
@@ -181,6 +183,10 @@ async function main() {
   } finally {
     if (preMigration) await preMigration.$disconnect();
     if (postMigration) await postMigration.$disconnect();
+    if (ownsPublicSchema) {
+      await admin.$executeRawUnsafe('DROP SCHEMA "public" CASCADE');
+      await admin.$executeRawUnsafe('CREATE SCHEMA "public"');
+    }
     await admin.$disconnect();
     await rm(temporaryDirectory, { recursive: true, force: true });
   }

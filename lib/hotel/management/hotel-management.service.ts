@@ -412,6 +412,8 @@ export class HotelManagementService {
       if (patch.expectedVersion !== undefined && patch.expectedVersion !== row.version) throw new HotelManagementConflictError("Room type version changed; reload and retry");
       const adults = patch.maxAdults ?? row.maxAdults, children = patch.maxChildren ?? row.maxChildren, occupancy = patch.maxOccupancy ?? row.maxOccupancy;
       if (occupancy < adults || occupancy < children) throw new HotelManagementValidationError("Occupancy is below configured limits");
+      const changesReviewedFacts = patch.category !== undefined || patch.maxAdults !== undefined || patch.maxChildren !== undefined || patch.maxOccupancy !== undefined || patch.beds !== undefined || patch.sizeSqm !== undefined || patch.isActive === false;
+      if (changesReviewedFacts) await this.assertNoReviewedAccommodationDrafts(tx, scope, row.propertyId, roomTypeId);
       if (patch.maxAdults !== undefined || patch.maxChildren !== undefined || patch.maxOccupancy !== undefined || patch.beds !== undefined) {
         const where = { organizationId: scope.organizationId, propertyId: row.propertyId, roomTypeId };
         const [hold, reservation] = await Promise.all([
@@ -444,6 +446,7 @@ export class HotelManagementService {
       const current = await tx.hotelRoomType.findFirst({ where: { id: roomTypeId, organizationId: scope.organizationId }, select: { version: true, isActive: true, deletedAt: true } });
       if (!current) throw new HotelManagementAuthorizationError("Room type is outside the organization scope");
       if (expectedVersion !== undefined && current.version !== expectedVersion) throw new HotelManagementConflictError("Room type version changed; reload and retry");
+      await this.assertNoReviewedAccommodationDrafts(tx, scope, row.propertyId, roomTypeId);
       const where = { organizationId: scope.organizationId, propertyId: row.propertyId, roomTypeId };
       const [hold, reservation] = await Promise.all([
         tx.hotelBookingHold.findFirst({ where: { ...where, status: { in: ["ACTIVE", "CONSUMED"] } } }),
@@ -952,6 +955,12 @@ export class HotelManagementService {
   async setCancellationPolicyActive(principal: HotelManagementPrincipal, scope: HotelManagementScope, policyId: string, isActive: boolean) { await this.authorize(principal,scope); return this.db.hotelCancellationPolicy.updateMany({where:{id:policyId,organizationId:scope.organizationId},data:{isActive,version:{increment:1}}}); }
 
   private async assertProperty(scope: HotelManagementScope, propertyId: string) { const property=await this.db.hotelProperty.findFirst({where:{id:propertyId,organizationId:scope.organizationId}}); if(!property) throw new HotelManagementAuthorizationError("Property is outside the organization scope"); return property; }
+  private async assertNoReviewedAccommodationDrafts(tx: Prisma.TransactionClient, scope: HotelManagementScope, propertyId: string, roomTypeId: string) {
+    // Keep promoted records in the guard: they retain the source-review link and
+    // represent finalized physical units whose reviewed facts must remain true.
+    const reviewed = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelDraftAccommodation" WHERE "organizationId"=${scope.organizationId} AND "propertyId"=${propertyId} AND "roomTypeId"=${roomTypeId} AND "archivedAt" IS NULL AND "sourceFieldReview"->'accommodationReview'->>'roomTypeId'=${roomTypeId} AND jsonb_typeof("sourceFieldReview"->'accommodationReview'->'confirmedFields')='array' AND jsonb_array_length("sourceFieldReview"->'accommodationReview'->'confirmedFields')>0 LIMIT 1`);
+    if (reviewed.length) throw new HotelManagementValidationError("A source-reviewed accommodation record references this type; create a new type to preserve its reviewed facts");
+  }
   private async assertActivePolicy(scope: HotelManagementScope, propertyId: string, policyId: string) { const policy=await this.db.hotelCancellationPolicy.findFirst({where:{id:policyId,propertyId,organizationId:scope.organizationId,isActive:true}}); if(!policy) throw new HotelManagementAuthorizationError("Cancellation policy is outside the active property scope"); return policy; }
   private async assertNoRoomAllocations(roomId: string) { const active=await this.db.hotelReservationRoom.findFirst({where:{roomId,reservation:{status:{in:["HELD","PENDING_PAYMENT","CONFIRMED","CHECKED_IN"]}}}}); if(active) throw new HotelManagementValidationError("Room has an active reservation allocation"); }
   private async assertNoActiveCommitments(scope: HotelManagementScope, propertyId: string, roomTypeId?: string) { const where={organizationId:scope.organizationId,propertyId,...(roomTypeId?{roomTypeId}:{})}; const [hold,reservation]=await Promise.all([this.db.hotelBookingHold.findFirst({where:{...where,status:{in:["ACTIVE","CONSUMED"]}}}),this.db.hotelReservation.findFirst({where:{...where,status:{in:["HELD","PENDING_PAYMENT","CONFIRMED","CHECKED_IN"]}}})]); if(hold||reservation) throw new HotelManagementValidationError("Active hotel commitments prevent deactivation"); }

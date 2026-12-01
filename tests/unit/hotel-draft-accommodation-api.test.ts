@@ -29,7 +29,6 @@ let unrelatedDraftColumnError: boolean;
 let physicalRooms: Record<string, unknown>[];
 let unitImports: Record<string, unknown>[];
 let tariffImports: Record<string, unknown>[];
-let transactionQueryIndex = 0;
 
 function matches(record: Record<string, unknown>, where: Record<string, unknown>) {
   return Object.entries(where).every(([key, value]) => record[key] === value);
@@ -41,16 +40,14 @@ const db = {
     const auditSnapshot = [...auditRows];
     const roomSnapshot = [...physicalRooms];
     const writeSnapshot = writes;
-    transactionQueryIndex = 0;
     try { return await work(db); }
     catch (error) { drafts = draftSnapshot; auditRows = auditSnapshot; physicalRooms = roomSnapshot; writes = writeSnapshot; throw error; }
   },
   $queryRaw: async (query?: { sql?: string }) => {
     if (query?.sql?.includes("information_schema.columns")) return [{ exists: sourceFieldReviewColumn }];
-    transactionQueryIndex++;
-    if (transactionQueryIndex === 1) return drafts.filter((draft) => draft.id === params.draftId && draft.organizationId === scope.organizationId && draft.propertyId === scope.propertyId);
-    if (transactionQueryIndex === 2) return [{ id: "room-type-a" }];
-    if (transactionQueryIndex === 3) return [{ configuredRooms: physicalRooms.length, availableRooms: physicalRooms.filter((room) => room.isOutOfService !== true).length }];
+    if (query?.sql?.includes('FROM "HotelRoomType"')) return [{ id: "room-type-a" }];
+    if (query?.sql?.includes('FROM "HotelDraftAccommodation"')) return drafts.filter((draft) => draft.id === params.draftId && draft.organizationId === scope.organizationId && draft.propertyId === scope.propertyId);
+    if (query?.sql?.includes("configuredRooms")) return [{ configuredRooms: physicalRooms.length, availableRooms: physicalRooms.filter((room) => room.isOutOfService !== true).length }];
     return [{ maxCommitted: 0 }];
   },
   auditLog: { create: async ({ data }: { data: Record<string, unknown> }) => {
@@ -194,7 +191,6 @@ beforeEach(() => {
   physicalRooms = [];
   unitImports = [];
   tariffImports = [];
-  transactionQueryIndex = 0;
 });
 
 const origin = "https://hotel.example.test";

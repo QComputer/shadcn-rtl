@@ -1221,7 +1221,9 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     expect(trainingProperty).toBeTruthy();
 
     const sidebar = page.getByRole("navigation", { name: "ناوبری داشبورد", exact: true });
-    const hotelGroup = sidebar.locator("section").filter({ has: sidebar.getByRole("heading", { name: "هتل", exact: true }) });
+    const hotelHeading = sidebar.getByRole("heading", { name: "هتل", exact: true });
+    await expect(hotelHeading).toBeVisible();
+    const hotelGroup = hotelHeading.locator("xpath=..");
     const hotelItems = (await hotelGroup.getByRole("link").allTextContents()).map((label) => label.trim());
     expect(hotelItems).toEqual([
       "عملیات هتل", "استودیو وب‌سایت هتل", "وضعیت امروز", "درخواست‌های مهمان",

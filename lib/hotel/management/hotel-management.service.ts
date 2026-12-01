@@ -495,7 +495,11 @@ export class HotelManagementService {
     // unit. A separate versioned manager action is required to put it in service.
     const baseData = { organizationId: scope.organizationId, propertyId: input.propertyId, roomTypeId: input.roomTypeId, code: input.code.trim(), floor: input.floor, description: input.description, isOutOfService: true };
     const created = legacySchemaCompatible
-      ? await tx.hotelRoom.create({ data: baseData, select: { id: true, organizationId: true, propertyId: true, roomTypeId: true, code: true, floor: true, description: true, isOutOfService: true, isActive: true, createdAt: true, updatedAt: true, deletedAt: true } }) as Prisma.HotelRoomGetPayload<Record<string, never>>
+      ? (await tx.$queryRaw<Array<Prisma.HotelRoomGetPayload<Record<string, never>>>>(Prisma.sql`
+        INSERT INTO "HotelRoom" ("id", "organizationId", "propertyId", "roomTypeId", "code", "floor", "description", "isOutOfService", "isActive", "createdAt", "updatedAt")
+        VALUES (${randomUUID()}, ${baseData.organizationId}, ${baseData.propertyId}, ${baseData.roomTypeId}, ${baseData.code}, ${baseData.floor ?? null}, ${baseData.description ?? null}, TRUE, TRUE, NOW(), NOW())
+        RETURNING "id", "organizationId", "propertyId", "roomTypeId", "code", "floor", "description", "isOutOfService", "isActive", "createdAt", "updatedAt", "deletedAt"
+      `))[0]
       : await tx.hotelRoom.create({ data: { ...baseData, sizeSqmOverride: input.sizeSqmOverride ?? null } });
     const counts = await tx.$queryRaw<Array<{ configuredRooms: number; availableRooms: number }>>(Prisma.sql`SELECT COUNT(*)::int AS "configuredRooms", COUNT(*) FILTER (WHERE "isActive"=true AND "deletedAt" IS NULL AND "isOutOfService"=false)::int AS "availableRooms" FROM "HotelRoom" WHERE "organizationId"=${scope.organizationId} AND "propertyId"=${input.propertyId} AND "roomTypeId"=${input.roomTypeId}`);
     const today = new Date(); today.setUTCHours(0, 0, 0, 0);

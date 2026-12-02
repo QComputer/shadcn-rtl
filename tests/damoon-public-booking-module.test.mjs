@@ -189,6 +189,8 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
 test("availability comparison cards localize approved facts across FA/EN/AR in the existing journey", { timeout: 45000 }, async () => {
   const bundleRoot = resolve("public/damoon-front");
   const searches = [];
+  const accountCalls = [];
+  let accountAccessStatus = 401;
   const option = {
     roomType: {
       id: "published-room",
@@ -198,6 +200,7 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       amenities: [{ key: "wifi", label: "Wifi" }, { key: "private_bathroom", label: "Private bathroom" }, { key: "parking", label: "Parking" }, { key: "tv", label: "TV" }, { key: "kettle", label: "Kettle" }],
     },
     ratePlan: {
+      id: "published-rate",
       code: "published-flex",
       name: "Flexible rate",
       currency: "TOMAN",
@@ -215,6 +218,24 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
   }];
   const mime = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".ttf": "font/ttf", ".webp": "image/webp" };
   const server = createServer(async (request, response) => {
+    if (request.url?.startsWith("/api/hotel/v1/guest-reservations?property=") && request.method === "GET") {
+      accountCalls.push({ method: request.method, url: request.url });
+      response.writeHead(accountAccessStatus, { "content-type": "application/json", "cache-control": "private, no-store" });
+      response.end(JSON.stringify(accountAccessStatus === 200 ? { mode: "RESERVATION", view: "guest", reservations: [] } : { error: "Unavailable" }));
+      return;
+    }
+    if (request.url === "/api/hotel/v1/guest-reservations" && request.method === "POST") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      const command = JSON.parse(body);
+      accountCalls.push({ method: request.method, ...command, idempotencyKey: request.headers["idempotency-key"] });
+      response.writeHead(200, { "content-type": "application/json", "cache-control": "private, no-store" });
+      if (command.command.action === "quote") response.end(JSON.stringify({ quote: { id: "fixture-account-quote", totalAmount: "2400000", currency: "TOMAN", expiresAt: "2027-01-10T00:00:00.000Z", policy: option.ratePlan.cancellationPolicy } }));
+      else if (command.command.action === "hold") response.end(JSON.stringify({ hold: { id: "fixture-account-hold" } }));
+      else if (command.command.action === "reserve") response.end(JSON.stringify({ reservation: { id: "fixture-account-reservation", reference: "HT-ACCOUNT-TEST", status: "PENDING_PAYMENT", totalAmount: "2400000", currency: "TOMAN" } }));
+      else response.writeHead(400).end();
+      return;
+    }
     if (request.url === "/api/hotel/v1/availability/search" && request.method === "POST") {
       let body = "";
       for await (const chunk of request) body += chunk;
@@ -233,9 +254,11 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       let content = await readFile(file);
       if (pathname === "/damoon-front/booking-activation.js") {
         const source = content.toString("utf8");
-        const patched = source.replace('hosts: ["damoon-hotel.ir", "www.damoon-hotel.ir"]', 'hosts: ["127.0.0.1"]');
-        assert.notEqual(patched, source, "test-only demo host override is applied to this local server response");
-        content = Buffer.from(patched);
+        const demoPatched = source.replace('hosts: ["damoon-hotel.ir", "www.damoon-hotel.ir"]', 'hosts: ["127.0.0.1"]');
+        const publicPatched = demoPatched.replace('enabled: false,\n  property: "damoon-hotel",\n  ownerApproval: null,', 'enabled: true,\n  property: "damoon-hotel",\n  ownerApproval: { approvedBy: "property_owner", reference: "DAMOON-BOOKING-TEST123", approvedAt: "2026-12-01T00:00:00.000Z" },');
+        assert.notEqual(demoPatched, source, "test-only demo host override is applied to this local server response");
+        assert.notEqual(publicPatched, demoPatched, "test-only public booking activation is applied only to the local acceptance server");
+        content = Buffer.from(publicPatched);
       }
       response.writeHead(200, { "content-type": mime[extname(file)] || "application/octet-stream" });
       response.end(content);
@@ -371,6 +394,52 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     assert.deepEqual(searches.filter(search => search.maxNightlyRate).map(search => search.maxNightlyRate), [1000000, 2000000, 1000000, 2000000, 1000000, 2000000, 2000000]);
     assert.ok(searches.filter(search => search.maxNightlyRate).every(search => search.amenities.length === 1 && search.amenities[0] === "wifi"));
     assert.ok(searches.filter(search => !search.maxNightlyRate).every(search => !search.amenities));
+
+    accountCalls.length = 0;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${base}/en/hotel-reservations/start?checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=1&childAges=7`, { waitUntil: "domcontentloaded" });
+    assert.equal(accountCalls.length, 0, "private account access is not probed on page load");
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+      page.locator(".booking-form .booking-submit[type=submit]").click(),
+    ]);
+    await page.locator("[data-select-option='0']").click();
+    assert.equal(await page.locator("[data-account-start]").count(), 1, "eligible public reservation entry offers an explicit account choice");
+    assert.equal(accountCalls.length, 0, "selecting a room does not probe private account access");
+    await page.locator("[data-account-start]").click();
+    await page.locator("[data-account-start]").waitFor({ state: "visible" });
+    assert.equal(accountCalls.filter(call => call.method === "GET").length, 1, "private access is checked only after explicit account selection");
+    assert.equal(accountCalls.filter(call => call.method === "POST").length, 0, "unauthorized access does not submit a reservation command");
+    assert.equal(await page.locator('a[href$="/hotel-reservations/guest"]').count(), 1, "401 offers the existing hotel account access page");
+    assert.equal(await page.locator("[data-create-hold]").innerText(), "Continue as a guest", "the guest path stays explicitly separate after account access fails");
+    accountAccessStatus = 200;
+    await page.locator("[data-account-start]").click();
+    await page.locator("[data-account-quote]").waitFor({ state: "visible" });
+    await page.locator("[data-guest-name]").fill("Primary Guest");
+    await page.locator("[data-account-adult-name='0']").fill("Adult Guest");
+    await page.locator("[data-account-child-name='0']").fill("Child Guest");
+    assert.equal(await page.locator(".booking-step [data-child-age]").inputValue(), "7", "account quote uses the selected child age");
+    await page.locator("[data-account-quote]").click();
+    await page.locator("[data-account-reserve]").waitFor({ state: "visible" });
+    const quoteCall = accountCalls.find(call => call.method === "POST" && call.command.action === "quote");
+    assert.ok(quoteCall, "account flow obtains a fresh server quote");
+    assert.equal(quoteCall.property, "damoon-hotel", "account commands use the selected tenant property slug");
+    assert.deepEqual(quoteCall.command, { action: "quote", roomTypeId: "published-room", ratePlanId: "published-rate", checkIn: "2027-01-10", checkOut: "2027-01-12", adults: 2, childAges: [7] });
+    await page.locator("[data-account-policy-accept]").check();
+    await page.locator("[data-account-reserve]").click();
+    await page.locator(".booking-step--confirmed").waitFor({ state: "visible" });
+    const accountPosts = accountCalls.filter(call => call.method === "POST");
+    assert.deepEqual(accountPosts.map(call => call.command.action), ["quote", "hold", "reserve"], "account reservation uses the existing quote, hold, reserve sequence");
+    assert.deepEqual(accountPosts[2].command.guests, [
+      { fullName: "Primary Guest", isPrimary: true, isChild: false },
+      { fullName: "Adult Guest", isPrimary: false, isChild: false },
+      { fullName: "Child Guest", isPrimary: false, isChild: true, age: 7 },
+    ], "reserve command includes explicit names, one primary, and quoted child age");
+    assert.equal(new Set(accountPosts.map(call => call.idempotencyKey)).size, 3, "quote, hold and reserve each use a distinct idempotency key");
+    assert.ok(accountPosts.every(call => typeof call.idempotencyKey === "string" && call.idempotencyKey.length >= 8), "each command has a valid idempotency key");
+    assert.match(await page.locator(".booking-step--confirmed").innerText(), /PENDING_PAYMENT|payment pending/);
+    assert.match(await page.locator(".booking-step--confirmed").innerText(), /not been recorded/);
+    assert.equal(await page.locator('[data-demo-payment], [data-payment-method], [data-confirm-reservation]').count(), 0, "account pending payment state exposes no payment or confirmation action");
   } finally {
     await browser?.close();
     await new Promise(resolveClose => server.close(resolveClose));

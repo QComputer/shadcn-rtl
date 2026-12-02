@@ -67,6 +67,11 @@ const searchPreferenceCopy = {
   en: { title: "Optional preferences", maxNightlyRate: "Maximum average nightly price (Toman)", requiredAmenities: "Must-have amenities", helper: "Only options with every selected amenity and an average nightly price within your limit are shown.", noMatches: "No options matched these preferences.", clearAndSearch: "Clear preferences and search again", invalidBudget: "Enter a valid whole number for the nightly price limit." },
   ar: { title: "تفضيلات اختيارية", maxNightlyRate: "الحد الأقصى لمتوسط السعر لكل ليلة (تومان)", requiredAmenities: "المرافق المطلوبة", helper: "تظهر الخيارات التي تشمل جميع المرافق المحددة ولا يتجاوز متوسط سعرها الليلي الحد الذي اخترته.", noMatches: "لم يتم العثور على خيارات تطابق هذه التفضيلات.", clearAndSearch: "مسح التفضيلات وإعادة البحث", invalidBudget: "أدخل رقماً صحيحاً صالحاً للحد الأقصى للسعر الليلي." },
 };
+const accountReservationCopy = {
+  fa: { start: "رزرو در حساب مشتری", reserveGuest: "ادامه به‌عنوان مهمان", signIn: "ورود امن به حساب هتل", guestsTitle: "نام همهٔ مهمانان اقامت", guest: (index) => `نام مهمان ${formattedCount(index, "fa")}`, child: (index) => `نام کودک ${formattedCount(index, "fa")}`, quote: "بررسی قیمت نهایی", quotePending: "در حال بررسی قیمت نهایی…", accountUnavailable: "رزرو حساب کاربری اکنون در دسترس نیست. اگر مایلید، جداگانه مسیر مهمان را ادامه دهید.", namesRequired: "نام تمام مهمانان را وارد کنید.", quoteChanged: "قیمت یا شرایط تغییر کرده است. قیمت نهایی را دوباره بررسی کنید.", reviewTitle: "بازبینی قیمت نهایی", accepted: "قیمت و شرایط لغو را بررسی کردم و ادامه می‌دهم.", confirm: "ثبت اقامت در حساب", confirming: "در حال ثبت اقامت در حساب…", pendingTitle: "اقامت در حساب ثبت شد؛ در انتظار پرداخت", pendingText: "این اقامت در وضعیت انتظار پرداخت است؛ هنوز پرداخت یا تأیید نهایی ثبت نشده است.", dashboard: "دیدن اقامت‌های حساب", edit: "ویرایش نام مهمانان", reserveFailed: "ثبت اقامت در حساب انجام نشد. شرایط را دوباره بررسی کنید." },
+  en: { start: "Reserve to my customer account", reserveGuest: "Continue as a guest", signIn: "Secure hotel account access", guestsTitle: "Names of everyone staying", guest: (index) => `Guest ${index} name`, child: (index) => `Child ${index} name`, quote: "Check final price", quotePending: "Checking the final price…", accountUnavailable: "Account reservation is unavailable now. You can choose the separate guest path if you wish.", namesRequired: "Enter a name for every guest.", quoteChanged: "The price or terms changed. Check the final price again.", reviewTitle: "Review final price", accepted: "I reviewed the final price and cancellation terms.", confirm: "Save stay to my account", confirming: "Saving the stay to your account…", pendingTitle: "Stay saved to your account · payment pending", pendingText: "This stay is pending payment; payment and final confirmation have not been recorded.", dashboard: "View account stays", edit: "Edit guest names", reserveFailed: "The account stay could not be saved. Review the terms and try again." },
+  ar: { start: "الحجز في حساب العميل", reserveGuest: "المتابعة كضيف", signIn: "الوصول الآمن إلى حساب الفندق", guestsTitle: "أسماء جميع النزلاء", guest: (index) => `اسم الضيف ${formattedCount(index, "ar")}`, child: (index) => `اسم الطفل ${formattedCount(index, "ar")}`, quote: "تحقق من السعر النهائي", quotePending: "جارٍ التحقق من السعر النهائي…", accountUnavailable: "الحجز عبر الحساب غير متاح الآن. يمكنك اختيار مسار الضيف بشكل منفصل إذا رغبت.", namesRequired: "أدخل أسماء جميع النزلاء.", quoteChanged: "تغير السعر أو الشروط. تحقق من السعر النهائي مرة أخرى.", reviewTitle: "مراجعة السعر النهائي", accepted: "راجعت السعر النهائي وشروط الإلغاء.", confirm: "حفظ الإقامة في حسابي", confirming: "جارٍ حفظ الإقامة في حسابك…", pendingTitle: "تم حفظ الإقامة في حسابك · الدفع معلق", pendingText: "هذه الإقامة بانتظار الدفع؛ لم يتم تسجيل الدفع أو التأكيد النهائي.", dashboard: "عرض إقامات الحساب", edit: "تعديل أسماء النزلاء", reserveFailed: "تعذر حفظ الإقامة في الحساب. راجع الشروط وحاول مرة أخرى." },
+};
 const searchableAmenityKeys = ["wifi", "air_conditioning", "private_bathroom", "breakfast_included", "parking", "wheelchair_accessible", "family_room", "city_view"];
 
 function validArrival(value, minISO) {
@@ -238,7 +243,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     ui.bookingSubmit = locale === "fa" ? "ادامه برای هماهنگی اقامت" : locale === "ar" ? "المتابعة لتنسيق الإقامة" : "Continue to stay coordination";
   }
   if (reservationEntry) {
-    ui.datePlanningOnly = locale === "fa" ? "این مسیر فقط درخواست هماهنگی به پذیرش می‌فرستد؛ موجودی و قیمت را بررسی نمی‌کند، اتاق نگه نمی‌دارد و پرداخت انجام نمی‌دهد." : locale === "ar" ? "يرسل هذا المسار طلب تنسيق إلى الاستقبال فقط؛ ولا يتحقق من التوفر أو الأسعار، ولا يحجز غرفة أو ينفذ دفعة." : "This route sends a coordination request to reception only. It does not check availability, confirm rates, hold a room, or take payment.";
+    if (!requestOnly) ui.datePlanningOnly = locale === "fa" ? "این جست‌وجو موجودی فعلی را بررسی می‌کند؛ انتخاب گزینه به‌تنهایی اتاق را نگه نمی‌دارد یا رزرو را تأیید نمی‌کند." : locale === "ar" ? "يتحقق هذا البحث من التوفر الحالي؛ اختيار الخيار وحده لا يحجز غرفة أو يؤكد الإقامة." : "This search checks current availability; selecting an option alone does not hold a room or confirm the stay.";
   }
   if (demoModeActive) {
     const demoCopy = getDamoonDemoBookingCopy(locale);
@@ -269,6 +274,8 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   let recoveryOptIn = false;
   let holdAttempt = { key: "", fingerprint: "", payload: null };
   let coordinationAttempt = savedCoordination?.pendingAttempt || null;
+  let accountAttempt = null;
+  const accountCopy = accountReservationCopy[locale] || accountReservationCopy.en;
   function clearHoldAttempt() { holdAttempt = { key: "", fingerprint: "", payload: null }; }
   if (!requestOnly && !demoModeActive) fetch("/api/auth/customer/config", { cache: "no-store" }).then(response => response.ok ? response.json() : null).then(data => {
     recoveryIssuanceAvailable = data?.hotelGuestRecoveryIssuance === true;
@@ -452,6 +459,14 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     const policy = option.ratePlan?.cancellationPolicy; const summary = policySummary(policy, locale);
     const ages = childAges.length === children ? childAges : Array.from({ length: children }, () => "");
     const draft = flow.draftContact || { fullName: "", phone: "", email: "" };
+    const accountAdults = Array.isArray(flow.accountGuests) ? flow.accountGuests.filter(guest => !guest.isChild) : [];
+    const accountChildren = Array.isArray(flow.accountGuests) ? flow.accountGuests.filter(guest => guest.isChild) : [];
+    const accountGuestFields = flow.accountMode ? `<div class="booking-guest-form" data-account-guest-list><p class="booking-step__label">${escapeHtml(accountCopy.guestsTitle)}</p>${Array.from({ length: Math.max(0, adults - 1) }, (_, index) => `<label class="booking-field booking-field--text"><span>${escapeHtml(accountCopy.guest(index + 2))}</span><input data-account-adult-name="${index}" type="text" autocomplete="name" minlength="2" maxlength="150" required value="${escapeHtml(accountAdults[index + 1]?.fullName || "")}" /></label>`).join("")}${Array.from({ length: children }, (_, index) => `<label class="booking-field booking-field--text"><span>${escapeHtml(accountCopy.child(index + 1))}</span><input data-account-child-name="${index}" type="text" autocomplete="name" minlength="2" maxlength="150" required value="${escapeHtml(accountChildren[index]?.fullName || "")}" /></label>`).join("")}</div>` : "";
+    const accountActions = reservationEntry && !requestOnly && !demoModeActive
+      ? flow.accountMode
+        ? `${accountGuestFields}<div class="booking-step__actions"><button type="button" class="booking-link" data-account-mode-reset>${escapeHtml(ui.backToOptions || "Back")}</button><button type="button" class="booking-submit" data-account-quote ${flow.busy ? "disabled" : ""}>${escapeHtml(flow.busy ? accountCopy.quotePending : accountCopy.quote)}</button></div>`
+        : `<div class="booking-step__actions"><button type="button" class="booking-link" data-account-start ${flow.busy ? "disabled" : ""}>${escapeHtml(accountCopy.start)}</button>${flow.accountLoginNeeded ? `<a class="booking-link" href="${escapeHtml(routeHref("/hotel-reservations/guest"))}">${escapeHtml(accountCopy.signIn)}</a>` : ""}</div>`
+      : "";
     return `<section class="booking-step"><div class="booking-step__head"><h4>${escapeHtml(option.roomType?.name || "")} · ${escapeHtml(option.ratePlan?.name || "")}</h4><button type="button" class="booking-link" data-flow-back>${escapeHtml(ui.backToOptions || "Back")}</button></div>
       <p class="booking-step__price">${escapeHtml(formatMoney(option.totalRate, option.ratePlan?.currency, locale))} · ${escapeHtml(nightsLabel((option.nights || []).length, locale, ui))}${demoModeActive ? ` · ${escapeHtml(locale === "fa" ? "قیمت نمایشی" : locale === "ar" ? "سعر تجريبي" : "Demo price")}` : ""}</p>
       ${children ? `<div class="booking-child-age-block"><p class="booking-step__label">${escapeHtml(ui.childAgeRequired || "")}</p>${childAgeInputsHtml(ages)}</div>` : ""}
@@ -462,8 +477,16 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       </div>`}
       ${requestOnly ? `<p class="booking-policy__text">${escapeHtml(requestCopy[locale]?.notBooking || requestCopy.en.notBooking)}</p><label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "درخواست ویژه (اختیاری)" : locale === "ar" ? "طلبات خاصة (اختياري)" : "Special requests (optional)")}</span><textarea data-special-request maxlength="500">${escapeHtml(flow.draftSpecialRequests || "")}</textarea></label>` : `<div class="booking-policy"><p class="booking-step__label">${escapeHtml(ui.policies || "Policy")}</p><div class="booking-policy__text">${escapeHtml(demoModeActive ? (locale === "fa" ? "شرایط نمایشی: بدون پرداخت واقعی یا تعهد رزرو" : locale === "ar" ? "شروط تجريبية: بلا دفع حقيقي أو التزام حجز" : "Demo terms: no real payment or booking commitment") : summary || policy?.name || policy?.key || "—")}</div><label class="booking-policy__accept"><input type="checkbox" data-policy-accept ${policy?.key ? "" : "disabled"} ${flow.policyAccepted ? "checked" : ""} /> <span>${escapeHtml(demoModeActive ? (locale === "fa" ? "شرایط نمایشی را می‌پذیرم" : locale === "ar" ? "أوافق على الشروط التجريبية" : "I accept the demo terms") : ui.policyAcceptance || "I accept the cancellation policy.")}</span></label></div>`}
       ${!requestOnly && !demoModeActive && recoveryIssuanceAvailable ? `<label class="booking-policy__accept"><input type="checkbox" data-recovery-opt-in ${recoveryOptIn ? "checked" : ""} /> <span>${escapeHtml(locale === "fa" ? "می‌خواهم کد بازیابی یک‌بارنمایش را برای نگهداری دریافت کنم." : locale === "ar" ? "أريد الحصول على رمز استرداد يُعرض مرة واحدة للاحتفاظ به." : "I want a recovery credential shown once for me to save.")}</span></label>` : ""}
-      <div class="booking-step__actions"><button type="button" class="booking-submit" data-create-${requestOnly ? "request" : "hold"} ${flow.busy || (!requestOnly && !policy?.key) ? "disabled" : ""}>${escapeHtml(requestOnly ? (requestCopy[locale]?.submit || requestCopy.en.submit) : (ui.holdRoom || "Reserve"))}</button></div>
+      ${accountActions}
+      <div class="booking-step__actions"><button type="button" class="booking-submit" data-create-${requestOnly ? "request" : "hold"} ${flow.busy || (!requestOnly && !policy?.key) ? "disabled" : ""}>${escapeHtml(requestOnly ? (requestCopy[locale]?.submit || requestCopy.en.submit) : accountCopy.reserveGuest)}</button></div>
     </section>`;
+  }
+  function accountReviewPanel() {
+    const quote = flow.accountQuote;
+    if (!quote || typeof quote.id !== "string") return selectedOptionPanel();
+    const summary = policySummary(quote.policy, locale);
+    const guests = Array.isArray(flow.accountGuests) ? flow.accountGuests : [];
+    return `<section class="booking-step booking-step--account-review"><div class="booking-step__head"><h4>${escapeHtml(accountCopy.reviewTitle)}</h4><button type="button" class="booking-link" data-account-edit>${escapeHtml(accountCopy.edit)}</button></div><p>${escapeHtml(flow.selected?.roomType?.name || "")} · ${escapeHtml(flow.selected?.ratePlan?.name || "")}</p><p class="booking-step__price">${escapeHtml(formatMoney(quote.totalAmount, quote.currency, locale))} · ${escapeHtml(nightsLabel((flow.selected?.nights || []).length, locale, ui))}</p><p class="booking-step__label">${escapeHtml(locale === "fa" ? "مهمانان اقامت" : locale === "ar" ? "نزلاء الإقامة" : "Stay guests")}: ${escapeHtml(guests.map(guest => guest.fullName).join("، "))}</p><div class="booking-policy__text">${escapeHtml(summary || quote.policy?.name || quote.policy?.key || "—")}</div><label class="booking-policy__accept"><input type="checkbox" data-account-policy-accept ${flow.accountPolicyAccepted ? "checked" : ""} /> <span>${escapeHtml(accountCopy.accepted)}</span></label><p class="booking-policy__text">${escapeHtml(accountCopy.pendingText)}</p><div class="booking-step__actions"><button type="button" class="booking-link" data-account-edit>${escapeHtml(accountCopy.edit)}</button><button type="button" class="booking-submit" data-account-reserve ${flow.busy || !flow.accountPolicyAccepted ? "disabled" : ""}>${escapeHtml(flow.busy ? accountCopy.confirming : accountCopy.confirm)}</button></div></section>`;
   }
   function coordinationRequestPanel() {
     const copy = requestCopy[locale] || requestCopy.en;
@@ -479,6 +502,10 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     </section>`;
   }
   function confirmationPanel() {
+    if (flow.accountReservation && flow.hold?.reservation) {
+      const reservation = flow.hold.reservation;
+      return `<section class="booking-step booking-step--confirmed" aria-live="polite"><h4>${escapeHtml(accountCopy.pendingTitle)}</h4><p><strong>${escapeHtml(ui.holdReference || "Reference")}:</strong> <span dir="ltr">${escapeHtml(reservation.reference || "")}</span></p><p><strong>${escapeHtml(ui.totalPrice || "Total")}:</strong> ${escapeHtml(formatMoney(reservation.totalAmount, reservation.currency, locale))}</p><p><strong>${escapeHtml(locale === "fa" ? "وضعیت" : locale === "ar" ? "الحالة" : "Status")}:</strong> ${escapeHtml(reservation.status || "PENDING_PAYMENT")}</p><p class="booking-policy__text">${escapeHtml(accountCopy.pendingText)}</p><div class="booking-step__actions"><a class="booking-link" href="${escapeHtml(routeHref("/hotel-reservations/guest"))}">${escapeHtml(accountCopy.dashboard)}</a></div></section>`;
+    }
     if (demoModeActive && flow.hold?.reservation) {
       const reservation = flow.hold.reservation;
       const confirmed = reservation.status === "CONFIRMED";
@@ -506,6 +533,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     if (message) message.textContent = flow.message || ""; else message.textContent = "";
     message.classList.toggle("is-error", Boolean(flow.error));
     if (flow.step === "confirmed" || flow.step === "legacy-confirmed") { flowNode.innerHTML = confirmationPanel(); bindFlow(); return; }
+    if (flow.step === "account-review") { flowNode.innerHTML = accountReviewPanel(); bindFlow(); return; }
     if (flow.step === "coordination-details") { flowNode.innerHTML = coordinationRequestPanel(); bindFlow(); return; }
     if (flow.step === "details" || flow.selected) { flowNode.innerHTML = selectedOptionPanel(); bindFlow(); return; }
     if (flow.step === "options") {
@@ -532,6 +560,9 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     const text = await res.text();
     let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = { error: text }; }
     return { ok: res.ok, status: res.status, data, rawText: text };
+  }
+  async function postAccountReservationCommand(command, idempotencyKey) {
+    return postJson("/api/hotel/v1/guest-reservations", { property: bookingPropertySlug, command }, { "Idempotency-Key": idempotencyKey });
   }
   let trackingAttemptId = 0;
   slot.querySelector("[data-track-request]")?.addEventListener("submit", async (event) => {
@@ -576,6 +607,134 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     return parseChildAges(inputs.map((i) => i.value), children);
   }
   function bindFlow() {
+    slot.querySelector("[data-account-start]")?.addEventListener("click", async () => {
+      if (flow.busy || !flow.selected || requestOnly || demoModeActive || !reservationEntry) return;
+      flow.busy = true; flow.message = ""; flow.error = false; renderFlow();
+      try {
+        const response = await fetch(`/api/hotel/v1/guest-reservations?property=${encodeURIComponent(bookingPropertySlug)}`, { cache: "no-store", credentials: "same-origin" });
+        let data = null; try { data = await response.json(); } catch {}
+        if (!response.ok || data?.view !== "guest" || data?.mode !== "RESERVATION") {
+          flow.busy = false; flow.accountLoginNeeded = response.status === 401; flow.message = accountCopy.accountUnavailable; flow.error = true; renderFlow(); return;
+        }
+        // The authorized response is used only as an availability check. Do not retain its private reservation projection.
+        flow.accountMode = true; flow.accountLoginNeeded = false; flow.accountGuests = []; flow.busy = false; flow.message = ""; flow.error = false; renderFlow();
+      } catch {
+        flow.busy = false; flow.accountLoginNeeded = false; flow.message = accountCopy.accountUnavailable; flow.error = true; renderFlow();
+      }
+    });
+    slot.querySelector("[data-account-mode-reset]")?.addEventListener("click", () => {
+      flow.accountMode = false; flow.accountGuests = []; flow.accountLoginNeeded = false; flow.message = ""; flow.error = false; accountAttempt = null; renderFlow();
+    });
+    slot.querySelector("[data-account-quote]")?.addEventListener("click", async () => {
+      if (flow.busy || !flow.selected || !flow.accountMode) return;
+      const agesResult = collectChildAgesFromInputs();
+      if (!agesResult.ok) { setMessage(ui.childAgeRequired || "Enter valid ages for each child.", true); slot.querySelector("[data-child-age]")?.focus(); return; }
+      const primary = slot.querySelector("[data-guest-name]")?.value.trim() || "";
+      flow.draftContact = { ...(flow.draftContact || {}), fullName: primary, phone: slot.querySelector("[data-guest-phone]")?.value || "", email: slot.querySelector("[data-guest-email]")?.value || "" };
+      const adultNames = [...slot.querySelectorAll("[data-account-adult-name]")].map(input => input.value.trim());
+      const childNames = [...slot.querySelectorAll("[data-account-child-name]")].map(input => input.value.trim());
+      const guestNames = [primary, ...adultNames, ...childNames];
+      if (guestNames.length !== adults + children || guestNames.some(name => name.length < 2 || name.length > 150)) {
+        flow.accountGuests = [
+          { fullName: primary, isPrimary: true, isChild: false },
+          ...adultNames.map(fullName => ({ fullName, isPrimary: false, isChild: false })),
+          ...childNames.map((fullName, index) => ({ fullName, isPrimary: false, isChild: true, age: agesResult.ages[index] })),
+        ];
+        setMessage(accountCopy.namesRequired, true);
+        const invalid = [...slot.querySelectorAll("[data-guest-name], [data-account-adult-name], [data-account-child-name]")].find(input => input.value.trim().length < 2 || input.value.trim().length > 150);
+        invalid?.focus();
+        return;
+      }
+      childAges = agesResult.ages;
+      const guests = [
+        { fullName: primary, isPrimary: true, isChild: false },
+        ...adultNames.map(fullName => ({ fullName, isPrimary: false, isChild: false })),
+        ...childNames.map((fullName, index) => ({ fullName, isPrimary: false, isChild: true, age: agesResult.ages[index] })),
+      ];
+      const option = flow.selected;
+      const command = {
+        action: "quote",
+        roomTypeId: option.roomType?.id,
+        ratePlanId: option.ratePlan?.id,
+        checkIn: range.checkIn,
+        checkOut: range.checkOut,
+        adults,
+        childAges: agesResult.ages,
+      };
+      if (typeof command.roomTypeId !== "string" || typeof command.ratePlanId !== "string") {
+        setMessage(accountCopy.reserveFailed, true); return;
+      }
+      flow.accountGuests = guests;
+      const quoteFingerprint = JSON.stringify(command);
+      if (!accountAttempt || accountAttempt.quoteFingerprint !== quoteFingerprint) {
+        accountAttempt = { quoteFingerprint, quoteKey: createIdempotencyKey(), quoteId: "", holdKey: "", holdId: "", reserveKey: "", reserveFingerprint: "" };
+      }
+      flow.busy = true; flow.message = ""; flow.error = false; renderFlow();
+      try {
+        const result = await postAccountReservationCommand(command, accountAttempt.quoteKey);
+        const quote = result.data?.quote;
+        if (!result.ok || !quote || typeof quote.id !== "string" || !/^\d+$/.test(String(quote.totalAmount)) || typeof quote.currency !== "string" || !quote.policy) {
+          if (result.status === 409) accountAttempt = null;
+          flow.busy = false; flow.message = result.status === 409 ? accountCopy.quoteChanged : accountCopy.reserveFailed; flow.error = true; renderFlow(); return;
+        }
+        accountAttempt.quoteId = quote.id;
+        flow.accountQuote = quote; flow.accountPolicyAccepted = false; flow.step = "account-review"; flow.busy = false; flow.message = ""; flow.error = false; renderFlow();
+      } catch {
+        flow.busy = false; flow.message = accountCopy.reserveFailed; flow.error = true; renderFlow();
+      }
+    });
+    slot.querySelectorAll("[data-account-edit]").forEach(button => button.addEventListener("click", () => {
+      flow.step = "details"; flow.accountPolicyAccepted = false; flow.message = ""; flow.error = false; renderFlow();
+    }));
+    slot.querySelector("[data-account-policy-accept]")?.addEventListener("change", event => {
+      flow.accountPolicyAccepted = event.currentTarget.checked;
+      const button = slot.querySelector("[data-account-reserve]");
+      if (button) button.disabled = flow.busy || !flow.accountPolicyAccepted;
+    });
+    slot.querySelector("[data-account-reserve]")?.addEventListener("click", async () => {
+      if (flow.busy || !flow.accountPolicyAccepted || !accountAttempt?.quoteId || !flow.accountGuests?.length) return;
+      flow.busy = true; flow.message = ""; flow.error = false; renderFlow();
+      try {
+        if (!accountAttempt.holdKey) accountAttempt.holdKey = createIdempotencyKey();
+        if (!accountAttempt.holdId) {
+          const held = await postAccountReservationCommand({ action: "hold", quoteId: accountAttempt.quoteId }, accountAttempt.holdKey);
+          if (!held.ok || typeof held.data?.hold?.id !== "string") {
+            if (held.status === 409) {
+              accountAttempt = null;
+              flow.accountQuote = null;
+              flow.accountPolicyAccepted = false;
+              flow.step = "details";
+            }
+            flow.busy = false; flow.message = held.status === 409 ? accountCopy.quoteChanged : accountCopy.reserveFailed; flow.error = true; renderFlow(); return;
+          }
+          accountAttempt.holdId = held.data.hold.id;
+        }
+        if (!accountAttempt.reserveKey) accountAttempt.reserveKey = createIdempotencyKey();
+        const reserveCommand = { action: "reserve", quoteId: accountAttempt.quoteId, holdId: accountAttempt.holdId, guests: flow.accountGuests };
+        const reserveFingerprint = JSON.stringify(reserveCommand);
+        if (accountAttempt.reserveFingerprint !== reserveFingerprint) {
+          accountAttempt.reserveFingerprint = reserveFingerprint;
+          accountAttempt.reserveKey = createIdempotencyKey();
+        }
+        const reserved = await postAccountReservationCommand(reserveCommand, accountAttempt.reserveKey);
+        if (!reserved.ok || typeof reserved.data?.reservation?.id !== "string" || reserved.data.reservation.status !== "PENDING_PAYMENT") {
+          if (reserved.status === 409) {
+            accountAttempt = null;
+            flow.accountQuote = null;
+            flow.accountPolicyAccepted = false;
+            flow.step = "details";
+          }
+          flow.busy = false; flow.message = reserved.status === 409 ? accountCopy.quoteChanged : accountCopy.reserveFailed; flow.error = true; renderFlow(); return;
+        }
+        flow.accountReservation = true;
+        flow.hold = { reservation: reserved.data.reservation };
+        flow.step = "confirmed"; flow.busy = false; flow.message = ""; flow.error = false;
+        accountAttempt = null;
+        renderFlow();
+      } catch {
+        flow.busy = false; flow.message = accountCopy.reserveFailed; flow.error = true; renderFlow();
+      }
+    });
     slot.querySelectorAll("[data-availability-room-details]").forEach(link => link.addEventListener("click", event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       rememberAvailabilityReturn(link.href);

@@ -311,6 +311,10 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
         page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
         page.locator(".booking-form .booking-submit[type=submit]").click(),
       ]);
+      await page.waitForFunction(lang => {
+        const message = document.querySelector(".booking-message")?.innerText || "";
+        return lang === "fa" ? message.includes("گزینه‌ای با این ترجیحات") : lang === "ar" ? message.includes("لم يتم العثور على خيارات") : message.includes("No options matched");
+      }, locale);
       assert.match(await page.locator(".booking-message").innerText(), locale === "fa" ? /گزینه‌ای با این ترجیحات/ : locale === "ar" ? /لم يتم العثور على خيارات/ : /No options matched/);
       const clearButton = page.locator("[data-clear-search-preferences]");
       assert.equal(await clearButton.count(), 1, `${locale} no-match state offers a clear-and-retry action`);

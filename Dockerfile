@@ -14,21 +14,15 @@ COPY vendor/ ./vendor/
 RUN pnpm install --frozen-lockfile
 
 FROM dependencies AS build
-# Git metadata is retained only in this stage for source revision and CI-gate checks.
+# Git is used only when the build context contains metadata; source-only GitHub
+# archives are supported through the trusted APP_BUILD_REVISION build argument.
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
 COPY . .
-# Bake the exact checked-out source SHA into the image. When CI/provider supplies
-# the expected SHA, fail the build if its metadata disagrees with the checkout.
+# Bake the exact source SHA when Git metadata or a trusted provider build
+# argument is available. Unknown provenance is explicit and does not block startup.
 ARG APP_BUILD_REVISION
-RUN set -eu; \
-    source_revision="$(git rev-parse --verify HEAD)"; \
-    case "$source_revision" in *[!0-9a-fA-F]*|'') echo "Invalid source revision" >&2; exit 1 ;; esac; \
-    test "${#source_revision}" -eq 40; \
-    if [ -n "${APP_BUILD_REVISION:-}" ] && [ "$(printf '%s' "$source_revision" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$APP_BUILD_REVISION" | tr '[:upper:]' '[:lower:]')" ]; then \
-      echo "Provided build revision does not match checked-out source" >&2; exit 1; \
-    fi; \
-    printf '%s\n' "$(printf '%s' "$source_revision" | tr '[:upper:]' '[:lower:]')" > /app/.build-revision
+RUN pnpm exec tsx scripts/build/write-build-revision.ts --context /app --output /app/.build-revision
 # Prisma loads its configuration during compilation. These unreachable,
 # non-secret values exist only in the build stage; runtime must supply its own.
 ARG DATABASE_URL=postgresql://build:build@127.0.0.1:1/build

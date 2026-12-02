@@ -11,6 +11,10 @@ const securityHeaders = [
 ];
 
 const appBasePath = resolveAppBasePath();
+const appBuildRevision = resolveBuildRevision();
+if (!appBuildRevision) {
+  console.warn("Build source revision is unknown; runtime health will report revision=null.");
+}
 // The disposable Damoon acceptance runner gets a unique Next output directory
 // so its dev server cannot race another checkout or a shared local server.
 const damoonLocalE2eDistDir = process.env.DAMOON_NEXT_DIST_DIR;
@@ -39,7 +43,7 @@ const nextConfig: NextConfig = {
   // build. Next config `env` values are bundled, so no runtime secrets belong here.
   env: {
     NEXT_PUBLIC_APP_BASE_PATH: appBasePath,
-    APP_BUILD_REVISION: resolveBuildRevision(),
+    APP_BUILD_REVISION: appBuildRevision.slice(0, 12),
   },
   allowedDevOrigins: [
     "192.168.1.6",

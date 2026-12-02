@@ -179,12 +179,14 @@ export function recommendationForOption(recommendations, option) {
   const recommendation = recommendations.find((item) => item?.roomTypeId === roomTypeId
     && Number.isInteger(item.rank) && item.rank > 0);
   if (!recommendation) return null;
-  const reasonCode = Array.isArray(recommendation.reasonCodes)
-    ? recommendation.reasonCodes.find((code) => recommendationReasonCodes.has(code))
-    : null;
+  const reasonCodes = Array.isArray(recommendation.reasonCodes)
+    ? [...new Set(recommendation.reasonCodes.filter((code) => recommendationReasonCodes.has(code)))]
+    : [];
+  const reasons = reasonCodes.map((code) => recommendationLabels[code]);
   return {
     rank: recommendation.rank,
-    reason: reasonCode ? recommendationLabels[reasonCode] : null,
+    reason: reasons[0] || null,
+    reasons,
   };
 }
 

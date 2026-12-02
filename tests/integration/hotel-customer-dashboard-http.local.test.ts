@@ -133,11 +133,16 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     }
     const property = await database.hotelProperty.create({ data: { organizationId: organizationA.id, organizationSlug: organizationA.slug, slug: `${prefix}-property`, name: "Dashboard acceptance hotel", timezone: "Asia/Tehran", operationalMode: "REQUEST_ONLY" } });
     propertyId = property.id;
+    const reservationProperty = await database.hotelProperty.create({ data: { organizationId: organizationA.id, organizationSlug: organizationA.slug, slug: `${prefix}-reservation`, name: "Dashboard reservation acceptance hotel", timezone: "Asia/Tehran", operationalMode: "RESERVATION" } });
+    const resumeRoom = await database.hotelRoomType.create({ data: { organizationId: organizationA.id, propertyId: reservationProperty.id, slug: `${prefix}-resume-room`, name: "Resume room", maxAdults: 2, maxChildren: 1, maxOccupancy: 3, beds: [{ kind: "queen", count: 1 }], totalAllotment: 2 } });
+    const resumePolicy = await database.hotelCancellationPolicy.create({ data: { organizationId: organizationA.id, propertyId: reservationProperty.id, key: `${prefix}-resume-policy`, name: "Resume flexible", freeCancellationCutoffHours: 24, fullCancellationRetention: 0, version: 1 } });
+    await database.hotelRatePlan.create({ data: { organizationId: organizationA.id, propertyId: reservationProperty.id, roomTypeId: resumeRoom.id, code: `${suffix}-RESUME`, name: "Resume flexible", baseNightlyRate: BigInt(125000), cancellationPolicyId: resumePolicy.id } });
     const room = await database.hotelRoomType.create({ data: { organizationId: organizationA.id, propertyId, slug: `${prefix}-room`, name: "Request room", maxAdults: 2, maxChildren: 1, maxOccupancy: 3, beds: [{ kind: "queen", count: 1 }], totalAllotment: 2 } });
     const policy = await database.hotelCancellationPolicy.create({ data: { organizationId: organizationA.id, propertyId, key: `${prefix}-policy`, name: "Fixture flexible", freeCancellationCutoffHours: 24, fullCancellationRetention: 0, version: 1 } });
     const ratePlan = await database.hotelRatePlan.create({ data: { organizationId: organizationA.id, propertyId, roomTypeId: room.id, code: `${suffix}-FLEX`, name: "Fixture flexible", baseNightlyRate: BigInt(125000), cancellationPolicyId: policy.id } });
     const today = await localBusinessDate(property.timezone);
     await database.hotelInventory.createMany({ data: [shiftDate(today, 10), shiftDate(today, 11)].map(date => ({ organizationId: organizationA!.id, propertyId, roomTypeId: room.id, date: new Date(`${date}T00:00:00.000Z`), allotment: 2 })) });
+    await database.hotelInventory.createMany({ data: [shiftDate(today, 10), shiftDate(today, 11)].map(date => ({ organizationId: organizationA!.id, propertyId: reservationProperty.id, roomTypeId: resumeRoom.id, date: new Date(`${date}T00:00:00.000Z`), allotment: 2 })) });
 
     const databaseUrl = dbUrl!.toString();
     server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--webpack", "--hostname", loopback, "--port", String(appPort)], { cwd: process.cwd(), env: isolatedServerEnv(databaseUrl), stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
@@ -177,8 +182,20 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     assert.match(decoded.url, /^OTP:\d{4}$/);
     otp = decoded.url.slice(4);
     const login = await context.newPage();
+    const reservationCommands: Array<{ method: string; path: string }> = [];
+    login.on("request", request => {
+      const url = new URL(request.url());
+      if (request.method() === "POST" && (
+        url.pathname === "/api/hotel/v1/guest-reservations"
+        || url.pathname === "/api/hotel/v1/quotes"
+        || url.pathname === "/api/hotel/v1/holds"
+        || url.pathname === "/api/hotel/v1/reservations"
+        || url.pathname.startsWith("/api/organizations/") && /\/hotels\/[^/]+\/(?:holds|reservations)$/.test(url.pathname)
+      )) reservationCommands.push({ method: request.method(), path: url.pathname });
+    });
     await login.route("**/api/auth/customer/progressive/request", async route => route.fulfill({ status: 202, json: { accepted: true, challengeId: issued.challengeId } }));
-    const resumePath = "/fa/hotel-reservations/guest";
+    const resumeDates = { checkIn: shiftDate(today, 10), checkOut: shiftDate(today, 12) };
+    const resumePath = `/fa/hotel-reservations/start?${new URLSearchParams({ property: reservationProperty.slug, ...resumeDates, adults: "2", guests: "2", children: "0" }).toString()}`;
     const loginResponse = await login.goto(`${originA}/fa/login/phone?organization=${encodeURIComponent(organizationA.slug)}&callbackUrl=${encodeURIComponent(resumePath)}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
     assert.equal(loginResponse?.status(), 200, `phone login page response; ${serverLogs.slice(-2500)}`);
     try { await login.getByTestId("progressive-enroll").waitFor({ timeout: 20_000 }); }
@@ -195,8 +212,15 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     const callback = login.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/callback/customer-phone" && response.request().method() === "POST");
     await login.getByTestId("progressive-verify").click();
     assert.ok((await callback).ok());
-    await login.waitForURL(url => url.origin === originA && url.pathname === resumePath, { timeout: 30_000 });
-    assert.equal(new URL(login.url()).search, "", "login resume carries no booking data in the URL");
+    await login.waitForURL(url => url.origin === originA && url.pathname === "/fa/hotel-reservations/start", { timeout: 30_000 });
+    const resumedUrl = new URL(login.url());
+    assert.equal(resumedUrl.searchParams.get("property"), reservationProperty.slug);
+    assert.deepEqual(Object.fromEntries(resumedUrl.searchParams), { property: reservationProperty.slug, ...resumeDates, adults: "2", guests: "2", children: "0" });
+    await login.locator('input[type="date"]').nth(0).waitFor({ state: "visible" });
+    assert.equal(await login.locator('input[type="date"]').nth(0).inputValue(), resumeDates.checkIn);
+    assert.equal(await login.locator('input[type="date"]').nth(1).inputValue(), resumeDates.checkOut);
+    await login.getByRole("heading", { name: "رزروهای هتل" }).waitFor({ state: "visible" });
+    assert.deepEqual(reservationCommands, [], "login return requires a fresh quote/hold/reserve action and makes no reservation command automatically");
     const sessionResponse = await login.goto(`${originA}/api/auth/session`);
     assert.equal(sessionResponse?.status(), 200);
     const session = await sessionResponse!.json() as { user?: { id?: string; organizationId?: string; role?: string } };
@@ -220,7 +244,11 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     assert.equal(dashboardJson.status, 200);
     assert.match(dashboardJson.cache ?? "", /private.*no-store|no-store.*private/);
     assert.deepEqual(dashboardJson.body.stays, [], "no history customer starts with an empty state");
-    assert.equal(dashboardJson.body.requestProperties.length, 1);
+    assert.deepEqual(
+      dashboardJson.body.requestProperties.map((item: { slug: string }) => item.slug).sort(),
+      [property.slug, reservationProperty.slug].sort(),
+      "request-only and reservation properties both remain available to the customer dashboard",
+    );
 
     // Tenant-bound customer context is not transferable by changing the host.
     const sessionCookies = await context.cookies(originA);

@@ -327,6 +327,7 @@ after(async () => {
       await db.hotelRoomTypeAmenity.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelAmenity.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelRoomType.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelAccommodationCategory.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelProperty.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.organizationMember.deleteMany({ where: { organizationId: { in: ownedOrgIds }, userId: { in: [userId, managerUserId, staffUserId] } } });
       await db.organizationDomain.deleteMany({ where: { organizationId: { in: ownedDomainOrgIds } } });
@@ -348,6 +349,7 @@ after(async () => {
       assert.equal(await db.hotelRoomTypeAmenity.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelAmenity.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelRoomType.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelAccommodationCategory.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelProperty.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       if (userId) assert.equal(await db.user.count({ where: { id: userId } }), 0);
       if (platformUserId) assert.equal(await db.user.count({ where: { id: platformUserId } }), 0);

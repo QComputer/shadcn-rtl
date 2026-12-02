@@ -48,16 +48,19 @@ test("recommendation labels are limited to the matching visible room type and lo
   const option = { roomType: { id: "published-room", slug: "double" } };
   const recommendations = [
     { roomTypeId: "unpublished-room", rank: 1, reasonCodes: ["ONLY_AVAILABLE_OPTION"] },
-    { roomTypeId: "published-room", rank: 2, reasonCodes: ["SMALLEST_SUFFICIENT_CAPACITY"] },
+    { roomTypeId: "published-room", rank: 2, reasonCodes: ["SMALLEST_SUFFICIENT_CAPACITY", "FLEXIBLE_CANCELLATION", "INVENTED_REASON", "SMALLEST_SUFFICIENT_CAPACITY"] },
   ];
   const result = recommendationForOption(recommendations, option);
   assert.equal(result.rank, 2);
   assert.equal(result.reason.fa, "ظرفیت متناسب با تعداد مهمانان");
   assert.equal(result.reason.en, "Capacity fits your guest count");
   assert.equal(result.reason.ar, "سعة تناسب عدد الضيوف");
+  assert.deepEqual(result.reasons.map(reason => reason.en), ["Capacity fits your guest count", "Flexible cancellation terms"], "all known reasons are exposed once and unknown codes are ignored");
+  assert.deepEqual(result.reasons.map(reason => reason.fa), ["ظرفیت متناسب با تعداد مهمانان", "شرایط لغو انعطاف‌پذیر"]);
+  assert.deepEqual(result.reasons.map(reason => reason.ar), ["سعة تناسب عدد الضيوف", "شروط إلغاء مرنة"]);
   assert.equal(recommendationForOption(recommendations, { roomType: { id: "missing" } }), null);
   assert.equal(recommendationForOption([{ roomTypeId: "published-room", rank: 0, reasonCodes: ["ONLY_AVAILABLE_OPTION"] }], option), null);
-  assert.equal(recommendationForOption([{ roomTypeId: "published-room", rank: 1, reasonCodes: ["INVENTED_REASON"] }], option).reason, null);
+  assert.deepEqual(recommendationForOption([{ roomTypeId: "published-room", rank: 1, reasonCodes: ["INVENTED_REASON"] }], option).reasons, []);
 });
 
 test("availability comparison facts use only returned capacity, amenities, meal plan, and average price", () => {

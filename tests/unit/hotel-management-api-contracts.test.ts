@@ -63,13 +63,13 @@ test("operational bed changes validate each row and retain supplied metadata", (
 });
 
 test("accommodation management failures return stable safe codes and private responses", async () => {
-  const validation = managementError(new HotelManagementValidationError("private internal detail"));
+  const validation = managementError(new HotelManagementValidationError("private internal detail"), true);
   assert.equal(validation.status, 422);
   assert.equal(validation.headers.get("cache-control"), "private, no-store, max-age=0");
   assert.equal(validation.headers.get("vary"), "cookie");
   assert.deepEqual(await validation.json(), { error: "Invalid hotel management input", code: "HOTEL_MANAGEMENT_VALIDATION_FAILED" });
 
-  const migration = managementError(new ApiError(503, "Accommodation management is unavailable", undefined, "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED"));
+  const migration = managementError(new ApiError(503, "Accommodation management is unavailable", undefined, "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED"), true);
   assert.equal(migration.status, 503);
   assert.equal(migration.headers.get("cache-control"), "private, no-store, max-age=0");
   assert.deepEqual(await migration.json(), { error: "Accommodation management is unavailable", code: "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED" });

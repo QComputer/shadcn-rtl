@@ -12,12 +12,12 @@ export async function GET(request: NextRequest, { params }: Context) {
   return accommodationManagementAction(request, organizationId, (principal) => {
     const query = querySchema.parse(Object.fromEntries(request.nextUrl.searchParams.entries()));
     return new HotelManagementService().listAccommodationCategories(principal, { organizationId }, propertyId, query.includeArchived === "true");
-  });
+  }, 200, { categoryErrors: true });
 }
 
 export async function POST(request: NextRequest, { params }: Context) {
   const { id: organizationId, propertyId } = await params;
   return accommodationManagementRequest(request, organizationId, createHotelAccommodationCategorySchema, async (principal, body) => ({
     item: await new HotelManagementService().createAccommodationCategory(principal, { organizationId }, propertyId, body),
-  }), 201);
+  }), 201, { categoryErrors: true });
 }

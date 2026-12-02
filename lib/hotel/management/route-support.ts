@@ -5,7 +5,7 @@ import { managementError, managementPrincipal, parseJsonObject } from "@/lib/hot
 /** Hotel money is stored as bigint; keep exact decimal strings at the HTTP boundary. */
 function managementResponse(value: unknown, status: number) {
   return new NextResponse(JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item), {
-    status, headers: { "content-type": "application/json" },
+    status, headers: { "content-type": "application/json", "cache-control": "private, no-store, max-age=0", vary: "cookie" },
   });
 }
 

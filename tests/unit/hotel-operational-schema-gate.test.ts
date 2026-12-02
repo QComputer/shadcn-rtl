@@ -78,3 +78,27 @@ test("manual reception entry rejects customer actors before querying tenant data
     if (previous === undefined) delete process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED; else process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED = previous;
   }
 });
+
+test("STAFF reservation commands are limited to ordinary reception actions before any database access", async () => {
+  const staff = { userId: "staff-1", role: "STAFF", organizationId: "org-1" } as const;
+  const service = new HotelOperationalReservationService({} as PrismaClient);
+  const forbidden = [
+    { action: "cancel", reservationId: "reservation-1" },
+    { action: "confirm-reservation", reservationId: "reservation-1" },
+    { action: "move-room", reservationId: "reservation-1", roomId: "room-2", expectedRoomId: "room-1" },
+    { action: "preview-amend-stay", reservationId: "reservation-1", checkIn: "2026-12-03", checkOut: "2026-12-05" },
+    { action: "mark-no-show", reservationId: "reservation-1" },
+    { action: "check-out", reservationId: "reservation-1", earlyDeparture: { checkOut: "2026-12-04", expectedVersion: 1, expectedTotal: "100" } },
+  ] as const;
+  for (const command of forbidden) {
+    await assert.rejects(() => service.execute(staff, "org-1", "property-1", command, "staff-action-key"), (error: unknown) => {
+      assert.equal((error as { status?: number }).status, 403);
+      assert.match((error as Error).message, /manager authorization required/i);
+      return true;
+    });
+  }
+  await assert.rejects(() => service.createManual(staff, "org-1", "property-1", {}, "staff-manual-key"), (error: unknown) => (error as { status?: number }).status === 403);
+  await assert.rejects(() => service.createGroup(staff, "org-1", "property-1", {}, "staff-group-key"), (error: unknown) => (error as { status?: number }).status === 403);
+  await assert.rejects(() => service.listGroups(staff, "org-1", "property-1", null), (error: unknown) => (error as { status?: number }).status === 403);
+  await assert.rejects(() => service.get(staff, "org-1", "property-1"), (error: unknown) => (error as { status?: number }).status === 403);
+});

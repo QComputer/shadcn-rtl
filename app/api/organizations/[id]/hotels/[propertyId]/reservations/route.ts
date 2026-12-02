@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { jsonError, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
+import { ApiError, jsonError, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
 import { HotelOperationalReservationService } from "@/lib/hotel/services/hotel-operational-reservation.service";
 import { readBoundedJson } from "@/lib/security/bounded-json";
 
@@ -12,7 +12,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const { id, propertyId } = await params;
     const receptionCenter = new URL(request.url).searchParams.get("view") === "center";
-    return NextResponse.json(await new HotelOperationalReservationService().get(await actor(request), id, propertyId, receptionCenter), { headers: { "Cache-Control": "private, no-store" } });
+    const principal = await actor(request);
+    if (principal.role === "STAFF" && !receptionCenter) throw new ApiError(403, "Reception view required");
+    return NextResponse.json(await new HotelOperationalReservationService().get(principal, id, propertyId, receptionCenter), { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return jsonError(error); }
 }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string; propertyId: string }> }) {

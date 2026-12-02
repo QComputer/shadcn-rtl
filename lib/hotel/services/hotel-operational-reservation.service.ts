@@ -60,6 +60,19 @@ const ACTIONS = "HOTEL_OPERATIONAL_ACTION";
 const QUOTES = "HOTEL_OPERATIONAL_QUOTE";
 const MANUAL_RESERVATIONS = "HOTEL_MANUAL_RESERVATION";
 const fail = (message: string, status = 409): never => { throw new ApiError(status, message); };
+const HOTEL_MANAGEMENT_ROLES = new Set(["ADMIN", "MANAGER", "SUPER_ADMIN"]);
+const HOTEL_STAFF_RECEPTION_ACTIONS = new Set(["assign-room", "check-in", "check-out"]);
+function receptionActions(role: HotelBookingActor["role"], enabled: boolean, manualEnabled = enabled) {
+  const manager = HOTEL_MANAGEMENT_ROLES.has(role);
+  const receptionist = manager || role === "STAFF";
+  return {
+    assignRoom: receptionist && enabled,
+    checkIn: receptionist && enabled,
+    checkOut: receptionist && enabled,
+    moveRoom: manager && manualEnabled,
+    manageReservations: manager && enabled,
+  };
+}
 const json = (value: unknown) => JSON.parse(JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item)) as Prisma.InputJsonValue;
 const dateOnly = (value: Date) => value.toISOString().slice(0, 10);
 type Tx = Prisma.TransactionClient;
@@ -155,6 +168,7 @@ export class HotelOperationalReservationService {
     return projectReceptionHistory(rows, new Set(reservationIds));
   }
   async get(actor: HotelBookingActor, organizationId: string, propertyId: string, receptionCenter = false) {
+    if (actor.role === "STAFF" && !receptionCenter) fail("Reception view required", 403);
     // The demo reception view reads only the isolated demo property. It deliberately
     // bypasses operational booking gates and mutations, but keeps the normal
     // authenticated tenant/property authorization boundary.
@@ -162,27 +176,37 @@ export class HotelOperationalReservationService {
       const demoProperty = await authorizeHotelBookingActor(this.db, actor, organizationId, propertyId);
       const demoOrganization = await this.db.organization.findFirst({ where: { id: organizationId, vertical: "HOTEL", isActive: true, deletedAt: null }, select: { slug: true } });
       if (demoProperty.slug === "damoon-demo" && isDamoonDemoOrganizationSlug(demoOrganization?.slug)) {
+        const staffView = actor.role === "STAFF";
         const [reservations, roomTypes, ratePlans, rooms, manualRows, maintenanceReady] = await Promise.all([
-          this.db.hotelReservation.findMany({ where: { organizationId, propertyId }, include: { nights: { select: { date: true, roomId: true } }, guests: { select: { fullName: true, isPrimary: true, isChild: true, age: true } } }, orderBy: { createdAt: "desc" }, take: 100 }),
+          staffView ? Promise.resolve([]) : this.db.hotelReservation.findMany({ where: { organizationId, propertyId }, include: { nights: { select: { date: true, roomId: true } }, guests: { select: { fullName: true, isPrimary: true, isChild: true, age: true } } }, orderBy: { createdAt: "desc" }, take: 100 }),
           this.db.hotelRoomType.findMany({ where: { organizationId, propertyId, isActive: true, deletedAt: null }, select: { id: true, name: true } }),
-          this.db.hotelRatePlan.findMany({ where: { organizationId, propertyId, isActive: true }, select: { id: true, name: true, roomTypeId: true } }),
+          staffView ? Promise.resolve([]) : this.db.hotelRatePlan.findMany({ where: { organizationId, propertyId, isActive: true }, select: { id: true, name: true, roomTypeId: true } }),
           this.db.hotelRoom.findMany({ where: { organizationId, propertyId, isActive: true, deletedAt: null, isOutOfService: false }, select: { id: true, code: true, roomTypeId: true } }),
-          this.db.hotelInventoryIdempotency.findMany({ where: { organizationId, operationScope: MANUAL_RESERVATIONS, AND: [{ resultJson: { path: ["propertyId"], equals: propertyId } }] }, orderBy: { createdAt: "desc" }, take: 200, select: { resultJson: true } }),
+          staffView ? Promise.resolve([]) : this.db.hotelInventoryIdempotency.findMany({ where: { organizationId, operationScope: MANUAL_RESERVATIONS, AND: [{ resultJson: { path: ["propertyId"], equals: propertyId } }] }, orderBy: { createdAt: "desc" }, take: 200, select: { resultJson: true } }),
           this.db.hotelRoomMaintenanceBlock.count({ where: { organizationId, propertyId } }).then(() => true).catch(error => { if (isMissingHotelMaintenanceTableError(error)) return false; throw error; }),
         ]);
         const manualSources = new Map(manualRows.flatMap(row => { const value = row.resultJson as Record<string, unknown> | null; return value && typeof value === "object" && typeof value.reservationId === "string" ? [[value.reservationId, typeof value.source === "string" ? value.source : null] as const] : []; }));
-        return json({ mode: "MANUAL", view: "reception", receptionSchedule: { timezone: demoProperty.timezone, checkInTime: demoProperty.checkInTime, checkOutTime: demoProperty.checkOutTime }, demoBooking: true, maintenanceAvailable: maintenanceReady, manualRoomManagementEnabled: maintenanceReady, roomTypes, ratePlans, rooms, receptionHistory: receptionCenter ? await this.receptionHistory(organizationId, propertyId, reservations.map(row => row.id)) : [], history: [], confirmationPolicy: { manualConfirmationPolicy: "DISABLED", allowedOfflinePaymentMethods: [], minimumVerifiedDepositAmount: null, pendingPaymentMinutes: 0 }, reservations: reservations.map(row => ({ id: row.id, reference: row.reference, guestName: row.guests.find(guest => guest.isPrimary)?.fullName ?? "Demo Guest", ...(receptionCenter ? { guests: row.guests } : {}), status: row.status, paymentMethod: manualSources.has(row.id) ? row.paymentMethod : null, roomTypeId: row.roomTypeId, checkIn: dateOnly(row.checkIn), checkOut: dateOnly(row.checkOut), totalAmount: row.totalAmount, currency: row.currency, paidAmount: row.paidAmount, refundedAmount: row.refundedAmount, outstandingAmount: row.totalAmount, createdAt: row.createdAt, confirmedAt: row.confirmedAt, checkedInAt: row.checkedInAt, checkedOutAt: row.checkedOutAt, cancelledAt: row.cancelledAt, nights: row.nights, source: manualSources.get(row.id) ?? "DEMO_BOOKING", simulatedPaymentStatus: manualSources.has(row.id) ? null : ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT"].includes(row.status) ? "SIMULATED_SUCCESS" : row.status === "PENDING_PAYMENT" ? "PENDING_SIMULATION" : null })) });
+        return json({ mode: "MANUAL", view: "reception", receptionSchedule: { timezone: demoProperty.timezone, checkInTime: demoProperty.checkInTime, checkOutTime: demoProperty.checkOutTime }, demoBooking: true, maintenanceAvailable: maintenanceReady, manualRoomManagementEnabled: maintenanceReady, receptionActions: receptionActions(actor.role, maintenanceReady), roomTypes, ratePlans: staffView ? [] : ratePlans, rooms, receptionHistory: receptionCenter && !staffView ? await this.receptionHistory(organizationId, propertyId, reservations.map(row => row.id)) : [], history: [], ...(staffView ? {} : { confirmationPolicy: { manualConfirmationPolicy: "DISABLED", allowedOfflinePaymentMethods: [], minimumVerifiedDepositAmount: null, pendingPaymentMinutes: 0 } }), reservations: staffView ? [] : reservations.map(row => ({ id: row.id, reference: row.reference, guestName: row.guests.find(guest => guest.isPrimary)?.fullName ?? "Demo Guest", ...(receptionCenter ? { guests: row.guests } : {}), status: row.status, paymentMethod: manualSources.has(row.id) ? row.paymentMethod : null, roomTypeId: row.roomTypeId, checkIn: dateOnly(row.checkIn), checkOut: dateOnly(row.checkOut), totalAmount: row.totalAmount, currency: row.currency, paidAmount: row.paidAmount, refundedAmount: row.refundedAmount, outstandingAmount: row.totalAmount, createdAt: row.createdAt, confirmedAt: row.confirmedAt, checkedInAt: row.checkedInAt, checkedOutAt: row.checkedOutAt, cancelledAt: row.cancelledAt, nights: row.nights, source: manualSources.get(row.id) ?? "DEMO_BOOKING", simulatedPaymentStatus: manualSources.has(row.id) ? null : ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT"].includes(row.status) ? "SIMULATED_SUCCESS" : row.status === "PENDING_PAYMENT" ? "PENDING_SIMULATION" : null })) });
+        return json({ mode: "MANUAL", view: "reception", receptionSchedule: { timezone: demoProperty.timezone, checkInTime: demoProperty.checkInTime, checkOutTime: demoProperty.checkOutTime }, demoBooking: true, maintenanceAvailable: maintenanceReady, manualRoomManagementEnabled: maintenanceReady, receptionActions: receptionActions(actor.role, maintenanceReady), roomTypes, ratePlans: staffView ? [] : ratePlans, rooms, receptionHistory: receptionCenter && !staffView ? await this.receptionHistory(organizationId, propertyId, reservations.map(row => row.id)) : [], history: [], ...(staffView ? {} : { confirmationPolicy: { manualConfirmationPolicy: "DISABLED", allowedOfflinePaymentMethods: [], minimumVerifiedDepositAmount: null, pendingPaymentMinutes: 0 } }), reservations: staffView ? [] : reservations.map(row => ({ id: row.id, reference: row.reference, guestName: row.guests.find(guest => guest.isPrimary)?.fullName ?? "Demo Guest", ...(receptionCenter ? { guests: row.guests } : {}), status: row.status, paymentMethod: manualSources.has(row.id) ? row.paymentMethod : null, roomTypeId: row.roomTypeId, checkIn: dateOnly(row.checkIn), checkOut: dateOnly(row.checkOut), totalAmount: row.totalAmount, currency: row.currency, paidAmount: row.paidAmount, refundedAmount: row.refundedAmount, outstandingAmount: row.totalAmount, createdAt: row.createdAt, confirmedAt: row.confirmedAt, checkedInAt: row.checkedInAt, checkedOutAt: row.checkedOutAt, cancelledAt: row.cancelledAt, nights: row.nights, source: manualSources.get(row.id) ?? "DEMO_BOOKING", simulatedPaymentStatus: manualSources.has(row.id) ? null : ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT"].includes(row.status) ? "SIMULATED_SUCCESS" : row.status === "PENDING_PAYMENT" ? "PENDING_SIMULATION" : null })) });
       }
     }
     if (receptionCenter) {
       if (actor.role === "CUSTOMER") fail("Reception role required", 403);
       const property = await authorizeHotelBookingActor(this.db, actor, organizationId, propertyId);
+      const staffView = actor.role === "STAFF";
+      const reservationFeatureEnabled = process.env.HOTEL_OPERATIONAL_RESERVATIONS_ENABLED === "1" && process.env.HOTEL_GUEST_PORTAL_ENABLED === "1";
+      const operationalProperty = reservationFeatureEnabled
+        ? await this.db.hotelProperty.findFirst({ where: { id: propertyId, organizationId, isActive: true, deletedAt: null }, select: { operationalMode: true } })
+        : null;
+      const operationalEnabled = reservationFeatureEnabled && operationalProperty?.operationalMode === "RESERVATION";
+      const manualEnabled = process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED === "1";
+      const actionEnabled = manualEnabled || operationalEnabled;
       const [reservations, roomTypes, ratePlans, rooms, manualRows] = await Promise.all([
-        this.db.hotelReservation.findMany({ where: { organizationId, propertyId }, include: { nights: { select: { date: true, roomId: true } }, guests: { select: { fullName: true, isPrimary: true, isChild: true, age: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
+        staffView ? Promise.resolve([]) : this.db.hotelReservation.findMany({ where: { organizationId, propertyId }, include: { nights: { select: { date: true, roomId: true } }, guests: { select: { fullName: true, isPrimary: true, isChild: true, age: true } } }, orderBy: { createdAt: "desc" }, take: 200 }),
         this.db.hotelRoomType.findMany({ where: { organizationId, propertyId, isActive: true, deletedAt: null }, select: { id: true, name: true } }),
-        this.db.hotelRatePlan.findMany({ where: { organizationId, propertyId, isActive: true }, select: { id: true, name: true, roomTypeId: true } }),
+        staffView ? Promise.resolve([]) : this.db.hotelRatePlan.findMany({ where: { organizationId, propertyId, isActive: true }, select: { id: true, name: true, roomTypeId: true } }),
         this.db.hotelRoom.findMany({ where: { organizationId, propertyId, isActive: true, deletedAt: null, isOutOfService: false }, select: { id: true, code: true, roomTypeId: true } }),
-        this.db.hotelInventoryIdempotency.findMany({ where: { organizationId, operationScope: MANUAL_RESERVATIONS, AND: [{ resultJson: { path: ["propertyId"], equals: propertyId } }] }, orderBy: { createdAt: "desc" }, take: 200, select: { resultJson: true } }),
+        staffView ? Promise.resolve([]) : this.db.hotelInventoryIdempotency.findMany({ where: { organizationId, operationScope: MANUAL_RESERVATIONS, AND: [{ resultJson: { path: ["propertyId"], equals: propertyId } }] }, orderBy: { createdAt: "desc" }, take: 200, select: { resultJson: true } }),
       ]);
       const manualSources = new Map(manualRows.flatMap((row) => {
         const value = row.resultJson as Record<string, unknown> | null;
@@ -190,8 +214,8 @@ export class HotelOperationalReservationService {
       }));
       return json({
         mode: "MANUAL", view: "reception", receptionSchedule: { timezone: property.timezone, checkInTime: property.checkInTime, checkOutTime: property.checkOutTime }, demoBooking: property.slug === "damoon-demo" && isDamoonDemoOrganizationSlug(property.organizationSlug),
-        manualRoomManagementEnabled: process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED === "1", waitlistEnabled: process.env.HOTEL_RECEPTION_WAITLIST_ENABLED === "1" && property.slug !== "damoon-demo",
-        roomTypes, ratePlans, rooms, receptionHistory: await this.receptionHistory(organizationId, propertyId, reservations.map(row => row.id)),
+        manualRoomManagementEnabled: manualEnabled, waitlistEnabled: !staffView && process.env.HOTEL_RECEPTION_WAITLIST_ENABLED === "1" && property.slug !== "damoon-demo",
+        receptionActions: receptionActions(actor.role, actionEnabled, manualEnabled), roomTypes, ratePlans, rooms, receptionHistory: staffView ? [] : await this.receptionHistory(organizationId, propertyId, reservations.map(row => row.id)),
         reservations: reservations.map((row) => ({
           id: row.id, reference: row.reference, guestName: row.guests.find((guest) => guest.isPrimary)?.fullName ?? "", guests: row.guests, status: row.status,
           paymentMethod: row.paymentMethod, roomTypeId: row.roomTypeId, checkIn: dateOnly(row.checkIn), checkOut: dateOnly(row.checkOut),
@@ -221,6 +245,7 @@ export class HotelOperationalReservationService {
   }
   /** Creates an immediately confirmed, unpaid reception booking behind the manual operations gate. */
   async createManual(actor: HotelBookingActor, organizationId: string, propertyId: string, input: unknown, idempotencyKey: string) {
+    if (actor.role === "STAFF") fail("Manager authorization required", 403);
     const property = await this.authorizeManual(actor, organizationId, propertyId);
     const command = manualReservation.parse(input);
     if (idempotencyKey.trim().length < 8 || idempotencyKey.length > 200) fail("Idempotency-Key required", 400);
@@ -282,6 +307,7 @@ export class HotelOperationalReservationService {
     return result;
   }
   async createGroup(actor: HotelBookingActor, organizationId: string, propertyId: string, input: unknown, idempotencyKey: string) {
+    if (actor.role === "STAFF") fail("Manager authorization required", 403);
     const property = await this.authorizeManual(actor, organizationId, propertyId);
     const command = groupReservation.parse(input);
     if (idempotencyKey.trim().length < 8 || idempotencyKey.length > 200) fail("Idempotency-Key required", 400);
@@ -313,6 +339,7 @@ export class HotelOperationalReservationService {
     }
   }
   async listGroups(actor: HotelBookingActor, organizationId: string, propertyId: string, reference: string | null) {
+    if (actor.role === "STAFF") fail("Manager authorization required", 403);
     await this.authorizeManual(actor, organizationId, propertyId);
     if (reference !== null && !validGroupReference(reference)) fail("Invalid group reference", 400);
     const rows = await this.db.hotelInventoryIdempotency.findMany({ where: { organizationId, operationScope: GROUP_RESERVATIONS, status: "COMPLETED", AND: [{ resultJson: { path: ["propertyId"], equals: propertyId } }, ...(reference ? [{ resultJson: { path: ["groupReference"], equals: reference } }] : [])] }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: GROUP_PAGE_SIZE, select: { resultJson: true } });
@@ -333,6 +360,9 @@ export class HotelOperationalReservationService {
   }
   async execute(actor: HotelBookingActor, organizationId: string, propertyId: string, input: unknown, idempotencyKey: string) {
     const submitted = hotelOperationalCommand.parse(input);
+    if (actor.role === "STAFF" && (!HOTEL_STAFF_RECEPTION_ACTIONS.has(submitted.action) || (submitted.action === "check-out" && submitted.earlyDeparture !== undefined))) {
+      fail("Manager authorization required", 403);
+    }
     const stayChange = ["preview-amend-stay", "amend-stay", "move-room", "mark-no-show"].includes(submitted.action);
     if (stayChange && actor.role === "CUSTOMER") fail("Reception role required", 403);
     const manualAction = actor.role !== "CUSTOMER" && ["cancel", "assign-room", "check-in", "check-out", "preview-amend-stay", "amend-stay", "move-room", "mark-no-show"].includes(submitted.action);

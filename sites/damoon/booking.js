@@ -33,6 +33,7 @@ const STORAGE_KEY = "damoon-stay-selection-v2";
 const LEGACY_STORAGE_KEY = "damoon-stay-selection-v1";
 const COORDINATION_STORAGE_KEY = "damoon-coordination-request-v1";
 const AVAILABILITY_RETURN_STATE = "damoonAvailabilityReturnV1";
+const AVAILABILITY_RETURN_TAB_KEY = "damoon-availability-return-tab-v1";
 const DAMOON_PROPERTY_SLUG = "damoon-hotel";
 const DAMOON_DEMO_PROPERTY_SLUG = "damoon-demo";
 const FA_WEEKDAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
@@ -187,10 +188,9 @@ function readAvailabilityReturnState({ enabled, property, returnPath, historySta
     delete nextState[AVAILABILITY_RETURN_STATE];
     window.history.replaceState(nextState, "");
   } catch { return null; }
-  const now = Date.now();
   if (!enabled || navigationType !== "back_forward" || marker.property !== property || marker.returnPath !== returnPath
     || !/^\/(?:fa\/|en\/|ar\/)?rooms\/[a-z0-9-]+\/?$/.test(marker.detailPath || "")
-    || !Number.isSafeInteger(marker.createdAt) || marker.createdAt > now || now - marker.createdAt > 5 * 60 * 1000) return null;
+    || !Number.isSafeInteger(marker.createdAt)) return null;
   const rawPreferences = marker.preferences && typeof marker.preferences === "object" ? marker.preferences : {};
   const budget = rawPreferences.maxNightlyRate;
   const amenities = Array.isArray(rawPreferences.amenities)
@@ -307,7 +307,10 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         ...(amenities.length ? { amenities } : {}),
       },
     };
-    try { window.history.replaceState({ ...(window.history.state || {}), [AVAILABILITY_RETURN_STATE]: marker }, ""); } catch {}
+    try {
+      window.history.replaceState({ ...(window.history.state || {}), [AVAILABILITY_RETURN_STATE]: marker }, "");
+      window.sessionStorage.setItem(AVAILABILITY_RETURN_TAB_KEY, target.pathname);
+    } catch {}
   }
 
   const persist = () => {
@@ -573,7 +576,8 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     return parseChildAges(inputs.map((i) => i.value), children);
   }
   function bindFlow() {
-    slot.querySelectorAll("[data-availability-room-details]").forEach(link => link.addEventListener("click", () => {
+    slot.querySelectorAll("[data-availability-room-details]").forEach(link => link.addEventListener("click", event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       rememberAvailabilityReturn(link.href);
     }));
     slot.querySelector("[data-export-recovery]")?.addEventListener("click", () => {

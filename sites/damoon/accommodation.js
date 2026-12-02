@@ -271,8 +271,11 @@ export function wireAccommodation(root) {
   let cameFromAvailability = false;
   try {
     const referrer = new URL(document.referrer);
+    const sameTabDetailPath = window.sessionStorage.getItem("damoon-availability-return-tab-v1");
+    window.sessionStorage.removeItem("damoon-availability-return-tab-v1");
     cameFromAvailability = referrer.origin === window.location.origin
       && /^\/(?:fa\/|en\/|ar\/)?hotel-reservations\/start\/?$/.test(referrer.pathname)
+      && sameTabDetailPath === window.location.pathname
       && window.history.length > 1;
   } catch { /* Direct details visits keep the return action hidden. */ }
   if (returnButton && cameFromAvailability) {

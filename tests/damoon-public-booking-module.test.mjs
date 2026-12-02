@@ -184,3 +184,94 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
     await new Promise(resolveClose => server.close(resolveClose));
   }
 });
+
+test("availability comparison cards localize approved facts across FA/EN/AR in the existing journey", { timeout: 45000 }, async () => {
+  const bundleRoot = resolve("public/damoon-front");
+  const searches = [];
+  const option = {
+    roomType: {
+      id: "published-room",
+      slug: "published-room",
+      name: "Published room",
+      capacity: { maxAdults: 2, maxChildren: 1, maxOccupancy: 3 },
+      amenities: [{ key: "wifi", label: "Wifi" }, { key: "private_bathroom", label: "Private bathroom" }, { key: "parking", label: "Parking" }, { key: "tv", label: "TV" }, { key: "kettle", label: "Kettle" }],
+    },
+    ratePlan: {
+      code: "published-flex",
+      name: "Flexible rate",
+      currency: "TOMAN",
+      mealPlan: "breakfast_included",
+      cancellationPolicy: { key: "FLEX", name: "Flexible", freeCancellationCutoffHours: 24, fullCancellationRetention: 0.1 },
+    },
+    nights: ["2027-01-10", "2027-01-11"],
+    totalRate: "2400000",
+    averageNightlyRate: "1200000",
+    isAvailable: true,
+  };
+  const mime = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".ttf": "font/ttf", ".webp": "image/webp" };
+  const server = createServer(async (request, response) => {
+    if (request.url === "/api/hotel/v1/availability/search" && request.method === "POST") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      searches.push(JSON.parse(body));
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ options: [option], recommendations: [{ roomTypeId: "published-room", rank: 1, reasonCodes: ["WITHIN_BUDGET"] }] }));
+      return;
+    }
+    if (request.method !== "GET") { response.writeHead(405).end(); return; }
+    const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    const relative = pathname === "/" ? "index.html" : pathname.startsWith("/damoon-front/") ? pathname.slice("/damoon-front/".length) : "";
+    const file = resolve(bundleRoot, relative || "index.html");
+    if (!file.startsWith(bundleRoot + sep)) { response.writeHead(404).end(); return; }
+    try {
+      let content = await readFile(file);
+      if (pathname === "/damoon-front/booking-activation.js") {
+        const source = content.toString("utf8");
+        const patched = source.replace('hosts: ["damoon-hotel.ir", "www.damoon-hotel.ir"]', 'hosts: ["127.0.0.1"]');
+        assert.notEqual(patched, source, "test-only demo host override is applied to this local server response");
+        content = Buffer.from(patched);
+      }
+      response.writeHead(200, { "content-type": mime[extname(file)] || "application/octet-stream" });
+      response.end(content);
+    } catch { response.writeHead(404).end(); }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const [locale, labels] of Object.entries({
+      fa: ["ظرفیت", "صبحانه شامل است", "وای‌فای", "میانگین هر شب", "در محدودهٔ بودجهٔ شما"],
+      en: ["Capacity", "Breakfast included", "Wi-Fi", "Average per night", "Within your budget"],
+      ar: ["السعة", "الإفطار مشمول", "واي فاي", "المتوسط لكل ليلة", "ضمن ميزانيتكم"],
+    })) {
+      await page.goto(`${base}/${locale}/hotel-reservations/start?mode=DEMO_BOOKING&checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=0`, { waitUntil: "domcontentloaded" });
+      await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+        page.locator(".booking-form .booking-submit[type=submit]").click(),
+      ]);
+      const card = page.locator(".booking-option").first();
+      await card.waitFor({ state: "visible" });
+      const cardText = await card.innerText();
+      for (const label of labels) assert.ok(cardText.includes(label), `${locale} comparison contains ${label}`);
+      assert.match(cardText, /Published room/);
+      assert.match(cardText, /2,400,000|۲٬۴۰۰٬۰۰۰|٢٬٤٠٠٬٠٠٠/);
+      assert.match(cardText, /1,200,000|۱٬۲۰۰٬۰۰۰|١٬٢٠٠٬٠٠٠/);
+      assert.ok(await card.locator(".booking-option__amenity-more").count(), "long amenity lists are bounded with a remainder count");
+      assert.equal(await card.evaluate(node => node.classList.contains("booking-option--recommended")), true, "recommendation remains a card-level advisory class");
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const desktopCard = page.locator(".booking-option").first();
+    await desktopCard.waitFor({ state: "visible" });
+    const desktopLayout = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+    assert.ok(desktopLayout.document <= desktopLayout.viewport, "desktop comparison cards do not create horizontal overflow");
+    assert.ok((await desktopCard.boundingBox())?.width > 0, "desktop comparison card stays visible");
+    assert.equal(searches.length, 3);
+    assert.ok(searches.every(search => search.property === "damoon-demo"));
+  } finally {
+    await browser?.close();
+    await new Promise(resolveClose => server.close(resolveClose));
+  }
+});

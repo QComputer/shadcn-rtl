@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availableOptions, buildGuestRequestPayload, buildHoldPayload, createIdempotencyKey, formatMoney, holdAttemptFingerprint, parseChildAges, policySummary, recommendationForOption, requestAttemptFingerprint, validateContact } from "../sites/damoon/booking-flow.js";
+import { availableOptions, buildGuestRequestPayload, buildHoldPayload, createIdempotencyKey, formatMoney, holdAttemptFingerprint, optionComparisonFacts, parseChildAges, policySummary, recommendationForOption, requestAttemptFingerprint, validateContact } from "../sites/damoon/booking-flow.js";
 
 test("parseChildAges requires explicit valid ages and never invents defaults", () => {
   assert.deepEqual(parseChildAges([], 0), { ok: true, ages: [] });
@@ -48,6 +48,38 @@ test("recommendation labels are limited to the matching visible room type and lo
   assert.equal(recommendationForOption(recommendations, { roomType: { id: "missing" } }), null);
   assert.equal(recommendationForOption([{ roomTypeId: "published-room", rank: 0, reasonCodes: ["ONLY_AVAILABLE_OPTION"] }], option), null);
   assert.equal(recommendationForOption([{ roomTypeId: "published-room", rank: 1, reasonCodes: ["INVENTED_REASON"] }], option).reason, null);
+});
+
+test("availability comparison facts use only returned capacity, amenities, meal plan, and average price", () => {
+  const option = {
+    roomType: {
+      capacity: { maxAdults: 2, maxChildren: 1, maxOccupancy: 3 },
+      amenities: [{ key: "wifi", label: "Wifi" }, { key: "private_bathroom", label: "Private bathroom" }, { key: "unknown_key", label: "Approved custom amenity" }],
+    },
+    ratePlan: { mealPlan: "breakfast_included", currency: "TOMAN" },
+    averageNightlyRate: "1200000",
+  };
+  assert.deepEqual(optionComparisonFacts(option, "fa"), {
+    capacity: { maxOccupancy: 3, maxAdults: 2, maxChildren: 1 },
+    amenities: ["وای‌فای", "حمام اختصاصی", "Approved custom amenity"],
+    mealPlan: "صبحانه شامل است",
+    averageNightlyRate: "۱٬۲۰۰٬۰۰۰ تومان",
+  });
+  assert.deepEqual(optionComparisonFacts(option, "en"), {
+    capacity: { maxOccupancy: 3, maxAdults: 2, maxChildren: 1 },
+    amenities: ["Wi-Fi", "Private bathroom", "Approved custom amenity"],
+    mealPlan: "Breakfast included",
+    averageNightlyRate: "1,200,000 Toman",
+  });
+  assert.deepEqual(optionComparisonFacts(option, "ar"), {
+    capacity: { maxOccupancy: 3, maxAdults: 2, maxChildren: 1 },
+    amenities: ["واي فاي", "حمام خاص", "Approved custom amenity"],
+    mealPlan: "الإفطار مشمول",
+    averageNightlyRate: "1,200,000 تومان",
+  });
+  assert.deepEqual(optionComparisonFacts({ roomType: { capacity: {}, amenities: [] }, ratePlan: {}, averageNightlyRate: "unknown" }, "en"), {
+    capacity: { maxOccupancy: null, maxAdults: null, maxChildren: null }, amenities: [], mealPlan: null, averageNightlyRate: null,
+  });
 });
 
 test("buildHoldPayload uses real option, preserves child ages in occupancy, does not invent child names, and includes reviewed quote/policy fields", () => {

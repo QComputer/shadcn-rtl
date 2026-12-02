@@ -90,6 +90,73 @@ const recommendationLabels = {
   FALLBACK_LOWEST_PRICE: { fa: "کمترین مبلغ در گزینه‌های موجود", en: "Lowest price among available options", ar: "أقل سعر بين الخيارات المتاحة" },
 };
 
+const amenityLabels = {
+  wifi: { fa: "وای‌فای", en: "Wi-Fi", ar: "واي فاي" },
+  breakfast_included: { fa: "صبحانه", en: "Breakfast included", ar: "الإفطار مشمول" },
+  breakfast_optional: { fa: "صبحانه با انتخاب مهمان", en: "Breakfast available", ar: "الإفطار متاح" },
+  air_conditioning: { fa: "تهویهٔ مطبوع", en: "Air conditioning", ar: "تكييف الهواء" },
+  heating: { fa: "گرمایش", en: "Heating", ar: "تدفئة" },
+  private_bathroom: { fa: "حمام اختصاصی", en: "Private bathroom", ar: "حمام خاص" },
+  bathtub: { fa: "وان", en: "Bathtub", ar: "حوض استحمام" },
+  shower: { fa: "دوش", en: "Shower", ar: "دش" },
+  kettle: { fa: "کتری", en: "Kettle", ar: "غلاية" },
+  minibar: { fa: "مینی‌بار", en: "Minibar", ar: "ميني بار" },
+  safe_box: { fa: "گاوصندوق", en: "Safe", ar: "خزنة" },
+  airport_shuttle: { fa: "ترانسفر فرودگاه", en: "Airport shuttle", ar: "نقل من المطار" },
+  parking: { fa: "پارکینگ", en: "Parking", ar: "موقف سيارات" },
+  pool: { fa: "استخر", en: "Pool", ar: "مسبح" },
+  gym: { fa: "باشگاه ورزشی", en: "Gym", ar: "صالة رياضية" },
+  spa: { fa: "اسپا", en: "Spa", ar: "سبا" },
+  restaurant: { fa: "رستوران", en: "Restaurant", ar: "مطعم" },
+  bar: { fa: "بار", en: "Bar", ar: "بار" },
+  room_service: { fa: "خدمات اتاق", en: "Room service", ar: "خدمة الغرف" },
+  laundry: { fa: "خشکشویی", en: "Laundry", ar: "غسيل الملابس" },
+  iron: { fa: "اتو", en: "Iron", ar: "مكواة" },
+  tv: { fa: "تلویزیون", en: "TV", ar: "تلفاز" },
+  work_desk: { fa: "میز کار", en: "Work desk", ar: "مكتب عمل" },
+  elevator: { fa: "آسانسور", en: "Elevator", ar: "مصعد" },
+  wheelchair_accessible: { fa: "دسترسی‌پذیر با ویلچر", en: "Wheelchair accessible", ar: "ملائم للكراسي المتحركة" },
+  connecting_rooms: { fa: "اتاق‌های متصل", en: "Connecting rooms", ar: "غرف متصلة" },
+  family_room: { fa: "مناسب خانواده", en: "Family room", ar: "غرفة عائلية" },
+  sea_view: { fa: "نمای دریا", en: "Sea view", ar: "إطلالة بحرية" },
+  city_view: { fa: "نمای شهر", en: "City view", ar: "إطلالة على المدينة" },
+  garden_view: { fa: "نمای باغ", en: "Garden view", ar: "إطلالة على الحديقة" },
+};
+
+const mealPlanLabels = {
+  none: { fa: "بدون وعدهٔ غذایی", en: "No meals included", ar: "لا تشمل وجبات" },
+  breakfast_included: { fa: "صبحانه شامل است", en: "Breakfast included", ar: "الإفطار مشمول" },
+  half_board: { fa: "نیم‌پانسیون", en: "Half board", ar: "إقامة نصف شاملة" },
+  full_board: { fa: "فول‌برد", en: "Full board", ar: "إقامة كاملة" },
+};
+
+/** Localized comparison facts from the approved availability projection only. */
+export function optionComparisonFacts(option, locale = "fa") {
+  const capacity = option?.roomType?.capacity;
+  const positiveCapacity = (value) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
+  const amenities = Array.isArray(option?.roomType?.amenities)
+    ? [...new Set(option.roomType.amenities.map((feature) => {
+      const key = typeof feature?.key === "string" ? amenityLabels[feature.key] : null;
+      const localized = key?.[locale] || key?.en;
+      return localized || (typeof feature?.label === "string" ? feature.label.trim() : "");
+    }).filter(Boolean))]
+    : [];
+  const mealPlanKey = typeof option?.ratePlan?.mealPlan === "string" ? mealPlanLabels[option.ratePlan.mealPlan] : null;
+  const averageNightlyRate = option?.averageNightlyRate;
+  return {
+    capacity: {
+      maxOccupancy: positiveCapacity(capacity?.maxOccupancy),
+      maxAdults: positiveCapacity(capacity?.maxAdults),
+      maxChildren: positiveCapacity(capacity?.maxChildren),
+    },
+    amenities,
+    mealPlan: mealPlanKey?.[locale] || mealPlanKey?.en || null,
+    averageNightlyRate: averageNightlyRate !== null && averageNightlyRate !== undefined && Number.isFinite(Number(averageNightlyRate))
+      ? formatMoney(averageNightlyRate, option?.ratePlan?.currency, locale)
+      : null,
+  };
+}
+
 /** Return an advisory label only when the API recommendation belongs to this visible room type. */
 export function recommendationForOption(recommendations, option) {
   const roomTypeId = option?.roomType?.id;

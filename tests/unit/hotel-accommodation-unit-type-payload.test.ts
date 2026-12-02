@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { buildUnitTypeUpdatePayload, type UnitTypeEditBaseline, type UnitTypeEditValues } from "../../components/hotel-operations/hotel-accommodation-unit-type-payload";
 
 const baseline: UnitTypeEditBaseline = {
-  category: "ROOM",
+  categoryId: "category-room-id",
   name: "Standard",
   description: "",
   localizedContent: { fa: "اتاق", en: "Room", ar: "غرفة" },
@@ -16,7 +16,7 @@ const baseline: UnitTypeEditBaseline = {
 };
 
 const unchanged: UnitTypeEditValues = {
-  category: "ROOM",
+  categoryId: "category-room-id",
   name: "Standard",
   description: "",
   localizedContent: { fa: "اتاق", en: "Room", ar: "غرفة" },
@@ -40,14 +40,21 @@ test("editable name and description do not resend protected category or capacity
   });
 });
 
-test("nullable category and area resets are sent only when their values actually change", () => {
-  assert.deepEqual(buildUnitTypeUpdatePayload(9, baseline, { ...unchanged, category: "", sizeSqm: "" }), {
+test("managed category assignment and area resets are sent only when values actually change", () => {
+  assert.deepEqual(buildUnitTypeUpdatePayload(9, baseline, { ...unchanged, categoryId: null, sizeSqm: "" }), {
     expectedVersion: 9,
-    category: null,
+    categoryId: null,
     sizeSqm: null,
   });
-  assert.deepEqual(buildUnitTypeUpdatePayload(10, { ...baseline, category: null, sizeSqm: null }, { ...unchanged, category: "", sizeSqm: "" }), {
+  assert.deepEqual(buildUnitTypeUpdatePayload(10, { ...baseline, categoryId: null, sizeSqm: null }, { ...unchanged, categoryId: null, sizeSqm: "" }), {
     expectedVersion: 10,
+  });
+});
+
+test("category assignment uses the stable category id and never rewrites a legacy category string", () => {
+  assert.deepEqual(buildUnitTypeUpdatePayload(12, baseline, { ...unchanged, categoryId: "custom-category-id" }), {
+    expectedVersion: 12,
+    categoryId: "custom-category-id",
   });
 });
 

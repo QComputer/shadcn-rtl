@@ -1,5 +1,5 @@
 export type UnitTypeEditValues = {
-  category: string;
+  categoryId: string | null;
   name: string;
   description: string;
   localizedContent: { fa: string; en: string; ar: string };
@@ -12,7 +12,7 @@ export type UnitTypeEditValues = {
 };
 
 export type UnitTypeEditBaseline = {
-  category: string | null;
+  categoryId: string | null;
   name: string;
   description: string | null;
   localizedContent: unknown;
@@ -46,8 +46,7 @@ function canonicalBeds(value: unknown) {
 /** Build a versioned PATCH with only values that differ from the loaded type. */
 export function buildUnitTypeUpdatePayload(expectedVersion: number, baseline: UnitTypeEditBaseline, values: UnitTypeEditValues) {
   const payload: Record<string, unknown> = { expectedVersion };
-  const category = values.category.trim() || null;
-  if (category !== baseline.category) payload.category = category;
+  if (values.categoryId !== baseline.categoryId) payload.categoryId = values.categoryId;
 
   const name = values.name.trim();
   if (name !== baseline.name) payload.name = name;

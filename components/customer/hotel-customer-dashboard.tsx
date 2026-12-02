@@ -68,7 +68,7 @@ const copy = {
     next: "گام بعدی شما", start: "برای برنامه‌ریزی اقامت آماده‌اید؟", currentIntro: "اقامت شما در جریان است.", awaitingIntro: "زمان ورود برنامه‌ریزی‌شده رسیده است؛ برای هماهنگی با پذیرش در تماس باشید.", paymentPendingIntro: "وضعیت پرداخت رزرو شما در انتظار به‌روزرسانی هتل است.", requestIntro: "درخواست شما در حال پیگیری است.", upcomingIntro: "اقامت پیش‌روی شما آمادهٔ برنامه‌ریزی است.", pastIntro: "سوابق اقامت شما در دسترس است.",
     overview: "نمای کلی", requests: "درخواست‌های من", paymentPending: "در انتظار پرداخت", paymentPendingInfo: "وضعیت رزرو تا ثبت پرداخت از سوی هتل در انتظار است. پرداخت از این صفحه انجام نمی‌شود.", upcoming: "اقامت‌های پیش‌رو", awaitingCheckIn: "در انتظار ثبت ورود", current: "اقامت فعلی", previous: "تاریخچهٔ اقامت‌ها", noShows: "عدم مراجعه",
     requestAction: "ثبت یا پیگیری درخواست", chooseProperty: "برای ثبت درخواست با حساب خود، اقامتگاه را انتخاب کنید:", account: "حساب مشتری", accountInfo: "برای ورود به حساب دیگری از این گزینه استفاده کنید. عضویت باشگاه لازم نیست.", signInAgain: "ورود با حساب دیگر",
-    emptyRequests: "هنوز درخواستی به این حساب متصل نشده است.", emptyStays: "اقامتی در این بخش ندارید.", loading: "در حال دریافت اطلاعات…", unavailable: "نمایش اطلاعات اقامت در حال حاضر در دسترس نیست.", error: "دریافت اطلاعات با خطا روبه‌رو شد.", retry: "تلاش دوباره", limited: "فقط جدیدترین موارد نمایش داده شده‌اند.",
+    emptyRequests: "هنوز درخواستی به این حساب متصل نشده است.", emptyStays: "اقامتی در این بخش ندارید.", loading: "در حال دریافت اطلاعات…", unavailable: "نمایش اطلاعات اقامت در حال حاضر در دسترس نیست.", error: "دریافت اطلاعات با خطا روبه‌رو شد.", retry: "تلاش دوباره", refresh: "به‌روزرسانی وضعیت", refreshing: "در حال به‌روزرسانی…", updated: "آخرین به‌روزرسانی", limited: "فقط جدیدترین موارد نمایش داده شده‌اند.",
     created: "ثبت درخواست", status: "وضعیت", property: "اقامتگاه", dates: "تاریخ اقامت", reference: "شمارهٔ رزرو", room: "نوع اتاق", contact: "هماهنگی با پذیرش", view: "جزئیات", hide: "بستن جزئیات", cancel: "لغو درخواست", confirmCancel: "از لغو این درخواست مطمئن هستید؟", confirm: "بله، لغو شود", keep: "بازگشت", cancelError: "لغو درخواست انجام نشد. دوباره تلاش کنید.", cancelDone: "درخواست لغو شد.",
     statuses: { NEW: "دریافت شد", CONTACTED: "پذیرش با شما تماس گرفته است", DECLINED: "پذیرفته نشد", CANCELLED: "لغوشده", RECEIVED: "دریافت شد", IN_REVIEW: "در حال بررسی", OPTION_OFFERED: "پیشنهاد ارائه شد", UNAVAILABLE: "ظرفیت موجود نیست", CLOSED: "بسته‌شده", CONFIRMED: "تأییدشده", CHECKED_IN: "اقامت آغاز شده", CHECKED_OUT: "تسویه‌شده", PENDING_PAYMENT: "در انتظار پرداخت", NO_SHOW: "عدم مراجعه", EXPIRED: "منقضی‌شده", REFUNDED: "بازپرداخت‌شده", HELD: "موقتاً نگه‌داشته‌شده" },
     guestClaim: "اتصال جداگانهٔ اقامت مهمان", journey: "سفر شما", unnamedRoom: "اقامتگاه",
@@ -78,7 +78,7 @@ const copy = {
     next: "Your next step", start: "Ready to plan a stay?", currentIntro: "Your stay is in progress.", awaitingIntro: "Your scheduled arrival is here. Contact reception to coordinate check-in.", paymentPendingIntro: "Your reservation is awaiting a payment status update from the hotel.", requestIntro: "Your request is being handled.", upcomingIntro: "Your upcoming stay is ready for planning.", pastIntro: "Your stay history is available.",
     overview: "Overview", requests: "My requests", paymentPending: "Payment pending", paymentPendingInfo: "The reservation remains pending until the hotel records a payment update. This page does not process payment.", upcoming: "Upcoming stays", awaitingCheckIn: "Awaiting check-in", current: "Current stay", previous: "Stay history", noShows: "No-show",
     requestAction: "Create or track a request", chooseProperty: "Choose a property to send a request linked to your account:", account: "Customer account", accountInfo: "Use this option to sign in to a different account. Club membership is not required.", signInAgain: "Sign in with another account",
-    emptyRequests: "No requests are linked to this account yet.", emptyStays: "There are no stays in this section.", loading: "Loading your information…", unavailable: "Stay information is currently unavailable.", error: "We could not load your information.", retry: "Try again", limited: "Only the latest items are shown.",
+    emptyRequests: "No requests are linked to this account yet.", emptyStays: "There are no stays in this section.", loading: "Loading your information…", unavailable: "Stay information is currently unavailable.", error: "We could not load your information.", retry: "Try again", refresh: "Refresh status", refreshing: "Refreshing…", updated: "Last updated", limited: "Only the latest items are shown.",
     created: "Request created", status: "Status", property: "Property", dates: "Stay dates", reference: "Reservation reference", room: "Room type", contact: "Coordinate with reception", view: "Details", hide: "Hide details", cancel: "Cancel request", confirmCancel: "Are you sure you want to cancel this request?", confirm: "Yes, cancel", keep: "Keep request", cancelError: "The request could not be cancelled. Please try again.", cancelDone: "Request cancelled.",
     statuses: { NEW: "Received", CONTACTED: "Reception contacted you", DECLINED: "Declined", CANCELLED: "Cancelled", RECEIVED: "Received", IN_REVIEW: "In review", OPTION_OFFERED: "Option offered", UNAVAILABLE: "Unavailable", CLOSED: "Closed", CONFIRMED: "Confirmed", CHECKED_IN: "Checked in", CHECKED_OUT: "Checked out", PENDING_PAYMENT: "Payment pending", NO_SHOW: "No show", EXPIRED: "Expired", REFUNDED: "Refunded", HELD: "Temporarily held" },
     guestClaim: "Link a guest stay separately", journey: "Your journey", unnamedRoom: "Stay",
@@ -88,7 +88,7 @@ const copy = {
     next: "خطوتك التالية", start: "هل أنت مستعد لتخطيط إقامة؟", currentIntro: "إقامتك جارية الآن.", awaitingIntro: "وصل موعد الوصول المحدد. تواصل مع الاستقبال لتنسيق تسجيل الوصول.", paymentPendingIntro: "حالة دفع الحجز بانتظار تحديث من الفندق.", requestIntro: "يجري التعامل مع طلبك.", upcomingIntro: "إقامتك القادمة جاهزة للتخطيط.", pastIntro: "سجل إقاماتك متاح.",
     overview: "نظرة عامة", requests: "طلباتي", paymentPending: "بانتظار الدفع", paymentPendingInfo: "يبقى الحجز قيد الانتظار حتى يسجل الفندق تحديثاً للدفع. لا تتم معالجة الدفع من هذه الصفحة.", upcoming: "الإقامات القادمة", awaitingCheckIn: "بانتظار تسجيل الوصول", current: "الإقامة الحالية", previous: "سجل الإقامات", noShows: "عدم الحضور",
     requestAction: "إنشاء طلب أو متابعته", chooseProperty: "اختر المنشأة لإرسال طلب مرتبط بحسابك:", account: "حساب العملاء", accountInfo: "استخدم هذا الخيار لتسجيل الدخول بحساب آخر. لا تلزم عضوية النادي.", signInAgain: "تسجيل الدخول بحساب آخر",
-    emptyRequests: "لا توجد طلبات مرتبطة بهذا الحساب بعد.", emptyStays: "لا توجد إقامات في هذا القسم.", loading: "جارٍ تحميل معلوماتك…", unavailable: "معلومات الإقامة غير متاحة حالياً.", error: "تعذر تحميل معلوماتك.", retry: "حاول مرة أخرى", limited: "تظهر أحدث العناصر فقط.",
+    emptyRequests: "لا توجد طلبات مرتبطة بهذا الحساب بعد.", emptyStays: "لا توجد إقامات في هذا القسم.", loading: "جارٍ تحميل معلوماتك…", unavailable: "معلومات الإقامة غير متاحة حالياً.", error: "تعذر تحميل معلوماتك.", retry: "حاول مرة أخرى", refresh: "تحديث الحالة", refreshing: "جارٍ التحديث…", updated: "آخر تحديث", limited: "تظهر أحدث العناصر فقط.",
     created: "تاريخ الطلب", status: "الحالة", property: "المنشأة", dates: "تواريخ الإقامة", reference: "رقم الحجز", room: "نوع الغرفة", contact: "التنسيق مع الاستقبال", view: "التفاصيل", hide: "إخفاء التفاصيل", cancel: "إلغاء الطلب", confirmCancel: "هل أنت متأكد من إلغاء هذا الطلب؟", confirm: "نعم، ألغِ الطلب", keep: "الاحتفاظ بالطلب", cancelError: "تعذر إلغاء الطلب. حاول مرة أخرى.", cancelDone: "تم إلغاء الطلب.",
     statuses: { NEW: "تم الاستلام", CONTACTED: "تواصل الاستقبال معك", DECLINED: "مرفوض", CANCELLED: "ملغى", RECEIVED: "تم الاستلام", IN_REVIEW: "قيد المراجعة", OPTION_OFFERED: "تم تقديم خيار", UNAVAILABLE: "غير متاح", CLOSED: "مغلق", CONFIRMED: "مؤكد", CHECKED_IN: "تم تسجيل الوصول", CHECKED_OUT: "تم تسجيل المغادرة", PENDING_PAYMENT: "بانتظار الدفع", NO_SHOW: "لم يحضر", EXPIRED: "منتهي", REFUNDED: "تم رد المبلغ", HELD: "محجوز مؤقتاً" },
     guestClaim: "ربط إقامة ضيف بشكل منفصل", journey: "رحلتك", unnamedRoom: "الإقامة",
@@ -104,6 +104,10 @@ function safeDate(value: string | null, locale: string) {
 
 function statusLabel(status: string, text: DashboardCopy) {
   return (text.statuses as Record<string, string>)[status] ?? status.replaceAll("_", " ");
+}
+
+function formattedTimestamp(value: string, locale: string) {
+  return new Intl.DateTimeFormat(locale === "fa" ? "fa-IR" : locale === "ar" ? "ar" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
 function StatusMessage({ state, text, retry }: { state: LoadState; text: DashboardCopy; retry: () => void }) {
@@ -173,6 +177,7 @@ export function HotelCustomerDashboard({ locale, customerSlug, claimEnabled, sig
   const [pendingCancel, setPendingCancel] = useState<string | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelledRequestId, setCancelledRequestId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (signal?: AbortSignal, showLoading = true) => {
     if (showLoading) setState("loading");
@@ -227,6 +232,12 @@ export function HotelCustomerDashboard({ locale, customerSlug, claimEnabled, sig
     } catch { setCancelError(item.id); } finally { setPendingCancel(null); }
   }
 
+  async function refreshDashboard() {
+    if (refreshing || state !== "ready") return;
+    setRefreshing(true);
+    try { await load(undefined, false); } finally { setRefreshing(false); }
+  }
+
   const sectionNav = [
     { href: "#overview", label: text.overview, icon: BedDouble },
     { href: "#requests", label: text.requests, icon: ClipboardList },
@@ -246,8 +257,12 @@ export function HotelCustomerDashboard({ locale, customerSlug, claimEnabled, sig
       <p className="mb-2 flex items-center gap-2 text-sm font-medium text-muted-foreground"><span className="size-2 rounded-full bg-primary" style={accent ? { backgroundColor: accent } : undefined} aria-hidden="true" />{brandName ? `${brandName} · ` : ""}{text.journey}</p>
       <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div className="max-w-3xl space-y-3"><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{text.title}</h1><p className="text-base leading-7 text-muted-foreground">{heroCopy}</p></div>
-        <Link href={requestHref} className={`${buttonVariants({ variant: "default" })} min-h-11 w-full justify-between md:w-auto`} style={accent ? { backgroundColor: accent, borderColor: accent, color: accentText } : undefined}><span>{text.requestAction}</span><Arrow className="size-4" aria-hidden="true" /></Link>
+        <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto">
+          <Button type="button" variant="outline" className="min-h-11 w-full md:w-auto" aria-busy={refreshing} disabled={state !== "ready" || refreshing} onClick={() => void refreshDashboard()}><RefreshCw className={`me-2 size-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />{refreshing ? text.refreshing : text.refresh}</Button>
+          <Link href={requestHref} className={`${buttonVariants({ variant: "default" })} min-h-11 w-full justify-between md:w-auto`} style={accent ? { backgroundColor: accent, borderColor: accent, color: accentText } : undefined}><span>{text.requestAction}</span><Arrow className="size-4" aria-hidden="true" /></Link>
+        </div>
       </div>
+      {state === "ready" && data && <p className="mt-4 text-xs text-muted-foreground" aria-live="polite"><span>{text.updated}: </span><time dateTime={data.asOf} data-testid="customer-hotel-dashboard-updated-at">{formattedTimestamp(data.asOf, locale)}</time></p>}
       {state === "ready" && data && <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div className="rounded-xl bg-muted/60 p-3"><span className="block text-xs text-muted-foreground">{text.requests}</span><strong className="mt-1 block text-xl">{data.requests.length}</strong></div>
         <div className="rounded-xl bg-muted/60 p-3"><span className="block text-xs text-muted-foreground">{text.paymentPending}</span><strong className="mt-1 block text-xl">{paymentPendingStays.length}</strong></div>

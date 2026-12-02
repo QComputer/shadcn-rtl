@@ -4,6 +4,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, describe, it } from "node:test";
+import { chromium } from "playwright";
 import { PrismaClient, type Organization } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { CustomerPhoneAuthService } from "../../lib/customer-auth/core.server";
@@ -161,6 +162,54 @@ describe("customer phone auth through isolated local HTTP", { concurrency: false
     const wrongHost = await request("/api/auth/customer/config", {}, "wrong-phone-auth.localhost");
     assert.equal(wrongHost.status, 200);
     assert.equal((await wrongHost.json()).available, false);
+  });
+  it("legacy phone login resumes only its same-tenant hotel callback after verified OTP", async () => {
+    const browser = await chromium.launch({ headless: true, args: ["--host-resolver-rules=MAP phone-auth.localhost 127.0.0.1", "--no-proxy-server"] });
+    try {
+      const context = await browser.newContext({ serviceWorkers: "block" });
+      await context.route("**/*", route => [tenantUrl, baseUrl].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort());
+      const page = await context.newPage();
+      let phone = "";
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const candidate = `09${randomInt(100_000_000, 1_000_000_000)}`;
+        if (!await db.user.findFirst({ where: { OR: [{ name: candidate }, { phone: candidate }] }, select: { id: true } })
+          && !await db.customerPhoneIdentity.findUnique({ where: { phone: candidate } })) { phone = candidate; break; }
+      }
+      assert.ok(phone);
+      ownedPhones.add(phone);
+      const issuer = new CustomerPhoneAuthService(db, { enabled: true, secret, senderAvailable: () => true });
+      for (const key of [`phone:${customerAuthDigest(phone, secret)}`, `ip:${customerAuthDigest("2001:db8::28", secret)}`, `org:${organization.id}`]) ownedQuotaKeys.add(key);
+      await page.route("**/api/auth/customer/request", async route => {
+        assert.deepEqual(route.request().postDataJSON(), { phone, organization: prefix });
+        await issuer.request({ phone, organizationId: organization.id, origin: tenantUrl, ip: "2001:db8::28", source: "WEB" });
+        await route.fulfill({ status: 202, json: { accepted: true } });
+      });
+      const callbackPath = "/hotel-reservations/start";
+      const login = await page.goto(`${tenantUrl}/fa/login/phone?organization=${encodeURIComponent(prefix)}&callbackUrl=${encodeURIComponent(callbackPath)}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+      assert.equal(login?.status(), 200);
+      await page.locator("#phone").fill(phone);
+      await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
+      await page.getByText(new RegExp(`کد تأیید ۴ رقمی به شماره`)).waitFor({ timeout: 30_000 });
+      const challenge = await db.customerAccessLink.findFirstOrThrow({ where: { organizationId: organization.id, phone }, include: { smsOutbox: true }, orderBy: { createdAt: "desc" } });
+      assert.ok(challenge.smsOutbox);
+      assert.equal(challenge.smsOutbox.status, "PENDING");
+      assert.equal(challenge.smsOutbox.attempts, 0, "browser acceptance reads the encrypted synthetic outbox only");
+      assert.equal(challenge.smsOutbox.sentAt, null);
+      const payload = decryptCustomerAuthPayload(challenge.smsOutbox.encryptedPayload, secret, challenge.id);
+      assert.match(payload.url, /^OTP:\d{4}$/);
+      const otp = payload.url.slice(4);
+      for (const [index, digit] of [...otp].entries()) await page.locator('input[type="text"]').nth(index).fill(digit);
+      await page.waitForURL(url => url.origin === tenantUrl && url.pathname === callbackPath, { timeout: 30_000 });
+      assert.equal(new URL(page.url()).search, "", "verified login resumes without booking data in the URL");
+      const sessionResponse = await page.goto(`${tenantUrl}/api/auth/session`);
+      assert.equal(sessionResponse?.status(), 200);
+      const session = await sessionResponse!.json() as { user?: { id?: string; organizationId?: string; role?: string } };
+      assert.equal(session.user?.role, "CUSTOMER");
+      assert.equal(session.user?.organizationId, organization.id);
+      assert.ok(session.user?.id);
+      ownedUserIds.add(session.user.id);
+      assert.equal(await db.customerClubMembership.count({ where: { customerId: session.user.id } }), 0);
+    } finally { await browser.close(); }
   });
 
   it("signs in by HTTP, persists and revokes the session, then rejects replay", async () => {

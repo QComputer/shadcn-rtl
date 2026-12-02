@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { appFetch, appPath } from "@/lib/app-base-path";
+import { safeCustomerPhoneLoginCallback } from "@/lib/customer-auth/phone-login-callback";
 import { isProgressiveChallengeId, type AccountVerificationPurpose } from "@/lib/customer-auth/progressive-contract";
 import { normalizeDigits, normalizeIranianMobile } from "@/lib/integrations/inoti-ussd/parser";
 
@@ -15,7 +16,7 @@ const copy = {
 type Context = { slug: string; name: string; homePath: string | null };
 type Flow = { phone: string; purpose: AccountVerificationPurpose; challengeId: string; enrollmentConfirmed: boolean; expiresAt: number; resendAt: number };
 
-export function ProgressiveCustomerPhoneLogin({ locale, organizationHint }: { locale: string; organizationHint?: string }) {
+export function ProgressiveCustomerPhoneLogin({ locale, organizationHint, callbackUrl }: { locale: string; organizationHint?: string; callbackUrl?: string }) {
   const language = locale === "en" || locale === "ar" ? locale : "fa";
   const t = copy[language];
   const router = useRouter();
@@ -80,8 +81,8 @@ export function ProgressiveCustomerPhoneLogin({ locale, organizationHint }: { lo
       const result = await signIn("customer-phone", { phone: flow.phone, otp, purpose: flow.purpose, challengeId: flow.challengeId, organization: context.slug,
         ...(flow.purpose === "ACCOUNT_ENROLL" ? { enrollmentConfirmed: "true" } : {}), redirect: false });
       if (!result?.ok || result.error) throw new Error("unavailable");
-      const home = context.homePath;
-      const target = home && home.startsWith("/") && !home.startsWith("//") && !home.includes("\\") ? home : `/${language}`;
+      const fallback = context.homePath && context.homePath.startsWith("/") && !context.homePath.startsWith("//") && !context.homePath.includes("\\") ? context.homePath : `/${language}`;
+      const target = safeCustomerPhoneLoginCallback(callbackUrl, language, window.location.origin, fallback);
       router.push(appPath(target)); router.refresh();
     } catch { setOtp(""); setError(true); }
     finally { lock.current = false; setBusy(false); }

@@ -178,7 +178,8 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     otp = decoded.url.slice(4);
     const login = await context.newPage();
     await login.route("**/api/auth/customer/progressive/request", async route => route.fulfill({ status: 202, json: { accepted: true, challengeId: issued.challengeId } }));
-    const loginResponse = await login.goto(`${originA}/fa/login/phone?organization=${encodeURIComponent(organizationA.slug)}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+    const resumePath = "/hotel-reservations/guest";
+    const loginResponse = await login.goto(`${originA}/fa/login/phone?organization=${encodeURIComponent(organizationA.slug)}&callbackUrl=${encodeURIComponent(resumePath)}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
     assert.equal(loginResponse?.status(), 200, `phone login page response; ${serverLogs.slice(-2500)}`);
     try { await login.getByTestId("progressive-enroll").waitFor({ timeout: 20_000 }); }
     catch (error) {
@@ -194,6 +195,8 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     const callback = login.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/callback/customer-phone" && response.request().method() === "POST");
     await login.getByTestId("progressive-verify").click();
     assert.ok((await callback).ok());
+    await login.waitForURL(url => url.origin === originA && url.pathname === resumePath, { timeout: 30_000 });
+    assert.equal(new URL(login.url()).search, "", "login resume carries no booking data in the URL");
     const sessionResponse = await login.goto(`${originA}/api/auth/session`);
     assert.equal(sessionResponse?.status(), 200);
     const session = await sessionResponse!.json() as { user?: { id?: string; organizationId?: string; role?: string } };

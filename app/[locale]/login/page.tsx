@@ -6,7 +6,6 @@ import Link from "next/link"
 import { motion } from "framer-motion"
 import { Eye, EyeOff, LogIn, Loader2, AlertCircle } from "lucide-react"
 import { signIn } from "next-auth/react"
-import { cn } from "@/lib/utils"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { appPath } from "@/lib/app-base-path"
 import { Button } from "@/components/ui/button"
@@ -16,15 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ThemeSwitcher } from "@/components/ui/theme-switcher"
 import { getDictionary, getDictValue } from "@/lib/dictionary"
 import { BazarbaazLogo } from "@/components/brand/BazarbaazLogo"
-
-function safeLocalCallback(value: string | null, fallback: string, currentOrigin: string) {
-  if (!value || value.startsWith("//") || value.includes("\\")) return fallback;
-  try {
-    const parsed = new URL(value, currentOrigin);
-    if (parsed.origin !== currentOrigin || parsed.username || parsed.password || parsed.searchParams.has("token") || parsed.hash.toLowerCase().includes("token=")) return fallback;
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch { return fallback; }
-}
+import { safeCustomerPhoneLoginCallback } from "@/lib/customer-auth/phone-login-callback"
 
 function LoginForm({ locale }: { locale: string }) {
   const router = useRouter()
@@ -35,12 +26,8 @@ function LoginForm({ locale }: { locale: string }) {
   const organizationHint = searchParams.get("organization")
   const phoneLoginParams = new URLSearchParams()
   if (organizationHint) phoneLoginParams.set("organization", organizationHint)
-  if (callbackUrl.startsWith("/") && !callbackUrl.startsWith("//") && !callbackUrl.includes("\\")) {
-    try {
-      const parsedCallback = new URL(callbackUrl, "https://same-origin.invalid")
-      if (!parsedCallback.searchParams.has("token") && !parsedCallback.hash.toLowerCase().includes("token=")) phoneLoginParams.set("callbackUrl", callbackUrl)
-    } catch { /* ignore malformed callback context */ }
-  }
+  const phoneCallback = safeCustomerPhoneLoginCallback(callbackUrl, locale, "https://same-origin.invalid", fallbackCallbackUrl)
+  if (phoneCallback !== fallbackCallbackUrl) phoneLoginParams.set("callbackUrl", phoneCallback)
   const phoneLoginHref = `/${locale}/login/phone${phoneLoginParams.size ? `?${phoneLoginParams.toString()}` : ""}`
   const registerHref = `/${locale}/register${callbackUrl.startsWith(`/${locale}/`) ? `?callbackUrl=${encodeURIComponent(callbackUrl)}` : ""}`
   const passwordChanged = searchParams.get("security") === "password-changed"
@@ -56,7 +43,7 @@ function LoginForm({ locale }: { locale: string }) {
 
   useEffect(() => {
     setMounted(true)
-    if (typeof window !== "undefined") setCallbackUrl(safeLocalCallback(requestedCallbackUrl, fallbackCallbackUrl, window.location.origin))
+    if (typeof window !== "undefined") setCallbackUrl(safeCustomerPhoneLoginCallback(requestedCallbackUrl, locale, window.location.origin, fallbackCallbackUrl))
     // Load dictionary client-side
     import("@/lib/dictionary").then(({ getDictionary }) => {
       setDict(getDictionary(locale))
@@ -83,9 +70,9 @@ function LoginForm({ locale }: { locale: string }) {
       if (result?.error) {
         setError(t("auth.invalidCredentials") || "ایمیل یا رمز عبور اشتباه است")
       } else {
-        router.push(safeLocalCallback(requestedCallbackUrl, fallbackCallbackUrl, window.location.origin))
+        router.push(safeCustomerPhoneLoginCallback(requestedCallbackUrl, locale, window.location.origin, fallbackCallbackUrl))
       }
-    } catch (err) {
+    } catch {
       setError(t("auth.error") || "خطایی رخ داد. لطفاً دوباره تلاش کنید")
     } finally {
       setIsLoading(false)

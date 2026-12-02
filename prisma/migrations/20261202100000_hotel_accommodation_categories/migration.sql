@@ -1,3 +1,5 @@
+BEGIN;
+
 CREATE TYPE "HotelAccommodationCategoryKind" AS ENUM ('STANDARD', 'CUSTOM');
 
 CREATE TABLE "HotelAccommodationCategory" (
@@ -48,3 +50,5 @@ CROSS JOIN (VALUES
   ('hotel-standard-other', 'OTHER', '{"fa":"سایر","en":"Other","ar":"أخرى"}'::jsonb, 70)
 ) AS standard("id", "key", "labels", "sortOrder")
 WHERE property."deletedAt" IS NULL;
+
+COMMIT;

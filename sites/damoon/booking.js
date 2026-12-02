@@ -32,6 +32,7 @@ import { getDamoonDemoBookingCopy, isDamoonDemoBookingActivated, isDamoonPublicB
 const STORAGE_KEY = "damoon-stay-selection-v2";
 const LEGACY_STORAGE_KEY = "damoon-stay-selection-v1";
 const COORDINATION_STORAGE_KEY = "damoon-coordination-request-v1";
+const AVAILABILITY_RETURN_STATE = "damoonAvailabilityReturnV1";
 const DAMOON_PROPERTY_SLUG = "damoon-hotel";
 const DAMOON_DEMO_PROPERTY_SLUG = "damoon-demo";
 const FA_WEEKDAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
@@ -178,6 +179,29 @@ function nightsLabel(count, locale, ui) {
   const key = `nightsCount${category[0].toUpperCase()}${category.slice(1)}`;
   return (ui[key] || ui.nightsCountOther || "{count} nights").replace("{count}", formattedCount(count, locale));
 }
+function readAvailabilityReturnState({ enabled, property, returnPath, historyState, navigationType }) {
+  const marker = historyState && typeof historyState === "object" ? historyState[AVAILABILITY_RETURN_STATE] : null;
+  if (!marker || typeof marker !== "object") return null;
+  try {
+    const nextState = { ...historyState };
+    delete nextState[AVAILABILITY_RETURN_STATE];
+    window.history.replaceState(nextState, "");
+  } catch { return null; }
+  const now = Date.now();
+  if (!enabled || navigationType !== "back_forward" || marker.property !== property || marker.returnPath !== returnPath
+    || !/^\/(?:fa\/|en\/|ar\/)?rooms\/[a-z0-9-]+\/?$/.test(marker.detailPath || "")
+    || !Number.isSafeInteger(marker.createdAt) || marker.createdAt > now || now - marker.createdAt > 5 * 60 * 1000) return null;
+  const rawPreferences = marker.preferences && typeof marker.preferences === "object" ? marker.preferences : {};
+  const budget = rawPreferences.maxNightlyRate;
+  const amenities = Array.isArray(rawPreferences.amenities)
+    ? [...new Set(rawPreferences.amenities.filter(key => searchableAmenityKeys.includes(key)))].slice(0, searchableAmenityKeys.length)
+    : [];
+  if (budget !== undefined && (!Number.isSafeInteger(budget) || budget <= 0)) return null;
+  return {
+    ...(budget !== undefined ? { maxNightlyRate: budget } : {}),
+    ...(amenities.length ? { amenities } : {}),
+  };
+}
 function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
 
 export function mountBooking(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, demoMode = false } = {}) {
@@ -195,6 +219,13 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   // explicit property-owner approval. This central gate prevents a public route
   // from opting into availability, holds, reservations, or payment on its own.
   if (!demoModeActive && !isDamoonPublicBookingActivated()) requestOnly = true;
+  const availabilityReturn = readAvailabilityReturnState({
+    enabled: reservationEntry && !requestOnly && !coordinationOnly,
+    property: bookingPropertySlug,
+    returnPath: window.location.pathname,
+    historyState: window.history.state,
+    navigationType: window.performance?.getEntriesByType?.("navigation")?.[0]?.type,
+  });
   const ui = { ...faUi, ...(translations[locale]?.ui || {}) };
   Object.assign(ui, comparisonCopy[locale] || comparisonCopy.en);
   const searchPreferencesText = searchPreferenceCopy[locale] || searchPreferenceCopy.en;
@@ -254,6 +285,29 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         pendingAttempt: coordinationAttempt?.key ? { key: coordinationAttempt.key } : null,
       }));
     } catch {}
+  }
+
+  function rememberAvailabilityReturn(detailUrl) {
+    if (!reservationEntry || requestOnly || coordinationOnly) return;
+    let target;
+    try { target = new URL(detailUrl, window.location.href); } catch { return; }
+    if (target.origin !== window.location.origin || !/^\/(?:fa\/|en\/|ar\/)?rooms\/[a-z0-9-]+\/?$/.test(target.pathname)) return;
+    const budget = parseTomanAmount(slot.querySelector("[data-max-nightly-rate]")?.value || "");
+    if (!budget.ok) return;
+    const amenities = [...slot.querySelectorAll("[data-required-amenity]:checked")]
+      .map(input => input.value)
+      .filter((key, index, list) => searchableAmenityKeys.includes(key) && list.indexOf(key) === index);
+    const marker = {
+      property: bookingPropertySlug,
+      returnPath: window.location.pathname,
+      detailPath: target.pathname,
+      createdAt: Date.now(),
+      preferences: {
+        ...(budget.value !== null ? { maxNightlyRate: budget.value } : {}),
+        ...(amenities.length ? { amenities } : {}),
+      },
+    };
+    try { window.history.replaceState({ ...(window.history.state || {}), [AVAILABILITY_RETURN_STATE]: marker }, ""); } catch {}
   }
 
   const persist = () => {
@@ -372,7 +426,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     const facts = optionComparisonFacts(option, locale);
     const mappedRoom = typeof option.roomType?.slug === "string" ? roomForPath(`/rooms/${option.roomType.slug}`, locale) : null;
     const roomDetails = mappedRoom
-      ? `<a class="booking-option__details" href="${escapeHtml(routeHref(`/rooms/${mappedRoom.slug}`))}" aria-label="${escapeHtml(`${ui.roomDetails}: ${mappedRoom.title}`)}">${escapeHtml(ui.roomDetails)}</a>`
+      ? `<a class="booking-option__details" data-availability-room-details href="${escapeHtml(routeHref(`/rooms/${mappedRoom.slug}`))}" aria-label="${escapeHtml(`${ui.roomDetails}: ${mappedRoom.title}`)}">${escapeHtml(ui.roomDetails)}</a>`
       : "";
     const recommendedLabel = locale === "fa" ? "پیشنهاد مناسب" : locale === "ar" ? "خيار موصى به" : "Recommended option";
     const recommendationMarkup = recommendation ? `<div class="booking-option__recommendation" aria-label="${escapeHtml([recommendedLabel, recommendation.reason?.[locale]].filter(Boolean).join(" — "))}"><span class="booking-option__badge">${escapeHtml(recommendedLabel)} · ${escapeHtml(new Intl.NumberFormat(locale === "fa" ? "fa-IR" : locale === "ar" ? "ar" : "en-US").format(recommendation.rank))}</span>${recommendation.reason?.[locale] ? `<span class="booking-option__reason">${escapeHtml(recommendation.reason[locale])}</span>` : ""}</div>` : "";
@@ -519,6 +573,9 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     return parseChildAges(inputs.map((i) => i.value), children);
   }
   function bindFlow() {
+    slot.querySelectorAll("[data-availability-room-details]").forEach(link => link.addEventListener("click", () => {
+      rememberAvailabilityReturn(link.href);
+    }));
     slot.querySelector("[data-export-recovery]")?.addEventListener("click", () => {
       const value = flow.hold?.reservation?.recoveryCredential;
       if (!value) return;
@@ -930,5 +987,12 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   });
 
   updateFields(); renderSearchChildAges(); renderFlow(); if (bookingIsValid()) persist();
+  if (availabilityReturn) {
+    const budget = slot.querySelector("[data-max-nightly-rate]");
+    if (budget && availabilityReturn.maxNightlyRate !== undefined) budget.value = String(availabilityReturn.maxNightlyRate);
+    slot.querySelectorAll("[data-required-amenity]").forEach(input => { input.checked = availabilityReturn.amenities?.includes(input.value) || false; });
+    if (availabilityReturn.maxNightlyRate !== undefined || availabilityReturn.amenities?.length) slot.querySelector("[data-search-preferences]")?.setAttribute("open", "");
+    if (bookingIsValid()) window.queueMicrotask(() => form.requestSubmit());
+  }
   return () => { if (dialog.open) dialog.close(); slot.replaceChildren(); };
 }

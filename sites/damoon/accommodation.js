@@ -12,6 +12,7 @@ const copy = {
     listingLead: "گروه‌های اقامتی هتل دامون را ببینید و برای انتخاب مناسب برنامه‌تان با پذیرش هماهنگ کنید.",
     categoryCount: (count) => `تعداد گروهی انتخاب‌شده: ${count} · موجودی شبانه نیست`,
     concept: "تصویر مفهومی؛ عکس واقعی اتاق نیست", detail: "مشاهدهٔ جزئیات", coordinateCategory: "درخواست هماهنگی این گروه", requestOnly: "این درخواست، رزرو یا تأیید اتاق و نرخ نیست.", allRooms: "همهٔ گروه‌های اقامتی",
+    returnToAvailability: "بازگشت به گزینه‌های اقامت",
     lobbyLabel: "فضای عمومی هتل · تصویر مفهومی لابی",
     generalTour: "دیدن پیش‌نمایش مفهومی تور عمومی هتل",
     coordination: "برای اقامتتان هماهنگ کنیم", coordinationText: "تاریخ سفر، تعداد مهمانان و نیازهایتان را با پذیرش در میان بگذارید تا ظرفیت، امکانات داخل واحد، نرخ و موجودی بررسی شود.",
@@ -26,6 +27,7 @@ const copy = {
     listingLead: "Explore Damoon Hotel’s accommodation categories and contact reception to find an option for your plans.",
     categoryCount: (count) => `Owner-selected category count: ${count} · Not nightly availability`,
     concept: "Concept image; not an actual room photo", detail: "Explore this category", coordinateCategory: "Ask about this category", requestOnly: "This request does not confirm a room or rate.", allRooms: "All accommodation",
+    returnToAvailability: "Back to availability options",
     lobbyLabel: "Shared hotel space · concept lobby illustration",
     generalTour: "Open the hotel’s general conceptual tour",
     coordination: "Let’s coordinate your stay", coordinationText: "Share your dates, guest count, and needs with reception so they can confirm capacity, in-room amenities, rates, and availability.",
@@ -40,6 +42,7 @@ const copy = {
     listingLead: "تعرّف على فئات الإقامة في فندق دامون وتواصل مع الاستقبال لاختيار ما يناسب خطتك.",
     categoryCount: (count) => `العدد المختار للفئة: ${count} · ليس توافراً ليلياً`,
     concept: "تصميم تصوري؛ ليست صورة فعلية للغرفة", detail: "استكشف هذه الفئة", coordinateCategory: "استفسر عن هذه الفئة", requestOnly: "هذا الطلب لا يؤكد الغرفة أو السعر.", allRooms: "جميع فئات الإقامة",
+    returnToAvailability: "العودة إلى خيارات الإقامة",
     lobbyLabel: "مساحة مشتركة في الفندق · تصميم تصوري للردهة",
     generalTour: "شاهد المعاينة التصورية للجولة العامة في الفندق",
     coordination: "لننسق إقامتك", coordinationText: "أخبر الاستقبال بتاريخ السفر وعدد الضيوف واحتياجاتك للتحقق من السعة والتجهيزات داخل الوحدة والأسعار والتوفر.",
@@ -161,7 +164,7 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
   const generalAmenities = ui.generalText;
   const editorialCategorySlug = sourceCategories.length ? editorialSlugBySourceCode[sourceCategories[0].code] : null;
   return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(sourceCategories[0]?.code || category.slug)}"` : sourceCategories.length ? `data-accommodation-category="${escapeHtml(sourceCategories[0].code)}"` : ""} ${sourceCategories.length ? `data-damoon-source-category data-accommodation-editorial-slug="${escapeHtml(editorialCategorySlug)}"` : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
-    <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true, stayHref)}<h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${sourceCategoryDetails}${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
+    <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true, stayHref)}<button class="accommodation-return" type="button" data-return-availability hidden>${escapeHtml(ui.returnToAvailability)}</button><h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${sourceCategoryDetails}${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
     <section class="accommodation-detail__layout" aria-label="${escapeHtml(room.title)}">
       <div class="accommodation-gallery" data-accommodation-gallery>
         <button class="accommodation-gallery__main" type="button" data-accommodation-image="0" aria-label="${escapeHtml(`${ui.imageOpen}: ${room.title}`)}"><img src="${escapeHtml(heroImage)}" alt=""><span>${escapeHtml(ui.concept)}</span></button>
@@ -264,6 +267,18 @@ export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa",
 export function wireAccommodation(root) {
   if (!root || root.dataset.accommodationWired === "true") return;
   root.dataset.accommodationWired = "true";
+  const returnButton = root.querySelector("[data-return-availability]");
+  let cameFromAvailability = false;
+  try {
+    const referrer = new URL(document.referrer);
+    cameFromAvailability = referrer.origin === window.location.origin
+      && /^\/(?:fa\/|en\/|ar\/)?hotel-reservations\/start\/?$/.test(referrer.pathname)
+      && window.history.length > 1;
+  } catch { /* Direct details visits keep the return action hidden. */ }
+  if (returnButton && cameFromAvailability) {
+    returnButton.hidden = false;
+    returnButton.addEventListener("click", () => window.history.back());
+  }
   const dialog = root.querySelector("[data-accommodation-dialog]");
   if (!dialog) return;
   let opener;

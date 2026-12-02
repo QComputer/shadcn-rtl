@@ -30,7 +30,11 @@ export type HotelInventoryInitializationResult = {
 };
 
 export class HotelManagementAuthorizationError extends Error {}
-export class HotelManagementValidationError extends Error {}
+export class HotelManagementValidationError extends Error {
+  constructor(message: string, readonly code: "HOTEL_MANAGEMENT_VALIDATION_FAILED" | "HOTEL_ACCOMMODATION_CATEGORY_ARCHIVED" | "HOTEL_ACCOMMODATION_STANDARD_CATEGORY_LABELS_FIXED" = "HOTEL_MANAGEMENT_VALIDATION_FAILED") {
+    super(message);
+  }
+}
 export class HotelManagementConflictError extends Error {}
 
 const STANDARD_ACCOMMODATION_CATEGORIES = [
@@ -142,7 +146,7 @@ export class HotelManagementService {
       FOR SHARE
     `);
     if (!category) throw new HotelManagementAuthorizationError("Category is outside the property scope");
-    if (!category.isActive || category.archivedAt) throw new HotelManagementValidationError("Archived categories cannot be assigned");
+    if (!category.isActive || category.archivedAt) throw new HotelManagementValidationError("Archived categories cannot be assigned", "HOTEL_ACCOMMODATION_CATEGORY_ARCHIVED");
     return category;
   }
 
@@ -859,8 +863,8 @@ export class HotelManagementService {
       const current = locked.length ? await tx.hotelAccommodationCategory.findFirst({ where: { id: categoryId, organizationId: scope.organizationId, propertyId } }) : null;
       if (!current) throw new HotelManagementAuthorizationError("Category is outside the property scope");
       if (current.version !== input.expectedVersion) throw new HotelManagementConflictError("Accommodation category version changed; reload and retry");
-      if (current.archivedAt || !current.isActive) throw new HotelManagementValidationError("Archived categories cannot be edited");
-      if (input.labels !== undefined && current.kind !== "CUSTOM") throw new HotelManagementValidationError("Standard category labels cannot be renamed");
+      if (current.archivedAt || !current.isActive) throw new HotelManagementValidationError("Archived categories cannot be edited", "HOTEL_ACCOMMODATION_CATEGORY_ARCHIVED");
+      if (input.labels !== undefined && current.kind !== "CUSTOM") throw new HotelManagementValidationError("Standard category labels cannot be renamed", "HOTEL_ACCOMMODATION_STANDARD_CATEGORY_LABELS_FIXED");
       const changes: Record<string, unknown> = {};
       if (input.labels !== undefined && !isDeepStrictEqual(input.labels, current.labels)) changes.labels = input.labels;
       if (input.sortOrder !== undefined && input.sortOrder !== current.sortOrder) changes.sortOrder = input.sortOrder;

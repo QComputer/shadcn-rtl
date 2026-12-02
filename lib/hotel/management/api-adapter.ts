@@ -21,7 +21,7 @@ export function managementError(error: unknown) {
     return NextResponse.json({ error: "Invalid hotel management input", code: "HOTEL_MANAGEMENT_VALIDATION_FAILED" }, { status: 422, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });
   }
   if (error instanceof HotelManagementValidationError) {
-    return NextResponse.json({ error: "Invalid hotel management input", code: "HOTEL_MANAGEMENT_VALIDATION_FAILED" }, { status: 422, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });
+    return NextResponse.json({ error: "Invalid hotel management input", code: error.code }, { status: 422, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });
   }
   if (error instanceof HotelManagementAuthorizationError) {
     return NextResponse.json({ error: "Forbidden", code: "HOTEL_MANAGEMENT_FORBIDDEN" }, { status: 403, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });

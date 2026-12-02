@@ -36,6 +36,7 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: dbUrl.to
 const port = "3034";
 const loopback = "127.0.0.1";
 const baseUrl = `http://${loopback}:${port}`;
+const productionSmoke = process.env.HOTEL_PRODUCTION_SMOKE === "1";
 const suffix = randomUUID().replaceAll("-", "");
 const prefix = `hotel-ops-${suffix}`;
 const hostA = `hotel-ops-a-${suffix}.localhost`;
@@ -101,7 +102,7 @@ function isolatedServerEnv(): NodeJS.ProcessEnv {
     LOCAL_PRISMA_EXPECTED_PORT: "55439",
     RETAIL_HERO_EXPECTED_DATABASE: "retail_hero_test",
     DATABASE_RUNTIME_ADAPTER: "postgresql",
-    NODE_ENV: "development",
+    NODE_ENV: productionSmoke ? "production" : "development",
     NEXT_TELEMETRY_DISABLED: "1",
     NEXTAUTH_URL: baseUrl,
     NEXTAUTH_URL_INTERNAL: baseUrl,
@@ -280,7 +281,7 @@ before(async () => {
   await db.organizationMember.create({ data: { organizationId: orgA.id, organizationSlug: orgA.slug, userId: staffUserId, role: "STAFF", isActive: true } });
 
   await assertPortFree();
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", loopback, "--port", port], {
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", productionSmoke ? "start" : "dev", "--hostname", loopback, "--port", port], {
     cwd: process.cwd(), env: isolatedServerEnv(), stdio: "ignore", windowsHide: true,
   });
   serverStopped = false;
@@ -327,6 +328,7 @@ after(async () => {
       await db.hotelRoomTypeAmenity.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelAmenity.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelRoomType.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelAccommodationCategory.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelProperty.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.organizationMember.deleteMany({ where: { organizationId: { in: ownedOrgIds }, userId: { in: [userId, managerUserId, staffUserId] } } });
       await db.organizationDomain.deleteMany({ where: { organizationId: { in: ownedDomainOrgIds } } });
@@ -348,6 +350,7 @@ after(async () => {
       assert.equal(await db.hotelRoomTypeAmenity.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelAmenity.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelRoomType.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
+      assert.equal(await db.hotelAccommodationCategory.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       assert.equal(await db.hotelProperty.count({ where: { organizationId: { in: ownedOrgIds } } }), 0);
       if (userId) assert.equal(await db.user.count({ where: { id: userId } }), 0);
       if (platformUserId) assert.equal(await db.user.count({ where: { id: platformUserId } }), 0);
@@ -385,6 +388,112 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const propertyAName = propertyResult.data!.property.name;
   const demoProperty = await db.hotelProperty.create({ data: { organizationId: orgAId, organizationSlug: "damoon-hotel", slug: "damoon-demo", name: `${prefix} Demo property`, timezone: "Asia/Tehran" } });
   demoPropertyId = demoProperty.id;
+  if (productionSmoke) {
+    stage = "production-training-types-smoke";
+    const authProbe = await apiJson<{ user?: { id?: string; role?: string } }>("/api/auth/session", cookie);
+    const propertyProbe = await apiJson<{
+      scope?: {
+        organization?: { id?: string; vertical?: string; activeCapabilities?: string[] };
+        properties?: Array<{ id?: string; environment?: string }>;
+      };
+    }>(`/api/organizations/${encodeURIComponent(orgAId)}/hotels/dashboard-properties`, cookie);
+    const selectorOrganization = propertyProbe.data?.scope?.organization;
+    const trainingProperty = propertyProbe.data?.scope?.properties?.find((item) => item.id === demoPropertyId);
+    const authAndPropertyResolution = {
+      sessionStatus: authProbe.response.status,
+      authenticated: authProbe.response.status === 200 && authProbe.data?.user?.id === userId,
+      role: authProbe.data?.user?.role ?? null,
+      selectorStatus: propertyProbe.response.status,
+      organizationMatches: selectorOrganization?.id === orgAId && selectorOrganization.vertical === "HOTEL",
+      propertyResolved: Boolean(trainingProperty),
+      environment: trainingProperty?.environment ?? null,
+      hotelBookingCapability: selectorOrganization?.activeCapabilities?.includes("HOTEL_BOOKING") ?? false,
+    };
+    browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-sandbox"] });
+    browserStopped = false;
+    const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
+    await context.addCookies(login.cookies.map((value) => {
+      const separator = value.indexOf("=");
+      return { name: value.slice(0, separator), value: value.slice(separator + 1), url: baseUrl };
+    }).filter((entry) => entry.name && entry.value));
+    const page = await context.newPage();
+    page.setDefaultTimeout(60_000);
+    page.setDefaultNavigationTimeout(60_000);
+    const pageErrors: string[] = [];
+    const navigationPaths: string[] = [];
+    const routeResponses: Array<{ path: string; status: number }> = [];
+    const consoleErrors: string[] = [];
+    const failedRequests: Array<{ path: string; error: string | null }> = [];
+    const redirects: Array<{ from: string; to: string }> = [];
+    const sanitizePath = (value: string) => {
+      try { return new URL(value).pathname.replace(/^\/en\/dashboard\/hotel-operations\/[^/]+\/[^/]+/, "/en/dashboard/hotel-operations/{org}/{property}"); }
+      catch { return "[invalid-url]"; }
+    };
+    const sanitizeText = (value: string) => value
+      .replaceAll(orgAId, "[org]")
+      .replaceAll(demoPropertyId, "[property]")
+      .replaceAll(prefix, "[fixture]")
+      .replaceAll(username, "[user]")
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+      .replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, "[phone]")
+      .replace(/([?&](?:token|code|secret|key|state)=)[^&\s]*/gi, "$1[redacted]");
+    page.on("pageerror", (error) => pageErrors.push(error.name));
+    page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) navigationPaths.push(sanitizePath(frame.url())); });
+    page.on("response", (response) => { if (response.url().includes("/accommodations/types") && routeResponses.length < 200) routeResponses.push({ path: sanitizePath(response.url()), status: response.status() }); });
+    page.on("console", (message) => { if (message.type() === "error" && consoleErrors.length < 12) consoleErrors.push(sanitizeText(message.text())); });
+    page.on("requestfailed", (request) => { if (failedRequests.length < 12) failedRequests.push({ path: sanitizePath(request.url()), error: request.failure()?.errorText ? sanitizeText(request.failure()!.errorText!) : null }); });
+    page.on("request", (request) => { const source = request.redirectedFrom(); if (source && redirects.length < 12) redirects.push({ from: sanitizePath(source.url()), to: sanitizePath(request.url()) }); });
+    const route = `${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}/accommodations/types`;
+    const startedAt = Date.now();
+    let responseStatus: number | null = null;
+    let h1Visible = false;
+    let failureName: string | null = null;
+    try {
+      const response = await page.goto(route, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      responseStatus = response?.status() ?? null;
+      await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 60_000 });
+      h1Visible = true;
+    } catch (error) {
+      failureName = error instanceof Error ? error.name : "unknown";
+    }
+    const bodyExcerpt = sanitizeText((await page.locator("body").innerText().catch(() => "")).slice(0, 600));
+    const smokeReport = {
+      mode: "production",
+      route: "/en/dashboard/hotel-operations/{org}/{property}/accommodations/types",
+      status: responseStatus,
+      finalPath: sanitizePath(page.url()),
+      elapsedMs: Date.now() - startedAt,
+      navigationCount: navigationPaths.length,
+      firstNavigationPath: navigationPaths[0] ?? null,
+      lastNavigationPath: navigationPaths.at(-1) ?? null,
+      redirects,
+      routeResponseCount: routeResponses.length,
+      firstRouteResponses: routeResponses.slice(0, 3),
+      lastRouteResponses: routeResponses.slice(-3),
+      pageErrors,
+      consoleErrors,
+      failedRequests,
+      authAndPropertyResolution,
+      h1Visible,
+      failureName,
+      bodyExcerpt,
+    };
+    mkdirSync(join(process.cwd(), ".tmp", "hotel-operations-p0"), { recursive: true });
+    writeFileSync(join(process.cwd(), ".tmp", "hotel-operations-p0", "hotel-training-production-smoke.json"), `${JSON.stringify(smokeReport, null, 2)}\n`);
+    console.log("HOTEL_TRAINING_TYPES_PRODUCTION_SMOKE", JSON.stringify(smokeReport));
+    if (!h1Visible) throw new Error("Production Hotel accommodation types page did not render");
+    assert.equal(authAndPropertyResolution.authenticated, true, "production smoke cookie resolves to the seeded synthetic admin");
+    assert.equal(authAndPropertyResolution.organizationMatches, true, "selector resolves the expected Hotel organization");
+    assert.equal(authAndPropertyResolution.propertyResolved, true, "selector resolves the seeded Training property");
+    assert.equal(authAndPropertyResolution.environment, "TRAINING");
+    assert.equal(authAndPropertyResolution.hotelBookingCapability, true);
+    assert.deepEqual(pageErrors, [], "production Hotel route has no browser runtime errors");
+    browserPassed = true;
+    testPassed = true;
+    stage = "production-training-types-smoke-passed";
+    await context.close();
+    return;
+  }
   const propertyB = await db.hotelProperty.create({ data: { organizationId: ownedOrgIds[1]!, organizationSlug: `${prefix}-b`, slug: `${prefix}-property-b`, name: `${prefix} Property B` } });
   propertyBId = propertyB.id;
 
@@ -650,9 +759,15 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const pageErrors: string[] = [];
   const pageNavigations: string[] = [];
   const sectionResponses: Array<{ url: string; status: number }> = [];
+  const consoleErrors: string[] = [];
+  const failedRequests: Array<{ path: string; error: string | null }> = [];
+  const redirects: Array<{ from: string; to: string }> = [];
   page.on("pageerror", (error) => pageErrors.push(error.name));
   page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) pageNavigations.push(frame.url()); });
   page.on("response", (response) => { if (response.url().includes("/accommodations/types")) sectionResponses.push({ url: response.url(), status: response.status() }); });
+  page.on("console", (message) => { if (message.type() === "error" && consoleErrors.length < 12) consoleErrors.push(message.text()); });
+  page.on("requestfailed", (request) => { if (failedRequests.length < 12) failedRequests.push({ path: request.url(), error: request.failure()?.errorText ?? null }); });
+  page.on("request", (request) => { const source = request.redirectedFrom(); if (source && redirects.length < 12) redirects.push({ from: source.url(), to: request.url() }); });
   await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
@@ -661,6 +776,217 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await demoTab.click();
   await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${demoPropertyId}`, { timeout: 30_000 });
   await page.getByRole("status").filter({ hasText: "This training workspace is separate from real Hotel operations." }).waitFor({ state: "visible", timeout: 30_000 });
+  stage = "browser-training-category-management-and-unit-type-create-edit-archive";
+  const categoryApiPath = `/api/organizations/${encodeURIComponent(orgAId)}/hotels/${encodeURIComponent(demoPropertyId)}/accommodation-categories?includeArchived=true`;
+  const trainingTypesUrl = `${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}/accommodations/types`;
+  const sanitizeTrainingPath = (value: string) => {
+    try { return new URL(value).pathname.replace(/^\/en\/dashboard\/hotel-operations\/[^/]+\/[^/]+/, "/en/dashboard/hotel-operations/{org}/{property}"); }
+    catch { return "[invalid-url]"; }
+  };
+  const sanitizeTrainingText = (value: string) => value
+    .replaceAll(orgAId, "[org]")
+    .replaceAll(demoPropertyId, "[property]")
+    .replaceAll(prefix, "[fixture]")
+    .replaceAll(username, "[user]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+    .replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, "[phone]");
+  const trainingNavigationOffset = pageNavigations.length;
+  const trainingResponseOffset = sectionResponses.length;
+  const trainingPageErrorOffset = pageErrors.length;
+  const trainingStartedAt = Date.now();
+  const authProbe = await apiJson<{ user?: { id?: string; role?: string } }>("/api/auth/session", cookie);
+  const propertyProbe = await apiJson<{
+    contractVersion?: number;
+    scope?: {
+      organization?: { id?: string; vertical?: string; effectiveRole?: string; activeCapabilities?: string[] };
+      properties?: Array<{ id?: string; environment?: string }>;
+    };
+  }>(`/api/organizations/${encodeURIComponent(orgAId)}/hotels/dashboard-properties`, cookie);
+  const propertyProbeOrganization = propertyProbe.data?.scope?.organization;
+  const resolvedTrainingProperty = propertyProbe.data?.scope?.properties?.find((item) => item.id === demoPropertyId);
+  const trainingAuthResolution = {
+    sessionStatus: authProbe.response.status,
+    authenticated: authProbe.response.status === 200 && authProbe.data?.user?.id === userId,
+    role: authProbe.data?.user?.role ?? null,
+    selectorStatus: propertyProbe.response.status,
+    organizationMatches: propertyProbeOrganization?.id === orgAId && propertyProbeOrganization.vertical === "HOTEL",
+    propertyResolved: Boolean(resolvedTrainingProperty),
+    environment: resolvedTrainingProperty?.environment ?? null,
+    hotelBookingCapability: propertyProbeOrganization?.activeCapabilities?.includes("HOTEL_BOOKING") ?? false,
+  };
+  let trainingPageStatus: number | null = null;
+  try {
+    const trainingPageResponse = await page.goto(trainingTypesUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    trainingPageStatus = trainingPageResponse?.status() ?? null;
+    await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 60_000 });
+  } catch (error) {
+    const trainingBodyExcerpt = sanitizeTrainingText((await page.locator("body").innerText().catch(() => "")).slice(0, 600));
+    const sanitizedNavigations = pageNavigations.slice(trainingNavigationOffset).map(sanitizeTrainingPath);
+    const sanitizedResponses = sectionResponses.slice(trainingResponseOffset).map((response) => ({ path: sanitizeTrainingPath(response.url), status: response.status }));
+    console.error("HOTEL_TRAINING_TYPES_RENDER_DIAGNOSTIC", JSON.stringify({
+      route: "/en/dashboard/hotel-operations/{org}/{property}/accommodations/types",
+      mode: productionSmoke ? "production" : "development",
+      status: trainingPageStatus,
+      elapsedMs: Date.now() - trainingStartedAt,
+      currentPath: sanitizeTrainingPath(page.url()),
+      navigationCount: sanitizedNavigations.length,
+      firstNavigationPath: sanitizedNavigations[0] ?? null,
+      lastNavigationPath: sanitizedNavigations.at(-1) ?? null,
+      pageErrors: pageErrors.slice(trainingPageErrorOffset),
+      sectionResponseCount: sanitizedResponses.length,
+      firstSectionResponses: sanitizedResponses.slice(0, 3),
+      lastSectionResponses: sanitizedResponses.slice(-3),
+      consoleErrors: consoleErrors.map(sanitizeTrainingText),
+      requestFailures: failedRequests.map((item) => ({ path: sanitizeTrainingPath(item.path), error: item.error ? sanitizeTrainingText(item.error) : null })),
+      redirects: redirects.map((item) => ({ from: sanitizeTrainingPath(item.from), to: sanitizeTrainingPath(item.to) })),
+      authAndPropertyResolution: trainingAuthResolution,
+      failureName: error instanceof Error ? error.name : "unknown",
+      bodyExcerpt: trainingBodyExcerpt,
+    }));
+    throw new Error("Training accommodation types route did not render within the 60-second allowance");
+  }
+  const trainingCatalog = await apiJson<{ items: Array<{ id: string; key: string | null; kind: "STANDARD" | "CUSTOM"; labels: { fa: string; en: string; ar: string }; version: number; sortOrder: number }> }>(categoryApiPath, cookie);
+  assert.equal(trainingCatalog.response.status, 200, "Training can read its property-scoped category catalog");
+  const standardRoomCategory = trainingCatalog.data?.items.find((item) => item.key === "ROOM" && item.kind === "STANDARD");
+  assert.ok(standardRoomCategory, "a localized standard room category is available as a default");
+  await page.getByRole("button", { name: "Manage categories" }).click();
+  await page.getByRole("button", { name: "Add custom category" }).click();
+  const categoryForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
+  await categoryForm.getByLabel("Category name (FA)").fill(`رده آزمایشی ${suffix.slice(0, 6)}`);
+  await categoryForm.getByLabel("Category name (EN)").fill(`Training category ${suffix.slice(0, 6)}`);
+  await categoryForm.getByLabel("Category name (AR)").fill(`فئة تدريب ${suffix.slice(0, 6)}`);
+  await categoryForm.getByLabel("Display order").fill("90");
+  const createCategoryResponse = page.waitForResponse((response) => response.url().endsWith("/accommodation-categories") && response.request().method() === "POST");
+  await categoryForm.getByRole("button", { name: "Save category" }).click();
+  const categoryCreatedResponse = await createCategoryResponse;
+  assert.equal(categoryCreatedResponse.status(), 201, "Training custom category create succeeds through the scoped UI");
+  const createdCategoryPayload = await categoryCreatedResponse.json() as { item: { id: string; key: string | null; kind: string; version: number } };
+  const trainingCategoryId = createdCategoryPayload.item.id;
+  assert.equal(createdCategoryPayload.item.key, null, "custom category identity is its stable id, with no mutable standard key");
+  assert.equal(createdCategoryPayload.item.kind, "CUSTOM");
+  const trainingCategoryRow = page.locator(`[data-category-id="${trainingCategoryId}"]`);
+  await trainingCategoryRow.waitFor({ state: "visible" });
+  await trainingCategoryRow.getByRole("button", { name: "Edit category" }).click();
+  const categoryEditForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
+  await categoryEditForm.getByLabel("Category name (FA)").fill(`رده بازنام‌گذاری‌شده ${suffix.slice(0, 6)}`);
+  await categoryEditForm.getByLabel("Category name (EN)").fill(`Renamed training category ${suffix.slice(0, 6)}`);
+  await categoryEditForm.getByLabel("Category name (AR)").fill(`فئة تدريب معدلة ${suffix.slice(0, 6)}`);
+  await categoryEditForm.getByLabel("Display order").fill("91");
+  const renameCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/accommodation-categories/${trainingCategoryId}`) && response.request().method() === "PATCH");
+  await categoryEditForm.getByRole("button", { name: "Save category" }).click();
+  assert.equal((await renameCategoryResponse).status(), 200, "category rename and ordering update use its stable id and version");
+  const renamedCatalog = await apiJson<{ items: Array<{ id: string; labels: { fa: string; en: string; ar: string }; sortOrder: number; version: number }> }>(categoryApiPath, cookie);
+  const renamedCategory = renamedCatalog.data?.items.find((item) => item.id === trainingCategoryId);
+  assert.deepEqual(renamedCategory?.labels, { fa: `رده بازنام‌گذاری‌شده ${suffix.slice(0, 6)}`, en: `Renamed training category ${suffix.slice(0, 6)}`, ar: `فئة تدريب معدلة ${suffix.slice(0, 6)}` });
+  assert.equal(renamedCategory?.sortOrder, 91);
+  const categoryOtherTenantRead = await apiJson(`/api/organizations/${encodeURIComponent(ownedOrgIds[1]!)}/hotels/${encodeURIComponent(demoPropertyId)}/accommodation-categories`, cookie);
+  assert.equal(categoryOtherTenantRead.response.status, 403, "the category catalog cannot be read in another tenant scope");
+  const categoryOtherTenantWrite = await apiJson(`/api/organizations/${encodeURIComponent(ownedOrgIds[1]!)}/hotels/${encodeURIComponent(demoPropertyId)}/accommodation-categories/${encodeURIComponent(trainingCategoryId)}`, cookie, "PATCH", { expectedVersion: renamedCategory!.version, labels: { fa: "دستکاری", en: "Wrong tenant", ar: "تغيير خاطئ" } });
+  assert.equal(categoryOtherTenantWrite.response.status, 403, "the same category id cannot be renamed through another tenant scope");
+  const crossPropertyTypeSlug = `${prefix}-cross-property-category`;
+  const crossPropertyCategoryAssignment = await apiJson(`/api/organizations/${encodeURIComponent(orgAId)}/hotels/${encodeURIComponent(propertyAId)}/unit-types`, cookie, "POST", {
+    slug: crossPropertyTypeSlug, categoryId: trainingCategoryId, name: `${prefix} Cross Property Type`, maxAdults: 1, maxChildren: 0, maxOccupancy: 1,
+    beds: [{ kind: "single", count: 1 }], localizedContent: { fa: "نوع آزمایشی", en: "Synthetic type", ar: "نوع تجريبي" },
+  });
+  assert.ok([403, 404, 422].includes(crossPropertyCategoryAssignment.response.status), "a category id from Training cannot be assigned to an Operations property type");
+  assert.equal(await db.hotelRoomType.count({ where: { organizationId: orgAId, propertyId: propertyAId, slug: crossPropertyTypeSlug } }), 0, "cross-property category assignment creates no Operations type");
+
+  const trainingTypeName = `${prefix} Training Suite`;
+  const trainingTypeSlug = `${prefix}-training-suite`;
+  await page.getByRole("button", { name: "Create unit type" }).click();
+  const trainingTypeForm = page.locator("form").filter({ has: page.getByLabel("Short identifier") });
+  await trainingTypeForm.getByLabel("Type name").fill(trainingTypeName);
+  assert.equal(await trainingTypeForm.getByLabel("Short identifier").inputValue(), trainingTypeSlug, "the suggested Training slug is unique in the current property and editable");
+  await trainingTypeForm.getByLabel("Category").selectOption(standardRoomCategory.id);
+  await trainingTypeForm.getByLabel("Description", { exact: true }).fill("Synthetic Training unit type");
+  await trainingTypeForm.getByLabel("Adult capacity").fill("2");
+  await trainingTypeForm.getByLabel(/Child capacity/).fill("1");
+  await trainingTypeForm.getByLabel("Total capacity").fill("3");
+  await trainingTypeForm.getByLabel("Area (m²)").fill("28");
+  await trainingTypeForm.getByRole("button", { name: "Add bed", exact: true }).click();
+  await trainingTypeForm.getByLabel("Bed type").last().selectOption("queen");
+  await trainingTypeForm.getByLabel("Count", { exact: true }).first().fill("1");
+  const trainingTypeCreateResponse = page.waitForResponse((response) => response.url().endsWith("/unit-types") && response.request().method() === "POST");
+  await trainingTypeForm.getByRole("button", { name: "Save unit type" }).click();
+  const trainingTypeCreate = await trainingTypeCreateResponse;
+  assert.equal(trainingTypeCreate.status(), 201, "Training type create persists through the UI");
+  const trainingTypePayload = await trainingTypeCreate.json() as { item: { id: string; categoryId: string | null; legacyCategoryValue: string | null } };
+  const trainingTypeId = trainingTypePayload.item.id;
+  assert.equal(trainingTypePayload.item.categoryId, standardRoomCategory.id, "standard category assignment uses its stable category id");
+  assert.equal(trainingTypePayload.item.legacyCategoryValue, null, "new managed category assignment does not synthesize a legacy string");
+  await page.locator(`[data-unit-type-id="${trainingTypeId}"]`).getByRole("button", { name: "Edit type" }).click();
+  const trainingTypeEditForm = page.locator("form").filter({ has: page.getByLabel("Type name") });
+  await trainingTypeEditForm.getByLabel("Category").selectOption(trainingCategoryId);
+  const assignTrainingCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/unit-types/${trainingTypeId}`) && response.request().method() === "PATCH");
+  await trainingTypeEditForm.getByRole("button", { name: "Save unit type" }).click();
+  assert.equal((await assignTrainingCategoryResponse).status(), 200, "the unit type can be reassigned to the tenant custom category by stable id");
+  const trainingTypeAssignment = await db.$queryRaw<Array<{ categoryId: string | null; category: string | null }>>`SELECT "categoryId", "category" FROM "HotelRoomType" WHERE "id"=${trainingTypeId} AND "organizationId"=${orgAId} AND "propertyId"=${demoPropertyId}`;
+  assert.equal(trainingTypeAssignment[0]?.categoryId, trainingCategoryId);
+  assert.equal(trainingTypeAssignment[0]?.category, null, "category assignment leaves the legacy string unchanged");
+
+  const legacyCategoryValue = `Legacy training classification ${suffix.slice(0, 6)}`;
+  const legacyTrainingType = await db.hotelRoomType.create({ data: { organizationId: orgAId!, propertyId: demoPropertyId, slug: `${prefix}-legacy-training`, name: `${prefix} Legacy Training Type`, category: legacyCategoryValue, maxAdults: 1, maxChildren: 0, maxOccupancy: 1, beds: [{ kind: "single", count: 1 }] } });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const legacyTrainingCard = page.locator(`[data-unit-type-id="${legacyTrainingType.id}"]`);
+  await legacyTrainingCard.waitFor({ state: "visible" });
+  await legacyTrainingCard.getByRole("button", { name: "Edit type" }).click();
+  const legacyEditForm = page.locator("form").filter({ has: page.getByLabel("Type name") });
+  assert.match(await legacyEditForm.getByLabel("Category").inputValue(), /__hotel_legacy_category__/);
+  await legacyEditForm.getByLabel("Type name").fill(`${prefix} Legacy Training Type Preserved`);
+  const legacyEditResponse = page.waitForResponse((response) => response.url().endsWith(`/unit-types/${legacyTrainingType.id}`) && response.request().method() === "PATCH");
+  await legacyEditForm.getByRole("button", { name: "Save unit type" }).click();
+  assert.equal((await legacyEditResponse).status(), 200, "editing a legacy type does not force a managed category mapping");
+  const preservedLegacyType = await db.hotelRoomType.findUnique({ where: { id: legacyTrainingType.id } });
+  assert.equal(preservedLegacyType?.category, legacyCategoryValue, "existing legacy category text remains unchanged after a non-category edit");
+
+  const trainingUnitsUrl = `${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}/accommodations/units`;
+  await page.goto(trainingUnitsUrl, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Accommodation Units", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
+  const trainingUnitCode = `${suffix.slice(0, 5)}-training-unit`;
+  const trainingUnitPanel = page.locator("details").filter({ hasText: "Add physical unit" }).first();
+  await trainingUnitPanel.locator("summary").click();
+  const trainingUnitForm = trainingUnitPanel.locator("form");
+  await trainingUnitForm.getByLabel("Unit code").fill(trainingUnitCode);
+  await trainingUnitForm.getByLabel("Unit type").selectOption(trainingTypeId);
+  const trainingPhysicalUnitResponse = page.waitForResponse((response) => response.url().endsWith("/units") && response.request().method() === "POST");
+  await trainingUnitForm.getByRole("button", { name: "Save", exact: true }).click();
+  assert.equal((await trainingPhysicalUnitResponse).status(), 201, "Training physical unit can use its assigned managed unit type");
+  const trainingUnitCard = page.getByRole("listitem").filter({ hasText: trainingUnitCode });
+  await trainingUnitCard.getByText("2 Adults · 1 Children · 3 total").waitFor({ state: "visible" });
+  await trainingUnitCard.getByText("28 m² · Inherited from type").waitFor({ state: "visible" });
+  await trainingUnitCard.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
+  await page.goto(trainingTypesUrl, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("button", { name: "Manage categories" }).click();
+  const trainingCategoryBeforeArchive = await apiJson<{ items: Array<{ id: string; version: number; isActive: boolean; archivedAt: string | null; assignedUnitTypeCount: number }> }>(categoryApiPath, cookie);
+  const trainingCategoryAssigned = trainingCategoryBeforeArchive.data?.items.find((item) => item.id === trainingCategoryId);
+  assert.ok(trainingCategoryAssigned && trainingCategoryAssigned.assignedUnitTypeCount >= 1, "Training category reports its current assignment before archive");
+  const trainingCategoryRowForArchive = page.locator(`[data-category-id="${trainingCategoryId}"]`);
+  page.once("dialog", (dialog) => void dialog.accept());
+  const archiveTrainingCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/accommodation-categories/${trainingCategoryId}`) && response.request().method() === "DELETE");
+  await trainingCategoryRowForArchive.getByRole("button", { name: "Archive" }).click();
+  assert.equal((await archiveTrainingCategoryResponse).status(), 200, "assigned Training category archives without deleting its assignments");
+  const trainingCategoryAfterArchive = await apiJson<{ items: Array<{ id: string; isActive: boolean; archivedAt: string | null }> }>(categoryApiPath, cookie);
+  const archivedTrainingCategory = trainingCategoryAfterArchive.data?.items.find((item) => item.id === trainingCategoryId);
+  assert.equal(archivedTrainingCategory?.isActive, false);
+  assert.ok(archivedTrainingCategory?.archivedAt);
+  const trainingTypeAfterCategoryArchive = await db.$queryRaw<Array<{ categoryId: string | null; category: string | null }>>`SELECT "categoryId", "category" FROM "HotelRoomType" WHERE "id"=${trainingTypeId} AND "organizationId"=${orgAId} AND "propertyId"=${demoPropertyId}`;
+  assert.equal(trainingTypeAfterCategoryArchive[0]?.categoryId, trainingCategoryId, "category archive retains the Training unit type relationship");
+  assert.equal(trainingTypeAfterCategoryArchive[0]?.category, null, "category archive does not rewrite the legacy category string");
+  const trainingCardAfterCategoryArchive = page.locator(`[data-unit-type-id="${trainingTypeId}"]`);
+  await trainingCardAfterCategoryArchive.getByText(new RegExp(`Renamed training category.*Archived`)).waitFor({ state: "visible" });
+  await page.getByRole("button", { name: "Create unit type" }).click();
+  const archivedAssignmentForm = page.locator("form").filter({ has: page.getByLabel("Short identifier") });
+  assert.equal(await archivedAssignmentForm.getByLabel("Category").locator(`option[value="${trainingCategoryId}"]`).count(), 0, "archived Training category cannot be newly assigned");
+  await archivedAssignmentForm.getByRole("button", { name: "Cancel" }).click();
+  page.once("dialog", (dialog) => void dialog.accept());
+  const archiveTrainingTypeResponse = page.waitForResponse((response) => response.url().endsWith(`/unit-types/${legacyTrainingType.id}`) && response.request().method() === "DELETE");
+  await page.locator(`[data-unit-type-id="${legacyTrainingType.id}"]`).getByRole("button", { name: "Archive" }).click();
+  assert.equal((await archiveTrainingTypeResponse).status(), 200, "Training can archive a legacy unit type without deleting its classification value");
+  const archivedLegacyType = await db.hotelRoomType.findUnique({ where: { id: legacyTrainingType.id } });
+  assert.equal(archivedLegacyType?.category, legacyCategoryValue);
+  assert.ok(archivedLegacyType?.deletedAt);
+
   const operationalTab = page.getByRole("navigation", { name: "Choose property" }).getByRole("link", { name: propertyAName, exact: true });
   await operationalTab.click();
   await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { timeout: 30_000 });
@@ -683,12 +1009,43 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     const bodyText = (await page.locator("body").innerText()).slice(0, 1800);
     throw new Error(`Unified Accommodation Unit Types page did not render at ${page.url()}; cause=${error instanceof Error ? error.message : String(error)}; pageErrors=${JSON.stringify(pageErrors)}; navigations=${JSON.stringify(pageNavigations)}; sectionResponses=${JSON.stringify(sectionResponses)}; body=${bodyText}`);
   }
+  const operationsCategoryApiPath = `/api/organizations/${encodeURIComponent(orgAId)}/hotels/${encodeURIComponent(propertyAId)}/accommodation-categories?includeArchived=true`;
+  const operationsCatalogBefore = await apiJson<{ items: Array<{ id: string; key: string | null; kind: string; labels: { fa: string; en: string; ar: string } }> }>(operationsCategoryApiPath, cookie);
+  assert.equal(operationsCatalogBefore.response.status, 200);
+  assert.equal(operationsCatalogBefore.data?.items.some((item) => item.id === trainingCategoryId), false, "Training custom categories do not appear in the Operations catalog");
+  const operationsStandardRoomCategory = operationsCatalogBefore.data?.items.find((item) => item.key === "ROOM" && item.kind === "STANDARD");
+  assert.ok(operationsStandardRoomCategory, "Operations has its own property-scoped standard category ID");
+  await page.getByRole("button", { name: "Manage categories" }).click();
+  await page.getByRole("button", { name: "Add custom category" }).click();
+  const operationsCategoryForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
+  await operationsCategoryForm.getByLabel("Category name (FA)").fill(`رده عملیاتی ${suffix.slice(0, 6)}`);
+  await operationsCategoryForm.getByLabel("Category name (EN)").fill(`Operations category ${suffix.slice(0, 6)}`);
+  await operationsCategoryForm.getByLabel("Category name (AR)").fill(`فئة تشغيل ${suffix.slice(0, 6)}`);
+  await operationsCategoryForm.getByLabel("Display order").fill("90");
+  const createOperationsCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/hotels/${encodeURIComponent(propertyAId)}/accommodation-categories`) && response.request().method() === "POST");
+  await operationsCategoryForm.getByRole("button", { name: "Save category" }).click();
+  const operationsCategoryCreated = await createOperationsCategoryResponse;
+  assert.equal(operationsCategoryCreated.status(), 201, "Operations creates its own custom category through the same shared workspace");
+  const operationsCategoryCreatedBody = await operationsCategoryCreated.json() as { item: { id: string; key: string | null; version: number } };
+  const operationsCategoryId = operationsCategoryCreatedBody.item.id;
+  assert.notEqual(operationsCategoryId, trainingCategoryId, "custom category identity is property-scoped");
+  const operationsCategoryRow = page.locator(`[data-category-id="${operationsCategoryId}"]`);
+  await operationsCategoryRow.getByRole("button", { name: "Edit category" }).click();
+  const operationsCategoryEditForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
+  await operationsCategoryEditForm.getByLabel("Category name (FA)").fill(`رده عملیاتی ویرایش‌شده ${suffix.slice(0, 6)}`);
+  await operationsCategoryEditForm.getByLabel("Category name (EN)").fill(`Updated Operations category ${suffix.slice(0, 6)}`);
+  await operationsCategoryEditForm.getByLabel("Category name (AR)").fill(`فئة تشغيل معدلة ${suffix.slice(0, 6)}`);
+  await operationsCategoryEditForm.getByLabel("Display order").fill("91");
+  const renameOperationsCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/accommodation-categories/${operationsCategoryId}`) && response.request().method() === "PATCH");
+  await operationsCategoryEditForm.getByRole("button", { name: "Save category" }).click();
+  assert.equal((await renameOperationsCategoryResponse).status(), 200, "Operations category can be renamed and reordered without changing its id");
   const uiSlug = `${prefix}-ui-deluxe`;
   const uiName = `${prefix} UI Deluxe`;
   await page.getByRole("button", { name: "Create unit type" }).click();
   const roomTypeForm = page.locator("form").filter({ has: page.getByLabel("Short identifier") });
   await roomTypeForm.getByLabel("Short identifier").fill(uiSlug);
   await roomTypeForm.getByLabel("Type name").fill(uiName);
+  await roomTypeForm.getByLabel("Category").selectOption(operationsCategoryId);
   await roomTypeForm.getByLabel("Description", { exact: true }).fill("Created through authenticated Hotel operations UI");
   await roomTypeForm.getByLabel("Adult capacity").fill("2");
   await roomTypeForm.getByLabel(/Child capacity/).fill("1");
@@ -706,6 +1063,31 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(persistedUiType.maxOccupancy, 3);
   assert.equal(persistedUiType.sizeSqm, 30);
   assert.deepEqual(persistedUiType.beds, [{ kind: "queen", count: 1 }]);
+  const operationsTypeCategory = await db.$queryRaw<Array<{ categoryId: string | null; category: string | null }>>`SELECT "categoryId", "category" FROM "HotelRoomType" WHERE "id"=${persistedUiType.id} AND "organizationId"=${orgAId} AND "propertyId"=${propertyAId}`;
+  assert.equal(operationsTypeCategory[0]?.categoryId, operationsCategoryId, "the Operations property assigns only its own stable category id");
+  assert.equal(operationsTypeCategory[0]?.category, null, "managed assignment preserves the legacy category field");
+
+  const archiveOpsTypeName = `${prefix} Operations Archive Type`;
+  await page.getByRole("button", { name: "Create unit type" }).click();
+  const archiveOpsForm = page.locator("form").filter({ has: page.getByLabel("Short identifier") });
+  await archiveOpsForm.getByLabel("Type name").fill(archiveOpsTypeName);
+  await archiveOpsForm.getByLabel("Adult capacity").fill("1");
+  await archiveOpsForm.getByLabel(/Child capacity/).fill("0");
+  await archiveOpsForm.getByLabel("Total capacity").fill("1");
+  await archiveOpsForm.getByRole("button", { name: "Add bed", exact: true }).click();
+  await archiveOpsForm.getByLabel("Bed type").last().selectOption("single");
+  const archiveOpsCreateResponse = page.waitForResponse((response) => response.url().endsWith("/unit-types") && response.request().method() === "POST");
+  await archiveOpsForm.getByRole("button", { name: "Save unit type" }).click();
+  assert.equal((await archiveOpsCreateResponse).status(), 201, "Operations archive fixture unit type is created through the UI");
+  await page.getByRole("heading", { name: archiveOpsTypeName, exact: true }).waitFor({ state: "visible" });
+  const archiveOpsType = await db.hotelRoomType.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, name: archiveOpsTypeName } });
+  assert.ok(archiveOpsType);
+  const archiveOpsCard = page.locator(`[data-unit-type-id="${archiveOpsType.id}"]`);
+  page.once("dialog", (dialog) => void dialog.accept());
+  const archiveOpsResponse = page.waitForResponse((response) => response.url().endsWith(`/unit-types/${archiveOpsType.id}`) && response.request().method() === "DELETE");
+  await archiveOpsCard.getByRole("button", { name: "Archive" }).click();
+  assert.equal((await archiveOpsResponse).status(), 200, "Operations can archive a unit type without commitments");
+  assert.ok((await db.hotelRoomType.findUnique({ where: { id: archiveOpsType.id } }))?.deletedAt);
 
   stage = "browser-attach-amenity-to-type-in-unified-types-workspace";
   const uiTypeItem = page.getByRole("listitem").filter({ hasText: uiName });
@@ -761,6 +1143,33 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await directUnitCard.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
   await directUnitCard.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
   await directUnitCard.getByText(`Unit type amenities: ${uiAmenityLabel}`, { exact: true }).waitFor({ state: "visible" });
+
+  stage = "browser-operations-category-archive-keeps-assignment-and-inheritance";
+  await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(propertyAId)}/accommodations/types`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("button", { name: "Manage categories" }).click();
+  const operationsCategoryBeforeArchive = await apiJson<{ items: Array<{ id: string; isActive: boolean; version: number; assignedUnitTypeCount: number }> }>(operationsCategoryApiPath, cookie);
+  const assignedOperationsCategory = operationsCategoryBeforeArchive.data?.items.find((item) => item.id === operationsCategoryId);
+  assert.ok(assignedOperationsCategory && assignedOperationsCategory.assignedUnitTypeCount >= 1, "Operations category reports its assignment before archive");
+  page.once("dialog", (dialog) => void dialog.accept());
+  const archiveOperationsCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/accommodation-categories/${operationsCategoryId}`) && response.request().method() === "DELETE");
+  await page.locator(`[data-category-id="${operationsCategoryId}"]`).getByRole("button", { name: "Archive" }).click();
+  assert.equal((await archiveOperationsCategoryResponse).status(), 200, "Operations can archive a category while preserving existing assignments");
+  const operationsCategoryAfterArchive = await apiJson<{ items: Array<{ id: string; isActive: boolean; archivedAt: string | null }> }>(operationsCategoryApiPath, cookie);
+  const archivedOperationsCategory = operationsCategoryAfterArchive.data?.items.find((item) => item.id === operationsCategoryId);
+  assert.equal(archivedOperationsCategory?.isActive, false);
+  assert.ok(archivedOperationsCategory?.archivedAt);
+  const operationsTypeAfterCategoryArchive = await db.$queryRaw<Array<{ categoryId: string | null; category: string | null }>>`SELECT "categoryId", "category" FROM "HotelRoomType" WHERE "id"=${persistedUiType.id} AND "organizationId"=${orgAId} AND "propertyId"=${propertyAId}`;
+  assert.equal(operationsTypeAfterCategoryArchive[0]?.categoryId, operationsCategoryId, "Operations category archive keeps the unit type assignment");
+  assert.equal(operationsTypeAfterCategoryArchive[0]?.category, null, "Operations category archive leaves legacy classification untouched");
+  const operationsTypeCardAfterCategoryArchive = page.locator(`[data-unit-type-id="${persistedUiType.id}"]`);
+  await operationsTypeCardAfterCategoryArchive.getByText(new RegExp(`Updated Operations category.*Archived`)).waitFor({ state: "visible" });
+  await page.goto(`${baseUrl}${unitsPath}`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Accommodation Units", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
+  const inheritedUnitAfterCategoryArchive = page.getByRole("listitem").filter({ hasText: directUnitCode });
+  await inheritedUnitAfterCategoryArchive.getByText("2 Adults · 1 Children · 3 total").waitFor({ state: "visible" });
+  await inheritedUnitAfterCategoryArchive.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
+  await inheritedUnitAfterCategoryArchive.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
 
   const manualDraftCode = `${suffix.slice(0, 5)}-ui-draft`;
   const draftPanel = page.locator("details").filter({ hasText: "Create unit draft" }).first();

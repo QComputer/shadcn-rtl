@@ -13,12 +13,13 @@ export async function GET(request: NextRequest, { params }: Context) {
   return accommodationManagementAction(request, organizationId, (principal) => {
     const query = querySchema.parse(Object.fromEntries(request.nextUrl.searchParams.entries()));
     return new HotelManagementService().listAccommodationUnitTypes(principal, { organizationId }, propertyId, { includeArchived: query.includeArchived === "true", active: query.active });
-  });
+  }, 200, { categoryErrors: true });
 }
 
 export async function POST(request: NextRequest, { params }: Context) {
   const { id: organizationId, propertyId } = await params;
-  return accommodationManagementRequest(request, organizationId, createRoomTypeSchema, async (principal, body) => ({
-    item: await new HotelManagementService().createRoomType(principal, { organizationId }, { ...body, propertyId, beds: body.beds as Prisma.InputJsonValue }),
-  }), 201);
+  return accommodationManagementRequest(request, organizationId, createRoomTypeSchema, async (principal, body) => {
+    const item = await new HotelManagementService().createRoomType(principal, { organizationId }, { ...body, propertyId, beds: body.beds as Prisma.InputJsonValue });
+    return { item: { ...item, legacyCategoryValue: item.category } };
+  }, 201, { categoryErrors: true });
 }

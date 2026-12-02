@@ -186,7 +186,7 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
   }
 });
 
-test("availability comparison cards localize approved facts across FA/EN/AR in the existing journey", { timeout: 45000 }, async () => {
+test("availability comparison cards and shortlist localize approved facts across FA/EN/AR", { timeout: 45000 }, async () => {
   const bundleRoot = resolve("public/damoon-front");
   const searches = [];
   const accountCalls = [];
@@ -215,6 +215,18 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
   const options = [option, {
     ...option,
     roomType: { ...option.roomType, id: "unmapped-room", slug: "not-on-this-site", name: "Unmapped room" },
+  }, {
+    ...option,
+    roomType: { ...option.roomType, id: "family-room", slug: "family-room", name: "Family room", capacity: { maxAdults: 3, maxChildren: 2, maxOccupancy: 5 } },
+    ratePlan: { ...option.ratePlan, id: "family-rate", code: "family-flex", name: "Family flexible rate" },
+    totalRate: "3600000",
+    averageNightlyRate: "1800000",
+  }, {
+    ...option,
+    roomType: { ...option.roomType, id: "garden-room", slug: "garden-room", name: "Garden room" },
+    ratePlan: { ...option.ratePlan, id: "garden-rate", code: "garden-flex", name: "Garden flexible rate" },
+    totalRate: "2800000",
+    averageNightlyRate: "1400000",
   }];
   const mime = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".ttf": "font/ttf", ".webp": "image/webp" };
   const server = createServer(async (request, response) => {
@@ -289,9 +301,9 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     assert.equal(await newTab.locator("[data-return-availability]").isHidden(), true, "a new-tab accommodation visit does not expose a history return action");
     await newTab.close();
     for (const [locale, labels] of Object.entries({
-      fa: ["ظرفیت", "صبحانه شامل است", "وای‌فای", "میانگین هر شب", "در محدودهٔ بودجهٔ شما"],
-      en: ["Capacity", "Breakfast included", "Wi-Fi", "Average per night", "Within your budget"],
-      ar: ["السعة", "الإفطار مشمول", "واي فاي", "المتوسط لكل ليلة", "ضمن ميزانيتكم"],
+      fa: ["ظرفیت", "صبحانه شامل است", "وای‌فای", "میانگین هر شب", "در محدودهٔ بودجهٔ شما", "مقایسه"],
+      en: ["Capacity", "Breakfast included", "Wi-Fi", "Average per night", "Within your budget", "Compare"],
+      ar: ["السعة", "الإفطار مشمول", "واي فاي", "المتوسط لكل ليلة", "ضمن ميزانيتكم", "مقارنة"],
     })) {
       await page.goto(`${base}/${locale}/hotel-reservations/start?mode=DEMO_BOOKING&checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=0`, { waitUntil: "domcontentloaded" });
       const preferences = page.locator("[data-search-preferences]");
@@ -325,7 +337,7 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       assert.equal(await preferences.locator("[data-max-nightly-rate]").inputValue(), "", "retry clears the budget");
       assert.equal(await preferences.locator('[data-required-amenity][value="wifi"]').isChecked(), false, "retry clears required amenities");
       const card = page.locator(".booking-option").first();
-      assert.equal(await page.locator(".booking-option").count(), 2);
+      assert.equal(await page.locator(".booking-option").count(), 4);
       await card.waitFor({ state: "visible" });
       const cardText = await card.innerText();
       for (const label of labels) assert.ok(cardText.includes(label), `${locale} comparison contains ${label}`);
@@ -334,6 +346,37 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       assert.match(cardText, /1,200,000|۱٬۲۰۰٬۰۰۰|١٬٢٠٠٬٠٠٠/);
       assert.ok(await card.locator(".booking-option__amenity-more").count(), "long amenity lists are bounded with a remainder count");
       assert.equal(await card.evaluate(node => node.classList.contains("booking-option--recommended")), true, "recommendation remains a card-level advisory class");
+      const compareInputs = page.locator("[data-compare-option]");
+      assert.equal(await compareInputs.count(), 4, `${locale} exposes comparison controls for returned options`);
+      await compareInputs.nth(0).focus();
+      await page.keyboard.press("Space");
+      assert.equal(await compareInputs.nth(0).isChecked(), true, `${locale} comparison checkbox works from the keyboard`);
+      assert.equal(await page.locator(".booking-comparison__card").count(), 0, "one option never implies a comparison");
+      assert.match(await page.locator(".booking-comparison__status").innerText(), locale === "fa" ? /یک گزینهٔ دیگر/ : locale === "ar" ? /خياراً آخر/ : /Choose one more/);
+      await compareInputs.nth(1).check();
+      assert.equal(await page.locator(".booking-comparison__card").count(), 2, "two chosen results appear side by side for comparison");
+      const comparisonText = await page.locator(".booking-comparison").innerText();
+      for (const comparisonLabel of locale === "fa" ? ["مبلغ کل", "شرایط لغو", "راهنمای پیشنهاد"] : locale === "ar" ? ["السعر الإجمالي", "شروط الإلغاء", "إرشادات التوصية"] : ["Total price", "Cancellation terms", "Recommendation guidance"]) {
+        assert.ok(comparisonText.includes(comparisonLabel), `${locale} comparison includes ${comparisonLabel}`);
+      }
+      assert.match(comparisonText, /Within your budget|در محدودهٔ بودجهٔ شما|ضمن ميزانيتكم/, "comparison explains the advisory recommendation");
+      await compareInputs.nth(2).check();
+      assert.equal(await page.locator(".booking-comparison__card").count(), 3, "comparison supports at most three options");
+      assert.equal(await compareInputs.nth(3).isDisabled(), true, "the comparison limit prevents selecting a fourth option");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, `${locale} mobile comparison avoids horizontal overflow`);
+      await page.locator("[data-clear-comparison]").click();
+      assert.equal(await page.locator(".booking-comparison").count(), 0, "clearing comparison preserves the availability options");
+      assert.equal(await page.evaluate(() => document.activeElement?.matches("[data-compare-option='0']")), true, "keyboard focus returns to the first comparison control after clearing");
+      await compareInputs.nth(0).check();
+      await compareInputs.nth(1).check();
+      const searchesBeforeCompareRefresh = searches.length;
+      await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+        page.locator(".booking-form .booking-submit[type=submit]").click(),
+      ]);
+      assert.equal(searches.length, searchesBeforeCompareRefresh + 1);
+      assert.equal(await page.locator(".booking-comparison").count(), 0, "fresh availability results clear the old comparison shortlist");
+      assert.equal(await page.locator("[data-compare-option]:checked").count(), 0, "fresh result cards start with no carried selections");
       const detailsLink = card.locator(".booking-option__details");
       assert.equal(await detailsLink.count(), 1, `${locale} known option links to its existing room details`);
       assert.equal(await detailsLink.innerText(), locale === "fa" ? "جزئیات این گروه اقامتی" : locale === "ar" ? "تفاصيل هذه الفئة" : "Room details");
@@ -360,6 +403,18 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     const desktopLayout = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(desktopLayout.document <= desktopLayout.viewport, "desktop comparison cards do not create horizontal overflow");
     assert.ok((await desktopCard.boundingBox())?.width > 0, "desktop comparison card stays visible");
+    await page.locator("[data-compare-option='0']").check();
+    await page.locator("[data-compare-option='1']").check();
+    await page.locator("[data-compare-option='2']").check();
+    assert.equal(await page.locator(".booking-comparison__card").count(), 3, "desktop comparison shows three selected options");
+    const comparisonColumns = await page.locator(".booking-comparison__cards").evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length);
+    assert.ok(comparisonColumns >= 2, "desktop comparison lays out options side by side");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "desktop comparison remains within the viewport");
+    const comparisonSurface = await page.locator(".booking-comparison__card").first().evaluate(node => getComputedStyle(node).backgroundColor);
+    await page.locator("[data-theme-toggle]").click();
+    assert.notEqual(await page.locator(".booking-comparison__card").first().evaluate(node => getComputedStyle(node).backgroundColor), comparisonSurface, "comparison cards adapt to the dark theme");
+    await page.locator("[data-theme-toggle]").click();
+    await page.locator("[data-clear-comparison]").click();
     const detailSurface = await page.locator(".booking-option__details").first().evaluate(node => getComputedStyle(node).backgroundColor);
     await page.locator("[data-theme-toggle]").click();
     assert.notEqual(await page.locator(".booking-option__details").first().evaluate(node => getComputedStyle(node).backgroundColor), detailSurface, "detail link adapts to dark theme");

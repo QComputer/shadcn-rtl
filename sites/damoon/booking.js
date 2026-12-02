@@ -58,9 +58,9 @@ const requestConflictCopy = {
   ar: "استُخدم مفتاح الطلب هذا مع بيانات مختلفة. لتجنب التكرار، لا ترسل طلباً جديداً وتواصل مع الاستقبال.",
 };
 const comparisonCopy = {
-  fa: { comparisonDetails: "جزئیات اقامت", comparisonCapacity: "ظرفیت", maximumGuests: "حداکثر {count} مهمان", maximumAdults: "حداکثر {count} بزرگسال", maximumChildren: "حداکثر {count} کودک", amenities: "امکانات", mealPlan: "وعدهٔ غذایی", averageNightlyPrice: "میانگین هر شب", moreAmenities: "+ {count} مورد دیگر", roomDetails: "جزئیات این گروه اقامتی" },
-  en: { comparisonDetails: "Stay details", comparisonCapacity: "Capacity", maximumGuests: "Up to {count} guests", maximumAdults: "Up to {count} adults", maximumChildren: "Up to {count} children", amenities: "Amenities", mealPlan: "Meals", averageNightlyPrice: "Average per night", moreAmenities: "+ {count} more", roomDetails: "Room details" },
-  ar: { comparisonDetails: "تفاصيل الإقامة", comparisonCapacity: "السعة", maximumGuests: "حتى {count} ضيوف", maximumAdults: "حتى {count} بالغين", maximumChildren: "حتى {count} أطفال", amenities: "المرافق", mealPlan: "الوجبات", averageNightlyPrice: "المتوسط لكل ليلة", moreAmenities: "+ {count} أخرى", roomDetails: "تفاصيل هذه الفئة" },
+  fa: { comparisonDetails: "جزئیات اقامت", comparisonCapacity: "ظرفیت", maximumGuests: "حداکثر {count} مهمان", maximumAdults: "حداکثر {count} بزرگسال", maximumChildren: "حداکثر {count} کودک", amenities: "امکانات", mealPlan: "وعدهٔ غذایی", averageNightlyPrice: "میانگین هر شب", moreAmenities: "+ {count} مورد دیگر", roomDetails: "جزئیات این گروه اقامتی", compareOption: "مقایسه", compareOptionForRoom: "مقایسهٔ {room}", compareTitle: "مقایسهٔ گزینه‌های اقامت", compareHint: "تا سه گزینه را بر اساس اطلاعات همین جست‌وجو مقایسه کنید.", compareOneMore: "برای مقایسه، یک گزینهٔ دیگر انتخاب کنید ({count}/{limit}).", compareSelected: "{count} گزینه انتخاب شده؛ پیشنهادها راهنمایی هستند و تضمین نیستند.", compareClear: "پاک‌کردن مقایسه", compareRecommendation: "راهنمای پیشنهاد", compareTotal: "مبلغ کل", compareCancellation: "شرایط لغو", compareUnavailable: "در اطلاعات این گزینه ثبت نشده است", compareNotRecommended: "پیشنهاد رتبه‌بندی‌شده‌ای برای این گزینه ارائه نشده است" },
+  en: { comparisonDetails: "Stay details", comparisonCapacity: "Capacity", maximumGuests: "Up to {count} guests", maximumAdults: "Up to {count} adults", maximumChildren: "Up to {count} children", amenities: "Amenities", mealPlan: "Meals", averageNightlyPrice: "Average per night", moreAmenities: "+ {count} more", roomDetails: "Room details", compareOption: "Compare", compareOptionForRoom: "Compare {room}", compareTitle: "Compare accommodation options", compareHint: "Compare up to three options using details from this search.", compareOneMore: "Choose one more option to compare ({count}/{limit}).", compareSelected: "{count} options selected. Recommendations are guidance, not a guarantee.", compareClear: "Clear comparison", compareRecommendation: "Recommendation guidance", compareTotal: "Total price", compareCancellation: "Cancellation terms", compareUnavailable: "Not provided for this option", compareNotRecommended: "No ranked recommendation was provided for this option" },
+  ar: { comparisonDetails: "تفاصيل الإقامة", comparisonCapacity: "السعة", maximumGuests: "حتى {count} ضيوف", maximumAdults: "حتى {count} بالغين", maximumChildren: "حتى {count} أطفال", amenities: "المرافق", mealPlan: "الوجبات", averageNightlyPrice: "المتوسط لكل ليلة", moreAmenities: "+ {count} أخرى", roomDetails: "تفاصيل هذه الفئة", compareOption: "مقارنة", compareOptionForRoom: "مقارنة {room}", compareTitle: "مقارنة خيارات الإقامة", compareHint: "قارن حتى ثلاثة خيارات باستخدام تفاصيل هذا البحث.", compareOneMore: "اختر خياراً آخر للمقارنة ({count}/{limit}).", compareSelected: "تم اختيار {count} خيارات. التوصيات إرشادية وليست ضماناً.", compareClear: "مسح المقارنة", compareRecommendation: "إرشادات التوصية", compareTotal: "السعر الإجمالي", compareCancellation: "شروط الإلغاء", compareUnavailable: "هذه المعلومة غير متوفرة لهذا الخيار", compareNotRecommended: "لا توجد توصية مرتبة لهذا الخيار" },
 };
 const searchPreferenceCopy = {
   fa: { title: "ترجیحات اختیاری", maxNightlyRate: "حداکثر میانگین قیمت هر شب (تومان)", requiredAmenities: "امکانات ضروری", helper: "گزینه‌هایی نمایش داده می‌شوند که همهٔ امکانات انتخاب‌شده را داشته باشند و از سقف قیمت بیشتر نباشند.", noMatches: "گزینه‌ای با این ترجیحات پیدا نشد.", clearAndSearch: "پاک‌کردن ترجیحات و جست‌وجوی دوباره", invalidBudget: "برای سقف قیمت، عدد صحیح و معتبر وارد کنید." },
@@ -452,7 +452,46 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       ? `<dl class="booking-option__facts" aria-label="${escapeHtml(ui.comparisonDetails)}">${capacityFacts.length ? `<div><dt>${escapeHtml(ui.comparisonCapacity)}</dt><dd>${capacityFacts.map(escapeHtml).join(" · ")}</dd></div>` : ""}${facts.mealPlan ? `<div><dt>${escapeHtml(ui.mealPlan)}</dt><dd>${escapeHtml(facts.mealPlan)}</dd></div>` : ""}${amenityItems.length ? `<div class="booking-option__amenities"><dt>${escapeHtml(ui.amenities)}</dt><dd><ul>${amenityItems.join("")}</ul></dd></div>` : ""}</dl>`
       : "";
     const averageMarkup = facts.averageNightlyRate ? `<span class="booking-option__average"><span>${escapeHtml(ui.averageNightlyPrice)}</span><strong>${escapeHtml(facts.averageNightlyRate)}</strong></span>` : "";
-    return `<article class="booking-option${recommendation ? " booking-option--recommended" : ""}"><div class="booking-option__main">${recommendationMarkup}<h4>${escapeHtml(option.roomType?.name || option.roomType?.slug || "")}</h4><p>${escapeHtml(option.ratePlan?.name || option.ratePlan?.code || "")} · ${escapeHtml(nightsLabel(nights, locale, ui))}</p>${factsMarkup}${summary ? `<p class="booking-option__policy">${escapeHtml(summary)}</p>` : ""}${roomDetails}</div><div class="booking-option__price"><span class="booking-option__total"><strong>${escapeHtml(formatMoney(option.totalRate, option.ratePlan?.currency, locale))}</strong><span>${escapeHtml(ui.totalPrice || "Total")}</span></span>${averageMarkup}<button type="button" class="booking-option__select" data-select-option="${index}">${escapeHtml(ui.selectRoom || "Select")}</button></div></article>`;
+    const compareSelection = Array.isArray(flow.compareSelection) ? flow.compareSelection : [];
+    const compareChecked = compareSelection.includes(index);
+    const compareDisabled = compareSelection.length >= 3 && !compareChecked;
+    const compareLabel = ui.compareOptionForRoom.replace("{room}", option.roomType?.name || option.roomType?.slug || ui.compareOption);
+    return `<article class="booking-option${recommendation ? " booking-option--recommended" : ""}"><div class="booking-option__main">${recommendationMarkup}<h4>${escapeHtml(option.roomType?.name || option.roomType?.slug || "")}</h4><p>${escapeHtml(option.ratePlan?.name || option.ratePlan?.code || "")} · ${escapeHtml(nightsLabel(nights, locale, ui))}</p>${factsMarkup}${summary ? `<p class="booking-option__policy">${escapeHtml(summary)}</p>` : ""}${roomDetails}</div><div class="booking-option__price"><span class="booking-option__total"><strong>${escapeHtml(formatMoney(option.totalRate, option.ratePlan?.currency, locale))}</strong><span>${escapeHtml(ui.totalPrice || "Total")}</span></span>${averageMarkup}<label class="booking-option__compare"><input type="checkbox" data-compare-option="${index}" aria-label="${escapeHtml(compareLabel)}" ${compareChecked ? "checked" : ""} ${compareDisabled ? "disabled" : ""}><span>${escapeHtml(ui.compareOption)}</span></label><button type="button" class="booking-option__select" data-select-option="${index}">${escapeHtml(ui.selectRoom || "Select")}</button></div></article>`;
+  }
+  function comparisonItem(option, index) {
+    const facts = optionComparisonFacts(option, locale);
+    const recommendation = recommendationForOption(flow.recommendations, option);
+    const capacity = facts.capacity;
+    const capacityFacts = [
+      capacity.maxOccupancy && (ui.maximumGuests || "Up to {count} guests").replace("{count}", formattedCount(capacity.maxOccupancy, locale)),
+      capacity.maxAdults && (ui.maximumAdults || "Up to {count} adults").replace("{count}", formattedCount(capacity.maxAdults, locale)),
+      capacity.maxChildren && (ui.maximumChildren || "Up to {count} children").replace("{count}", formattedCount(capacity.maxChildren, locale)),
+    ].filter(Boolean);
+    const recommendationText = recommendation
+      ? `${ui.compareRecommendation} · ${formattedCount(recommendation.rank, locale)}${recommendation.reason?.[locale] ? ` · ${recommendation.reason[locale]}` : ""}`
+      : ui.compareNotRecommended;
+    const rows = [
+      [ui.compareRecommendation, recommendationText],
+      [ui.comparisonCapacity, capacityFacts.join(" · ") || ui.compareUnavailable],
+      [ui.mealPlan, facts.mealPlan || ui.compareUnavailable],
+      [ui.amenities, facts.amenities.join(" · ") || ui.compareUnavailable],
+      [ui.compareTotal, formatMoney(option.totalRate, option.ratePlan?.currency, locale) || ui.compareUnavailable],
+      [ui.averageNightlyPrice, facts.averageNightlyRate || ui.compareUnavailable],
+      [ui.compareCancellation, policySummary(option.ratePlan?.cancellationPolicy, locale) || ui.compareUnavailable],
+    ];
+    const roomName = option.roomType?.name || option.roomType?.slug || ui.compareUnavailable;
+    const planName = option.ratePlan?.name || option.ratePlan?.code || "";
+    return `<article class="booking-comparison__card" aria-labelledby="booking-comparison-option-${index}"><h4 id="booking-comparison-option-${index}">${escapeHtml(roomName)}</h4>${planName ? `<p>${escapeHtml(planName)}</p>` : ""}<dl>${rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl></article>`;
+  }
+  function comparisonPanel(items) {
+    const selection = Array.isArray(flow.compareSelection) ? flow.compareSelection : [];
+    const indexes = [...new Set(selection)].filter(index => Number.isInteger(index) && index >= 0 && index < items.length).slice(0, 3);
+    if (!indexes.length) return "";
+    const count = formattedCount(indexes.length, locale);
+    const status = indexes.length === 1
+      ? ui.compareOneMore.replace("{count}", count).replace("{limit}", formattedCount(3, locale))
+      : ui.compareSelected.replace("{count}", count);
+    return `<section class="booking-comparison" aria-labelledby="booking-comparison-title"><header><div><h3 id="booking-comparison-title" tabindex="-1">${escapeHtml(ui.compareTitle)}</h3><p>${escapeHtml(ui.compareHint)}</p></div><button type="button" class="booking-link" data-clear-comparison>${escapeHtml(ui.compareClear)}</button></header><p class="booking-comparison__status" role="status" aria-live="polite">${escapeHtml(status)}</p>${indexes.length > 1 ? `<div class="booking-comparison__cards">${indexes.map(index => comparisonItem(items[index], index)).join("")}</div>` : ""}</section>`;
   }
   function selectedOptionPanel() {
     const option = flow.selected; if (!option) return "";
@@ -552,7 +591,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         });
         return;
       }
-      flowNode.innerHTML = `<section class="booking-options" aria-label="${escapeHtml(ui.bookingSubmit)}">${items.map((o, i) => optionCard(o, i)).join("")}</section>`;
+      flowNode.innerHTML = `<section class="booking-options" aria-label="${escapeHtml(ui.bookingSubmit)}">${items.map((o, i) => optionCard(o, i)).join("")}</section>${comparisonPanel(items)}`;
       bindFlow(); return;
     }
     flowNode.innerHTML = "";
@@ -609,6 +648,22 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     return parseChildAges(inputs.map((i) => i.value), children);
   }
   function bindFlow() {
+    slot.querySelectorAll("[data-compare-option]").forEach((input) => input.addEventListener("change", () => {
+      const index = Number(input.dataset.compareOption);
+      const selected = new Set(Array.isArray(flow.compareSelection) ? flow.compareSelection : []);
+      if (input.checked) {
+        if (selected.size >= 3) return;
+        selected.add(index);
+      } else selected.delete(index);
+      flow.compareSelection = [...selected].sort((a, b) => a - b);
+      renderFlow();
+      flowNode.querySelector(`[data-compare-option="${index}"]`)?.focus();
+    }));
+    slot.querySelector("[data-clear-comparison]")?.addEventListener("click", () => {
+      flow.compareSelection = [];
+      renderFlow();
+      flowNode.querySelector("[data-compare-option]")?.focus();
+    });
     slot.querySelector("[data-account-start]")?.addEventListener("click", async () => {
       if (flow.busy || !flow.selected || requestOnly || demoModeActive || !reservationEntry) return;
       flow.busy = true; flow.message = ""; flow.error = false; renderFlow();

@@ -411,6 +411,14 @@ export class HotelOperationalReservationService {
             const held = await tx.hotelBookingHold.findFirstOrThrow({ where: { id: quote.holdId, organizationId, propertyId } });
             if (held.status !== "ACTIVE" || held.expiresAt <= now) fail("Hold expired");
             const reservation = await repo.createReservation({ id: randomUUID(), organizationId, propertyId, reference: held.reference, idempotencyKey: `operational:${quote.id}`, holdId: held.id, roomTypeId: quote.roomTypeId, ratePlanId: quote.ratePlanId, status: "PENDING_PAYMENT", checkIn: quote.checkIn, checkOut: quote.checkOut, nights: enumerateStayNights(quote.checkIn, quote.checkOut), nightlyRates: quote.nightlyRates, totalAmount: Number(quote.totalAmount), currency: quote.currency, cancellationPolicySnapshot: quote.policy, guests: command.guests, createdAt: now, updatedAt: now }, tx);
+            // An authenticated customer created this reservation from their
+            // tenant-bound quote. Persist permanent ownership transactionally;
+            // staff-created reservations remain unowned until explicit claim.
+            if (actor.role === "CUSTOMER") {
+              await tx.hotelReservationOwnership.create({
+                data: { reservationId: reservation.id, organizationId, propertyId, userId: actor.userId, claimedAt: now },
+              });
+            }
             const pendingPaymentExpiresAt = new Date(now.getTime() + property!.pendingPaymentMinutes * 60_000);
             const consumedHold = await tx.hotelBookingHold.updateMany({ where: { id: held.id, organizationId, propertyId, status: "CONSUMED" }, data: { expiresAt: pendingPaymentExpiresAt } });
             if (consumedHold.count !== 1) fail("Reservation hold could not be converted");

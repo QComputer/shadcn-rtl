@@ -11,9 +11,11 @@ on:
       - "prisma/**"
       - "scripts/db/guard-local-prisma-env.mjs"
       - "scripts/e2e/register-server-only.cjs"
+      - "scripts/e2e/hotel-dashboard-isolated-env.cjs"
       - "tests/integration/hotel-reservation-atomic.local.test.ts"
       - "tests/integration/hotel-hold-r2b.local.test.ts"
       - "tests/integration/hotel-operational-reservations.local.test.ts"
+      - "tests/integration/hotel-customer-dashboard-http.local.test.ts"
       - "tests/integration/hotel-offline-payments.local.test.ts"
       - "tests/integration/hotel-offline-payment-rollback.local.test.ts"
       - "tests/integration/hotel-offline-receipt-attachment-failure.local.test.ts"
@@ -39,9 +41,11 @@ on:
       - "prisma/**"
       - "scripts/db/guard-local-prisma-env.mjs"
       - "scripts/e2e/register-server-only.cjs"
+      - "scripts/e2e/hotel-dashboard-isolated-env.cjs"
       - "tests/integration/hotel-reservation-atomic.local.test.ts"
       - "tests/integration/hotel-hold-r2b.local.test.ts"
       - "tests/integration/hotel-operational-reservations.local.test.ts"
+      - "tests/integration/hotel-customer-dashboard-http.local.test.ts"
       - "tests/integration/hotel-offline-payments.local.test.ts"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -140,6 +144,10 @@ jobs:
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/unit/hotel/physical-capacity-domain.test.ts tests/unit/hotel-public-availability.service.test.ts
       - name: Install Chromium for Hotel operations browser acceptance
         run: pnpm exec playwright install --with-deps chromium
+      - name: Run isolated Hotel customer dashboard browser acceptance
+        env:
+          HOTEL_CUSTOMER_DASHBOARD_HTTP_ACCEPTANCE: "1"
+        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-customer-dashboard-http.local.test.ts
       - name: Run Hotel operations HTTP and browser acceptance
         id: hotel_operations_http
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-operations-http.local.test.ts

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ClipboardList, UserRound } from "lucide-react";
 import { HotelCustomerDashboard } from "@/components/customer/hotel-customer-dashboard";
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { readableTextOnHexColor } from "@/lib/color-contrast";
 
 const copy = {

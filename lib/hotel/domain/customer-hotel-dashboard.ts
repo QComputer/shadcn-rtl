@@ -1,4 +1,4 @@
-export type HotelStayPhase = "UPCOMING" | "CURRENT" | "COMPLETED" | "CANCELLED" | "OTHER";
+export type HotelStayPhase = "UPCOMING" | "AWAITING_CHECK_IN" | "CURRENT" | "COMPLETED" | "NO_SHOW" | "CANCELLED" | "OTHER";
 export type HotelCustomerRequestAction = "VIEW" | "CANCEL";
 export type HotelCustomerStayAction = "VIEW" | "CONTACT_RECEPTION";
 

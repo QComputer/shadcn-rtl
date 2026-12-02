@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { HotelOperationalReservationService } from "../../lib/hotel/services/hotel-operational-reservation.service";
 import { HotelStayRequestService } from "../../lib/hotel/services/hotel-stay-request.service";
+import { CustomerHotelDashboardService } from "../../lib/hotel/services/customer-hotel-dashboard.service";
 import { createHotelOfflinePaymentService } from "../../lib/hotel/offline-payments/service";
 import { createPrismaHotelOfflinePaymentRepository } from "../../lib/hotel/offline-payments/prisma-repository";
 
@@ -57,11 +58,12 @@ function guardedConnection() {
   assert.ok(!process.env.VERCEL, "hosted execution is forbidden");
   assert.equal(process.env.HOTEL_GUEST_PORTAL_ENABLED, "1");
   assert.equal(process.env.DATABASE_RUNTIME_ADAPTER, "postgresql");
-  assert.equal(process.env.LOCAL_PRISMA_EXPECTED_PORT, "55439");
+  const expectedPort = process.env.LOCAL_PRISMA_EXPECTED_PORT;
+  assert.ok(expectedPort && /^\d{2,5}$/.test(expectedPort), "the disposable PostgreSQL port must be explicitly configured");
   assert.equal(process.env.RETAIL_HERO_EXPECTED_DATABASE, "retail_hero_test");
   const url = new URL(process.env.DATABASE_URL ?? "https://missing.invalid");
   assert.ok(["postgres:", "postgresql:"].includes(url.protocol));
-  assert.equal(url.hostname, "127.0.0.1"); assert.equal(url.port, "55439");
+  assert.equal(url.hostname, "127.0.0.1"); assert.equal(url.port, expectedPort);
   assert.equal(url.pathname, "/retail_hero_test");
   assert.equal(decodeURIComponent(url.username), "hero_test");
   assert.equal(decodeURIComponent(url.password), "local_admin_fixture_only");
@@ -80,6 +82,7 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
   const originalOperational = process.env.HOTEL_OPERATIONAL_RESERVATIONS_ENABLED;
   const originalPortal = process.env.HOTEL_GUEST_PORTAL_ENABLED;
   const originalManual = process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED;
+  const originalClaimGate = process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED;
   let passed = false;
   let clock = new Date("2027-11-01T12:00:00.000Z");
   const now = () => new Date(clock);
@@ -118,6 +121,7 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
       organizationId: a.id, propertyId: pa.id, roomTypeId: roomA.id, date: day(date), allotment: 1,
     })).concat(["2027-12-10", "2027-12-11"].map(date => ({ organizationId: b.id, propertyId: pb.id, roomTypeId: roomB.id, date: day(date), allotment: 1 }))) });
     const service = new HotelOperationalReservationService(db, now);
+    const customerDashboard = new CustomerHotelDashboardService(db, now);
     const guestA = { userId: customer.id, role: "CUSTOMER", organizationId: a.id, customerContextVerified: true } as const;
     const guestB = { ...guestA, organizationId: b.id } as const;
     const otherGuest = { userId: other.id, role: "CUSTOMER", organizationId: a.id, customerContextVerified: true } as const;
@@ -178,6 +182,11 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     const guests = [{ fullName: `Primary ${token}`, isPrimary: true }];
     const reserve = await service.execute(guestA, a.id, pa.id, { action: "reserve", quoteId: lifecycleQuote.id, holdId: holdResult.hold.id, guests }, `reserve-${token}-life`) as OperationalResult;
     assert.equal(reserve.reservation?.status, "PENDING_PAYMENT"); assert.equal(reserve.simulated, false);
+    const directOwner = await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId: reserve.reservation!.id } });
+    assert.equal(directOwner.userId, customer.id, "an authenticated account reservation is persistently owned at creation");
+    assert.equal(await db.customerClubMembership.count({ where: { organizationId: a.id, customerId: customer.id } }), 0, "account-owned booking does not require club membership");
+    assert.ok((await customerDashboard.get(a.id, customer.id)).stays.some(row => row.id === reserve.reservation!.id), "direct account reservation appears in the customer dashboard");
+    assert.deepEqual((await customerDashboard.get(b.id, customer.id)).stays, [], "the same account sees no ownership in another tenant");
     const replay = await service.execute(guestA, a.id, pa.id, { action: "reserve", quoteId: lifecycleQuote.id, holdId: holdResult.hold.id, guests }, `reserve-${token}-replay`) as OperationalResult;
     assert.equal(replay.reservation.id, reserve.reservation.id, "repeat reserve command resolves to the same reservation");
     assert.equal((await db.hotelBookingHold.findUniqueOrThrow({ where: { id: holdResult.hold.id } })).expiresAt.getTime(), clock.getTime() + 15 * 60_000, "conversion extends the consumed hold to the default payment deadline");
@@ -402,6 +411,14 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     };
     const confirmedOne = await makeConfirmedReservation("reception-one");
     const confirmedTwo = await makeConfirmedReservation("reception-two");
+    assert.equal((await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId: confirmedOne.id } })).userId, customer.id);
+    assert.equal((await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId: confirmedTwo.id } })).userId, customer.id);
+    const claimGate = process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED;
+    process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED = "0";
+    const beforeArrival = await customerDashboard.get(a.id, customer.id);
+    assert.equal(beforeArrival.stays.find(row => row.id === confirmedOne.id)?.phase, "UPCOMING");
+    assert.deepEqual(beforeArrival.stays.find(row => row.id === confirmedOne.id)?.permittedActions, ["VIEW"]);
+    if (claimGate === undefined) delete process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED; else process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED = claimGate;
     await assert.rejects(() => service.execute(guestA, a.id, pa.id, { action: "assign-room", reservationId: confirmedOne.id, roomId: roomOne.id }, `guest-assign-${token}`), /reception|forbidden/i);
     await assert.rejects(() => service.execute(receptionist, a.id, pa.id, { action: "check-in", reservationId: confirmedOne.id }, `missing-room-${token}`), /assign a room/i);
     await assert.rejects(() => service.execute(receptionist, a.id, pa.id, { action: "check-out", reservationId: confirmedOne.id }, `early-checkout-${token}`), /invalid reception transition/i);
@@ -412,14 +429,22 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     await assert.rejects(() => service.execute(receptionist, a.id, pa.id, { action: "check-in", reservationId: confirmedOne.id, allowEarlyArrival: true }, `before-stay-${token}`), /RECEPTION_ARRIVAL_OUTSIDE_STAY/);
     const beforeReceptionClock = clock;
     clock = new Date(`${stay.checkIn}T12:00:00Z`);
+    const arrivalPending = await customerDashboard.get(a.id, customer.id);
+    assert.equal(arrivalPending.stays.find(row => row.id === confirmedOne.id)?.status, "CONFIRMED");
+    assert.equal(arrivalPending.stays.find(row => row.id === confirmedOne.id)?.phase, "AWAITING_CHECK_IN");
+    assert.ok(arrivalPending.stays.find(row => row.id === confirmedOne.id)?.permittedActions.includes("CONTACT_RECEPTION"));
     await assert.rejects(() => service.execute(receptionist, a.id, pa.id, { action: "check-in", reservationId: confirmedOne.id }, `early-arrival-unconfirmed-${token}`), /RECEPTION_EARLY_ARRIVAL_CONFIRM/);
     const checkedIn = await service.execute(receptionist, a.id, pa.id, { action: "check-in", reservationId: confirmedOne.id, allowEarlyArrival: true }, `check-in-${token}`) as OperationalResult;
     assert.equal(checkedIn.reservation?.status, "CHECKED_IN");
+    assert.equal((await customerDashboard.get(a.id, customer.id)).stays.find(row => row.id === confirmedOne.id)?.phase, "CURRENT");
     await assert.rejects(() => service.execute(guestA, a.id, pa.id, { action: "check-out", reservationId: confirmedOne.id }, `guest-checkout-${token}`), /reception|forbidden/i);
     const beforePaidDeparture = await inventoryForStay();
     await assert.rejects(() => service.execute(receptionist, a.id, pa.id, { action: "check-out", reservationId: confirmedOne.id }, `early-departure-unconfirmed-${token}`), /RECEPTION_EARLY_DEPARTURE_CONFIRM/);
     const checkedOut = await service.execute(receptionist, a.id, pa.id, { action: "check-out", reservationId: confirmedOne.id, retainBookedNights: true }, `check-out-${token}`) as OperationalResult;
     assert.equal(checkedOut.reservation?.status, "CHECKED_OUT");
+    const actuallyCompleted = (await customerDashboard.get(a.id, customer.id)).stays.find(row => row.id === confirmedOne.id);
+    assert.equal(actuallyCompleted?.status, "CHECKED_OUT");
+    assert.equal(actuallyCompleted?.phase, "COMPLETED");
     const paidDeparture = await db.hotelReservation.findUniqueOrThrow({ where: { id: confirmedOne.id } });
     assert.equal(paidDeparture.totalAmount, confirmedOne.totalAmount);
     assert.equal(paidDeparture.paidAmount, confirmedOne.paidAmount);
@@ -430,6 +455,18 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
 
     const stayRequests = new HotelStayRequestService(db, now);
     await stayRequests.configure(receptionist, a.id, pa.id, { mode: "REQUEST_ONLY" });
+    const cancelledRequestQuote = await stayRequests.execute(guestA, a.id, pa.id, { action: "quote", roomTypeId: roomA.id, ratePlanId: rateA.id, ...stay }, `cancel-enquiry-quote-${token}`);
+    const cancelledRequest = await stayRequests.execute(guestA, a.id, pa.id, { action: "request", quoteId: cancelledRequestQuote.quote!.id, guestName: `Cancelling Enquirer ${token}` }, `cancel-enquiry-request-${token}`);
+    let requestDashboard = await customerDashboard.get(a.id, customer.id);
+    const cancellable = requestDashboard.requests.find(row => row.id === cancelledRequest.request!.id);
+    assert.equal(cancellable?.status, "NEW");
+    assert.deepEqual(cancellable?.permittedActions, ["VIEW", "CANCEL"]);
+    const requestCancellation = await stayRequests.execute(guestA, a.id, pa.id, { action: "cancel-request", requestId: cancelledRequest.request!.id }, `cancel-enquiry-action-${token}`);
+    assert.equal(requestCancellation.request?.status, "CANCELLED");
+    requestDashboard = await customerDashboard.get(a.id, customer.id);
+    assert.equal(requestDashboard.requests.find(row => row.id === cancelledRequest.request!.id)?.status, "CANCELLED");
+    assert.deepEqual(requestDashboard.requests.find(row => row.id === cancelledRequest.request!.id)?.permittedActions, ["VIEW"]);
+
     const enquiryQuote = await stayRequests.execute(guestA, a.id, pa.id, { action: "quote", roomTypeId: roomA.id, ratePlanId: rateA.id, ...stay }, `enquiry-quote-${token}`);
     assert.ok(enquiryQuote.quote?.id);
     const enquiry = await stayRequests.execute(guestA, a.id, pa.id, { action: "request", quoteId: enquiryQuote.quote!.id, guestName: `Enquirer ${token}` }, `enquiry-request-${token}`);
@@ -438,6 +475,11 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     const convertedQuote = await service.execute(guestA, a.id, pa.id, { action: "quote-request", requestId: enquiry.request!.id }, `convert-request-${token}`) as OperationalResult;
     assert.ok(convertedQuote.quote?.id);
     assert.equal(convertedQuote.simulated, false);
+    const convertedHold = await service.execute(guestA, a.id, pa.id, { action: "hold", quoteId: convertedQuote.quote!.id }, `converted-hold-${token}`) as OperationalResult;
+    const convertedReservation = await service.execute(guestA, a.id, pa.id, { action: "reserve", quoteId: convertedQuote.quote!.id, holdId: convertedHold.hold!.id, guests }, `converted-reserve-${token}`) as OperationalResult;
+    assert.equal((await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId: convertedReservation.reservation!.id } })).userId, customer.id, "request-to-reservation conversion preserves account ownership");
+    assert.ok((await customerDashboard.get(a.id, customer.id)).stays.some(row => row.id === convertedReservation.reservation!.id), "request-origin reservation appears in the same dashboard projection");
+    await service.execute(guestA, a.id, pa.id, { action: "cancel", reservationId: convertedReservation.reservation!.id }, `cancel-converted-reservation-${token}`);
     await assert.rejects(() => service.execute(otherGuest, a.id, pa.id, { action: "quote-request", requestId: enquiry.request!.id }, `foreign-request-${token}`), /request not found/i);
     await assert.rejects(() => service.execute(guestB, b.id, pb.id, { action: "quote-request", requestId: enquiry.request!.id }, `cross-tenant-request-${token}`), /request not found/i);
 
@@ -460,6 +502,7 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     const manualKey = concurrentManual[0].status === "fulfilled" ? `manual-a-${token}` : `manual-b-${token}`;
     const manualCreated = successfulManual[0] as ManualResult;
     assert.equal(manualCreated.status, "CONFIRMED"); assert.equal(manualCreated.paymentStatus, "UNPAID"); assert.equal(manualCreated.source, "WALK_IN");
+    assert.equal(await db.hotelReservationOwnership.count({ where: { reservationId: manualCreated.reservationId } }), 0, "staff-created walk-in reservations are not auto-attached to a customer account");
     const manualReplay = await service.createManual(receptionist, a.id, pa.id, manualCommand, manualKey) as ManualResult;
     assert.equal(manualReplay.reservationId, manualCreated.reservationId, "manual create is idempotent");
     const manualStored = await db.hotelReservation.findFirstOrThrow({ where: { id: manualCreated.reservationId, organizationId: a.id, propertyId: pa.id }, include: { nights: true, guests: true } });
@@ -512,6 +555,7 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     process.env.HOTEL_OPERATIONAL_RESERVATIONS_ENABLED = originalOperational;
     process.env.HOTEL_GUEST_PORTAL_ENABLED = originalPortal;
     if (originalManual === undefined) delete process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED; else process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED = originalManual;
+    if (originalClaimGate === undefined) delete process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED; else process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED = originalClaimGate;
     try {
       if (orgs.length) {
         await db.hotelInventoryIdempotency.deleteMany({ where: { organizationId: { in: orgs } } });
@@ -519,6 +563,7 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
         await db.hotelOfflinePaymentAuditEvent.deleteMany({ where: { organizationId: { in: orgs } } });
         await db.hotelOfflinePaymentCommandIdempotency.deleteMany({ where: { organizationId: { in: orgs } } });
         await db.hotelOfflinePayment.deleteMany({ where: { organizationId: { in: orgs } } });
+        await db.hotelReservationOwnership.deleteMany({ where: { organizationId: { in: orgs } } });
         await db.hotelReservation.deleteMany({ where: { organizationId: { in: orgs } } });
         await db.hotelBookingHold.deleteMany({ where: { organizationId: { in: orgs } } });
         await db.hotelStayQuote.deleteMany({ where: { organizationId: { in: orgs } } });

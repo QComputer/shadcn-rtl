@@ -16,13 +16,14 @@ export function classifyOwnedHotelStay(input: {
   businessDate: string;
 }): HotelStayPhase {
   if (["CANCELLED", "EXPIRED", "REFUNDED"].includes(input.status)) return "CANCELLED";
-  if (input.status === "CHECKED_OUT" || input.status === "NO_SHOW") return "COMPLETED";
+  if (input.status === "CHECKED_OUT") return "COMPLETED";
+  if (input.status === "NO_SHOW") return "NO_SHOW";
   if (input.status === "CHECKED_IN") return "CURRENT";
   if (input.status !== "CONFIRMED") return "OTHER";
-  if (input.checkOut <= input.businessDate) return "COMPLETED";
   if (input.checkIn > input.businessDate) return "UPCOMING";
-  if (input.checkIn <= input.businessDate && input.businessDate < input.checkOut) return "CURRENT";
-  return "OTHER";
+  // Calendar dates only express the scheduled window. Reception status is
+  // authoritative for whether the guest actually arrived or departed.
+  return "AWAITING_CHECK_IN";
 }
 
 function dateOnly(value: Date) {
@@ -123,7 +124,10 @@ export class CustomerHotelDashboardService {
       const checkIn = dateOnly(reservation.checkIn);
       const checkOut = dateOnly(reservation.checkOut);
       const businessDate = propertyCalendarDate(reservation.property.timezone, observedAt);
-      const permittedActions: CustomerHotelStayDTO["permittedActions"] = ["VIEW", "CONTACT_RECEPTION"];
+      const permittedActions: CustomerHotelStayDTO["permittedActions"] = ["VIEW"];
+      if (reservation.status === "CHECKED_IN" || (reservation.status === "CONFIRMED" && checkIn <= businessDate)) {
+        permittedActions.push("CONTACT_RECEPTION");
+      }
       return {
         id: reservation.id,
         reference: reservation.reference,

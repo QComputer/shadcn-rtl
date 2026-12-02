@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { ApiError, jsonError } from "@/lib/api-guards";
+import { ZodError } from "zod";
 import {
   HotelManagementAuthorizationError,
   HotelManagementConflictError,
@@ -16,20 +17,26 @@ export function managementPrincipal(session: { user: { id: string; role: string;
 }
 
 export function managementError(error: unknown) {
+  if (error instanceof ZodError) {
+    return NextResponse.json({ error: "Invalid hotel management input", code: "HOTEL_MANAGEMENT_VALIDATION_FAILED" }, { status: 422, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });
+  }
   if (error instanceof HotelManagementValidationError) {
-    return NextResponse.json({ error: "Invalid hotel management input" }, { status: 422 });
+    return NextResponse.json({ error: "Invalid hotel management input", code: error.code }, { status: 422, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });
   }
   if (error instanceof HotelManagementAuthorizationError) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return NextResponse.json({ error: "Forbidden", code: "HOTEL_MANAGEMENT_FORBIDDEN" }, { status: 403, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });
   }
   if (error instanceof HotelManagementConflictError) {
-    return NextResponse.json({ error: error.message === "ROOM_MAINTENANCE_CONFLICT" ? "ROOM_MAINTENANCE_CONFLICT" : "Request conflict" }, { status: 409 });
+    return NextResponse.json({ error: error.message === "ROOM_MAINTENANCE_CONFLICT" ? "ROOM_MAINTENANCE_CONFLICT" : "Request conflict", code: "HOTEL_MANAGEMENT_CONFLICT" }, { status: 409, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });
   }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2002") return NextResponse.json({ error: "Resource conflict" }, { status: 409 });
-    if (error.code === "P2025") return NextResponse.json({ error: "Resource not found" }, { status: 404 });
+    if (error.code === "P2002") return NextResponse.json({ error: "Resource conflict", code: "HOTEL_RESOURCE_CONFLICT" }, { status: 409, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });
+    if (error.code === "P2025") return NextResponse.json({ error: "Resource not found", code: "HOTEL_RESOURCE_NOT_FOUND" }, { status: 404, headers: { "cache-control": "private, no-store, max-age=0", vary: "cookie" } });
   }
-  return jsonError(error);
+  const response = jsonError(error);
+  response.headers.set("cache-control", "private, no-store, max-age=0");
+  response.headers.set("vary", "cookie");
+  return response;
 }
 
 export function parseJsonObject(value: unknown) {

@@ -38,6 +38,7 @@ export const operationalRoomBedsSchema = z.array(z.looseObject({
 })).min(1).max(20);
 const roomTypeFields = {
   category: z.string().trim().min(1).max(100).nullable(),
+  categoryId: z.string().trim().min(1).max(128).nullable(),
   name: z.string().trim().min(1).max(200),
   description: z.string().max(4000),
   localizedContent: localizedContent.optional(),
@@ -53,6 +54,7 @@ export const createRoomTypeSchema = z
   .object({
     slug: z.string().trim().min(1).max(100),
     category: roomTypeFields.category.optional(),
+    categoryId: roomTypeFields.categoryId.optional(),
     name: roomTypeFields.name,
     description: roomTypeFields.description.optional(),
     localizedContent: roomTypeFields.localizedContent,
@@ -70,6 +72,28 @@ export type CreatePropertyInput = z.infer<typeof createPropertySchema>;
 export type UpdatePropertyInput = z.infer<typeof updatePropertySchema>;
 export type CreateRoomTypeInput = z.infer<typeof createRoomTypeSchema>;
 export type UpdateRoomTypeInput = z.infer<typeof updateRoomTypeSchema>;
+
+const accommodationCategoryLabels = z.object({
+  fa: z.string().trim().min(1).max(100),
+  en: z.string().trim().min(1).max(100),
+  ar: z.string().trim().min(1).max(100),
+}).strict();
+const accommodationCategorySortOrder = z.number().int().safe().min(0).max(1_000_000);
+
+export const createHotelAccommodationCategorySchema = z.object({
+  labels: accommodationCategoryLabels,
+  sortOrder: accommodationCategorySortOrder.optional(),
+}).strict();
+
+export const updateHotelAccommodationCategorySchema = z.object({
+  expectedVersion: z.number().int().safe().min(1),
+  labels: accommodationCategoryLabels.optional(),
+  sortOrder: accommodationCategorySortOrder.optional(),
+}).strict().refine((value) => value.labels !== undefined || value.sortOrder !== undefined);
+
+export const archiveHotelAccommodationCategorySchema = z.object({
+  expectedVersion: z.number().int().safe().min(1),
+}).strict();
 
 const id = z.string().trim().min(1).max(128);
 const jsonText = z.string().max(4000);

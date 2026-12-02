@@ -9,9 +9,20 @@ const requiredColumns = [
   ["HotelDraftAccommodation", "sourceFieldReview"],
   ["HotelDraftAccommodation", "roomTypeId"],
   ["HotelRoomType", "category"],
+  ["HotelRoomType", "categoryId"],
   ["HotelRoomType", "version"],
   ["HotelRoom", "version"],
   ["HotelRoom", "sizeSqmOverride"],
+  ["HotelAccommodationCategory", "id"],
+  ["HotelAccommodationCategory", "organizationId"],
+  ["HotelAccommodationCategory", "propertyId"],
+  ["HotelAccommodationCategory", "key"],
+  ["HotelAccommodationCategory", "kind"],
+  ["HotelAccommodationCategory", "labels"],
+  ["HotelAccommodationCategory", "sortOrder"],
+  ["HotelAccommodationCategory", "isActive"],
+  ["HotelAccommodationCategory", "archivedAt"],
+  ["HotelAccommodationCategory", "version"],
 ] as const;
 
 type SchemaQuery = { $queryRaw<T>(query: TemplateStringsArray | Prisma.Sql): Promise<T> };

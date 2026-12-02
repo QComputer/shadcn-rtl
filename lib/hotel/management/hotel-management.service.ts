@@ -30,8 +30,24 @@ export type HotelInventoryInitializationResult = {
 };
 
 export class HotelManagementAuthorizationError extends Error {}
-export class HotelManagementValidationError extends Error {}
+export class HotelManagementValidationError extends Error {
+  constructor(message: string, readonly code: "HOTEL_MANAGEMENT_VALIDATION_FAILED" | "HOTEL_ACCOMMODATION_CATEGORY_ARCHIVED" | "HOTEL_ACCOMMODATION_STANDARD_CATEGORY_LABELS_FIXED" = "HOTEL_MANAGEMENT_VALIDATION_FAILED") {
+    super(message);
+  }
+}
 export class HotelManagementConflictError extends Error {}
+
+const STANDARD_ACCOMMODATION_CATEGORIES = [
+  { id: "hotel-standard-room", key: "ROOM", labels: { fa: "اتاق", en: "Room", ar: "غرفة" }, sortOrder: 10 },
+  { id: "hotel-standard-suite", key: "SUITE", labels: { fa: "سوئیت", en: "Suite", ar: "جناح" }, sortOrder: 20 },
+  { id: "hotel-standard-apartment", key: "APARTMENT", labels: { fa: "آپارتمان", en: "Apartment", ar: "شقة" }, sortOrder: 30 },
+  { id: "hotel-standard-villa", key: "VILLA", labels: { fa: "ویلا", en: "Villa", ar: "فيلا" }, sortOrder: 40 },
+  { id: "hotel-standard-cottage", key: "COTTAGE", labels: { fa: "کلبه", en: "Cottage", ar: "كوخ" }, sortOrder: 50 },
+  { id: "hotel-standard-dormitory", key: "DORMITORY", labels: { fa: "خوابگاه", en: "Dormitory", ar: "سكن مشترك" }, sortOrder: 60 },
+  { id: "hotel-standard-other", key: "OTHER", labels: { fa: "سایر", en: "Other", ar: "أخرى" }, sortOrder: 70 },
+] as const;
+
+type AccommodationCategoryLabels = { fa: string; en: string; ar: string };
 
 const MANAGEMENT_LOCALES = ["fa", "en", "ar"] as const;
 type ManagementLocale = (typeof MANAGEMENT_LOCALES)[number];
@@ -106,6 +122,33 @@ function decodeAccommodationCursor(value?: string): AccommodationCursor | null {
 
 export class HotelManagementService {
   constructor(private readonly db: Db = defaultPrisma) {}
+
+  private async ensureStandardAccommodationCategories(db: Db | Prisma.TransactionClient, organizationId: string, propertyId: string) {
+    await db.hotelAccommodationCategory.createMany({
+      data: STANDARD_ACCOMMODATION_CATEGORIES.map((category) => ({
+        id: category.id,
+        organizationId,
+        propertyId,
+        key: category.key,
+        kind: "STANDARD",
+        labels: category.labels,
+        sortOrder: category.sortOrder,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  private async assertAssignableAccommodationCategory(tx: Prisma.TransactionClient, organizationId: string, propertyId: string, categoryId: string) {
+    await this.ensureStandardAccommodationCategories(tx, organizationId, propertyId);
+    const [category] = await tx.$queryRaw<Array<{ id: string; isActive: boolean; archivedAt: Date | null }>>(Prisma.sql`
+      SELECT "id", "isActive", "archivedAt" FROM "HotelAccommodationCategory"
+      WHERE "id" = ${categoryId} AND "organizationId" = ${organizationId} AND "propertyId" = ${propertyId}
+      FOR SHARE
+    `);
+    if (!category) throw new HotelManagementAuthorizationError("Category is outside the property scope");
+    if (!category.isActive || category.archivedAt) throw new HotelManagementValidationError("Archived categories cannot be assigned", "HOTEL_ACCOMMODATION_CATEGORY_ARCHIVED");
+    return category;
+  }
 
   private async authorize(principal: HotelManagementPrincipal, scope: HotelManagementScope) {
     if (!principal.userId || !scope.organizationId) throw new HotelManagementAuthorizationError("Organization management requires an authenticated organization scope");
@@ -383,7 +426,7 @@ export class HotelManagementService {
     return this.db.hotelProperty.update({ where: { id: propertyId, organizationId: scope.organizationId }, data: { isActive: false, deletedAt: new Date() } });
   }
 
-  async createRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, input: { propertyId: string; slug: string; name: string; category?: string | null; description?: string; localizedContent?: LocalizedContent; maxAdults: number; maxChildren?: number; maxOccupancy: number; beds: Prisma.InputJsonValue; sizeSqm?: number | null }) {
+  async createRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, input: { propertyId: string; slug: string; name: string; category?: string | null; categoryId?: string | null; description?: string; localizedContent?: LocalizedContent; maxAdults: number; maxChildren?: number; maxOccupancy: number; beds: Prisma.InputJsonValue; sizeSqm?: number | null }) {
     await this.authorizeOperations(principal, scope);
     assertInteger(input.maxAdults, "maxAdults", 1); assertInteger(input.maxChildren ?? 0, "maxChildren"); assertInteger(input.maxOccupancy, "maxOccupancy", 1);
     if (input.maxOccupancy < input.maxAdults || input.maxOccupancy < (input.maxChildren ?? 0)) throw new HotelManagementValidationError("Occupancy is below configured limits");
@@ -394,13 +437,17 @@ export class HotelManagementService {
     const property = await this.db.hotelProperty.findFirst({ where: { id: input.propertyId, organizationId: scope.organizationId } });
     if (!property) throw new HotelManagementAuthorizationError("Property is outside the organization scope");
     return this.db.$transaction(async (tx) => {
-      const created = await tx.hotelRoomType.create({ data: { organizationId: scope.organizationId, propertyId: input.propertyId, slug: input.slug, name: input.name.trim(), category: input.category?.trim() || null, description: input.description, localizedContent: input.localizedContent, maxAdults: input.maxAdults, maxChildren: input.maxChildren ?? 0, maxOccupancy: input.maxOccupancy, beds: input.beds, sizeSqm: input.sizeSqm ?? null } });
-      await tx.auditLog.create({ data: { action: "CREATE", entityType: "HotelRoomType", entityId: created.id, userId: principal.userId, organizationId: scope.organizationId, description: "Created accommodation unit type", newValue: { propertyId: input.propertyId, version: created.version, category: created.category, slug: created.slug } } });
+      const assignedCategory = input.categoryId ? await this.assertAssignableAccommodationCategory(tx, scope.organizationId, input.propertyId, input.categoryId) : null;
+      // The normalized assignment is additive. Do not derive or rewrite the
+      // legacy free-text value from the selected category.
+      const legacyCategoryValue = input.category?.trim() || null;
+      const created = await tx.hotelRoomType.create({ data: { organizationId: scope.organizationId, propertyId: input.propertyId, slug: input.slug, name: input.name.trim(), category: legacyCategoryValue, categoryId: assignedCategory?.id ?? null, description: input.description, localizedContent: input.localizedContent, maxAdults: input.maxAdults, maxChildren: input.maxChildren ?? 0, maxOccupancy: input.maxOccupancy, beds: input.beds, sizeSqm: input.sizeSqm ?? null } });
+      await tx.auditLog.create({ data: { action: "CREATE", entityType: "HotelRoomType", entityId: created.id, userId: principal.userId, organizationId: scope.organizationId, description: "Created accommodation unit type", newValue: { propertyId: input.propertyId, version: created.version, category: created.category, categoryId: created.categoryId, slug: created.slug } } });
       return created;
     });
   }
 
-  async updateRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomTypeId: string, patch: { expectedVersion?: number; category?: string | null; name?: string; description?: string | null; localizedContent?: LocalizedContent; maxAdults?: number; maxChildren?: number; maxOccupancy?: number; beds?: Prisma.InputJsonValue; sizeSqm?: number | null; isActive?: boolean }) {
+  async updateRoomType(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomTypeId: string, patch: { expectedVersion?: number; category?: string | null; categoryId?: string | null; name?: string; description?: string | null; localizedContent?: LocalizedContent; maxAdults?: number; maxChildren?: number; maxOccupancy?: number; beds?: Prisma.InputJsonValue; sizeSqm?: number | null; isActive?: boolean }) {
     await this.authorizeOperations(principal, scope); if (patch.name !== undefined) assertText(patch.name, "Room type name"); assertLocalizedContent(patch.localizedContent);
     if (patch.category !== undefined && patch.category !== null) assertText(patch.category, "Accommodation category", 100);
     if (patch.sizeSqm !== undefined && patch.sizeSqm !== null) assertInteger(patch.sizeSqm, "sizeSqm", 1);
@@ -419,6 +466,10 @@ export class HotelManagementService {
       };
       if (patch.name !== undefined) addIfChanged("name", patch.name.trim(), row.name);
       if (patch.category !== undefined) addIfChanged("category", patch.category?.trim() || null, row.category);
+      if (patch.categoryId !== undefined && patch.categoryId !== row.categoryId) {
+        if (patch.categoryId !== null) await this.assertAssignableAccommodationCategory(tx, scope.organizationId, row.propertyId, patch.categoryId);
+        changes.categoryId = patch.categoryId;
+      }
       if (patch.description !== undefined) addIfChanged("description", patch.description, row.description);
       if (patch.localizedContent !== undefined) addIfChanged("localizedContent", patch.localizedContent, row.localizedContent);
       if (patch.maxAdults !== undefined) addIfChanged("maxAdults", patch.maxAdults, row.maxAdults);
@@ -633,7 +684,7 @@ export class HotelManagementService {
       }),
       options.kind === "DRAFT" ? [] : this.db.hotelRoom.findMany({
         where: roomWhere, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: options.limit + 1,
-        select: { id: true, roomTypeId: true, code: true, floor: true, description: true, sizeSqmOverride: true, isActive: true, isOutOfService: true, deletedAt: true, version: true, createdAt: true, updatedAt: true, roomType: { select: { id: true, version: true, category: true, slug: true, name: true, description: true, localizedContent: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, sizeSqm: true, isActive: true, deletedAt: true, amenities: { where: { organizationId: scope.organizationId }, select: { amenity: { select: { id: true, key: true, label: true, description: true, isActive: true } } } } } } },
+        select: { id: true, roomTypeId: true, code: true, floor: true, description: true, sizeSqmOverride: true, isActive: true, isOutOfService: true, deletedAt: true, version: true, createdAt: true, updatedAt: true, roomType: { select: { id: true, version: true, category: true, categoryId: true, slug: true, name: true, description: true, localizedContent: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, sizeSqm: true, isActive: true, deletedAt: true, amenities: { where: { organizationId: scope.organizationId }, select: { amenity: { select: { id: true, key: true, label: true, description: true, isActive: true } } } } } } },
       }),
     ]);
     const sourceDraftRows = rooms.length ? await this.db.hotelDraftAccommodation.findMany({
@@ -697,7 +748,7 @@ export class HotelManagementService {
       effectiveDescription: { type: room.roomType.description, unit: room.description },
       isActive: room.isActive, isOutOfService: room.isOutOfService, deletedAt: room.deletedAt?.toISOString() ?? null,
       createdAt: room.createdAt.toISOString(), updatedAt: room.updatedAt.toISOString(),
-      unitType: { ...room.roomType, amenities: room.roomType.amenities.map((link) => link.amenity) },
+      unitType: { ...room.roomType, legacyCategoryValue: room.roomType.category, amenities: room.roomType.amenities.map((link) => link.amenity) },
       sourceDraft: (() => {
         const draft = sourceDraftByRoom.get(room.id);
         if (!draft) return null;
@@ -755,13 +806,89 @@ export class HotelManagementService {
       },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
       select: {
-        id: true, version: true, category: true, slug: true, name: true, description: true, localizedContent: true,
+        id: true, version: true, category: true, categoryId: true, slug: true, name: true, description: true, localizedContent: true,
         maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, sizeSqm: true, totalAllotment: true,
         isActive: true, deletedAt: true, createdAt: true, updatedAt: true,
         amenities: { where: { organizationId: scope.organizationId }, select: { amenity: { select: { id: true, key: true, label: true, description: true, isActive: true } } } },
       },
     });
-    return { contractVersion: 1 as const, scope: { organizationId: scope.organizationId, propertyId }, items: rows.map((row) => ({ ...row, amenities: row.amenities.map((link) => link.amenity) })) };
+    return { contractVersion: 1 as const, scope: { organizationId: scope.organizationId, propertyId }, items: rows.map((row) => ({ ...row, legacyCategoryValue: row.category, amenities: row.amenities.map((link) => link.amenity) })) };
+  }
+
+  async listAccommodationCategories(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, includeArchived = true) {
+    await this.authorizeOperations(principal, scope);
+    await this.assertProperty(scope, propertyId);
+    await this.ensureStandardAccommodationCategories(this.db, scope.organizationId, propertyId);
+    const items = await this.db.hotelAccommodationCategory.findMany({
+      where: { organizationId: scope.organizationId, propertyId, ...(includeArchived ? {} : { isActive: true, archivedAt: null }) },
+      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+      include: { _count: { select: { unitTypes: true } } },
+    });
+    return {
+      contractVersion: 1 as const,
+      scope: { organizationId: scope.organizationId, propertyId },
+      items: items.map(({ _count, ...item }) => ({
+        ...item,
+        assignedUnitTypeCount: _count.unitTypes,
+        permittedActions: {
+          rename: item.kind === "CUSTOM" && item.isActive && item.archivedAt === null,
+          reorder: item.isActive && item.archivedAt === null,
+          archive: item.isActive && item.archivedAt === null,
+          assign: item.isActive && item.archivedAt === null,
+        },
+      })),
+    };
+  }
+
+  async createAccommodationCategory(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, input: { labels: AccommodationCategoryLabels; sortOrder?: number }) {
+    await this.authorizeOperations(principal, scope);
+    await this.assertProperty(scope, propertyId);
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelProperty" WHERE "id"=${propertyId} AND "organizationId"=${scope.organizationId} FOR NO KEY UPDATE`);
+      await this.ensureStandardAccommodationCategories(tx, scope.organizationId, propertyId);
+      const last = await tx.hotelAccommodationCategory.findFirst({ where: { organizationId: scope.organizationId, propertyId }, orderBy: { sortOrder: "desc" }, select: { sortOrder: true } });
+      const created = await tx.hotelAccommodationCategory.create({
+        data: { id: randomUUID(), organizationId: scope.organizationId, propertyId, key: null, kind: "CUSTOM", labels: input.labels as Prisma.InputJsonValue, sortOrder: input.sortOrder ?? Math.min((last?.sortOrder ?? 0) + 10, 1_000_000) },
+      });
+      await tx.auditLog.create({ data: { action: "CREATE", entityType: "HotelAccommodationCategory", entityId: created.id, userId: principal.userId, organizationId: scope.organizationId, description: "Created custom accommodation category", newValue: { propertyId, kind: created.kind, labels: created.labels, sortOrder: created.sortOrder, version: created.version } } });
+      return created;
+    }, { maxWait: 5000, timeout: 10000 });
+  }
+
+  async updateAccommodationCategory(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, categoryId: string, input: { expectedVersion: number; labels?: AccommodationCategoryLabels; sortOrder?: number }) {
+    await this.authorizeOperations(principal, scope);
+    await this.assertProperty(scope, propertyId);
+    return this.db.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelAccommodationCategory" WHERE "id"=${categoryId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${propertyId} FOR UPDATE`);
+      const current = locked.length ? await tx.hotelAccommodationCategory.findFirst({ where: { id: categoryId, organizationId: scope.organizationId, propertyId } }) : null;
+      if (!current) throw new HotelManagementAuthorizationError("Category is outside the property scope");
+      if (current.version !== input.expectedVersion) throw new HotelManagementConflictError("Accommodation category version changed; reload and retry");
+      if (current.archivedAt || !current.isActive) throw new HotelManagementValidationError("Archived categories cannot be edited", "HOTEL_ACCOMMODATION_CATEGORY_ARCHIVED");
+      if (input.labels !== undefined && current.kind !== "CUSTOM") throw new HotelManagementValidationError("Standard category labels cannot be renamed", "HOTEL_ACCOMMODATION_STANDARD_CATEGORY_LABELS_FIXED");
+      const changes: Record<string, unknown> = {};
+      if (input.labels !== undefined && !isDeepStrictEqual(input.labels, current.labels)) changes.labels = input.labels;
+      if (input.sortOrder !== undefined && input.sortOrder !== current.sortOrder) changes.sortOrder = input.sortOrder;
+      if (!Object.keys(changes).length) return current;
+      const updated = await tx.hotelAccommodationCategory.update({ where: { id_organizationId_propertyId: { id: categoryId, organizationId: scope.organizationId, propertyId } }, data: { ...changes, version: { increment: 1 } } });
+      await tx.auditLog.create({ data: { action: "UPDATE", entityType: "HotelAccommodationCategory", entityId: categoryId, userId: principal.userId, organizationId: scope.organizationId, description: "Updated accommodation category", previousValue: { version: current.version }, newValue: { propertyId, version: updated.version, changedFields: Object.keys(changes), sortOrder: updated.sortOrder } } });
+      return updated;
+    }, { maxWait: 5000, timeout: 10000 });
+  }
+
+  async archiveAccommodationCategory(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, categoryId: string, expectedVersion: number) {
+    await this.authorizeOperations(principal, scope);
+    await this.assertProperty(scope, propertyId);
+    return this.db.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelAccommodationCategory" WHERE "id"=${categoryId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${propertyId} FOR UPDATE`);
+      const current = locked.length ? await tx.hotelAccommodationCategory.findFirst({ where: { id: categoryId, organizationId: scope.organizationId, propertyId } }) : null;
+      if (!current) throw new HotelManagementAuthorizationError("Category is outside the property scope");
+      if (current.version !== expectedVersion) throw new HotelManagementConflictError("Accommodation category version changed; reload and retry");
+      if (current.archivedAt || !current.isActive) return current;
+      const archivedAt = new Date();
+      const archived = await tx.hotelAccommodationCategory.update({ where: { id_organizationId_propertyId: { id: categoryId, organizationId: scope.organizationId, propertyId } }, data: { isActive: false, archivedAt, version: { increment: 1 } } });
+      await tx.auditLog.create({ data: { action: "UPDATE", entityType: "HotelAccommodationCategory", entityId: categoryId, userId: principal.userId, organizationId: scope.organizationId, description: "Archived accommodation category", previousValue: { version: current.version, isActive: current.isActive }, newValue: { propertyId, version: archived.version, isActive: false, archivedAt: archived.archivedAt } } });
+      return archived;
+    }, { maxWait: 5000, timeout: 10000 });
   }
 
   async listAccommodationAmenities(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, active: "ALL" | "ACTIVE" = "ACTIVE") {

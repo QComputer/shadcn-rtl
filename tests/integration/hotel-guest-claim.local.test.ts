@@ -6,12 +6,16 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { CustomerPhoneAuthService } from "../../lib/customer-auth/core.server";
 import { decryptCustomerAuthPayload } from "../../lib/customer-auth/crypto";
 import { buildHotelGuestReservationProof } from "../../lib/hotel/domain/guest-reservation-proof";
+import { CustomerHotelDashboardService } from "../../lib/hotel/services/customer-hotel-dashboard.service";
 import type { GuestClaimScope } from "../../lib/customer-auth/guest-claim.contract";
 const url = new URL(process.env.DATABASE_URL ?? "");
-assert.equal(url.hostname, "127.0.0.1"); assert.equal(url.port, "55439"); assert.equal(url.pathname, "/retail_hero_test"); assert.equal(url.username, "hero_test"); assert.equal(process.env.DATABASE_URL, process.env.DIRECT_URL);
+const expectedPort = process.env.LOCAL_PRISMA_EXPECTED_PORT;
+assert.ok(expectedPort && /^\d+$/.test(expectedPort));
+assert.equal(url.hostname, "127.0.0.1"); assert.equal(url.port, expectedPort); assert.equal(url.pathname, "/retail_hero_test"); assert.equal(url.username, "hero_test"); assert.equal(process.env.DATABASE_URL, process.env.DIRECT_URL);
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.toString() }) });
 const secret = `hotel-claim-test-${randomUUID()}-${randomUUID()}`, token = Buffer.alloc(32, 3).toString("base64url"), phone = `09${randomInt(100000000,1000000000)}`, tag = `hotel-claim-${randomUUID()}`;
 const service = new CustomerPhoneAuthService(db, { enabled: true, guestClaimEnabled: true, secret, senderAvailable: () => true });
+const dashboard = new CustomerHotelDashboardService(db);
 let scope: GuestClaimScope;
 before(async () => {
   assert.deepEqual(await db.$queryRaw`SELECT current_database()::text AS db, current_user::text AS role`, [{ db: "retail_hero_test", role: "hero_test" }]);
@@ -33,6 +37,7 @@ before(async () => {
 after(async () => { delete process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED; await db.$disconnect(); });
 test("hotel claim requires proof, binds a single-use OTP and commits ownership with audit", async () => {
   process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED = "0";
+  assert.deepEqual((await dashboard.get(scope.organizationId, scope.userId)).stays, [], "phone/proof alone does not attach an anonymous reservation to the account");
   const disabled = await service.requestGuestClaim(scope, "synthetic-disabled");
   assert.equal(await db.customerAccessLink.count({ where: { id: disabled.challengeId } }), 0);
   process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED = "1";
@@ -62,6 +67,8 @@ test("hotel claim requires proof, binds a single-use OTP and commits ownership w
   const attempts = await Promise.allSettled([service.claimGuestRecord(scope, issued.challengeId, otp), service.claimGuestRecord(scope, issued.challengeId, otp)]);
   assert.equal(attempts.filter(x => x.status === "fulfilled").length, 1);
   assert.equal(attempts.filter(x => x.status === "rejected").length, 1); assert.equal((await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId: scope.recordId } })).userId, scope.userId);
+  process.env.HOTEL_GUEST_RESERVATION_CLAIM_ENABLED = "0";
+  assert.ok((await dashboard.get(scope.organizationId, scope.userId)).stays.some(row => row.id === scope.recordId), "an explicitly claimed reservation remains visible with claim activation disabled");
   assert.equal(await db.auditLog.count({ where: { entityType: "HotelGuestReservationClaim", entityId: scope.recordId } }), 1);
   await assert.rejects(() => service.claimGuestRecord(scope, issued.challengeId, otp));
 });

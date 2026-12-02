@@ -6,10 +6,15 @@ import { assertCustomerHotelDashboardPrincipal, classifyOwnedHotelStay, Customer
 
 test("owned stay phase uses the property's business date and lifecycle status", () => {
   const dates = { checkIn: "2026-12-03", checkOut: "2026-12-06", businessDate: "2026-12-03" };
-  assert.equal(classifyOwnedHotelStay({ ...dates, status: "CONFIRMED" }), "CURRENT");
+  assert.equal(classifyOwnedHotelStay({ ...dates, status: "CONFIRMED" }), "AWAITING_CHECK_IN");
   assert.equal(classifyOwnedHotelStay({ ...dates, businessDate: "2026-12-02", status: "CONFIRMED" }), "UPCOMING");
-  assert.equal(classifyOwnedHotelStay({ ...dates, businessDate: "2026-12-06", status: "CONFIRMED" }), "COMPLETED");
+  assert.equal(classifyOwnedHotelStay({ ...dates, businessDate: "2026-12-05", status: "CONFIRMED" }), "AWAITING_CHECK_IN");
+  assert.equal(classifyOwnedHotelStay({ ...dates, businessDate: "2026-12-06", status: "CONFIRMED" }), "AWAITING_CHECK_IN");
   assert.equal(classifyOwnedHotelStay({ ...dates, status: "CANCELLED" }), "CANCELLED");
+  assert.equal(classifyOwnedHotelStay({ ...dates, status: "EXPIRED" }), "CANCELLED");
+  assert.equal(classifyOwnedHotelStay({ ...dates, status: "REFUNDED" }), "CANCELLED");
+  assert.equal(classifyOwnedHotelStay({ ...dates, status: "NO_SHOW" }), "NO_SHOW");
+  assert.equal(classifyOwnedHotelStay({ ...dates, status: "CHECKED_OUT" }), "COMPLETED");
   assert.equal(classifyOwnedHotelStay({ ...dates, status: "PENDING_PAYMENT" }), "OTHER");
   assert.equal(classifyOwnedHotelStay({ ...dates, status: "CHECKED_IN" }), "CURRENT");
 });
@@ -80,5 +85,5 @@ test("dashboard projection queries only permanent customer ownership and returns
   }]);
   assert.equal(result.stays[0].phase, "UPCOMING");
   assert.equal(result.stays[0].property.businessDate, "2026-12-03");
-  assert.deepEqual(result.stays[0].permittedActions, ["VIEW", "CONTACT_RECEPTION"]);
+  assert.deepEqual(result.stays[0].permittedActions, ["VIEW"], "future confirmed stays are not mislabeled as current or contact-required");
 });

@@ -421,7 +421,11 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     assert.equal(await accountSignIn.count(), 1, "401 offers a direct customer sign-in handoff");
     const accountSignInUrl = new URL(await accountSignIn.getAttribute("href"), base);
     assert.equal(accountSignInUrl.pathname, "/en/login");
-    assert.equal(accountSignInUrl.searchParams.get("callbackUrl"), "/en/hotel-reservations/start", "sign-in callback returns to the current tenant's public booking entry");
+    const accountResumeUrl = new URL(accountSignInUrl.searchParams.get("callbackUrl"), base);
+    assert.equal(accountResumeUrl.pathname, "/en/hotel-reservations/start", "sign-in callback returns to the current tenant's public booking entry");
+    assert.deepEqual(Object.fromEntries(accountResumeUrl.searchParams), {
+      property: "damoon-hotel", checkIn: "2027-01-10", checkOut: "2027-01-12", adults: "2", guests: "2", children: "1", childAges: "7",
+    }, "callback carries only the current property and non-identity stay inputs");
     assert.deepEqual([...accountSignInUrl.searchParams.keys()], ["callbackUrl"], "callback contains no guest identity, quote, hold, reservation or payment fields");
     assert.equal(await page.locator("[data-create-hold]").innerText(), "Continue as a guest", "the guest path stays explicitly separate after account access fails");
     accountAccessStatus = 200;

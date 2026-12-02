@@ -163,7 +163,7 @@ describe("customer phone auth through isolated local HTTP", { concurrency: false
     assert.equal(wrongHost.status, 200);
     assert.equal((await wrongHost.json()).available, false);
   });
-  it("legacy phone login resumes only its same-tenant hotel callback after verified OTP", async () => {
+  it("legacy phone login returns to a safe tenant-local dashboard callback after verified OTP", async () => {
     const browser = await chromium.launch({ headless: true, args: ["--host-resolver-rules=MAP phone-auth.localhost 127.0.0.1", "--no-proxy-server"] });
     try {
       const context = await browser.newContext({ serviceWorkers: "block" });
@@ -184,7 +184,7 @@ describe("customer phone auth through isolated local HTTP", { concurrency: false
         await issuer.request({ phone, organizationId: organization.id, origin: tenantUrl, ip: "2001:db8::28", source: "WEB" });
         await route.fulfill({ status: 202, json: { accepted: true } });
       });
-      const callbackPath = "/fa/hotel-reservations/start";
+      const callbackPath = "/fa/dashboard";
       const login = await page.goto(`${tenantUrl}/fa/login/phone?organization=${encodeURIComponent(prefix)}&callbackUrl=${encodeURIComponent(callbackPath)}`, { waitUntil: "networkidle", timeout: 120_000 });
       assert.equal(login?.status(), 200);
       await page.locator("#phone").fill(phone);

@@ -9,12 +9,12 @@ export async function PATCH(request: NextRequest, { params }: Context) {
   const { id: organizationId, propertyId, categoryId } = await params;
   return accommodationManagementRequest(request, organizationId, updateHotelAccommodationCategorySchema, async (principal, body) => ({
     item: await new HotelManagementService().updateAccommodationCategory(principal, { organizationId }, propertyId, categoryId, body),
-  }));
+  }), 200, { categoryErrors: true });
 }
 
 export async function DELETE(request: NextRequest, { params }: Context) {
   const { id: organizationId, propertyId, categoryId } = await params;
   return accommodationManagementRequest(request, organizationId, archiveHotelAccommodationCategorySchema, async (principal, body) => ({
     item: await new HotelManagementService().archiveAccommodationCategory(principal, { organizationId }, propertyId, categoryId, body.expectedVersion),
-  }));
+  }), 200, { categoryErrors: true });
 }

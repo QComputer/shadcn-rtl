@@ -15,6 +15,7 @@ const requiredColumns = [
   ["HotelRoom", "sizeSqmOverride"],
   ["HotelAccommodationCategory", "id"],
   ["HotelAccommodationCategory", "organizationId"],
+  ["HotelAccommodationCategory", "propertyId"],
   ["HotelAccommodationCategory", "key"],
   ["HotelAccommodationCategory", "kind"],
   ["HotelAccommodationCategory", "labels"],

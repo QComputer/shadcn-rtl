@@ -1208,7 +1208,6 @@ model Organization {
   // Relations
   members                      OrganizationMember[]
   hotelProperties              HotelProperty[]
-  hotelAccommodationCategories HotelAccommodationCategory[]
   tenantWebsiteRevisions       TenantWebsiteRevision[]
   acquisition                  OrganizationAcquisition?
   activationPlan               OrganizationActivationPlan?
@@ -5225,6 +5224,7 @@ model HotelProperty {
 
   organization         Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   roomTypes            HotelRoomType[]
+  accommodationCategories HotelAccommodationCategory[]
   rooms                HotelRoom[]
   draftAccommodations  HotelDraftAccommodation[]
   damoonDataImports    HotelDamoonDataImport[]
@@ -5401,8 +5401,8 @@ model HotelRoomType {
   localizedContent Json?
   /// Null means the legacy type category has not been verified.
   category       String? @db.VarChar(100)
-  /// New normalized classification. Legacy `category` stays unchanged until an
-  /// authorized manager explicitly maps it to a stable tenant category.
+  /// Property-scoped operational classification. Assignment leaves the legacy
+  /// free-text category unchanged.
   categoryId     String?
   // Occupancy limits as real columns so the database can index and constrain
   // them. Mirrors HotelCapacity in lib/hotel/domain/types.ts.
@@ -5423,7 +5423,7 @@ model HotelRoomType {
   version        Int     @default(1)
 
   property     HotelProperty       @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  accommodationCategory HotelAccommodationCategory? @relation(fields: [categoryId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  accommodationCategory HotelAccommodationCategory? @relation(fields: [categoryId, organizationId, propertyId], references: [id, organizationId, propertyId], onDelete: NoAction)
   rooms        HotelRoom[]
   amenities    HotelRoomTypeAmenity[]
   ratePlans    HotelRatePlan[]
@@ -5441,16 +5441,17 @@ model HotelRoomType {
   /// room type from a sibling property (H3-B1 integrity gap, fixed here).
   @@unique([id, propertyId])
   @@index([organizationId, propertyId, isActive])
-  @@index([organizationId, categoryId])
+  @@index([organizationId, propertyId, categoryId])
 }
 
 /// Operational accommodation classification. Revision-scoped public CMS
 /// category slugs remain a separate editorial contract.
 model HotelAccommodationCategory {
-  /// Standard category ids are deterministic and repeated inside each tenant
+  /// Standard category ids are deterministic and repeated inside each property
   /// scope; custom ids are generated once and never change on rename/reorder.
   id             String
   organizationId String
+  propertyId     String
   key            String?
   kind           HotelAccommodationCategoryKind
   labels         Json
@@ -5461,12 +5462,12 @@ model HotelAccommodationCategory {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
   unitTypes    HotelRoomType[]
 
-  @@id([id, organizationId])
-  @@unique([organizationId, key])
-  @@index([organizationId, isActive, sortOrder, id])
+  @@id([id, organizationId, propertyId])
+  @@unique([organizationId, propertyId, key])
+  @@index([organizationId, propertyId, isActive, sortOrder, id], map: "HotelAccommodationCategory_scope_active_order_idx")
 }
 
 /// A physical, assignable room. Room codes are unique per PROPERTY, never

@@ -9,6 +9,10 @@ on:
       - .github/workflows/runflare-docker-build.yml
       - docker/runflare-entrypoint.sh
       - docker/runflare-database-url.mjs
+      - lib/deployment-context.ts
+      - lib/deployment-revision.server.ts
+      - app/api/health/route.ts
+      - tests/unit/deployment-revision.test.ts
       - package.json
       - pnpm-lock.yaml
       - next.config.ts
@@ -84,10 +88,12 @@ jobs:
           docker buildx build --load --tag bazarbaaz-runflare-ci:${GITHUB_SHA}
           --cache-from type=gha --cache-to type=gha,mode=max
           --build-arg NEXT_TELEMETRY_DISABLED
+          --build-arg APP_BUILD_REVISION=${GITHUB_SHA}
           --file Dockerfile .
       - name: Review image size, layers, runtime files, and secret boundaries
         run: |
           docker image inspect bazarbaaz-runflare-ci:${GITHUB_SHA} --format '{{json .}}' > /tmp/runflare-docker-image.json
+          docker run --rm --entrypoint cat bazarbaaz-runflare-ci:${GITHUB_SHA} /app/.build-revision | grep -Fx "$GITHUB_SHA"
           node -e "const assert=require('node:assert/strict');const i=require('/tmp/runflare-docker-image.json');assert.ok(!i.Config.User||i.Config.User==='root');assert.equal(i.Config.Cmd[0],'/usr/local/bin/runflare-entrypoint.sh');assert.ok(i.Size>0);assert.ok(!JSON.stringify(i.Config.Env).includes('docker-runtime-ci-only-secret-not-for-production'));assert.ok(!i.Config.Env.some(x=>x.startsWith('CUSTOM_DOMAIN_RESOLVER_SECRET=')||x.startsWith('INTERNAL_API_SECRET=')));console.log(JSON.stringify({image:i.Id,size_bytes:i.Size,user:i.Config.User||'root entrypoint; app drops to node',env:i.Config.Env}))"
           docker history --no-trunc bazarbaaz-runflare-ci:${GITHUB_SHA} | tee /tmp/runflare-docker-history.txt
           if grep -nE 'docker-runtime-ci-only-secret-not-for-production|local-ci-compilation-only-secret' /tmp/runflare-docker-history.txt; then exit 1; fi
@@ -123,11 +129,12 @@ jobs:
             --env HOTEL_PUBLICATION_OPERATIONAL_ENABLED=0 \
             --env HOTEL_GUEST_BOOKING_REQUEST_ENABLED=0 \
             bazarbaaz-runflare-ci:${GITHUB_SHA}
+          docker exec bazarbaaz-runflare-runtime node -e "const fs=require('node:fs');const assert=require('node:assert/strict');assert.equal(process.env.APP_BUILD_REVISION,fs.readFileSync('/app/.build-revision','utf8').trim(),'runtime exports the exact image-baked revision');console.log('runtime revision matches immutable image revision')"
           for attempt in $(seq 1 60); do
             if curl --fail --silent 'http://127.0.0.1:3000/api/health?deep=1' > /tmp/runflare-docker-health.json; then break; fi
             sleep 2
           done
-          node -e "const assert=require('node:assert/strict'); const x=require('/tmp/runflare-docker-health.json'); assert.equal(x.status,'ok'); assert.equal(x.checks?.database?.ok,true); assert.equal(x.revision,process.env.GITHUB_SHA.slice(0,12)); console.log('container health, PostgreSQL and exact source revision verified')"
+          node -e "const assert=require('node:assert/strict'); const x=require('/tmp/runflare-docker-health.json'); assert.equal(x.status,'ok'); assert.equal(x.checks?.database?.ok,true); assert.equal(x.revision,process.env.GITHUB_SHA.toLowerCase()); console.log('container health, PostgreSQL and exact full source revision verified')"
           docker exec bazarbaaz-runflare-runtime node -e "const fs=require('node:fs');const assert=require('node:assert/strict');const status=fs.readFileSync('/proc/1/status','utf8');assert.match(status,/^Uid:\\s+1000\\s/m,'application PID 1 runs as node UID 1000');const p='/disk/media/tenants/permission-fixture/uploads/existing.meta.json';assert.equal(fs.readFileSync(p,'utf8'),'existing-metadata');fs.writeFileSync(p,'updated-metadata');console.log('startup repaired root-owned mode-0600 media metadata and application runs as UID 1000')"
           curl --fail --silent --show-error http://127.0.0.1:3000/fa >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:3000/manifest.webmanifest >/dev/null
@@ -144,7 +151,7 @@ jobs:
             sleep 2
           done
           docker exec --user node:node bazarbaaz-runflare-runtime node -e "const fs=require('node:fs');const assert=require('node:assert/strict');assert.equal(fs.readFileSync('/disk/media/restart-marker','utf8'),'persistent-storage-ok');assert.equal(fs.readFileSync('/disk/media/tenants/permission-fixture/uploads/existing.meta.json','utf8'),'updated-metadata')"
-          node -e "const assert=require('node:assert/strict');const h=require('/tmp/runflare-docker-health-restarted.json');assert.equal(h.status,'ok');assert.equal(h.checks?.database?.ok,true);console.log('container restarted with database and persistent storage intact')"
+          node -e "const assert=require('node:assert/strict');const h=require('/tmp/runflare-docker-health-restarted.json');assert.equal(h.status,'ok');assert.equal(h.checks?.database?.ok,true);assert.equal(h.revision,process.env.GITHUB_SHA.toLowerCase());console.log('container restarted with database, persistent storage, and full source revision intact')"
           psql "$PSQL_DATABASE_URL" -X -At -c 'SELECT count(*) FROM "_prisma_migrations"' > /tmp/migrations-after-runtime.txt
           diff -u /tmp/migrations-before-runtime.txt /tmp/migrations-after-runtime.txt
           echo 'runtime startup did not apply migrations'

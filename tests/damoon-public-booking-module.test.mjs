@@ -192,7 +192,7 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
   const option = {
     roomType: {
       id: "published-room",
-      slug: "published-room",
+      slug: "suite-3-person",
       name: "Published room",
       capacity: { maxAdults: 2, maxChildren: 1, maxOccupancy: 3 },
       amenities: [{ key: "wifi", label: "Wifi" }, { key: "private_bathroom", label: "Private bathroom" }, { key: "parking", label: "Parking" }, { key: "tv", label: "TV" }, { key: "kettle", label: "Kettle" }],
@@ -209,6 +209,10 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     averageNightlyRate: "1200000",
     isAvailable: true,
   };
+  const options = [option, {
+    ...option,
+    roomType: { ...option.roomType, id: "unmapped-room", slug: "not-on-this-site", name: "Unmapped room" },
+  }];
   const mime = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".ttf": "font/ttf", ".webp": "image/webp" };
   const server = createServer(async (request, response) => {
     if (request.url === "/api/hotel/v1/availability/search" && request.method === "POST") {
@@ -217,7 +221,7 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       const search = JSON.parse(body);
       searches.push(search);
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify(search.maxNightlyRate === 1000000 ? { options: [], recommendations: [] } : { options: [option], recommendations: [{ roomTypeId: "published-room", rank: 1, reasonCodes: ["WITHIN_BUDGET"] }] }));
+      response.end(JSON.stringify(search.maxNightlyRate === 1000000 ? { options: [], recommendations: [] } : { options, recommendations: [{ roomTypeId: "published-room", rank: 1, reasonCodes: ["WITHIN_BUDGET"] }] }));
       return;
     }
     if (request.method !== "GET") { response.writeHead(405).end(); return; }
@@ -277,6 +281,7 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       assert.equal(await preferences.locator("[data-max-nightly-rate]").inputValue(), "", "retry clears the budget");
       assert.equal(await preferences.locator('[data-required-amenity][value="wifi"]').isChecked(), false, "retry clears required amenities");
       const card = page.locator(".booking-option").first();
+      assert.equal(await page.locator(".booking-option").count(), 2);
       await card.waitFor({ state: "visible" });
       const cardText = await card.innerText();
       for (const label of labels) assert.ok(cardText.includes(label), `${locale} comparison contains ${label}`);
@@ -285,6 +290,13 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       assert.match(cardText, /1,200,000|۱٬۲۰۰٬۰۰۰|١٬٢٠٠٬٠٠٠/);
       assert.ok(await card.locator(".booking-option__amenity-more").count(), "long amenity lists are bounded with a remainder count");
       assert.equal(await card.evaluate(node => node.classList.contains("booking-option--recommended")), true, "recommendation remains a card-level advisory class");
+      const detailsLink = card.locator(".booking-option__details");
+      assert.equal(await detailsLink.count(), 1, `${locale} known option links to its existing room details`);
+      assert.equal(await detailsLink.innerText(), locale === "fa" ? "جزئیات این گروه اقامتی" : locale === "ar" ? "تفاصيل هذه الفئة" : "Room details");
+      const detailsUrl = new URL(await detailsLink.getAttribute("href"), base);
+      assert.equal(detailsUrl.pathname, `/${locale}/rooms/suite-3-person`);
+      assert.equal(detailsUrl.search, "", "room detail links carry no guest or stay data in the URL");
+      assert.equal(await page.locator(".booking-option").nth(1).locator(".booking-option__details").count(), 0, `${locale} unknown room slug stays unlinked`);
 
       await preferences.locator("[data-max-nightly-rate]").fill("2000000");
       await preferences.locator('[data-required-amenity][value="wifi"]').check();
@@ -304,6 +316,19 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     const desktopLayout = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(desktopLayout.document <= desktopLayout.viewport, "desktop comparison cards do not create horizontal overflow");
     assert.ok((await desktopCard.boundingBox())?.width > 0, "desktop comparison card stays visible");
+    const detailSurface = await page.locator(".booking-option__details").first().evaluate(node => getComputedStyle(node).backgroundColor);
+    await page.locator("[data-theme-toggle]").click();
+    assert.notEqual(await page.locator(".booking-option__details").first().evaluate(node => getComputedStyle(node).backgroundColor), detailSurface, "detail link adapts to dark theme");
+    await page.locator("[data-theme-toggle]").click();
+    await page.locator(".booking-option__details").first().click();
+    await page.locator(".accommodation-detail").waitFor({ state: "visible" });
+    assert.equal(await page.locator(".accommodation-detail").getAttribute("lang"), "ar", "details link opens the existing Arabic room detail page");
+    assert.deepEqual(new URL(page.url()).search, "", "room detail navigation keeps stay selection out of the URL");
+    const sameSessionSelection = JSON.parse(await page.evaluate(() => sessionStorage.getItem("damoon-stay-selection-v2")));
+    assert.equal(sameSessionSelection.checkIn, "2027-01-10", "existing same-session selection retains check-in");
+    assert.equal(sameSessionSelection.adults, 2, "existing same-session selection retains adult count");
+    assert.equal(sameSessionSelection.fullName, undefined, "stay navigation stores no guest name");
+    assert.equal(sameSessionSelection.phone, undefined, "stay navigation stores no phone number");
     assert.equal(searches.length, 9);
     assert.ok(searches.every(search => search.property === "damoon-demo"));
     assert.deepEqual(searches.filter(search => search.maxNightlyRate).map(search => search.maxNightlyRate), [1000000, 2000000, 1000000, 2000000, 1000000, 2000000]);

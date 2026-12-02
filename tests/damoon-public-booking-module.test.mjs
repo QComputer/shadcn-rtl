@@ -247,7 +247,24 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
   try {
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.addInitScript(() => {
+      const nativeDateNow = Date.now.bind(Date);
+      Date.now = () => Number(sessionStorage.getItem("__testAvailabilityReturnNow")) || nativeDateNow();
+      const replaceState = history.replaceState.bind(history);
+      history.replaceState = (state, ...args) => {
+        if (state?.damoonAvailabilityReturnV1) sessionStorage.setItem("__testAvailabilityReturnState", JSON.stringify(state.damoonAvailabilityReturnV1));
+        return replaceState(state, ...args);
+      };
+    });
     const base = `http://127.0.0.1:${server.address().port}`;
+    await page.goto(`${base}/ar/rooms/suite-3-person`, { waitUntil: "domcontentloaded" });
+    await page.locator(".accommodation-detail").waitFor({ state: "visible" });
+    assert.equal(await page.locator("[data-return-availability]").isHidden(), true, "direct accommodation visits do not show a stale return action");
+    const newTab = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await newTab.goto(`${base}/ar/rooms/suite-3-person`, { referer: `${base}/ar/hotel-reservations/start` });
+    await newTab.locator(".accommodation-detail").waitFor({ state: "visible" });
+    assert.equal(await newTab.locator("[data-return-availability]").isHidden(), true, "a new-tab accommodation visit does not expose a history return action");
+    await newTab.close();
     for (const [locale, labels] of Object.entries({
       fa: ["ظرفیت", "صبحانه شامل است", "وای‌فای", "میانگین هر شب", "در محدودهٔ بودجهٔ شما"],
       en: ["Capacity", "Breakfast included", "Wi-Fi", "Average per night", "Within your budget"],
@@ -329,9 +346,29 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     assert.equal(sameSessionSelection.adults, 2, "existing same-session selection retains adult count");
     assert.equal(sameSessionSelection.fullName, undefined, "stay navigation stores no guest name");
     assert.equal(sameSessionSelection.phone, undefined, "stay navigation stores no phone number");
-    assert.equal(searches.length, 9);
+    const returnMarker = JSON.parse(await page.evaluate(() => sessionStorage.getItem("__testAvailabilityReturnState")));
+    assert.deepEqual(Object.keys(returnMarker).sort(), ["createdAt", "detailPath", "preferences", "property", "returnPath"], "return state contains only scoped navigation metadata and search preferences");
+    assert.deepEqual(returnMarker.preferences, { maxNightlyRate: 2000000, amenities: ["wifi"] });
+    assert.equal(returnMarker.returnPath, "/ar/hotel-reservations/start");
+    assert.equal(returnMarker.detailPath, "/ar/rooms/suite-3-person");
+    const returnButton = page.locator("[data-return-availability]");
+    assert.equal(await returnButton.isVisible(), true, "same-origin availability referrer exposes the return action");
+    assert.equal(await returnButton.innerText(), "العودة إلى خيارات الإقامة");
+    const searchesBeforeReturn = searches.length;
+    await page.evaluate(marker => sessionStorage.setItem("__testAvailabilityReturnNow", String(marker.createdAt + 5 * 60 * 1000 + 1)), returnMarker);
+    const refreshedAvailability = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200);
+    await returnButton.click();
+    await page.waitForURL(url => url.pathname.endsWith("/ar/hotel-reservations/start"));
+    await refreshedAvailability;
+    await page.locator(".booking-option").first().waitFor({ state: "visible", timeout: 1000 });
+    await page.evaluate(() => sessionStorage.removeItem("__testAvailabilityReturnNow"));
+    assert.equal(await page.locator("[data-max-nightly-rate]").inputValue(), "2000000", "back navigation restores the selected budget");
+    assert.equal(await page.locator('[data-required-amenity][value="wifi"]').isChecked(), true, "back navigation restores the selected amenity");
+    assert.equal(searches.length, searchesBeforeReturn + 1, "return performs one fresh availability search");
+    assert.deepEqual(searches.at(-1), { property: "damoon-demo", checkIn: "2027-01-10", checkOut: "2027-01-12", occupancy: { adults: 2, children: 0, childAges: [] }, maxNightlyRate: 2000000, amenities: ["wifi"] }, "return reuses the saved preferences with current same-session stay selection");
+    assert.equal(await page.evaluate(() => history.state?.damoonAvailabilityReturnV1), undefined, "return marker is consumed before searching again");
     assert.ok(searches.every(search => search.property === "damoon-demo"));
-    assert.deepEqual(searches.filter(search => search.maxNightlyRate).map(search => search.maxNightlyRate), [1000000, 2000000, 1000000, 2000000, 1000000, 2000000]);
+    assert.deepEqual(searches.filter(search => search.maxNightlyRate).map(search => search.maxNightlyRate), [1000000, 2000000, 1000000, 2000000, 1000000, 2000000, 2000000]);
     assert.ok(searches.filter(search => search.maxNightlyRate).every(search => search.amenities.length === 1 && search.amenities[0] === "wifi"));
     assert.ok(searches.filter(search => !search.maxNightlyRate).every(search => !search.amenities));
   } finally {

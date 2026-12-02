@@ -65,8 +65,8 @@ type DashboardCopy = (typeof copy)[keyof typeof copy];
 const copy = {
   fa: {
     title: "اقامت شما", intro: "درخواست‌ها و اقامت‌های متصل به حساب خود را از یک جا پیگیری کنید.",
-    next: "گام بعدی شما", start: "برای برنامه‌ریزی اقامت آماده‌اید؟", currentIntro: "اقامت شما در جریان است.", awaitingIntro: "زمان ورود برنامه‌ریزی‌شده رسیده است؛ برای هماهنگی با پذیرش در تماس باشید.", requestIntro: "درخواست شما در حال پیگیری است.", upcomingIntro: "اقامت پیش‌روی شما آمادهٔ برنامه‌ریزی است.", pastIntro: "سوابق اقامت شما در دسترس است.",
-    overview: "نمای کلی", requests: "درخواست‌های من", upcoming: "اقامت‌های پیش‌رو", awaitingCheckIn: "در انتظار ثبت ورود", current: "اقامت فعلی", previous: "تاریخچهٔ اقامت‌ها", noShows: "عدم مراجعه",
+    next: "گام بعدی شما", start: "برای برنامه‌ریزی اقامت آماده‌اید؟", currentIntro: "اقامت شما در جریان است.", awaitingIntro: "زمان ورود برنامه‌ریزی‌شده رسیده است؛ برای هماهنگی با پذیرش در تماس باشید.", paymentPendingIntro: "وضعیت پرداخت رزرو شما در انتظار به‌روزرسانی هتل است.", requestIntro: "درخواست شما در حال پیگیری است.", upcomingIntro: "اقامت پیش‌روی شما آمادهٔ برنامه‌ریزی است.", pastIntro: "سوابق اقامت شما در دسترس است.",
+    overview: "نمای کلی", requests: "درخواست‌های من", paymentPending: "در انتظار پرداخت", paymentPendingInfo: "وضعیت رزرو تا ثبت پرداخت از سوی هتل در انتظار است. پرداخت از این صفحه انجام نمی‌شود.", upcoming: "اقامت‌های پیش‌رو", awaitingCheckIn: "در انتظار ثبت ورود", current: "اقامت فعلی", previous: "تاریخچهٔ اقامت‌ها", noShows: "عدم مراجعه",
     requestAction: "ثبت یا پیگیری درخواست", chooseProperty: "برای ثبت درخواست با حساب خود، اقامتگاه را انتخاب کنید:", account: "حساب مشتری", accountInfo: "برای ورود به حساب دیگری از این گزینه استفاده کنید. عضویت باشگاه لازم نیست.", signInAgain: "ورود با حساب دیگر",
     emptyRequests: "هنوز درخواستی به این حساب متصل نشده است.", emptyStays: "اقامتی در این بخش ندارید.", loading: "در حال دریافت اطلاعات…", unavailable: "نمایش اطلاعات اقامت در حال حاضر در دسترس نیست.", error: "دریافت اطلاعات با خطا روبه‌رو شد.", retry: "تلاش دوباره", limited: "فقط جدیدترین موارد نمایش داده شده‌اند.",
     created: "ثبت درخواست", status: "وضعیت", property: "اقامتگاه", dates: "تاریخ اقامت", reference: "شمارهٔ رزرو", room: "نوع اتاق", contact: "هماهنگی با پذیرش", view: "جزئیات", hide: "بستن جزئیات", cancel: "لغو درخواست", confirmCancel: "از لغو این درخواست مطمئن هستید؟", confirm: "بله، لغو شود", keep: "بازگشت", cancelError: "لغو درخواست انجام نشد. دوباره تلاش کنید.", cancelDone: "درخواست لغو شد.",
@@ -75,8 +75,8 @@ const copy = {
   },
   en: {
     title: "Your stay", intro: "Keep the requests and stays linked to your account together in one place.",
-    next: "Your next step", start: "Ready to plan a stay?", currentIntro: "Your stay is in progress.", awaitingIntro: "Your scheduled arrival is here. Contact reception to coordinate check-in.", requestIntro: "Your request is being handled.", upcomingIntro: "Your upcoming stay is ready for planning.", pastIntro: "Your stay history is available.",
-    overview: "Overview", requests: "My requests", upcoming: "Upcoming stays", awaitingCheckIn: "Awaiting check-in", current: "Current stay", previous: "Stay history", noShows: "No-show",
+    next: "Your next step", start: "Ready to plan a stay?", currentIntro: "Your stay is in progress.", awaitingIntro: "Your scheduled arrival is here. Contact reception to coordinate check-in.", paymentPendingIntro: "Your reservation is awaiting a payment status update from the hotel.", requestIntro: "Your request is being handled.", upcomingIntro: "Your upcoming stay is ready for planning.", pastIntro: "Your stay history is available.",
+    overview: "Overview", requests: "My requests", paymentPending: "Payment pending", paymentPendingInfo: "The reservation remains pending until the hotel records a payment update. This page does not process payment.", upcoming: "Upcoming stays", awaitingCheckIn: "Awaiting check-in", current: "Current stay", previous: "Stay history", noShows: "No-show",
     requestAction: "Create or track a request", chooseProperty: "Choose a property to send a request linked to your account:", account: "Customer account", accountInfo: "Use this option to sign in to a different account. Club membership is not required.", signInAgain: "Sign in with another account",
     emptyRequests: "No requests are linked to this account yet.", emptyStays: "There are no stays in this section.", loading: "Loading your information…", unavailable: "Stay information is currently unavailable.", error: "We could not load your information.", retry: "Try again", limited: "Only the latest items are shown.",
     created: "Request created", status: "Status", property: "Property", dates: "Stay dates", reference: "Reservation reference", room: "Room type", contact: "Coordinate with reception", view: "Details", hide: "Hide details", cancel: "Cancel request", confirmCancel: "Are you sure you want to cancel this request?", confirm: "Yes, cancel", keep: "Keep request", cancelError: "The request could not be cancelled. Please try again.", cancelDone: "Request cancelled.",
@@ -85,8 +85,8 @@ const copy = {
   },
   ar: {
     title: "إقامتك", intro: "تابع الطلبات والإقامات المرتبطة بحسابك من مكان واحد.",
-    next: "خطوتك التالية", start: "هل أنت مستعد لتخطيط إقامة؟", currentIntro: "إقامتك جارية الآن.", awaitingIntro: "وصل موعد الوصول المحدد. تواصل مع الاستقبال لتنسيق تسجيل الوصول.", requestIntro: "يجري التعامل مع طلبك.", upcomingIntro: "إقامتك القادمة جاهزة للتخطيط.", pastIntro: "سجل إقاماتك متاح.",
-    overview: "نظرة عامة", requests: "طلباتي", upcoming: "الإقامات القادمة", awaitingCheckIn: "بانتظار تسجيل الوصول", current: "الإقامة الحالية", previous: "سجل الإقامات", noShows: "عدم الحضور",
+    next: "خطوتك التالية", start: "هل أنت مستعد لتخطيط إقامة؟", currentIntro: "إقامتك جارية الآن.", awaitingIntro: "وصل موعد الوصول المحدد. تواصل مع الاستقبال لتنسيق تسجيل الوصول.", paymentPendingIntro: "حالة دفع الحجز بانتظار تحديث من الفندق.", requestIntro: "يجري التعامل مع طلبك.", upcomingIntro: "إقامتك القادمة جاهزة للتخطيط.", pastIntro: "سجل إقاماتك متاح.",
+    overview: "نظرة عامة", requests: "طلباتي", paymentPending: "بانتظار الدفع", paymentPendingInfo: "يبقى الحجز قيد الانتظار حتى يسجل الفندق تحديثاً للدفع. لا تتم معالجة الدفع من هذه الصفحة.", upcoming: "الإقامات القادمة", awaitingCheckIn: "بانتظار تسجيل الوصول", current: "الإقامة الحالية", previous: "سجل الإقامات", noShows: "عدم الحضور",
     requestAction: "إنشاء طلب أو متابعته", chooseProperty: "اختر المنشأة لإرسال طلب مرتبط بحسابك:", account: "حساب العملاء", accountInfo: "استخدم هذا الخيار لتسجيل الدخول بحساب آخر. لا تلزم عضوية النادي.", signInAgain: "تسجيل الدخول بحساب آخر",
     emptyRequests: "لا توجد طلبات مرتبطة بهذا الحساب بعد.", emptyStays: "لا توجد إقامات في هذا القسم.", loading: "جارٍ تحميل معلوماتك…", unavailable: "معلومات الإقامة غير متاحة حالياً.", error: "تعذر تحميل معلوماتك.", retry: "حاول مرة أخرى", limited: "تظهر أحدث العناصر فقط.",
     created: "تاريخ الطلب", status: "الحالة", property: "المنشأة", dates: "تواريخ الإقامة", reference: "رقم الحجز", room: "نوع الغرفة", contact: "التنسيق مع الاستقبال", view: "التفاصيل", hide: "إخفاء التفاصيل", cancel: "إلغاء الطلب", confirmCancel: "هل أنت متأكد من إلغاء هذا الطلب؟", confirm: "نعم، ألغِ الطلب", keep: "الاحتفاظ بالطلب", cancelError: "تعذر إلغاء الطلب. حاول مرة أخرى.", cancelDone: "تم إلغاء الطلب.",
@@ -201,11 +201,12 @@ export function HotelCustomerDashboard({ locale, customerSlug, claimEnabled, sig
   const upcomingStays = useMemo(() => data?.stays.filter(item => item.phase === "UPCOMING") ?? [], [data]);
   const awaitingCheckInStays = useMemo(() => data?.stays.filter(item => item.phase === "AWAITING_CHECK_IN") ?? [], [data]);
   const noShowStays = useMemo(() => data?.stays.filter(item => item.phase === "NO_SHOW") ?? [], [data]);
-  const previousStays = useMemo(() => data?.stays.filter(item => ["COMPLETED", "CANCELLED", "OTHER"].includes(item.phase)) ?? [], [data]);
+  const paymentPendingStays = useMemo(() => data?.stays.filter(item => item.status === "PENDING_PAYMENT") ?? [], [data]);
+  const previousStays = useMemo(() => data?.stays.filter(item => ["COMPLETED", "CANCELLED", "OTHER"].includes(item.phase) && item.status !== "PENDING_PAYMENT") ?? [], [data]);
   const activeRequests = useMemo(() => data?.requests.filter(item => !["DECLINED", "CANCELLED"].includes(item.status)) ?? [], [data]);
-  const leadStay = currentStays[0] ?? awaitingCheckInStays[0] ?? upcomingStays[0] ?? previousStays[0] ?? noShowStays[0];
+  const leadStay = currentStays[0] ?? awaitingCheckInStays[0] ?? paymentPendingStays[0] ?? upcomingStays[0] ?? previousStays[0] ?? noShowStays[0];
   const leadRequest = activeRequests[0];
-  const heroCopy = currentStays.length ? text.currentIntro : awaitingCheckInStays.length ? text.awaitingIntro : leadRequest ? text.requestIntro : upcomingStays.length ? text.upcomingIntro : previousStays.length || noShowStays.length ? text.pastIntro : text.start;
+  const heroCopy = currentStays.length ? text.currentIntro : awaitingCheckInStays.length ? text.awaitingIntro : paymentPendingStays.length ? text.paymentPendingIntro : leadRequest ? text.requestIntro : upcomingStays.length ? text.upcomingIntro : previousStays.length || noShowStays.length ? text.pastIntro : text.start;
   const requestHref = data?.requestProperties?.[0]
     ? `/${locale}/hotel/${encodeURIComponent(data.organizationId)}/${encodeURIComponent(data.requestProperties[0].id)}`
     : publicHomeHref;
@@ -229,6 +230,7 @@ export function HotelCustomerDashboard({ locale, customerSlug, claimEnabled, sig
   const sectionNav = [
     { href: "#overview", label: text.overview, icon: BedDouble },
     { href: "#requests", label: text.requests, icon: ClipboardList },
+    { href: "#payment-pending", label: text.paymentPending, icon: Clock3 },
     { href: "#arrival", label: text.awaitingCheckIn, icon: Clock3 },
     { href: "#upcoming", label: text.upcoming, icon: CalendarDays },
     { href: "#current", label: text.current, icon: Clock3 },
@@ -246,15 +248,16 @@ export function HotelCustomerDashboard({ locale, customerSlug, claimEnabled, sig
         <div className="max-w-3xl space-y-3"><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{text.title}</h1><p className="text-base leading-7 text-muted-foreground">{heroCopy}</p></div>
         <Link href={requestHref} className={`${buttonVariants({ variant: "default" })} min-h-11 w-full justify-between md:w-auto`} style={accent ? { backgroundColor: accent, borderColor: accent, color: accentText } : undefined}><span>{text.requestAction}</span><Arrow className="size-4" aria-hidden="true" /></Link>
       </div>
-      {state === "ready" && data && <div className="mt-6 grid gap-3 sm:grid-cols-4">
+      {state === "ready" && data && <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div className="rounded-xl bg-muted/60 p-3"><span className="block text-xs text-muted-foreground">{text.requests}</span><strong className="mt-1 block text-xl">{data.requests.length}</strong></div>
+        <div className="rounded-xl bg-muted/60 p-3"><span className="block text-xs text-muted-foreground">{text.paymentPending}</span><strong className="mt-1 block text-xl">{paymentPendingStays.length}</strong></div>
         <div className="rounded-xl bg-muted/60 p-3"><span className="block text-xs text-muted-foreground">{text.upcoming}</span><strong className="mt-1 block text-xl">{upcomingStays.length}</strong></div>
         <div className="rounded-xl bg-muted/60 p-3"><span className="block text-xs text-muted-foreground">{text.awaitingCheckIn}</span><strong className="mt-1 block text-xl">{awaitingCheckInStays.length}</strong></div>
         <div className="rounded-xl bg-muted/60 p-3"><span className="block text-xs text-muted-foreground">{text.current}</span><strong className="mt-1 block text-xl">{currentStays.length}</strong></div>
       </div>}
       {state !== "ready" && <div className="mt-5"><StatusMessage state={state} text={text} retry={() => void load()} /></div>}
       {state === "ready" && leadStay && <div className="mt-5 rounded-xl border border-primary/20 bg-primary/5 p-4" style={accent ? { borderColor: `${accent}55`, backgroundColor: `${accent}10` } : undefined}>
-        <p className="text-sm font-medium">{text.next}</p><div className="mt-2 flex flex-wrap items-center justify-between gap-3"><div><strong>{leadStay.property.name}</strong><p className="mt-1 text-sm text-muted-foreground">{safeDate(leadStay.checkIn, locale)} – {safeDate(leadStay.checkOut, locale)}</p></div><Link href={leadStay.permittedActions.includes("CONTACT_RECEPTION") ? requestHrefFor(leadStay.property) : leadStay.phase === "COMPLETED" || leadStay.phase === "CANCELLED" || leadStay.phase === "OTHER" ? "#previous" : leadStay.phase === "NO_SHOW" ? "#no-show" : "#upcoming"} className="inline-flex min-h-10 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted"><span>{leadStay.permittedActions.includes("CONTACT_RECEPTION") ? text.contact : text.view}</span><Arrow className="size-4" aria-hidden="true" /></Link></div>
+        <p className="text-sm font-medium">{text.next}</p><div className="mt-2 flex flex-wrap items-center justify-between gap-3"><div><strong>{leadStay.property.name}</strong><p className="mt-1 text-sm text-muted-foreground">{statusLabel(leadStay.status, text)} · {safeDate(leadStay.checkIn, locale)} – {safeDate(leadStay.checkOut, locale)}</p></div><Link href={leadStay.permittedActions.includes("CONTACT_RECEPTION") ? requestHrefFor(leadStay.property) : leadStay.status === "PENDING_PAYMENT" ? "#payment-pending" : leadStay.phase === "COMPLETED" || leadStay.phase === "CANCELLED" || leadStay.phase === "OTHER" ? "#previous" : leadStay.phase === "NO_SHOW" ? "#no-show" : "#upcoming"} className="inline-flex min-h-10 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted"><span>{leadStay.permittedActions.includes("CONTACT_RECEPTION") ? text.contact : text.view}</span><Arrow className="size-4" aria-hidden="true" /></Link></div>
       </div>}
       {state === "ready" && !leadStay && leadRequest && <div className="mt-5 rounded-xl border p-4"><p className="font-medium">{text.next}</p><p className="mt-1 text-sm text-muted-foreground">{leadRequest.property.name} · {statusLabel(leadRequest.status, text)}</p></div>}
       {state === "ready" && data?.limited.requests && <p className="mt-4 text-xs text-muted-foreground">{text.limited}</p>}
@@ -273,6 +276,8 @@ export function HotelCustomerDashboard({ locale, customerSlug, claimEnabled, sig
           {state === "ready" && data?.limited.requests && <p className="mt-3 text-xs text-muted-foreground">{text.limited}</p>}
           {claimEnabled && <details className="mt-5 rounded-xl border p-4"><summary className="cursor-pointer font-medium">{text.guestClaim}</summary><div className="mt-4"><GuestClaimPanel locale={locale} slug={customerSlug} kind="HOTEL" /></div></details>}
         </section>
+
+        <section id="payment-pending" aria-labelledby="payment-pending-title" data-testid="customer-hotel-pending-payment" className={`scroll-mt-24 ${panelFrame} bg-card p-5 sm:p-7`}><div className="mb-4 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-muted" aria-hidden="true"><Clock3 className="size-5" /></span><h2 id="payment-pending-title" className="text-lg font-semibold">{text.paymentPending}</h2></div>{state === "ready" ? paymentPendingStays.length ? <div className="space-y-3"><p className="rounded-xl bg-muted/60 p-4 text-sm leading-6 text-muted-foreground">{text.paymentPendingInfo}</p>{paymentPendingStays.map(item => <StayCard key={item.id} item={item} locale={locale} organizationId={data!.organizationId} text={text} />)}</div> : <p role="status" className="rounded-xl bg-muted/60 p-4 text-sm leading-6 text-muted-foreground">{text.emptyStays}</p> : <SectionPlaceholder state={state} />}</section>
 
         <section id="arrival" aria-labelledby="arrival-title" className={`scroll-mt-24 ${panelFrame} bg-card p-5 sm:p-7`}><div className="mb-4 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-muted" aria-hidden="true"><Clock3 className="size-5" /></span><h2 id="arrival-title" className="text-lg font-semibold">{text.awaitingCheckIn}</h2></div>{state === "ready" ? awaitingCheckInStays.length ? <div className="space-y-3">{awaitingCheckInStays.map(item => <StayCard key={item.id} item={item} locale={locale} organizationId={data!.organizationId} text={text} />)}</div> : <p role="status" className="rounded-xl bg-muted/60 p-4 text-sm leading-6 text-muted-foreground">{text.emptyStays}</p> : <SectionPlaceholder state={state} />}</section>
 

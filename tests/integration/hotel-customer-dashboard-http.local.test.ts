@@ -295,6 +295,7 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
       await database.hotelReservationOwnership.create({ data: { reservationId: reservation.id, organizationId: organizationA!.id, propertyId, userId: userId!, claimedAt: new Date() } });
       return reservation;
     };
+    const pendingPayment = await createStay("pending-payment", "PENDING_PAYMENT", 2, 4);
     await createStay("upcoming", "CONFIRMED", 10, 12);
     await createStay("awaiting", "CONFIRMED", -2, -1);
     await createStay("current", "CHECKED_IN", -1, 2, "checkin");
@@ -308,6 +309,14 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     await login.locator("[data-testid='customer-hotel-stay-completed']").waitFor();
     await login.locator("[data-testid='customer-hotel-stay-cancelled']").waitFor();
     await login.locator("[data-testid='customer-hotel-stay-no_show']").waitFor();
+    const pendingPaymentCard = login.locator("[data-testid='customer-hotel-pending-payment'] [data-testid='customer-hotel-stay-other']");
+    await pendingPaymentCard.waitFor();
+    await pendingPaymentCard.getByText("Payment pending", { exact: true }).waitFor();
+    await pendingPaymentCard.locator("details > summary").click();
+    await pendingPaymentCard.getByText(pendingPayment.reference, { exact: true }).waitFor();
+    assert.equal(await login.locator("#previous").getByText(pendingPayment.reference, { exact: true }).count(), 0, "PENDING_PAYMENT is not presented as stay history");
+    assert.equal(await pendingPaymentCard.getByRole("button", { name: /pay/i }).count(), 0, "the dashboard exposes no payment action");
+    assert.equal(await login.getByText("This page does not process payment.", { exact: false }).count(), 1, "payment status is informational and does not imply online payment activation");
     assert.equal(await login.locator("[data-testid='customer-hotel-stay-current']").count(), 1, "scheduled dates do not create a current stay without CHECKED_IN");
     assert.equal(await login.locator("[data-testid='customer-hotel-stay-awaiting_check_in']").count(), 1);
     assert.equal(await login.locator("[data-testid='customer-hotel-stay-completed']").count(), 1, "only the actual CHECKED_OUT event is completed");

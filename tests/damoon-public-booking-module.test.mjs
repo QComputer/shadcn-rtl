@@ -406,8 +406,11 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     await page.locator("[data-select-option='0']").click();
     assert.equal(await page.locator("[data-account-start]").count(), 1, "eligible public reservation entry offers an explicit account choice");
     assert.equal(accountCalls.length, 0, "selecting a room does not probe private account access");
-    await page.locator("[data-account-start]").click();
-    await page.locator("[data-account-start]").waitFor({ state: "visible" });
+    await Promise.all([
+      page.waitForResponse(response => response.url().includes("/api/hotel/v1/guest-reservations?property=") && response.status() === 401),
+      page.locator("[data-account-start]").click(),
+    ]);
+    await page.locator('a[href$="/hotel-reservations/guest"]').waitFor({ state: "visible" });
     assert.equal(accountCalls.filter(call => call.method === "GET").length, 1, "private access is checked only after explicit account selection");
     assert.equal(accountCalls.filter(call => call.method === "POST").length, 0, "unauthorized access does not submit a reservation command");
     assert.equal(await page.locator('a[href$="/hotel-reservations/guest"]').count(), 1, "401 offers the existing hotel account access page");

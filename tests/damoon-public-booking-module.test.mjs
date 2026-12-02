@@ -414,10 +414,15 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       page.waitForResponse(response => response.url().includes("/api/hotel/v1/guest-reservations?property=") && response.status() === 401),
       page.locator("[data-account-start]").click(),
     ]);
-    await page.locator('a[href$="/hotel-reservations/guest"]').waitFor({ state: "visible" });
+    await page.locator("[data-account-signin]").waitFor({ state: "visible" });
     assert.equal(accountCalls.filter(call => call.method === "GET").length, 1, "private access is checked only after explicit account selection");
     assert.equal(accountCalls.filter(call => call.method === "POST").length, 0, "unauthorized access does not submit a reservation command");
-    assert.equal(await page.locator('a[href$="/hotel-reservations/guest"]').count(), 1, "401 offers the existing hotel account access page");
+    const accountSignIn = page.locator("[data-account-signin]");
+    assert.equal(await accountSignIn.count(), 1, "401 offers a direct customer sign-in handoff");
+    const accountSignInUrl = new URL(await accountSignIn.getAttribute("href"), base);
+    assert.equal(accountSignInUrl.pathname, "/en/login");
+    assert.equal(accountSignInUrl.searchParams.get("callbackUrl"), "/en/hotel-reservations/start", "sign-in callback returns to the current tenant's public booking entry");
+    assert.deepEqual([...accountSignInUrl.searchParams.keys()], ["callbackUrl"], "callback contains no guest identity, quote, hold, reservation or payment fields");
     assert.equal(await page.locator("[data-create-hold]").innerText(), "Continue as a guest", "the guest path stays explicitly separate after account access fails");
     accountAccessStatus = 200;
     await page.locator("[data-account-start]").click();

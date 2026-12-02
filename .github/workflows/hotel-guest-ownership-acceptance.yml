@@ -70,3 +70,6 @@ jobs:
         env:
           NODE_OPTIONS: --require=./scripts/e2e/hotel-claim-fixture-dns.cjs
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-guest-recovery-http.local.test.ts
+
+      - name: Verify customer phone login return callback
+        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/customer-phone-auth-http.local.test.ts

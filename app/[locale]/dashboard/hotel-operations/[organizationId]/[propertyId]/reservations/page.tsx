@@ -13,10 +13,10 @@ const intro = {
   ar: "أدر وصول اليوم ومغادرته وإشغال الغرف والحجوزات من مكان واحد.",
 } as const;
 
-const staffReadOnly = {
-  fa: "دسترسی پذیرش کارکنان فقط برای مشاهده است؛ تغییر رزرو را مدیر انجام می‌دهد.",
-  en: "Staff reception access is read-only. Reservation changes are handled by a manager.",
-  ar: "وصول موظفي الاستقبال للقراءة فقط. يتولى المدير تغيير الحجوزات.",
+const staffReceptionScope = {
+  fa: "پذیرش کارکنان می‌تواند از صف روزانه اتاق تخصیص دهد و ورود یا خروج استاندارد را ثبت کند. تغییر اقامت، جابه‌جایی، لغو و مدیریت رزرو در دسترس مدیر است.",
+  en: "Staff reception can assign rooms and record standard check-in or check-out from the daily queues. Stay changes, room moves, cancellations and reservation management remain manager-only.",
+  ar: "يمكن لموظفي الاستقبال تخصيص الغرف وتسجيل الوصول أو المغادرة القياسية من القوائم اليومية. تظل تعديلات الإقامة ونقل الغرف والإلغاء وإدارة الحجوزات للمدير فقط.",
 } as const;
 
 export default async function HotelReservationCenterPage({ params }: { params: Promise<{ locale: string; organizationId: string; propertyId: string }> }) {
@@ -53,12 +53,12 @@ export default async function HotelReservationCenterPage({ params }: { params: P
 
   const direction = locale === "en" ? "ltr" : "rtl";
   const translatedIntro = intro[locale as keyof typeof intro] ?? intro.fa;
-  const translatedReadOnly = staffReadOnly[locale as keyof typeof staffReadOnly] ?? staffReadOnly.fa;
+  const translatedStaffScope = staffReceptionScope[locale as keyof typeof staffReceptionScope] ?? staffReceptionScope.fa;
   return <main className="mx-auto min-w-0 w-full max-w-[1600px] space-y-5 p-3 sm:p-6 [overflow-wrap:anywhere]" dir={direction}>
     <HotelPropertyWorkspaceHeader locale={locale} organization={organization} property={property} properties={properties} section="reservations" effectiveRole={effectiveRole} />
     <p className="text-sm text-muted-foreground">{translatedIntro}</p>
-    {effectiveRole === "STAFF" ? <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{translatedReadOnly}</p> : null}
-    <HotelOperationalReservations key={`${organizationId}:${propertyId}:${session.user.id}`} organizationId={organizationId} propertyId={propertyId} locale={locale} mode="reception" canConfigure={effectiveRole === "ADMIN" || effectiveRole === "SUPER_ADMIN"} canOperate={effectiveRole !== "STAFF"} centerMode propertyTimezone={access.property.timezone} />
+    {effectiveRole === "STAFF" ? <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{translatedStaffScope}</p> : null}
+    <HotelOperationalReservations key={`${organizationId}:${propertyId}:${session.user.id}`} organizationId={organizationId} propertyId={propertyId} locale={locale} mode="reception" canConfigure={effectiveRole === "ADMIN" || effectiveRole === "SUPER_ADMIN"} canOperate={effectiveRole !== "STAFF"} centerMode staffReceptionOnly={effectiveRole === "STAFF"} propertyTimezone={access.property.timezone} />
     <HotelReservationOccupancyCalendar key={`${organizationId}:${propertyId}:${session.user.id}`} organizationId={organizationId} propertyId={propertyId} propertyTimezone={access.property.timezone} locale={locale} />
   </main>;
 }

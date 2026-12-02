@@ -46,7 +46,7 @@ function requestUrl(organizationId: string, propertyId: string, queue: HotelDail
   return `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/reservations/daily-queue?${query.toString()}`;
 }
 
-export function HotelDailyReservationQueues({ organizationId, propertyId, locale, schedule, today, rooms, canManage, canCheckIn, canAssignRooms, canMoveRooms, busy, onArrival, onDeparture, onAssignRoom, onMoveRoom }: {
+export function HotelDailyReservationQueues({ organizationId, propertyId, locale, schedule, today, rooms, canManage, canCheckIn, canCheckOut, canAssignRooms, canMoveRooms, busy, onArrival, onDeparture, onAssignRoom, onMoveRoom }: {
   organizationId: string;
   propertyId: string;
   locale: string;
@@ -55,6 +55,7 @@ export function HotelDailyReservationQueues({ organizationId, propertyId, locale
   rooms: Array<{ id: string; code: string; roomTypeId: string }>;
   canManage: boolean;
   canCheckIn: boolean;
+  canCheckOut: boolean;
   canAssignRooms: boolean;
   canMoveRooms: boolean;
   busy: boolean;
@@ -187,7 +188,7 @@ export function HotelDailyReservationQueues({ organizationId, propertyId, locale
         {schedule ? <HotelReceptionLifecycle
           key={`${item.id}:${item.status}:${item.checkIn}:${item.checkOut}:${item.assigned}`}
           locale={locale} schedule={schedule} status={item.status} checkIn={item.checkIn} checkOut={item.checkOut}
-          checkedInAt={item.checkedInAt} checkedOutAt={item.checkedOutAt} assigned={item.assigned} busy={busy || !canManage || (item.status === "CONFIRMED" && !canCheckIn)} canPreview={false}
+          checkedInAt={item.checkedInAt} checkedOutAt={item.checkedOutAt} assigned={item.assigned} busy={busy || !canManage} canCheckIn={canCheckIn} canCheckOut={canCheckOut} canPreview={false}
           onArrival={(allowEarlyArrival) => onArrival(item.id, allowEarlyArrival)}
           onDeparture={(retainBookedNights) => onDeparture(item.id, retainBookedNights)}
           onPreview={() => undefined} onEarlyDeparture={() => undefined}
@@ -195,7 +196,7 @@ export function HotelDailyReservationQueues({ organizationId, propertyId, locale
         {canMoveRooms && item.status === "CHECKED_IN" && item.currentRoom ? <HotelStayActions
           key={`${item.id}:${item.checkIn}:${item.checkOut}:${item.currentRoom.id}`}
           locale={locale} busy={busy} status={item.status} today={today} checkIn={item.checkIn} checkOut={item.checkOut}
-          currentRoomId={item.currentRoom.id} roomTypeId={item.roomType?.id} rooms={rooms} canAmend={false}
+          currentRoomId={item.currentRoom.id} roomTypeId={item.roomType?.id} rooms={rooms} canAmend={false} canMoveAllowed={canMoveRooms}
           onPreview={() => undefined} onApply={() => undefined}
           onMove={(roomId, expectedRoomId) => onMoveRoom(item.id, roomId, expectedRoomId)}
         /> : null}

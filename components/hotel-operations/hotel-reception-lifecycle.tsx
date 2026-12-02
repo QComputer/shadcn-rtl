@@ -12,9 +12,9 @@ const copy = {
   ar: { in: "تسجيل الوصول", out: "تسجيل المغادرة", earlyIn: "الوصول قبل الوقت المحدد؛ تسجيل الوصول يؤكد الموافقة.", before: "عدّل تواريخ الإقامة أولاً للوصول قبل يوم الحجز.", ended: "انتهت مدة الحجز؛ لا يسمح بتسجيل الوصول.", lateIn: "سيتم تسجيل الوصول المتأخر ضمن مدة الحجز.", earlyOut: "مغادرة مبكرة؛ تبقى الليلة الحالية محجوزة.", earlyOutTime: "مغادرة قبل الوقت المحدد؛ يبقى المبلغ دون تغيير.", lateOut: "مغادرة متأخرة؛ لا تضاف رسوم تلقائياً.", preview: "معاينة مبلغ المغادرة المبكرة", confirm: "تأكيد المبلغ وتسجيل المغادرة", keep: "تسجيل المغادرة مع حفظ الليالي والمبلغ", keepHint: "تبقى السعة والمبلغ دون تغيير؛ تؤجل التسوية المالية.", previous: "المبلغ السابق", revised: "المبلغ الجديد", release: "ليالٍ للتحرير", actualIn: "وقت الوصول الفعلي", actualOut: "وقت المغادرة الفعلي", schedule: "وقت الوصول / المغادرة في الفندق" },
 } as const;
 
-export function HotelReceptionLifecycle({ locale, schedule, status, checkIn, checkOut, checkedInAt, checkedOutAt, assigned, busy, canPreview, onArrival, onDeparture, onPreview, onEarlyDeparture }: {
+export function HotelReceptionLifecycle({ locale, schedule, status, checkIn, checkOut, checkedInAt, checkedOutAt, assigned, busy, canCheckIn = true, canCheckOut = true, canPreview, onArrival, onDeparture, onPreview, onEarlyDeparture }: {
   locale: string; schedule: ReceptionSchedule; status: string; checkIn: string; checkOut: string; checkedInAt?: string | null; checkedOutAt?: string | null;
-  assigned: boolean; busy: boolean; canPreview: boolean;
+  assigned: boolean; busy: boolean; canCheckIn?: boolean; canCheckOut?: boolean; canPreview: boolean;
   onArrival: (allowEarlyArrival: boolean) => void; onDeparture: (retainBookedNights: boolean) => void;
   onPreview: (checkOut: string, receive: (preview: AmendmentPreview) => void) => void;
   onEarlyDeparture: (preview: AmendmentPreview) => void;
@@ -33,7 +33,7 @@ export function HotelReceptionLifecycle({ locale, schedule, status, checkIn, che
     {status === "CONFIRMED" ? <div className="space-y-1">
       <p className="text-xs text-muted-foreground">{t.schedule}: <bdi>{schedule.checkInTime} / {schedule.checkOutTime}</bdi></p>
       {arrival !== "ON_DAY" ? <p className="text-xs text-muted-foreground">{arrival === "EARLY" ? t.earlyIn : arrival === "BEFORE_STAY" ? t.before : arrival === "STAY_ENDED" ? t.ended : t.lateIn}</p> : null}
-      <Button type="button" size="sm" variant="outline" disabled={busy || !assigned || arrival === "BEFORE_STAY" || arrival === "STAY_ENDED"} onClick={() => onArrival(arrival === "EARLY")}>{t.in}</Button>
+      <Button type="button" size="sm" variant="outline" disabled={busy || !canCheckIn || !assigned || arrival === "BEFORE_STAY" || arrival === "STAY_ENDED"} onClick={() => onArrival(arrival === "EARLY")}>{t.in}</Button>
     </div> : null}
     {status === "CHECKED_IN" ? <div className="space-y-2">
       {departure !== "ON_DAY" ? <p className="text-xs text-muted-foreground">{departure === "EARLY" ? (today < checkOut ? t.earlyOut : t.earlyOutTime) : t.lateOut}</p> : null}
@@ -48,8 +48,8 @@ export function HotelReceptionLifecycle({ locale, schedule, status, checkIn, che
           </div> : null}
         </> : null}
         <p className="text-xs text-muted-foreground">{t.keepHint}</p>
-        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onDeparture(true)}>{t.keep}</Button>
-      </> : <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onDeparture(false)}>{t.out}</Button>}
+        <Button type="button" size="sm" variant="outline" disabled={busy || !canCheckOut} onClick={() => onDeparture(true)}>{t.keep}</Button>
+      </> : <Button type="button" size="sm" variant="outline" disabled={busy || !canCheckOut} onClick={() => onDeparture(false)}>{t.out}</Button>}
     </div> : null}
   </div>;
 }

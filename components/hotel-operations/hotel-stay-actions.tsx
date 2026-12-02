@@ -17,9 +17,9 @@ const copy = {
   ar: { title: "تعديل الإقامة", arrival: "الوصول", departure: "المغادرة", preview: "معاينة السعر الجديد", current: "المبلغ السابق", revised: "المبلغ الجديد", confirm: "تأكيد التعديل", hint: "تبقى أسعار الليالي المشتركة دون تغيير. الإقامات المرتبطة بدفعات تحتاج إلى تسوية مالية.", added: "ليالٍ مضافة", removed: "ليالٍ محذوفة", move: "نقل الغرفة", target: "الغرفة البديلة", select: "اختر", moveConfirm: "تأكيد النقل", moveHint: "سيتم نقل الليلة الحالية والليالي اللاحقة فقط.", invalid: "اختر تواريخ صحيحة ومسموحة.", toman: "تومان" },
 } as const;
 
-export function HotelStayActions({ locale, busy, status, today, checkIn, checkOut, currentRoomId, roomTypeId, rooms, canAmend, onPreview, onApply, onMove }: {
+export function HotelStayActions({ locale, busy, status, today, checkIn, checkOut, currentRoomId, roomTypeId, rooms, canAmend, canMoveAllowed = true, onPreview, onApply, onMove }: {
   locale: string; busy: boolean; status: string; today: string; checkIn: string; checkOut: string;
-  currentRoomId: string; roomTypeId?: string; rooms: Room[]; canAmend: boolean;
+  currentRoomId: string; roomTypeId?: string; rooms: Room[]; canAmend: boolean; canMoveAllowed?: boolean;
   onPreview: (dates: Dates, receive: (preview: AmendmentPreview) => void) => void;
   onApply: (dates: Dates, preview: AmendmentPreview, done: () => void) => void;
   onMove: (roomId: string, expectedRoomId: string) => void;
@@ -29,7 +29,7 @@ export function HotelStayActions({ locale, busy, status, today, checkIn, checkOu
   const [preview, setPreview] = useState<AmendmentPreview | null>(null);
   const [target, setTarget] = useState("");
   const checkedIn = status === "CHECKED_IN";
-  const canMove = checkedIn && Boolean(roomTypeId && currentRoomId) && checkIn <= today && today < checkOut;
+  const canMove = canMoveAllowed && checkedIn && Boolean(roomTypeId && currentRoomId) && checkIn <= today && today < checkOut;
   const alternatives = rooms.filter(room => room.roomTypeId === roomTypeId && room.id !== currentRoomId);
   const valid = isPropertyDate(dates.checkIn) && isPropertyDate(dates.checkOut) && dates.checkIn < dates.checkOut &&
     (checkedIn ? dates.checkIn === checkIn && checkIn <= today && today < checkOut && dates.checkOut > today : dates.checkIn >= today);

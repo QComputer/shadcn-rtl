@@ -2,6 +2,11 @@ import { readFileSync } from "node:fs";
 
 const FULL_COMMIT_SHA = /^[0-9a-f]{40}$/i;
 
+export function normalizeDeploymentRevision(revision: string | null | undefined): string | null {
+  if (!revision || revision === "unknown" || !FULL_COMMIT_SHA.test(revision)) return null;
+  return revision.toLowerCase();
+}
+
 function readBakedImageRevision(): string | null {
   try {
     return readFileSync("/app/.build-revision", "utf8").trim();
@@ -18,6 +23,5 @@ export function getDeploymentRevision(): string | null {
   const revision = readBakedImageRevision() ||
     runtimeEnvironment["APP_BUILD_REVISION"] ||
     runtimeEnvironment["VERCEL_GIT_COMMIT_SHA"];
-  if (!revision || !FULL_COMMIT_SHA.test(revision)) return null;
-  return revision.toLowerCase();
+  return normalizeDeploymentRevision(revision);
 }

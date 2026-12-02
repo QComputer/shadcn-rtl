@@ -7,14 +7,21 @@ storage_root="${MEDIA_STORAGE_ROOT:-/var/lib/bazarbaaz/storage}"
 # Do not allow a provider runtime variable to overwrite that image identity.
 if [ -r /app/.build-revision ]; then
   image_revision="$(cat /app/.build-revision)"
-  case "$image_revision" in
-    *[!0-9a-fA-F]*|'') echo "Invalid baked image revision" >&2; exit 1 ;;
-  esac
-  if [ "${#image_revision}" -ne 40 ]; then
-    echo "Invalid baked image revision" >&2
-    exit 1
+  if [ "$image_revision" = "unknown" ]; then
+    # Source-only builds can have no trustworthy revision. Ignore provider
+    # runtime overrides so health cannot claim a fabricated image identity.
+    unset APP_BUILD_REVISION VERCEL_GIT_COMMIT_SHA
+    echo "Baked image revision is unknown; runtime revision overrides ignored" >&2
+  else
+    case "$image_revision" in
+      *[!0-9a-fA-F]*|'') echo "Invalid baked image revision" >&2; exit 1 ;;
+    esac
+    if [ "${#image_revision}" -ne 40 ]; then
+      echo "Invalid baked image revision" >&2
+      exit 1
+    fi
+    export APP_BUILD_REVISION="$(printf '%s' "$image_revision" | tr '[:upper:]' '[:lower:]')"
   fi
-  export APP_BUILD_REVISION="$(printf '%s' "$image_revision" | tr '[:upper:]' '[:lower:]')"
 fi
 
 # Runflare's PostgreSQL service injects the standard PG* settings and a

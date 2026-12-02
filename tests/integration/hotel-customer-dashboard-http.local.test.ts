@@ -178,7 +178,7 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     otp = decoded.url.slice(4);
     const login = await context.newPage();
     await login.route("**/api/auth/customer/progressive/request", async route => route.fulfill({ status: 202, json: { accepted: true, challengeId: issued.challengeId } }));
-    const resumePath = "/hotel-reservations/guest";
+    const resumePath = "/fa/hotel-reservations/guest";
     const loginResponse = await login.goto(`${originA}/fa/login/phone?organization=${encodeURIComponent(organizationA.slug)}&callbackUrl=${encodeURIComponent(resumePath)}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
     assert.equal(loginResponse?.status(), 200, `phone login page response; ${serverLogs.slice(-2500)}`);
     try { await login.getByTestId("progressive-enroll").waitFor({ timeout: 20_000 }); }

@@ -184,11 +184,17 @@ describe("customer phone auth through isolated local HTTP", { concurrency: false
         await issuer.request({ phone, organizationId: organization.id, origin: tenantUrl, ip: "2001:db8::28", source: "WEB" });
         await route.fulfill({ status: 202, json: { accepted: true } });
       });
-      const callbackPath = "/hotel-reservations/start";
-      const login = await page.goto(`${tenantUrl}/fa/login/phone?organization=${encodeURIComponent(prefix)}&callbackUrl=${encodeURIComponent(callbackPath)}`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+      const callbackPath = "/fa/hotel-reservations/start";
+      const login = await page.goto(`${tenantUrl}/fa/login/phone?organization=${encodeURIComponent(prefix)}&callbackUrl=${encodeURIComponent(callbackPath)}`, { waitUntil: "networkidle", timeout: 120_000 });
       assert.equal(login?.status(), 200);
       await page.locator("#phone").fill(phone);
-      await page.getByRole("button", { name: "ارسال کد تأیید" }).click();
+      assert.equal(await page.locator("#phone").inputValue(), phone);
+      const requestButton = page.getByRole("button", { name: "ارسال کد تأیید" });
+      await page.waitForFunction(() => {
+        const button = document.querySelector("form button[type=submit]") as HTMLButtonElement | null;
+        return Boolean(button && !button.disabled);
+      }, { timeout: 15_000 });
+      await requestButton.click();
       await page.getByText(new RegExp(`کد تأیید ۴ رقمی به شماره`)).waitFor({ timeout: 30_000 });
       const challenge = await db.customerAccessLink.findFirstOrThrow({ where: { organizationId: organization.id, phone }, include: { smsOutbox: true }, orderBy: { createdAt: "desc" } });
       assert.ok(challenge.smsOutbox);

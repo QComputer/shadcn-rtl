@@ -11,6 +11,7 @@ test("customer phone sign-in resumes supported same-tenant hotel journeys", () =
   assert.equal(safeCustomerPhoneLoginCallback("/en/hotel-reservations/guest", "en", origin, fallback), "/en/hotel-reservations/guest");
   assert.equal(safeCustomerPhoneLoginCallback("/en/hotel-reservations/claims", "en", origin, fallback), "/en/hotel-reservations/claims");
   assert.equal(safeCustomerPhoneLoginCallback("/en/dashboard", "en", origin, fallback), "/en/dashboard");
+  assert.equal(safeCustomerPhoneLoginCallback(`${origin}/en/hotel-reservations/org/property`, "en", origin, fallback), "/en/hotel-reservations/org/property", "same-origin absolute callbacks are normalized to a relative path");
 });
 
 test("customer phone sign-in rejects cross-tenant, unsupported and credential-bearing callbacks", () => {

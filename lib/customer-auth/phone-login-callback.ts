@@ -9,8 +9,11 @@ export function safeCustomerPhoneLoginCallback(
   currentOrigin: string,
   fallback: string,
 ): string {
-  if (typeof value !== "string" || value.length < 1 || value.length > 2048 || !value.startsWith("/")
-    || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f\u007f-\u009f]/.test(value)) return fallback;
+  if (typeof value !== "string" || value.length < 1 || value.length > 2048 || value.includes("\\")
+    || /[\u0000-\u001f\u007f-\u009f]/.test(value)) return fallback;
+  const isLocalPath = value.startsWith("/") && !value.startsWith("//");
+  const isHttpUrl = /^https?:\/\//i.test(value);
+  if (!isLocalPath && !isHttpUrl) return fallback;
   try {
     const parsed = new URL(value, currentOrigin);
     if (parsed.origin !== currentOrigin || parsed.username || parsed.password || parsed.searchParams.has("token")

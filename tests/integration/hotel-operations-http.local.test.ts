@@ -1047,8 +1047,17 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const nextDay = offsetPropertyDate(arrivalDay, 1);
   const departureDay = offsetPropertyDate(arrivalDay, 2);
   await db.hotelInventory.createMany({ data: [arrivalDay, nextDay].map(date => ({ organizationId: orgAId, propertyId: propertyAId, roomTypeId, date: new Date(date + "T00:00:00Z"), allotment: 2 })), skipDuplicates: true });
-  await manualSection.getByLabel("تاریخ ورود").fill(arrivalDay);
-  await manualSection.getByLabel("تاریخ خروج").fill(departureDay);
+  // Wait for client hydration with the real calendar control before interacting
+  // with these controlled date fields; a server-rendered input can appear first.
+  const datePickers = manualSection.getByRole("button", { name: "تقویم شمسی" });
+  await datePickers.nth(0).click();
+  const arrivalDialog = manualSection.locator("dialog[open]");
+  await arrivalDialog.waitFor({ state: "visible" });
+  await arrivalDialog.locator(`button[data-date="${arrivalDay}"]`).click();
+  await datePickers.nth(1).click();
+  const departureDialog = manualSection.locator("dialog[open]");
+  await departureDialog.waitFor({ state: "visible" });
+  await departureDialog.locator(`button[data-date="${departureDay}"]`).click();
   await manualSection.getByLabel("نوع اتاق").selectOption(roomTypeId);
   await manualSection.getByLabel("طرح نرخ").selectOption(ratePlanId);
   await manualSection.getByLabel("بزرگسالان").fill("1");

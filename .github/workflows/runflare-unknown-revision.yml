@@ -31,7 +31,11 @@ jobs:
       - name: Start the real container with unknown image provenance
         run: |
           printf 'unknown\n' > /tmp/runflare-unknown-build-revision
-          trap 'docker rm --force runflare-unknown-revision >/dev/null 2>&1 || true' EXIT
+          cleanup() {
+            docker logs --tail 80 runflare-unknown-revision >&2 || true
+            docker rm --force runflare-unknown-revision >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
           docker run --detach --name runflare-unknown-revision \
             --publish 3100:3000 \
             --mount type=bind,source=/tmp/runflare-unknown-build-revision,target=/app/.build-revision,readonly \
@@ -45,7 +49,8 @@ jobs:
             --env NEXT_PUBLIC_APP_URL=http://127.0.0.1:3100 \
             --env NEXT_PUBLIC_DEPLOYED_APP_URL=http://127.0.0.1:3100 \
             --entrypoint /usr/local/bin/runflare-entrypoint.sh \
-            bazarbaaz-runflare-unknown:${GITHUB_SHA}
+            bazarbaaz-runflare-unknown:${GITHUB_SHA} \
+            ./node_modules/.bin/next start
           for attempt in $(seq 1 45); do
             if curl --silent --show-error http://127.0.0.1:3100/api/health -o /tmp/runflare-unknown-health.json; then break; fi
             sleep 2

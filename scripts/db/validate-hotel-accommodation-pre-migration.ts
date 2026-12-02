@@ -17,6 +17,7 @@ const DRAFT_ID = "draft_accommodation_compat";
 const ADMIN_ID = "user_accommodation_compat";
 const PR255_MIGRATION = "20261201120000_hotel_draft_source_field_review";
 const PR268_MIGRATION = "20261201150000_hotel_accommodation_management_contract";
+const CATEGORY_MIGRATION = "20261202100000_hotel_accommodation_categories";
 
 function connectionUrls() {
   const database = process.env.DATABASE_URL;
@@ -105,13 +106,13 @@ async function main() {
     const prismaPath = path.join(REPO_ROOT, "prisma");
     await cp(path.join(prismaPath, "schema.prisma"), schemaPath);
     await cp(path.join(prismaPath, "migrations"), migrationsPath, { recursive: true });
-    for (const migrationName of [PR255_MIGRATION, PR268_MIGRATION]) {
+    for (const migrationName of [PR255_MIGRATION, PR268_MIGRATION, CATEGORY_MIGRATION]) {
       const migrationPath = path.join(migrationsPath, migrationName);
       assert.ok((await readdir(migrationsPath)).includes(migrationName), `${migrationName} must exist in the source`);
       await rm(migrationPath, { recursive: true, force: true });
     }
 
-    console.log("Applying all existing Hotel migrations except the two pending accommodation migrations to the clean public schema of the disposable CI database.");
+    console.log("Applying all existing Hotel migrations except the three accommodation migrations to the clean public schema of the disposable CI database.");
     runPrismaMigrateDeploy(schemaPath, compatDatabaseUrl, compatDirectUrl);
     preMigration = new PrismaClient({ datasourceUrl: compatDatabaseUrl.toString() });
     await seedExistingAccommodation(preMigration);
@@ -119,7 +120,7 @@ async function main() {
     const missingAccommodationColumns = await preMigration.$queryRaw<Array<{ table_name: string; column_name: string }>>`
       SELECT table_name, column_name FROM information_schema.columns
       WHERE table_schema = 'public'
-        AND ((table_name = 'HotelRoomType' AND column_name IN ('category', 'version'))
+        AND ((table_name = 'HotelRoomType' AND column_name IN ('category', 'categoryId', 'version'))
           OR (table_name = 'HotelRoom' AND column_name IN ('version', 'sizeSqmOverride'))
           OR (table_name = 'HotelDraftAccommodation' AND column_name IN ('sourceFieldReview', 'roomTypeId')))
       ORDER BY table_name, column_name
@@ -153,33 +154,35 @@ async function main() {
     await assert.rejects(requireAccommodationManagementSchema(preMigration), (error: unknown) => {
       const candidate = error as { status?: number; code?: string };
       return candidate.status === 503 && candidate.code === "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED";
-    }, "new versioned management endpoints fail closed with a typed 503 before both migrations");
+    }, "new versioned management endpoints fail closed with a typed 503 before the accommodation migrations");
     console.log("PASS: legacy direct room creation and operations reads work against the pre-migration schema; versioned management APIs return the typed migration-required 503.");
 
     await preMigration.$disconnect();
     preMigration = undefined;
-    console.log("Applying PR255 and PR268 to the same existing-data schema.");
+    console.log("Applying the three accommodation migrations to the same existing-data schema.");
     runPrismaMigrateDeploy(path.join(REPO_ROOT, "prisma", "schema.prisma"), compatDatabaseUrl, compatDirectUrl);
 
     postMigration = new PrismaClient({ datasourceUrl: compatDatabaseUrl.toString() });
     await requireAccommodationManagementSchema(postMigration);
-    const [persistedRoom, persistedType, persistedDraft, draftList] = await Promise.all([
+    const [persistedRoom, persistedType, persistedDraft, draftList, standardCategories] = await Promise.all([
       postMigration.hotelRoom.findFirst({ where: { id: createdRoom.id }, select: { id: true, version: true, sizeSqmOverride: true, isOutOfService: true } }),
-      postMigration.hotelRoomType.findFirst({ where: { id: ROOM_TYPE_ID }, select: { id: true, category: true, version: true } }),
+      postMigration.hotelRoomType.findFirst({ where: { id: ROOM_TYPE_ID }, select: { id: true, category: true, categoryId: true, version: true } }),
       postMigration.hotelDraftAccommodation.findFirst({ where: { id: DRAFT_ID }, select: { id: true, sourceFieldReview: true, roomTypeId: true, version: true } }),
       (async () => {
         const service = new DraftAccommodationService(postMigration!);
         (service as unknown as { authorizeOperations: () => Promise<void> }).authorizeOperations = async () => undefined;
         return service.list({ userId: ADMIN_ID, role: "ADMIN", organizationId: ORGANIZATION_ID }, { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_ID });
       })(),
+      postMigration.hotelAccommodationCategory.findMany({ where: { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_ID }, select: { key: true }, orderBy: { sortOrder: "asc" } }),
     ]);
     assert.deepEqual(persistedRoom, { id: createdRoom.id, version: 1, sizeSqmOverride: null, isOutOfService: true });
-    assert.deepEqual(persistedType, { id: ROOM_TYPE_ID, category: null, version: 1 });
+    assert.deepEqual(persistedType, { id: ROOM_TYPE_ID, category: null, categoryId: null, version: 1 });
     assert.deepEqual(persistedDraft, { id: DRAFT_ID, sourceFieldReview: null, roomTypeId: null, version: 1 });
+    assert.deepEqual(standardCategories.map(({ key }) => key), ["ROOM", "SUITE", "APARTMENT", "VILLA", "COTTAGE", "DORMITORY", "OTHER"]);
     assert.equal(draftList.length, 1);
     assert.equal(draftList[0]?.version, 1, "existing drafts receive only the migration's default version metadata");
     assert.equal(draftList[0]?.temporaryCode, "DRAFT-COMPAT-1");
-    console.log("PASS: applying PR255 then PR268 preserves existing physical units and drafts, adds only safe defaults, and enables the unified management schema gate.");
+    console.log("PASS: the upgrade preserves existing physical units and drafts, seeds property category defaults without assigning types, and enables the unified management schema gate.");
   } finally {
     if (preMigration) await preMigration.$disconnect();
     if (postMigration) await postMigration.$disconnect();

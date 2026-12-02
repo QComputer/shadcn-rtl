@@ -47,6 +47,7 @@ const POST_PR192_MIGRATIONS = [
   "20261130110000_hotel_website_source_category_media",
   "20261201120000_hotel_draft_source_field_review",
   "20261201150000_hotel_accommodation_management_contract",
+  "20261202100000_hotel_accommodation_categories",
 ] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;
@@ -248,13 +249,14 @@ async function main(): Promise<void> {
     for (const name of LATER_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     for (const name of POST_PR192_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     assert.equal(completed.size, temporary.migrationNames.length, "Every source migration must be completed exactly once in the fresh rehearsal ledger");
-    assert.deepEqual(temporary.pendingNames.slice(-6), [
+    assert.deepEqual(temporary.pendingNames.slice(-7), [
       "20261128120000_hotel_guest_recovery",
       "20261128130000_hotel_damoon_data_import",
       "20261129120000_hotel_damoon_production_import_records",
       "20261130110000_hotel_website_source_category_media",
       "20261201120000_hotel_draft_source_field_review",
       "20261201150000_hotel_accommodation_management_contract",
+      "20261202100000_hotel_accommodation_categories",
     ]);
     assert.equal(await db.hotelGuestRecoveryCredential.count(), 0, "recovery migration must not backfill existing reservations");
     assert.equal(await db.hotelDamoonDataImport.count(), 0, "real-data migration must not import or backfill source rows");

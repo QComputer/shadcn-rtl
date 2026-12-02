@@ -244,7 +244,11 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     assert.equal(dashboardJson.status, 200);
     assert.match(dashboardJson.cache ?? "", /private.*no-store|no-store.*private/);
     assert.deepEqual(dashboardJson.body.stays, [], "no history customer starts with an empty state");
-    assert.equal(dashboardJson.body.requestProperties.length, 1);
+    assert.deepEqual(
+      dashboardJson.body.requestProperties.map((item: { slug: string }) => item.slug).sort(),
+      [property.slug, reservationProperty.slug].sort(),
+      "request-only and reservation properties both remain available to the customer dashboard",
+    );
 
     // Tenant-bound customer context is not transferable by changing the host.
     const sessionCookies = await context.cookies(originA);

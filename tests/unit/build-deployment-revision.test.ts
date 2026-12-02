@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { normalizeBuildRevision, resolveBuildRevision } from "@/scripts/build/deployment-revision";
+import { normalizeDeploymentRevision } from "@/lib/deployment-revision.server";
 
 const sourceSha = "ABCDEF0123456789ABCDEF0123456789ABCDEF01";
 
@@ -45,4 +46,6 @@ test("revision disagreement and malformed trusted metadata fail closed", () => {
   assert.equal(normalizeBuildRevision("unknown"), null);
   assert.equal(normalizeBuildRevision("1".repeat(39)), null);
   assert.equal(normalizeBuildRevision("1".repeat(40)), "1".repeat(12));
+  assert.equal(normalizeDeploymentRevision("unknown"), null);
+  assert.equal(normalizeDeploymentRevision("A".repeat(40)), "a".repeat(40));
 });

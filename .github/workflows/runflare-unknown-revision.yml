@@ -1,0 +1,54 @@
+name: RunFlare unknown revision container startup
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - docker/runflare-entrypoint.sh
+      - lib/deployment-revision.server.ts
+      - app/api/health/route.ts
+      - .github/workflows/runflare-unknown-revision.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unknown-revision-startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the production image
+        run: >-
+          docker build --tag bazarbaaz-runflare-unknown:${GITHUB_SHA}
+          --build-arg APP_BUILD_REVISION=${GITHUB_SHA}
+          --file Dockerfile .
+      - name: Start the real container with unknown image provenance
+        run: |
+          printf 'unknown\n' > /tmp/runflare-unknown-build-revision
+          trap 'docker rm --force runflare-unknown-revision >/dev/null 2>&1 || true' EXIT
+          docker run --detach --name runflare-unknown-revision \
+            --publish 3100:3000 \
+            --mount type=bind,source=/tmp/runflare-unknown-build-revision,target=/app/.build-revision,readonly \
+            --env APP_BUILD_REVISION=untrusted-runtime-value \
+            --env VERCEL_GIT_COMMIT_SHA=untrusted-provider-value \
+            --env DATABASE_URL=postgresql://test:test@127.0.0.1:1/test \
+            --env DIRECT_URL=postgresql://test:test@127.0.0.1:1/test \
+            --env NEXTAUTH_SECRET=unknown-revision-ci-secret \
+            --env AUTH_TRUST_HOST=true \
+            --env NEXTAUTH_URL=http://127.0.0.1:3100 \
+            --env NEXT_PUBLIC_APP_URL=http://127.0.0.1:3100 \
+            --env NEXT_PUBLIC_DEPLOYED_APP_URL=http://127.0.0.1:3100 \
+            --entrypoint /usr/local/bin/runflare-entrypoint.sh \
+            bazarbaaz-runflare-unknown:${GITHUB_SHA}
+          for attempt in $(seq 1 45); do
+            if curl --silent --show-error http://127.0.0.1:3100/api/health -o /tmp/runflare-unknown-health.json; then break; fi
+            sleep 2
+          done
+          node -e "const assert=require('node:assert/strict');const h=require('/tmp/runflare-unknown-health.json');assert.equal(h.revision,null);console.log('actual container started via its entrypoint and health reports null for unknown provenance')"
+          docker logs runflare-unknown-revision 2>&1 | grep -F 'Baked image revision is unknown; runtime revision overrides ignored'

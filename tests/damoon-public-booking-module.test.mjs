@@ -248,7 +248,7 @@ test("availability comparison cards and shortlist localize approved facts across
       const command = JSON.parse(body);
       accountCalls.push({ method: request.method, ...command, idempotencyKey: request.headers["idempotency-key"] });
       response.writeHead(200, { "content-type": "application/json", "cache-control": "private, no-store" });
-      if (command.command.action === "quote") response.end(JSON.stringify({ quote: { id: "fixture-account-quote", totalAmount: "2400000", currency: "TOMAN", expiresAt: "2027-01-10T00:00:00.000Z", policy: option.ratePlan.cancellationPolicy } }));
+      if (command.command.action === "quote") response.end(JSON.stringify({ quote: { id: "fixture-account-quote", roomTypeId: "published-room", ratePlanId: "published-rate", checkIn: "2027-01-10", checkOut: "2027-01-12", adults: 2, childAges: [7], nightlyRates: [1200000, 1200000], totalAmount: "2400000", currency: "TOMAN", expiresAt: "2027-01-10T00:00:00.000Z", policy: option.ratePlan.cancellationPolicy } }));
       else if (command.command.action === "hold") response.end(JSON.stringify({ hold: { id: "fixture-account-hold" } }));
       else if (command.command.action === "reserve") response.end(JSON.stringify({ reservation: { id: "fixture-account-reservation", reference: "HT-ACCOUNT-TEST", status: "PENDING_PAYMENT", totalAmount: "2400000", currency: "TOMAN" } }));
       else response.writeHead(400).end();
@@ -516,6 +516,18 @@ test("availability comparison cards and shortlist localize approved facts across
     assert.ok(quoteCall, "account flow obtains a fresh server quote");
     assert.equal(quoteCall.property, "damoon-hotel", "account commands use the selected tenant property slug");
     assert.deepEqual(quoteCall.command, { action: "quote", roomTypeId: "published-room", ratePlanId: "published-rate", checkIn: "2027-01-10", checkOut: "2027-01-12", adults: 2, childAges: [7] });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const englishReview = page.locator(".booking-step--account-review");
+    const englishReviewText = await englishReview.innerText();
+    for (const label of ["Stay dates", "2 nights", "2 adults", "1 child", "Children's ages", "7", "Room category", "Published room", "Rate plan", "Flexible rate", "Total", "2,400,000 Toman", "Average per night based on final quote", "1,200,000 Toman", "Cancellation terms", "Flexible"]) {
+      assert.ok(englishReviewText.includes(label), `English quote review includes ${label}`);
+    }
+    assert.equal(await page.locator("[data-account-reserve]").isDisabled(), true, "account reservation remains disabled until explicit policy consent");
+    assert.deepEqual(accountCalls.filter(call => call.method === "POST").map(call => call.command.action), ["quote"], "quote review does not create a hold or reservation before consent");
+    assert.doesNotMatch(englishReviewText, /payment pending|pending payment/i, "a quote is not described as an already-created pending reservation");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "desktop quote review fits its viewport");
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "mobile quote review avoids horizontal overflow");
     await page.locator("[data-account-policy-accept]").check();
     await page.locator("[data-account-reserve]").click();
     await page.locator(".booking-step--confirmed").waitFor({ state: "visible" });
@@ -531,6 +543,34 @@ test("availability comparison cards and shortlist localize approved facts across
     assert.match(await page.locator(".booking-step--confirmed").innerText(), /PENDING_PAYMENT|payment pending/);
     assert.match(await page.locator(".booking-step--confirmed").innerText(), /not been recorded/);
     assert.equal(await page.locator('[data-demo-payment], [data-payment-method], [data-confirm-reservation]').count(), 0, "account pending payment state exposes no payment or confirmation action");
+
+    for (const localized of [
+      { locale: "fa", labels: ["بازبینی قیمت نهایی", "تاریخ اقامت", "ترکیب مهمانان", "بزرگسال", "کودک", "سن کودکان", "گروه اقامتی", "طرح قیمت", "میانگین هر شب بر پایهٔ قیمت نهایی", "شرایط لغو"], viewport: { width: 390, height: 844 } },
+      { locale: "ar", labels: ["مراجعة السعر النهائي", "تواريخ الإقامة", "النزلاء", "بالغان", "طفل", "أعمار الأطفال", "فئة الإقامة", "خطة السعر", "متوسط الليلة استناداً إلى السعر النهائي", "شروط الإلغاء"], viewport: { width: 1280, height: 900 } },
+    ]) {
+      accountCalls.length = 0;
+      await page.setViewportSize(localized.viewport);
+      await page.goto(`${base}/${localized.locale}/hotel-reservations/start?checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=1&childAges=7`, { waitUntil: "domcontentloaded" });
+      await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+        page.locator(".booking-form .booking-submit[type=submit]").click(),
+      ]);
+      await page.locator("[data-select-option='0']").click();
+      await page.locator("[data-account-start]").click();
+      await page.locator("[data-account-quote]").waitFor({ state: "visible" });
+      await page.locator("[data-guest-name]").fill("Primary Guest");
+      await page.locator("[data-account-adult-name='0']").fill("Adult Guest");
+      await page.locator("[data-account-child-name='0']").fill("Child Guest");
+      await page.locator("[data-account-quote]").click();
+      const localizedReview = page.locator(".booking-step--account-review");
+      const localizedText = await localizedReview.innerText();
+      for (const label of localized.labels) assert.ok(localizedText.includes(label), `${localized.locale} quote review includes ${label}; review=${localizedText}`);
+      assert.ok(localizedText.includes("Published room") && localizedText.includes("Flexible rate"), `${localized.locale} review identifies the quote-matched room category and rate plan`);
+      assert.equal(await page.locator("[data-account-reserve]").isDisabled(), true, `${localized.locale} reserve stays disabled before policy consent`);
+      assert.deepEqual(accountCalls.filter(call => call.method === "POST").map(call => call.command.action), ["quote"], `${localized.locale} quote review performs no hold or reserve`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, `${localized.locale} quote review fits its viewport`);
+      assert.equal(await page.locator("html").getAttribute("dir"), localized.locale === "fa" || localized.locale === "ar" ? "rtl" : "ltr");
+    }
   } finally {
     await browser?.close();
     await new Promise(resolveClose => server.close(resolveClose));

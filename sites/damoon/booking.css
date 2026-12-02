@@ -254,6 +254,11 @@ button.booking-field { cursor: pointer; }
 .booking-step__head h4 { margin: 0; font-size: 16px; }
 .booking-step__price, .booking-step__label { margin: 0; }
 .booking-step__label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.booking-quote-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.booking-quote-summary > div { min-width: 0; padding: 10px 12px; background: var(--surface-soft, #f7f4ee); border: 1px solid var(--line); }
+.booking-quote-summary dt { margin-bottom: 4px; color: var(--muted); font-size: 11px; font-weight: 700; }
+.booking-quote-summary dd { margin: 0; color: var(--ink); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
+.booking-quote-summary > div:last-child { grid-column: 1 / -1; }
 .booking-child-ages, .booking-guest-form { display: grid; gap: 8px; }
 .booking-field--child-age, .booking-field--text { grid-template-columns: 1fr; min-height: 0; }
 .booking-field--text input, .booking-field--child-age input { width: 100%; padding: 10px 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); font: inherit; font-size: 13px; }
@@ -266,6 +271,6 @@ button.booking-field { cursor: pointer; }
 .booking-step--confirmed h4 { margin: 0; }
 .booking-step--confirmed p { margin: 0; font-size: 13px; }
 .booking-message.is-error { color: #8a2d1d; }
-@media (max-width: 760px) { .booking-option { flex-direction: column; } .booking-option__price { width: 100%; justify-items: start; text-align: start; } .booking-option__total, .booking-option__average { justify-items: start; text-align: start; } .booking-comparison > header { align-items: start; flex-direction: column; } .booking-comparison__cards { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .booking-option { flex-direction: column; } .booking-option__price { width: 100%; justify-items: start; text-align: start; } .booking-option__total, .booking-option__average { justify-items: start; text-align: start; } .booking-comparison > header { align-items: start; flex-direction: column; } .booking-comparison__cards { grid-template-columns: minmax(0, 1fr); } .booking-quote-summary { grid-template-columns: minmax(0, 1fr); } .booking-quote-summary > div:last-child { grid-column: auto; } }
 
 .booking-field--text textarea { width: 100%; min-height: 88px; padding: 10px 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); font: inherit; font-size: 13px; resize: vertical; }

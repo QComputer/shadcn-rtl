@@ -17,6 +17,8 @@ import {
   createIdempotencyKey,
   formatMoney,
   holdAttemptFingerprint,
+  localizedAmenityLabel,
+  parseTomanAmount,
   parseChildAges,
   policySummary,
   recommendationForOption,
@@ -58,6 +60,12 @@ const comparisonCopy = {
   en: { comparisonDetails: "Stay details", comparisonCapacity: "Capacity", maximumGuests: "Up to {count} guests", maximumAdults: "Up to {count} adults", maximumChildren: "Up to {count} children", amenities: "Amenities", mealPlan: "Meals", averageNightlyPrice: "Average per night", moreAmenities: "+ {count} more" },
   ar: { comparisonDetails: "تفاصيل الإقامة", comparisonCapacity: "السعة", maximumGuests: "حتى {count} ضيوف", maximumAdults: "حتى {count} بالغين", maximumChildren: "حتى {count} أطفال", amenities: "المرافق", mealPlan: "الوجبات", averageNightlyPrice: "المتوسط لكل ليلة", moreAmenities: "+ {count} أخرى" },
 };
+const searchPreferenceCopy = {
+  fa: { title: "ترجیحات اختیاری", maxNightlyRate: "حداکثر میانگین قیمت هر شب (تومان)", requiredAmenities: "امکانات ضروری", helper: "گزینه‌هایی نمایش داده می‌شوند که همهٔ امکانات انتخاب‌شده را داشته باشند و از سقف قیمت بیشتر نباشند.", noMatches: "گزینه‌ای با این ترجیحات پیدا نشد.", clearAndSearch: "پاک‌کردن ترجیحات و جست‌وجوی دوباره", invalidBudget: "برای سقف قیمت، عدد صحیح و معتبر وارد کنید." },
+  en: { title: "Optional preferences", maxNightlyRate: "Maximum average nightly price (Toman)", requiredAmenities: "Must-have amenities", helper: "Only options with every selected amenity and an average nightly price within your limit are shown.", noMatches: "No options matched these preferences.", clearAndSearch: "Clear preferences and search again", invalidBudget: "Enter a valid whole number for the nightly price limit." },
+  ar: { title: "تفضيلات اختيارية", maxNightlyRate: "الحد الأقصى لمتوسط السعر لكل ليلة (تومان)", requiredAmenities: "المرافق المطلوبة", helper: "تظهر الخيارات التي تشمل جميع المرافق المحددة ولا يتجاوز متوسط سعرها الليلي الحد الذي اخترته.", noMatches: "لم يتم العثور على خيارات تطابق هذه التفضيلات.", clearAndSearch: "مسح التفضيلات وإعادة البحث", invalidBudget: "أدخل رقماً صحيحاً صالحاً للحد الأقصى للسعر الليلي." },
+};
+const searchableAmenityKeys = ["wifi", "air_conditioning", "private_bathroom", "breakfast_included", "parking", "wheelchair_accessible", "family_room", "city_view"];
 
 function validArrival(value, minISO) {
   if (typeof value !== "string" || !value) return false;
@@ -189,6 +197,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   if (!demoModeActive && !isDamoonPublicBookingActivated()) requestOnly = true;
   const ui = { ...faUi, ...(translations[locale]?.ui || {}) };
   Object.assign(ui, comparisonCopy[locale] || comparisonCopy.en);
+  const searchPreferencesText = searchPreferenceCopy[locale] || searchPreferenceCopy.en;
   if (requestOnly) {
     ui.datePlanningOnly = locale === "fa" ? "تاریخ و تعداد مهمانان را برای درخواست هماهنگی با پذیرش انتخاب کنید؛ این فرم نرخ یا موجودی نشان نمی‌دهد." : locale === "ar" ? "اختر التواريخ وعدد الضيوف لإرسال طلب تنسيق إلى الاستقبال؛ لا يعرض هذا النموذج الأسعار أو التوفر." : "Choose dates and guest counts for reception coordination; this form does not show rates or availability.";
     ui.bookingSubmit = locale === "fa" ? "ادامه برای ثبت درخواست هماهنگی" : locale === "ar" ? "المتابعة لإرسال طلب التنسيق" : "Continue to coordination request";
@@ -275,6 +284,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         <label class="booking-field booking-field--children"><span>${escapeHtml(ui.children)}</span><select data-child-count aria-label="${escapeHtml(ui.children)}">${CHILD_OPTIONS.map((c) => `<option value="${c}">${escapeHtml(formattedCount(c, locale))}</option>`).join("")}</select><span class="booking-field__icon" aria-hidden="true">⌄</span></label>
         <button class="booking-submit" type="submit">${escapeHtml(ui.bookingSubmit)}${submitArrow}</button>
       </div>
+      ${!requestOnly && !coordinationOnly ? `<details class="booking-preferences" data-search-preferences><summary>${escapeHtml(searchPreferencesText.title)}</summary><div class="booking-preferences__body"><label class="booking-preferences__budget"><span>${escapeHtml(searchPreferencesText.maxNightlyRate)}</span><input data-max-nightly-rate type="text" inputmode="numeric" autocomplete="off" maxlength="16" pattern="[0-9۰-۹٠-٩]{0,16}" /></label><fieldset class="booking-preferences__amenities"><legend>${escapeHtml(searchPreferencesText.requiredAmenities)}</legend>${searchableAmenityKeys.map(key => `<label><input type="checkbox" data-required-amenity value="${escapeHtml(key)}" /><span>${escapeHtml(localizedAmenityLabel(key, locale) || key)}</span></label>`).join("")}</fieldset><p class="booking-preferences__hint">${escapeHtml(searchPreferencesText.helper)}</p></div></details>` : ""}
       ${reservationEntry && isDamoonPublicBookingActivated() ? `<button class="booking-link" type="button" data-reservation-entry>${escapeHtml(locale === "fa" ? "ادامه برای مشاهده گزینه‌های رزرو" : locale === "ar" ? "المتابعة لعرض خيارات الحجز" : "Continue to reservation options")}</button>` : ""}
       <div class="booking-child-ages-search" data-child-ages-root aria-live="polite"></div>
       <div class="booking-flow" data-booking-flow aria-live="polite"></div>
@@ -439,7 +449,18 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     if (flow.step === "details" || flow.selected) { flowNode.innerHTML = selectedOptionPanel(); bindFlow(); return; }
     if (flow.step === "options") {
       const items = availableOptions({ options: flow.options });
-      if (!items.length) { flowNode.innerHTML = ""; return; }
+      if (!items.length) {
+        flowNode.innerHTML = flow.noPreferenceMatches
+          ? `<section class="booking-preferences__empty"><button class="booking-link" type="button" data-clear-search-preferences>${escapeHtml(searchPreferencesText.clearAndSearch)}</button></section>`
+          : "";
+        flowNode.querySelector("[data-clear-search-preferences]")?.addEventListener("click", () => {
+          const budget = slot.querySelector("[data-max-nightly-rate]");
+          if (budget) budget.value = "";
+          slot.querySelectorAll("[data-required-amenity]").forEach((input) => { input.checked = false; });
+          form.requestSubmit();
+        });
+        return;
+      }
       flowNode.innerHTML = `<section class="booking-options" aria-label="${escapeHtml(ui.bookingSubmit)}">${items.map((o, i) => optionCard(o, i)).join("")}</section>`;
       bindFlow(); return;
     }
@@ -861,11 +882,23 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       slot.querySelector("[data-coordination-name]")?.focus();
       return;
     }
+    const budgetInput = slot.querySelector("[data-max-nightly-rate]");
+    const budget = budgetInput ? parseTomanAmount(budgetInput.value) : { ok: true, value: null };
+    if (!budget.ok) {
+      setMessage(searchPreferencesText.invalidBudget, true);
+      budgetInput?.focus();
+      return;
+    }
+    const requiredAmenities = [...slot.querySelectorAll("[data-required-amenity]:checked")].map((input) => input.value);
+    const searchPreferences = {
+      ...(budget.value !== null ? { maxNightlyRate: budget.value } : {}),
+      ...(requiredAmenities.length ? { amenities: requiredAmenities } : {}),
+    };
     clearHoldAttempt();
     flow = { step: "search", options: [], selected: null, hold: null, busy: true, message: ui.searching || "Checking availability...", error: false }; renderFlow();
     const submitButton = form.querySelector(".booking-submit[type=submit]"); if (submitButton) submitButton.disabled = true;
     try {
-      const { ok, status, data } = await postJson("/api/hotel/v1/availability/search", { property: bookingPropertySlug, checkIn: range.checkIn, checkOut: range.checkOut, occupancy: { adults, children, childAges: validatedAges } });
+      const { ok, status, data } = await postJson("/api/hotel/v1/availability/search", { property: bookingPropertySlug, checkIn: range.checkIn, checkOut: range.checkOut, occupancy: { adults, children, childAges: validatedAges }, ...searchPreferences });
       const items = ok ? availableOptions(data) : [];
       if (!ok) {
         flow = { step: "search", options: [], selected: null, hold: null, busy: false, message: apiErrorMessage(status, data, locale === "fa" ? "دریافت موجودی ناموفق بود." : locale === "ar" ? "فشل التحقق من التوفر." : "Availability check failed."), error: true };
@@ -873,7 +906,18 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         return;
       }
       // Successful response with no bookable options is genuine sold-out/unavailable inventory.
-      if (!items.length) { flow = { step: "search", options: [], selected: null, hold: null, busy: false, message: locale === "fa" ? "برای این تاریخ اتاقی موجود نیست." : locale === "ar" ? "لا توجد غرف متاحة." : "No rooms available for these dates.", error: true }; renderFlow(); return; }
+      if (!items.length) {
+        const preferencesActive = Boolean(budget.value !== null || requiredAmenities.length);
+        flow = {
+          step: preferencesActive ? "options" : "search",
+          options: [], selected: null, hold: null, busy: false,
+          noPreferenceMatches: preferencesActive,
+          message: preferencesActive ? searchPreferencesText.noMatches : locale === "fa" ? "برای این تاریخ اتاقی موجود نیست." : locale === "ar" ? "لا توجد غرف متاحة." : "No rooms available for these dates.",
+          error: true,
+        };
+        renderFlow();
+        return;
+      }
       flow = { step: "options", options: data?.options || items, recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [], selected: null, hold: null, busy: false, message: (locale === "fa" ? "گزینه‌های موجود: " : locale === "ar" ? "الخيارات المتاحة: " : "Available options: ") + items.length, error: false, draftContact: flow.draftContact, policyAccepted: false }; renderFlow();
       slot.querySelector("[data-booking-flow]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
     } catch {

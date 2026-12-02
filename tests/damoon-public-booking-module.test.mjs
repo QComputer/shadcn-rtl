@@ -158,6 +158,7 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
     assert.deepEqual(requests, [{ reference: "r".repeat(48) }]);
 
     await page.goto(`http://127.0.0.1:${server.address().port}/fa/hotel-reservations/start?property=damoon-hotel&checkIn=2027-01-10&checkOut=2027-01-11&adults=2&children=1&childAges=7`, { waitUntil: "domcontentloaded" });
+    assert.equal(await page.locator("[data-search-preferences]").count(), 0, "request-only journey does not expose availability filters");
     await page.locator(".booking-form .booking-submit[type=submit]").click();
     await page.locator("[data-coordination-name]").waitFor();
     assert.match(await page.locator("[data-booking-flow]").innerText(), /فقط درخواست هماهنگی/);
@@ -213,9 +214,10 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     if (request.url === "/api/hotel/v1/availability/search" && request.method === "POST") {
       let body = "";
       for await (const chunk of request) body += chunk;
-      searches.push(JSON.parse(body));
+      const search = JSON.parse(body);
+      searches.push(search);
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ options: [option], recommendations: [{ roomTypeId: "published-room", rank: 1, reasonCodes: ["WITHIN_BUDGET"] }] }));
+      response.end(JSON.stringify(search.maxNightlyRate === 1000000 ? { options: [], recommendations: [] } : { options: [option], recommendations: [{ roomTypeId: "published-room", rank: 1, reasonCodes: ["WITHIN_BUDGET"] }] }));
       return;
     }
     if (request.method !== "GET") { response.writeHead(405).end(); return; }
@@ -248,10 +250,32 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       ar: ["السعة", "الإفطار مشمول", "واي فاي", "المتوسط لكل ليلة", "ضمن ميزانيتكم"],
     })) {
       await page.goto(`${base}/${locale}/hotel-reservations/start?mode=DEMO_BOOKING&checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=0`, { waitUntil: "domcontentloaded" });
+      const preferences = page.locator("[data-search-preferences]");
+      assert.equal(await preferences.count(), 1, `${locale} availability search has optional preferences`);
+      await preferences.locator("summary").click();
+      assert.equal(await preferences.evaluate(node => node.open), true, `${locale} preference disclosure opens from its summary`);
+      if (locale === "fa") {
+        await preferences.locator("[data-max-nightly-rate]").fill("1,000,000");
+        await page.locator(".booking-form .booking-submit[type=submit]").click();
+        assert.match(await page.locator(".booking-message").innerText(), /عدد صحیح و معتبر/);
+        assert.equal(searches.length, 0, "invalid budget is rejected before the availability API call");
+      }
+      await preferences.locator("[data-max-nightly-rate]").fill(locale === "fa" ? "۱۰۰۰۰۰۰" : locale === "ar" ? "١٠٠٠٠٠٠" : "1000000");
+      await preferences.locator('[data-required-amenity][value="wifi"]').check();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${locale} mobile preference controls avoid horizontal overflow`);
       await Promise.all([
         page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
         page.locator(".booking-form .booking-submit[type=submit]").click(),
       ]);
+      assert.match(await page.locator(".booking-message").innerText(), locale === "fa" ? /گزینه‌ای با این ترجیحات/ : locale === "ar" ? /لم يتم العثور على خيارات/ : /No options matched/);
+      const clearButton = page.locator("[data-clear-search-preferences]");
+      assert.equal(await clearButton.count(), 1, `${locale} no-match state offers a clear-and-retry action`);
+      await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+        clearButton.click(),
+      ]);
+      assert.equal(await preferences.locator("[data-max-nightly-rate]").inputValue(), "", "retry clears the budget");
+      assert.equal(await preferences.locator('[data-required-amenity][value="wifi"]').isChecked(), false, "retry clears required amenities");
       const card = page.locator(".booking-option").first();
       await card.waitFor({ state: "visible" });
       const cardText = await card.innerText();
@@ -261,6 +285,18 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
       assert.match(cardText, /1,200,000|۱٬۲۰۰٬۰۰۰|١٬٢٠٠٬٠٠٠/);
       assert.ok(await card.locator(".booking-option__amenity-more").count(), "long amenity lists are bounded with a remainder count");
       assert.equal(await card.evaluate(node => node.classList.contains("booking-option--recommended")), true, "recommendation remains a card-level advisory class");
+
+      await preferences.locator("[data-max-nightly-rate]").fill("2000000");
+      await preferences.locator('[data-required-amenity][value="wifi"]').check();
+      await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+        page.locator(".booking-form .booking-submit[type=submit]").click(),
+      ]);
+      await page.locator("[data-select-option='0']").click();
+      assert.equal(await preferences.locator("[data-max-nightly-rate]").inputValue(), "2000000", "budget remains selected through room details");
+      assert.equal(await preferences.locator('[data-required-amenity][value="wifi"]').isChecked(), true, "amenities remain selected through room details");
+      await page.locator("[data-flow-back]").click();
+      assert.equal(await preferences.locator("[data-max-nightly-rate]").inputValue(), "2000000", "budget remains selected when returning to the options");
     }
     await page.setViewportSize({ width: 1280, height: 900 });
     const desktopCard = page.locator(".booking-option").first();
@@ -268,8 +304,11 @@ test("availability comparison cards localize approved facts across FA/EN/AR in t
     const desktopLayout = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
     assert.ok(desktopLayout.document <= desktopLayout.viewport, "desktop comparison cards do not create horizontal overflow");
     assert.ok((await desktopCard.boundingBox())?.width > 0, "desktop comparison card stays visible");
-    assert.equal(searches.length, 3);
+    assert.equal(searches.length, 9);
     assert.ok(searches.every(search => search.property === "damoon-demo"));
+    assert.deepEqual(searches.filter(search => search.maxNightlyRate).map(search => search.maxNightlyRate), [1000000, 2000000, 1000000, 2000000, 1000000, 2000000]);
+    assert.ok(searches.filter(search => search.maxNightlyRate).every(search => search.amenities.length === 1 && search.amenities[0] === "wifi"));
+    assert.ok(searches.filter(search => !search.maxNightlyRate).every(search => !search.amenities));
   } finally {
     await browser?.close();
     await new Promise(resolveClose => server.close(resolveClose));

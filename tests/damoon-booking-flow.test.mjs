@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availableOptions, buildGuestRequestPayload, buildHoldPayload, createIdempotencyKey, formatMoney, holdAttemptFingerprint, optionComparisonFacts, parseChildAges, policySummary, recommendationForOption, requestAttemptFingerprint, validateContact } from "../sites/damoon/booking-flow.js";
+import { availableOptions, buildGuestRequestPayload, buildHoldPayload, createIdempotencyKey, formatMoney, holdAttemptFingerprint, optionComparisonFacts, parseChildAges, parseTomanAmount, policySummary, recommendationForOption, requestAttemptFingerprint, validateContact } from "../sites/damoon/booking-flow.js";
+
+test("parseTomanAmount accepts plain FA/EN/AR integer digits and rejects separators or unsafe values", () => {
+  assert.deepEqual(parseTomanAmount("1200000"), { ok: true, value: 1200000 });
+  assert.deepEqual(parseTomanAmount("۱۲۳۴۵۶"), { ok: true, value: 123456 });
+  assert.deepEqual(parseTomanAmount("١٢٣٤٥٦"), { ok: true, value: 123456 });
+  assert.deepEqual(parseTomanAmount(""), { ok: true, value: null });
+  assert.equal(parseTomanAmount("1,200,000").ok, false);
+  assert.equal(parseTomanAmount("1.2").ok, false);
+  assert.equal(parseTomanAmount("9007199254740992").ok, false);
+});
 
 test("parseChildAges requires explicit valid ages and never invents defaults", () => {
   assert.deepEqual(parseChildAges([], 0), { ok: true, ages: [] });

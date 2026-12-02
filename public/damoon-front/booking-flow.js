@@ -136,9 +136,7 @@ export function optionComparisonFacts(option, locale = "fa") {
   const positiveCapacity = (value) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
   const amenities = Array.isArray(option?.roomType?.amenities)
     ? [...new Set(option.roomType.amenities.map((feature) => {
-      const key = typeof feature?.key === "string" ? amenityLabels[feature.key] : null;
-      const localized = key?.[locale] || key?.en;
-      return localized || (typeof feature?.label === "string" ? feature.label.trim() : "");
+      return localizedAmenityLabel(feature?.key, locale) || (typeof feature?.label === "string" ? feature.label.trim() : "");
     }).filter(Boolean))]
     : [];
   const mealPlanKey = typeof option?.ratePlan?.mealPlan === "string" ? mealPlanLabels[option.ratePlan.mealPlan] : null;
@@ -155,6 +153,23 @@ export function optionComparisonFacts(option, locale = "fa") {
       ? formatMoney(averageNightlyRate, option?.ratePlan?.currency, locale)
       : null,
   };
+}
+
+export function localizedAmenityLabel(key, locale = "fa") {
+  return typeof key === "string" ? amenityLabels[key]?.[locale] || amenityLabels[key]?.en || null : null;
+}
+
+/** Parse a non-negative integer Toman amount without accepting localized separators. */
+export function parseTomanAmount(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return { ok: true, value: null };
+  const digits = raw.replace(/[۰-۹٠-٩]/g, (digit) => {
+    const code = digit.charCodeAt(0);
+    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+  });
+  if (!/^\d+$/.test(digits)) return { ok: false, value: null };
+  const amount = Number(digits);
+  return Number.isSafeInteger(amount) ? { ok: true, value: amount } : { ok: false, value: null };
 }
 
 /** Return an advisory label only when the API recommendation belongs to this visible room type. */

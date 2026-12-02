@@ -133,6 +133,8 @@ button.booking-field { cursor: pointer; }
   .booking-field strong, .booking-field select { width: calc(100% - 12px); font-size: 11px; }
   .booking-field__icon { inset-inline-end: 7px; font-size: 13px; }
   .booking-submit { min-height: 48px; grid-column: 1 / -1; }
+  .booking-preferences__body { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .booking-preferences__hint { grid-column: auto; }
   .home-top .booking-submit { color: #fff; background: #273123; border-color: #273123; }
   .home-top .booking-submit:hover { background: #1c251a; border-color: #1c251a; }
   .booking-message { margin-top: 5px; }
@@ -169,6 +171,21 @@ button.booking-field { cursor: pointer; }
 .booking-submit__arrow { position: absolute; right: 16px; width: 24px; height: 18px; }
 .booking-message:empty { display: none; }
 .booking-message:not(:empty) { display: block; min-height: 20px; margin: 5px 8px 0; }
+.booking-preferences { width: 100%; min-width: 0; margin-top: 10px; color: var(--ink); border: 1px solid var(--line); background: var(--surface); }
+.booking-preferences > summary { min-height: 42px; display: flex; align-items: center; padding: 8px 12px; color: var(--accent, var(--ink)); font-size: 12px; font-weight: 700; cursor: pointer; }
+.booking-preferences__body { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(180px, .7fr) minmax(0, 1.3fr); gap: 10px 16px; padding: 0 12px 12px; }
+.booking-preferences__budget { min-width: 0; width: 100%; display: grid; align-content: center; gap: 5px; padding: 9px 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); text-align: start; }
+.booking-preferences__budget > span { color: var(--muted); font-size: 10px; }
+.booking-preferences__budget input { width: 100%; min-width: 0; min-height: 38px; padding: 6px 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); font: inherit; font-size: 14px; }
+.booking-preferences__amenities { min-width: 0; display: flex; flex-wrap: wrap; align-content: start; gap: 6px; margin: 0; padding: 8px 0 0; border: 0; }
+.booking-preferences__amenities legend { width: 100%; margin-bottom: 5px; color: var(--muted); font-size: 11px; }
+.booking-preferences__amenities label { min-height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; color: var(--ink); background: var(--surface-soft, var(--surface)); border: 1px solid var(--line); border-radius: 999px; font-size: 11px; cursor: pointer; }
+.booking-preferences__amenities input { accent-color: var(--accent); }
+.booking-preferences__hint { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 11px; }
+.booking-preferences__empty { display: grid; justify-items: start; gap: 8px; padding: 12px; color: var(--ink); background: var(--surface-soft, var(--surface)); border: 1px solid var(--line); }
+.booking-preferences__empty p { margin: 0; font-size: 12px; }
+.booking-preferences__empty .booking-link { min-height: 40px; padding: 7px 12px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); font: inherit; font-size: 12px; cursor: pointer; }
+.booking-preferences__empty .booking-link:hover { border-color: var(--accent); }
 @media (max-width: 760px) {
   .booking-strip { width: calc(100% - 32px); margin: 0 auto 10px; padding: 6px; }
   .booking-form__fields { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 44px 38px; gap: 0; }
@@ -178,6 +195,8 @@ button.booking-field { cursor: pointer; }
   .booking-field > strong, .booking-field > select { font-size: 9px; line-height: 1.2; }
   .booking-field + .booking-field { border-inline-start: 1px solid var(--line); }
   .booking-submit { height: 38px; min-height: 38px; grid-column: 1 / -1; padding-block: 2px; }
+  .booking-preferences__amenities { gap: 5px; }
+  .booking-preferences__amenities label { padding: 5px 7px; font-size: 10px; }
   .home-top .booking-submit { color: #fff; background: #2f4536; border-color: #2f4536; }
   .home-top .booking-submit:hover { background: #26392d; border-color: #26392d; }
 }

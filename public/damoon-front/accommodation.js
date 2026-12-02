@@ -269,10 +269,13 @@ export function wireAccommodation(root) {
   root.dataset.accommodationWired = "true";
   const returnButton = root.querySelector("[data-return-availability]");
   let cameFromAvailability = false;
+  let sameTabDetailPath = "";
+  try {
+    sameTabDetailPath = window.sessionStorage.getItem("damoon-availability-return-tab-v1") || "";
+    window.sessionStorage.removeItem("damoon-availability-return-tab-v1");
+  } catch { /* Direct details visits keep the return action hidden. */ }
   try {
     const referrer = new URL(document.referrer);
-    const sameTabDetailPath = window.sessionStorage.getItem("damoon-availability-return-tab-v1");
-    window.sessionStorage.removeItem("damoon-availability-return-tab-v1");
     cameFromAvailability = referrer.origin === window.location.origin
       && /^\/(?:fa\/|en\/|ar\/)?hotel-reservations\/start\/?$/.test(referrer.pathname)
       && sameTabDetailPath === window.location.pathname

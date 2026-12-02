@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { validateRuntimeEnvironment } from "@/lib/runtime-env";
-import { getDeploymentRevision } from "@/lib/deployment-context";
+import { getDeploymentRevision } from "@/lib/deployment-revision.server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

@@ -392,7 +392,8 @@
       "@modelcontextprotocol/sdk": "1.32.0",
       "ws": "8.21.1",
       "undici@^6": "6.29.1",
-      "socket.io-parser": "4.2.7"
+      "socket.io-parser": "4.2.7",
+      "cross-spawn@7": "7.1.0"
     }
   },
   "buildCacheBuster": "tailwind-postcss-2026-05-20-1831",

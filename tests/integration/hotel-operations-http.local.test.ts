@@ -36,6 +36,7 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: dbUrl.to
 const port = "3034";
 const loopback = "127.0.0.1";
 const baseUrl = `http://${loopback}:${port}`;
+const productionSmoke = process.env.HOTEL_PRODUCTION_SMOKE === "1";
 const suffix = randomUUID().replaceAll("-", "");
 const prefix = `hotel-ops-${suffix}`;
 const hostA = `hotel-ops-a-${suffix}.localhost`;
@@ -101,7 +102,7 @@ function isolatedServerEnv(): NodeJS.ProcessEnv {
     LOCAL_PRISMA_EXPECTED_PORT: "55439",
     RETAIL_HERO_EXPECTED_DATABASE: "retail_hero_test",
     DATABASE_RUNTIME_ADAPTER: "postgresql",
-    NODE_ENV: "development",
+    NODE_ENV: productionSmoke ? "production" : "development",
     NEXT_TELEMETRY_DISABLED: "1",
     NEXTAUTH_URL: baseUrl,
     NEXTAUTH_URL_INTERNAL: baseUrl,
@@ -280,7 +281,7 @@ before(async () => {
   await db.organizationMember.create({ data: { organizationId: orgA.id, organizationSlug: orgA.slug, userId: staffUserId, role: "STAFF", isActive: true } });
 
   await assertPortFree();
-  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", loopback, "--port", port], {
+  server = spawn(process.execPath, ["node_modules/next/dist/bin/next", productionSmoke ? "start" : "dev", "--hostname", loopback, "--port", port], {
     cwd: process.cwd(), env: isolatedServerEnv(), stdio: "ignore", windowsHide: true,
   });
   serverStopped = false;
@@ -387,6 +388,112 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const propertyAName = propertyResult.data!.property.name;
   const demoProperty = await db.hotelProperty.create({ data: { organizationId: orgAId, organizationSlug: "damoon-hotel", slug: "damoon-demo", name: `${prefix} Demo property`, timezone: "Asia/Tehran" } });
   demoPropertyId = demoProperty.id;
+  if (productionSmoke) {
+    stage = "production-training-types-smoke";
+    const authProbe = await apiJson<{ user?: { id?: string; role?: string } }>("/api/auth/session", cookie);
+    const propertyProbe = await apiJson<{
+      scope?: {
+        organization?: { id?: string; vertical?: string; activeCapabilities?: string[] };
+        properties?: Array<{ id?: string; environment?: string }>;
+      };
+    }>(`/api/organizations/${encodeURIComponent(orgAId)}/hotels/dashboard-properties`, cookie);
+    const selectorOrganization = propertyProbe.data?.scope?.organization;
+    const trainingProperty = propertyProbe.data?.scope?.properties?.find((item) => item.id === demoPropertyId);
+    const authAndPropertyResolution = {
+      sessionStatus: authProbe.response.status,
+      authenticated: authProbe.response.status === 200 && authProbe.data?.user?.id === userId,
+      role: authProbe.data?.user?.role ?? null,
+      selectorStatus: propertyProbe.response.status,
+      organizationMatches: selectorOrganization?.id === orgAId && selectorOrganization.vertical === "HOTEL",
+      propertyResolved: Boolean(trainingProperty),
+      environment: trainingProperty?.environment ?? null,
+      hotelBookingCapability: selectorOrganization?.activeCapabilities?.includes("HOTEL_BOOKING") ?? false,
+    };
+    browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-sandbox"] });
+    browserStopped = false;
+    const context = await browser.newContext({ viewport: { width: 1280, height: 850 } });
+    await context.addCookies(login.cookies.map((value) => {
+      const separator = value.indexOf("=");
+      return { name: value.slice(0, separator), value: value.slice(separator + 1), url: baseUrl };
+    }).filter((entry) => entry.name && entry.value));
+    const page = await context.newPage();
+    page.setDefaultTimeout(60_000);
+    page.setDefaultNavigationTimeout(60_000);
+    const pageErrors: string[] = [];
+    const navigationPaths: string[] = [];
+    const routeResponses: Array<{ path: string; status: number }> = [];
+    const consoleErrors: string[] = [];
+    const failedRequests: Array<{ path: string; error: string | null }> = [];
+    const redirects: Array<{ from: string; to: string }> = [];
+    const sanitizePath = (value: string) => {
+      try { return new URL(value).pathname.replace(/^\/en\/dashboard\/hotel-operations\/[^/]+\/[^/]+/, "/en/dashboard/hotel-operations/{org}/{property}"); }
+      catch { return "[invalid-url]"; }
+    };
+    const sanitizeText = (value: string) => value
+      .replaceAll(orgAId, "[org]")
+      .replaceAll(demoPropertyId, "[property]")
+      .replaceAll(prefix, "[fixture]")
+      .replaceAll(username, "[user]")
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+      .replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, "[phone]")
+      .replace(/([?&](?:token|code|secret|key|state)=)[^&\s]*/gi, "$1[redacted]");
+    page.on("pageerror", (error) => pageErrors.push(error.name));
+    page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) navigationPaths.push(sanitizePath(frame.url())); });
+    page.on("response", (response) => { if (response.url().includes("/accommodations/types") && routeResponses.length < 200) routeResponses.push({ path: sanitizePath(response.url()), status: response.status() }); });
+    page.on("console", (message) => { if (message.type() === "error" && consoleErrors.length < 12) consoleErrors.push(sanitizeText(message.text())); });
+    page.on("requestfailed", (request) => { if (failedRequests.length < 12) failedRequests.push({ path: sanitizePath(request.url()), error: request.failure()?.errorText ? sanitizeText(request.failure()!.errorText!) : null }); });
+    page.on("request", (request) => { const source = request.redirectedFrom(); if (source && redirects.length < 12) redirects.push({ from: sanitizePath(source.url()), to: sanitizePath(request.url()) }); });
+    const route = `${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}/accommodations/types`;
+    const startedAt = Date.now();
+    let responseStatus: number | null = null;
+    let h1Visible = false;
+    let failureName: string | null = null;
+    try {
+      const response = await page.goto(route, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      responseStatus = response?.status() ?? null;
+      await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 60_000 });
+      h1Visible = true;
+    } catch (error) {
+      failureName = error instanceof Error ? error.name : "unknown";
+    }
+    const bodyExcerpt = sanitizeText((await page.locator("body").innerText().catch(() => "")).slice(0, 600));
+    const smokeReport = {
+      mode: "production",
+      route: "/en/dashboard/hotel-operations/{org}/{property}/accommodations/types",
+      status: responseStatus,
+      finalPath: sanitizePath(page.url()),
+      elapsedMs: Date.now() - startedAt,
+      navigationCount: navigationPaths.length,
+      firstNavigationPath: navigationPaths[0] ?? null,
+      lastNavigationPath: navigationPaths.at(-1) ?? null,
+      redirects,
+      routeResponseCount: routeResponses.length,
+      firstRouteResponses: routeResponses.slice(0, 3),
+      lastRouteResponses: routeResponses.slice(-3),
+      pageErrors,
+      consoleErrors,
+      failedRequests,
+      authAndPropertyResolution,
+      h1Visible,
+      failureName,
+      bodyExcerpt,
+    };
+    mkdirSync(join(process.cwd(), ".tmp", "hotel-operations-p0"), { recursive: true });
+    writeFileSync(join(process.cwd(), ".tmp", "hotel-operations-p0", "hotel-training-production-smoke.json"), `${JSON.stringify(smokeReport, null, 2)}\n`);
+    console.log("HOTEL_TRAINING_TYPES_PRODUCTION_SMOKE", JSON.stringify(smokeReport));
+    if (!h1Visible) throw new Error("Production Hotel accommodation types page did not render");
+    assert.equal(authAndPropertyResolution.authenticated, true, "production smoke cookie resolves to the seeded synthetic admin");
+    assert.equal(authAndPropertyResolution.organizationMatches, true, "selector resolves the expected Hotel organization");
+    assert.equal(authAndPropertyResolution.propertyResolved, true, "selector resolves the seeded Training property");
+    assert.equal(authAndPropertyResolution.environment, "TRAINING");
+    assert.equal(authAndPropertyResolution.hotelBookingCapability, true);
+    assert.deepEqual(pageErrors, [], "production Hotel route has no browser runtime errors");
+    browserPassed = true;
+    testPassed = true;
+    stage = "production-training-types-smoke-passed";
+    await context.close();
+    return;
+  }
   const propertyB = await db.hotelProperty.create({ data: { organizationId: ownedOrgIds[1]!, organizationSlug: `${prefix}-b`, slug: `${prefix}-property-b`, name: `${prefix} Property B` } });
   propertyBId = propertyB.id;
 
@@ -652,9 +759,15 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const pageErrors: string[] = [];
   const pageNavigations: string[] = [];
   const sectionResponses: Array<{ url: string; status: number }> = [];
+  const consoleErrors: string[] = [];
+  const failedRequests: Array<{ path: string; error: string | null }> = [];
+  const redirects: Array<{ from: string; to: string }> = [];
   page.on("pageerror", (error) => pageErrors.push(error.name));
   page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) pageNavigations.push(frame.url()); });
   page.on("response", (response) => { if (response.url().includes("/accommodations/types")) sectionResponses.push({ url: response.url(), status: response.status() }); });
+  page.on("console", (message) => { if (message.type() === "error" && consoleErrors.length < 12) consoleErrors.push(message.text()); });
+  page.on("requestfailed", (request) => { if (failedRequests.length < 12) failedRequests.push({ path: request.url(), error: request.failure()?.errorText ?? null }); });
+  page.on("request", (request) => { const source = request.redirectedFrom(); if (source && redirects.length < 12) redirects.push({ from: source.url(), to: request.url() }); });
   await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
@@ -681,6 +794,26 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const trainingResponseOffset = sectionResponses.length;
   const trainingPageErrorOffset = pageErrors.length;
   const trainingStartedAt = Date.now();
+  const authProbe = await apiJson<{ user?: { id?: string; role?: string } }>("/api/auth/session", cookie);
+  const propertyProbe = await apiJson<{
+    contractVersion?: number;
+    scope?: {
+      organization?: { id?: string; vertical?: string; effectiveRole?: string; activeCapabilities?: string[] };
+      properties?: Array<{ id?: string; environment?: string }>;
+    };
+  }>(`/api/organizations/${encodeURIComponent(orgAId)}/hotels/dashboard-properties`, cookie);
+  const propertyProbeOrganization = propertyProbe.data?.scope?.organization;
+  const resolvedTrainingProperty = propertyProbe.data?.scope?.properties?.find((item) => item.id === demoPropertyId);
+  const trainingAuthResolution = {
+    sessionStatus: authProbe.response.status,
+    authenticated: authProbe.response.status === 200 && authProbe.data?.user?.id === userId,
+    role: authProbe.data?.user?.role ?? null,
+    selectorStatus: propertyProbe.response.status,
+    organizationMatches: propertyProbeOrganization?.id === orgAId && propertyProbeOrganization.vertical === "HOTEL",
+    propertyResolved: Boolean(resolvedTrainingProperty),
+    environment: resolvedTrainingProperty?.environment ?? null,
+    hotelBookingCapability: propertyProbeOrganization?.activeCapabilities?.includes("HOTEL_BOOKING") ?? false,
+  };
   let trainingPageStatus: number | null = null;
   try {
     const trainingPageResponse = await page.goto(trainingTypesUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -692,6 +825,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     const sanitizedResponses = sectionResponses.slice(trainingResponseOffset).map((response) => ({ path: sanitizeTrainingPath(response.url), status: response.status }));
     console.error("HOTEL_TRAINING_TYPES_RENDER_DIAGNOSTIC", JSON.stringify({
       route: "/en/dashboard/hotel-operations/{org}/{property}/accommodations/types",
+      mode: productionSmoke ? "production" : "development",
       status: trainingPageStatus,
       elapsedMs: Date.now() - trainingStartedAt,
       currentPath: sanitizeTrainingPath(page.url()),
@@ -699,7 +833,13 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
       firstNavigationPath: sanitizedNavigations[0] ?? null,
       lastNavigationPath: sanitizedNavigations.at(-1) ?? null,
       pageErrors: pageErrors.slice(trainingPageErrorOffset),
-      sectionResponses: sanitizedResponses,
+      sectionResponseCount: sanitizedResponses.length,
+      firstSectionResponses: sanitizedResponses.slice(0, 3),
+      lastSectionResponses: sanitizedResponses.slice(-3),
+      consoleErrors: consoleErrors.map(sanitizeTrainingText),
+      requestFailures: failedRequests.map((item) => ({ path: sanitizeTrainingPath(item.path), error: item.error ? sanitizeTrainingText(item.error) : null })),
+      redirects: redirects.map((item) => ({ from: sanitizeTrainingPath(item.from), to: sanitizeTrainingPath(item.to) })),
+      authAndPropertyResolution: trainingAuthResolution,
       failureName: error instanceof Error ? error.name : "unknown",
       bodyExcerpt: trainingBodyExcerpt,
     }));

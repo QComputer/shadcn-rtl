@@ -239,6 +239,7 @@ button.booking-field { cursor: pointer; }
 .booking-comparison__card dl > div { display: grid; gap: 3px; min-width: 0; }
 .booking-comparison__card dt { color: var(--muted); font-size: 11px; font-weight: 700; }
 .booking-comparison__card dd { min-width: 0; margin: 0; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.booking-comparison__select { width: 100%; margin-top: 12px; }
 .booking-demo-entry { margin: 12px 0 0; }
 .booking-demo-label { width: fit-content; margin: 0 0 8px; padding: 5px 10px; color: var(--accent, #5a4632); background: var(--surface-soft, #f7f4ee); border: 1px solid var(--accent, #5a4632); font-size: 12px; font-weight: 700; }
 .booking-step--demo { border-inline-start: 3px solid var(--accent, #5a4632); }

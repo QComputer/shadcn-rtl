@@ -416,6 +416,18 @@ test("availability comparison cards and shortlist localize approved facts across
       assert.equal(await preferences.locator('[data-required-amenity][value="wifi"]').isChecked(), true, "amenities remain selected through room details");
       await page.locator("[data-flow-back]").click();
       assert.equal(await preferences.locator("[data-max-nightly-rate]").inputValue(), "2000000", "budget remains selected when returning to the options");
+      await page.locator("[data-compare-option='0']").check();
+      await page.locator("[data-compare-option='1']").check();
+      const chooseComparedOption = page.locator(".booking-comparison__card").first().locator("[data-select-option]");
+      assert.equal(await chooseComparedOption.innerText(), locale === "fa" ? "انتخاب این گزینه" : locale === "ar" ? "اختيار هذا الخيار" : "Choose this option", `${locale} comparison offers a localized direct selection action`);
+      await chooseComparedOption.click();
+      const selectedHeading = page.locator("[data-selected-option-heading]");
+      await selectedHeading.waitFor({ state: "visible" });
+      assert.match(await selectedHeading.innerText(), /Published room · Flexible rate/, `${locale} selection enters the existing option details flow`);
+      assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-selected-option-heading")), true, "selection moves keyboard focus to the selected option details");
+      assert.deepEqual(reservationCommands, [], "comparison selection does not quote, hold, or reserve");
+      assert.equal(accountCalls.filter(call => call.method === "POST").length, 0, "comparison selection does not call account reservation commands");
+      await page.locator("[data-flow-back]").click();
     }
     await page.setViewportSize({ width: 1280, height: 900 });
     const desktopCard = page.locator(".booking-option").first();

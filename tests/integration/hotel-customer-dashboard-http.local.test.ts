@@ -183,8 +183,10 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     otp = decoded.url.slice(4);
     const login = await context.newPage();
     const reservationCommands: Array<{ method: string; path: string }> = [];
+    let dashboardGetCount = 0;
     login.on("request", request => {
       const url = new URL(request.url());
+      if (request.method() === "GET" && url.pathname === "/api/hotel/v1/customer/dashboard") dashboardGetCount++;
       if (request.method() === "POST" && (
         url.pathname === "/api/hotel/v1/guest-reservations"
         || url.pathname === "/api/hotel/v1/quotes"
@@ -295,6 +297,7 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
       await database.hotelReservationOwnership.create({ data: { reservationId: reservation.id, organizationId: organizationA!.id, propertyId, userId: userId!, claimedAt: new Date() } });
       return reservation;
     };
+    const pendingPayment = await createStay("pending-payment", "PENDING_PAYMENT", 2, 4);
     await createStay("upcoming", "CONFIRMED", 10, 12);
     await createStay("awaiting", "CONFIRMED", -2, -1);
     await createStay("current", "CHECKED_IN", -1, 2, "checkin");
@@ -308,18 +311,47 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
     await login.locator("[data-testid='customer-hotel-stay-completed']").waitFor();
     await login.locator("[data-testid='customer-hotel-stay-cancelled']").waitFor();
     await login.locator("[data-testid='customer-hotel-stay-no_show']").waitFor();
+    const pendingPaymentCard = login.locator("[data-testid='customer-hotel-pending-payment'] [data-testid='customer-hotel-stay-other']");
+    await pendingPaymentCard.waitFor();
+    await pendingPaymentCard.getByText("Payment pending", { exact: true }).waitFor();
+    await pendingPaymentCard.locator("details > summary").click();
+    await pendingPaymentCard.getByText(pendingPayment.reference, { exact: true }).waitFor();
+    assert.equal(await login.locator("#previous").getByText(pendingPayment.reference, { exact: true }).count(), 0, "PENDING_PAYMENT is not presented as stay history");
+    assert.equal(await pendingPaymentCard.getByRole("button", { name: /pay/i }).count(), 0, "the dashboard exposes no payment action");
+    assert.equal(await login.getByText("This page does not process payment.", { exact: false }).count(), 1, "payment status is informational and does not imply online payment activation");
     assert.equal(await login.locator("[data-testid='customer-hotel-stay-current']").count(), 1, "scheduled dates do not create a current stay without CHECKED_IN");
     assert.equal(await login.locator("[data-testid='customer-hotel-stay-awaiting_check_in']").count(), 1);
     assert.equal(await login.locator("[data-testid='customer-hotel-stay-completed']").count(), 1, "only the actual CHECKED_OUT event is completed");
     assert.equal(await login.locator("[data-testid='customer-hotel-stay-no_show']").count(), 1, "NO_SHOW remains distinct from checked out");
+    const updatedAtBeforeRefresh = await login.locator("time[data-testid='customer-hotel-dashboard-updated-at']").getAttribute("datetime");
+    await database.hotelReservation.update({ where: { id: pendingPayment.id }, data: { status: "CONFIRMED", confirmedAt: new Date() } });
+    const readsBeforeRefresh = dashboardGetCount;
+    const commandsBeforeRefresh = reservationCommands.length;
+    const refreshedDashboard = login.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/hotel/v1/customer/dashboard");
+    await login.getByRole("button", { name: "Refresh status" }).click();
+    const refreshedResponse = await refreshedDashboard;
+    assert.equal(refreshedResponse.status(), 200);
+    const refreshedData = await refreshedResponse.json() as { asOf: string; stays: Array<{ reference: string; status: string; phase: string }> };
+    assert.equal(refreshedData.stays.find(item => item.reference === pendingPayment.reference)?.status, "CONFIRMED");
+    assert.equal(refreshedData.stays.find(item => item.reference === pendingPayment.reference)?.phase, "UPCOMING", "the server classifies the confirmed stay using its property-local date");
+    assert.equal(dashboardGetCount, readsBeforeRefresh + 1, "manual refresh performs exactly one dashboard GET");
+    assert.equal(reservationCommands.length, commandsBeforeRefresh, "manual status refresh sends no reservation, hold, quote, or payment command");
+    assert.equal(await login.locator("time[data-testid='customer-hotel-dashboard-updated-at']").getAttribute("datetime"), refreshedData.asOf, "displayed update time comes from the server response");
+    assert.notEqual(refreshedData.asOf, updatedAtBeforeRefresh, "manual refresh updates the server timestamp");
+    assert.equal(await login.locator("[data-testid='customer-hotel-pending-payment'] [data-testid='customer-hotel-stay-other']").count(), 0, "confirmed stay leaves the payment-pending group");
+    const confirmedUpcoming = login.locator("#upcoming [data-testid='customer-hotel-stay-upcoming']").filter({ hasText: pendingPayment.reference });
+    await confirmedUpcoming.locator("details > summary").click();
+    await confirmedUpcoming.getByText(pendingPayment.reference, { exact: true }).waitFor();
+    await confirmedUpcoming.getByText("Confirmed", { exact: true }).waitFor();
     await login.setViewportSize({ width: 1280, height: 900 });
     assert.ok(await login.locator("main[data-hotel-guest-dashboard]").isVisible(), "dashboard remains visible on desktop");
     assert.equal(await login.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true, "desktop dashboard has no horizontal overflow");
 
-    for (const [locale, title, direction] of [["fa", "اقامت شما", "rtl"], ["en", "Your stay", "ltr"], ["ar", "إقامتك", "rtl"]]) {
+    for (const [locale, title, direction, refreshLabel] of [["fa", "اقامت شما", "rtl", "به‌روزرسانی وضعیت"], ["en", "Your stay", "ltr", "Refresh status"], ["ar", "إقامتك", "rtl", "تحديث الحالة"]]) {
       await login.goto(`${originA}/${locale}/hotel-reservations/guest`, { waitUntil: "domcontentloaded" });
       await login.getByRole("heading", { name: title }).waitFor();
       assert.equal(await login.locator("[data-hotel-guest-dashboard]").getAttribute("dir"), direction);
+      await login.getByRole("button", { name: refreshLabel }).waitFor();
     }
     const unavailablePage = await context.newPage();
     await unavailablePage.route("**/api/hotel/v1/customer/dashboard", route => route.fulfill({ status: 503, body: "" }));

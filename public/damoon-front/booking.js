@@ -20,6 +20,7 @@ import {
   parseChildAges,
   policySummary,
   recommendationForOption,
+  optionComparisonFacts,
   requestAttemptFingerprint,
   validateContact,
   withStaySelection,
@@ -51,6 +52,11 @@ const requestConflictCopy = {
   fa: "این کلید قبلاً با اطلاعات دیگری استفاده شده است؛ برای جلوگیری از درخواست تکراری، آن را دوباره ارسال نکنید و با پذیرش تماس بگیرید.",
   en: "This request key was already used with different details. To avoid a duplicate, do not submit a new request; contact reception.",
   ar: "استُخدم مفتاح الطلب هذا مع بيانات مختلفة. لتجنب التكرار، لا ترسل طلباً جديداً وتواصل مع الاستقبال.",
+};
+const comparisonCopy = {
+  fa: { comparisonDetails: "جزئیات اقامت", comparisonCapacity: "ظرفیت", maximumGuests: "حداکثر {count} مهمان", maximumAdults: "حداکثر {count} بزرگسال", maximumChildren: "حداکثر {count} کودک", amenities: "امکانات", mealPlan: "وعدهٔ غذایی", averageNightlyPrice: "میانگین هر شب", moreAmenities: "+ {count} مورد دیگر" },
+  en: { comparisonDetails: "Stay details", comparisonCapacity: "Capacity", maximumGuests: "Up to {count} guests", maximumAdults: "Up to {count} adults", maximumChildren: "Up to {count} children", amenities: "Amenities", mealPlan: "Meals", averageNightlyPrice: "Average per night", moreAmenities: "+ {count} more" },
+  ar: { comparisonDetails: "تفاصيل الإقامة", comparisonCapacity: "السعة", maximumGuests: "حتى {count} ضيوف", maximumAdults: "حتى {count} بالغين", maximumChildren: "حتى {count} أطفال", amenities: "المرافق", mealPlan: "الوجبات", averageNightlyPrice: "المتوسط لكل ليلة", moreAmenities: "+ {count} أخرى" },
 };
 
 function validArrival(value, minISO) {
@@ -182,6 +188,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   // from opting into availability, holds, reservations, or payment on its own.
   if (!demoModeActive && !isDamoonPublicBookingActivated()) requestOnly = true;
   const ui = { ...faUi, ...(translations[locale]?.ui || {}) };
+  Object.assign(ui, comparisonCopy[locale] || comparisonCopy.en);
   if (requestOnly) {
     ui.datePlanningOnly = locale === "fa" ? "تاریخ و تعداد مهمانان را برای درخواست هماهنگی با پذیرش انتخاب کنید؛ این فرم نرخ یا موجودی نشان نمی‌دهد." : locale === "ar" ? "اختر التواريخ وعدد الضيوف لإرسال طلب تنسيق إلى الاستقبال؛ لا يعرض هذا النموذج الأسعار أو التوفر." : "Choose dates and guest counts for reception coordination; this form does not show rates or availability.";
     ui.bookingSubmit = locale === "fa" ? "ادامه برای ثبت درخواست هماهنگی" : locale === "ar" ? "المتابعة لإرسال طلب التنسيق" : "Continue to coordination request";
@@ -352,9 +359,22 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     const policy = option.ratePlan?.cancellationPolicy;
     const summary = policySummary(policy, locale);
     const recommendation = recommendationForOption(flow.recommendations, option);
+    const facts = optionComparisonFacts(option, locale);
     const recommendedLabel = locale === "fa" ? "پیشنهاد مناسب" : locale === "ar" ? "خيار موصى به" : "Recommended option";
     const recommendationMarkup = recommendation ? `<div class="booking-option__recommendation" aria-label="${escapeHtml([recommendedLabel, recommendation.reason?.[locale]].filter(Boolean).join(" — "))}"><span class="booking-option__badge">${escapeHtml(recommendedLabel)} · ${escapeHtml(new Intl.NumberFormat(locale === "fa" ? "fa-IR" : locale === "ar" ? "ar" : "en-US").format(recommendation.rank))}</span>${recommendation.reason?.[locale] ? `<span class="booking-option__reason">${escapeHtml(recommendation.reason[locale])}</span>` : ""}</div>` : "";
-    return `<article class="booking-option${recommendation ? " booking-option--recommended" : ""}"><div class="booking-option__main">${recommendationMarkup}<h4>${escapeHtml(option.roomType?.name || option.roomType?.slug || "")}</h4><p>${escapeHtml(option.ratePlan?.name || option.ratePlan?.code || "")} · ${escapeHtml(nightsLabel(nights, locale, ui))}</p>${summary ? `<p class="booking-option__policy">${escapeHtml(summary)}</p>` : ""}</div><div class="booking-option__price"><strong>${escapeHtml(formatMoney(option.totalRate, option.ratePlan?.currency, locale))}</strong><span>${escapeHtml(ui.totalPrice || "Total")}</span><button type="button" class="booking-option__select" data-select-option="${index}">${escapeHtml(ui.selectRoom || "Select")}</button></div></article>`;
+    const capacity = facts.capacity;
+    const capacityFacts = [
+      capacity.maxOccupancy && (ui.maximumGuests || "Up to {count} guests").replace("{count}", formattedCount(capacity.maxOccupancy, locale)),
+      capacity.maxAdults && (ui.maximumAdults || "Up to {count} adults").replace("{count}", formattedCount(capacity.maxAdults, locale)),
+      capacity.maxChildren && (ui.maximumChildren || "Up to {count} children").replace("{count}", formattedCount(capacity.maxChildren, locale)),
+    ].filter(Boolean);
+    const amenityItems = facts.amenities.slice(0, 4).map(label => `<li>${escapeHtml(label)}</li>`);
+    if (facts.amenities.length > 4) amenityItems.push(`<li class="booking-option__amenity-more">${escapeHtml(ui.moreAmenities.replace("{count}", formattedCount(facts.amenities.length - 4, locale)))}</li>`);
+    const factsMarkup = capacityFacts.length || facts.mealPlan || amenityItems.length
+      ? `<dl class="booking-option__facts" aria-label="${escapeHtml(ui.comparisonDetails)}">${capacityFacts.length ? `<div><dt>${escapeHtml(ui.comparisonCapacity)}</dt><dd>${capacityFacts.map(escapeHtml).join(" · ")}</dd></div>` : ""}${facts.mealPlan ? `<div><dt>${escapeHtml(ui.mealPlan)}</dt><dd>${escapeHtml(facts.mealPlan)}</dd></div>` : ""}${amenityItems.length ? `<div class="booking-option__amenities"><dt>${escapeHtml(ui.amenities)}</dt><dd><ul>${amenityItems.join("")}</ul></dd></div>` : ""}</dl>`
+      : "";
+    const averageMarkup = facts.averageNightlyRate ? `<span class="booking-option__average"><span>${escapeHtml(ui.averageNightlyPrice)}</span><strong>${escapeHtml(facts.averageNightlyRate)}</strong></span>` : "";
+    return `<article class="booking-option${recommendation ? " booking-option--recommended" : ""}"><div class="booking-option__main">${recommendationMarkup}<h4>${escapeHtml(option.roomType?.name || option.roomType?.slug || "")}</h4><p>${escapeHtml(option.ratePlan?.name || option.ratePlan?.code || "")} · ${escapeHtml(nightsLabel(nights, locale, ui))}</p>${factsMarkup}${summary ? `<p class="booking-option__policy">${escapeHtml(summary)}</p>` : ""}</div><div class="booking-option__price"><span class="booking-option__total"><strong>${escapeHtml(formatMoney(option.totalRate, option.ratePlan?.currency, locale))}</strong><span>${escapeHtml(ui.totalPrice || "Total")}</span></span>${averageMarkup}<button type="button" class="booking-option__select" data-select-option="${index}">${escapeHtml(ui.selectRoom || "Select")}</button></div></article>`;
   }
   function selectedOptionPanel() {
     const option = flow.selected; if (!option) return "";

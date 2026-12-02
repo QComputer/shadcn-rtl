@@ -666,8 +666,45 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   stage = "browser-training-category-management-and-unit-type-create-edit-archive";
   const categoryApiPath = `/api/organizations/${encodeURIComponent(orgAId)}/hotels/${encodeURIComponent(demoPropertyId)}/accommodation-categories?includeArchived=true`;
   const trainingTypesUrl = `${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}/accommodations/types`;
-  await page.goto(trainingTypesUrl, { waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 60_000 });
+  const sanitizeTrainingPath = (value: string) => {
+    try { return new URL(value).pathname.replace(/^\/en\/dashboard\/hotel-operations\/[^/]+\/[^/]+/, "/en/dashboard/hotel-operations/{org}/{property}"); }
+    catch { return "[invalid-url]"; }
+  };
+  const sanitizeTrainingText = (value: string) => value
+    .replaceAll(orgAId, "[org]")
+    .replaceAll(demoPropertyId, "[property]")
+    .replaceAll(prefix, "[fixture]")
+    .replaceAll(username, "[user]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+    .replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, "[phone]");
+  const trainingNavigationOffset = pageNavigations.length;
+  const trainingResponseOffset = sectionResponses.length;
+  const trainingPageErrorOffset = pageErrors.length;
+  const trainingStartedAt = Date.now();
+  let trainingPageStatus: number | null = null;
+  try {
+    const trainingPageResponse = await page.goto(trainingTypesUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+    trainingPageStatus = trainingPageResponse?.status() ?? null;
+    await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 60_000 });
+  } catch (error) {
+    const trainingBodyExcerpt = sanitizeTrainingText((await page.locator("body").innerText().catch(() => "")).slice(0, 600));
+    const sanitizedNavigations = pageNavigations.slice(trainingNavigationOffset).map(sanitizeTrainingPath);
+    const sanitizedResponses = sectionResponses.slice(trainingResponseOffset).map((response) => ({ path: sanitizeTrainingPath(response.url), status: response.status }));
+    console.error("HOTEL_TRAINING_TYPES_RENDER_DIAGNOSTIC", JSON.stringify({
+      route: "/en/dashboard/hotel-operations/{org}/{property}/accommodations/types",
+      status: trainingPageStatus,
+      elapsedMs: Date.now() - trainingStartedAt,
+      currentPath: sanitizeTrainingPath(page.url()),
+      navigationCount: sanitizedNavigations.length,
+      firstNavigationPath: sanitizedNavigations[0] ?? null,
+      lastNavigationPath: sanitizedNavigations.at(-1) ?? null,
+      pageErrors: pageErrors.slice(trainingPageErrorOffset),
+      sectionResponses: sanitizedResponses,
+      failureName: error instanceof Error ? error.name : "unknown",
+      bodyExcerpt: trainingBodyExcerpt,
+    }));
+    throw new Error("Training accommodation types route did not render within the 60-second allowance");
+  }
   const trainingCatalog = await apiJson<{ items: Array<{ id: string; key: string | null; kind: "STANDARD" | "CUSTOM"; labels: { fa: string; en: string; ar: string }; version: number; sortOrder: number }> }>(categoryApiPath, cookie);
   assert.equal(trainingCatalog.response.status, 200, "Training can read its property-scoped category catalog");
   const standardRoomCategory = trainingCatalog.data?.items.find((item) => item.key === "ROOM" && item.kind === "STANDARD");

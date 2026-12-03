@@ -6,7 +6,7 @@ import { getRetailPaymentPolicy, retailPaymentPolicyInput, saveRetailPaymentPoli
 export async function GET() {
   try {
     const { context } = await requireRetailMerchantContext();
-    return NextResponse.json({ settings: await getRetailPaymentPolicy(context.organizationSlug) });
+    return NextResponse.json({ organizationId: context.organizationId, settings: await getRetailPaymentPolicy(context.organizationSlug) }, { headers: { "Cache-Control": "private, no-store, max-age=0" } });
   } catch (error) { return jsonError(error, "Could not load payment settings."); }
 }
 

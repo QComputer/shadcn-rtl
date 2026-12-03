@@ -75,3 +75,9 @@ historical migration files retain their accepted source.
   Provision the credential key ring out of band. Keep checkout disabled during schema and
   ordinary payment smoke tests. A future rollback must first disable new initiation and
   preserve financial evidence and status reconciliation for any accepted in-flight payment.
+
+<!-- BB-AGENT12-SNAPPPAY-CLOSEOUT-20261203:BEGIN -->
+## 2026-12-03 — PR310 fixture engineering checkpoint
+
+PR310 combines #201/#202/#204 and adds order-bound snapshot SQL enforcement plus schema-safe ordinary payment reads. Reviewed foundation SHA `90fd0be25589097c310b442b8cbb85fdcfa72e90`; fixture source SHA `d417142429611b319218a06cc504a76b03ece2f3`. Still open/draft/unmerged. New fixture modules `lib/payments/snappay-woocommerce-adapter.server.ts` and `lib/payments/snappay-woocommerce-flow.server.ts`, with 14 deterministic mocked HTTP tests reported passing. Hosted focused regressions, TS, Retail unit/PG/browser, vault PG and migration gap succeeded on this source SHA. Full check status and limitations are in the [Agent 12 checkpoint](../../handoffs/AGENT12-SNAPPPAY-HANDOFF-2026-12-03.md); do not inherit results to later commits. The adapter is HTTPS `.test`-only, injects transport, and uses an abstract fixture attempt store; it is not wired to live checkout, production token persistence or callback. Settlement reported is not paid. No automatic financial replay; status-only inquiry after ambiguity. Merchandise-only exact amounts; no unverified refund/cancel/update implementation. Callback route remains 503 and readiness false. All full gateway release milestones remain pending. Temporary standby awaiting assigned Self API/Stage and egress/registration inputs; no change to Production. Agent 10 controls release. Searchwise LAST priority/deferred. See checkpoint for resume gates and cost policy.
+<!-- BB-AGENT12-SNAPPPAY-CLOSEOUT-20261203:END -->

@@ -11,12 +11,13 @@ export type CheckoutCartItem = {
 export type CheckoutCart = { id?: string; items: CheckoutCartItem[]; subtotal: number; itemCount: number };
 export type CheckoutQuote = {
   reviewToken: string; subtotal: number; discount: number; deliveryFee: number; total: number; currency: "TOMAN";
+  installmentPricing?: { policyVersion: number; markupPercent: string; originalMerchandiseAmount: number; adjustedMerchandiseAmount: number } | null;
   items: Array<{ id: string; variantId: string; quantity: number; unitPrice: number; lineTotal: number; orderable: boolean; reason: string | null }>;
   fulfillmentInfo?: FulfillmentDetails & {contact: string | null};
   fulfillment: Array<{ type: "PICK_UP" | "DELIVERY"; label: string; fee: number }>;
   customer: { name: string | null; mobile: string | null; address?: string | null }; issues: string[];
 };
-export type CheckoutPaymentMethod = { method: "BANK_TRANSFER" | "CASH" | "INOTI_USSD"; label: string; cashModes?: string[]; bankCardNumber?: string | null; bankAccountOwner?: string | null; dialString?: string };
+export type CheckoutPaymentMethod = { method: "BANK_TRANSFER" | "CASH" | "INOTI_USSD" | "SNAPPPAY_INSTALLMENT"; label: string; cashModes?: string[]; bankCardNumber?: string | null; bankAccountOwner?: string | null; dialString?: string };
 export type CheckoutOrder = {
   orderNumber: string; total: number; subtotal: number; discount: number; deliveryFee: number;
   orderStatus: string; paymentStatus: string; paymentMethod: string | null; type: string;

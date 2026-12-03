@@ -1946,26 +1946,27 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(await staffPage.getByRole("button", { name: "ساخت گروه رزرو", exact: true }).count(), 0, "STAFF cannot create group reservations");
   assert.equal(await staffPage.getByRole("button", { name: "ثبت پرداخت نقدی", exact: true }).count(), 0, "STAFF does not receive payment controls in the reservation center");
   const staffEndpoint = `/api/organizations/${orgAId}/hotels/${propertyAId}/reservations`;
-  const staffCommandStatuses = await staffPage.evaluate(async (endpoint) => {
-    const call = async (command: Record<string, unknown>, key: string) => (await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify(command) })).status;
-    const denied = async (path: string, method: string, body?: unknown, key?: string) => (await fetch(path, { method, headers: { "content-type": "application/json", ...(key ? { "idempotency-key": key } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })).status;
-    return {
-      assignRoom: await call({ action: "assign-room", reservationId: "missing-staff-acceptance-reservation", roomId: "missing-staff-acceptance-room" }, "staff-assign-acceptance-01"),
-      checkIn: await call({ action: "check-in", reservationId: "missing-staff-acceptance-reservation" }, "staff-checkin-acceptance-01"),
-      checkOut: await call({ action: "check-out", reservationId: "missing-staff-acceptance-reservation" }, "staff-checkout-acceptance-01"),
-      cancel: await call({ action: "cancel", reservationId: "missing-staff-acceptance-reservation" }, "staff-cancel-acceptance-01"),
-      moveRoom: await call({ action: "move-room", reservationId: "missing-staff-acceptance-reservation", roomId: "room-b", expectedRoomId: "room-a" }, "staff-move-acceptance-01"),
-      earlyDeparture: await call({ action: "check-out", reservationId: "missing-staff-acceptance-reservation", earlyDeparture: { checkOut: "2026-12-04", expectedVersion: 1, expectedTotal: "100" } }, "staff-early-departure-01"),
-      manualReservation: await denied(`${endpoint}/manual`, "POST", {}, "staff-manual-acceptance-01"),
-      groupReservation: await denied(`${endpoint}/groups`, "POST", {}, "staff-group-acceptance-01"),
-      groupRead: await denied(`${endpoint}/groups`, "GET"),
-    };
-  }, staffEndpoint);
-  assert.equal(staffCommandStatuses.assignRoom, 404, "STAFF room assignment passes the action allowlist and reaches property-scoped reservation lookup");
-  assert.equal(staffCommandStatuses.checkIn, 404, "STAFF check-in passes the action allowlist and reaches property-scoped reservation lookup");
-  assert.equal(staffCommandStatuses.checkOut, 404, "STAFF standard check-out passes the action allowlist and reaches property-scoped reservation lookup");
-  for (const action of ["cancel", "moveRoom", "earlyDeparture", "manualReservation", "groupReservation", "groupRead"] as const) assert.equal(staffCommandStatuses[action], 403, `STAFF ${action} remains manager-only`);
   const staffCookie = cookieHeader(staffLogin.cookies);
+  const missingReservationId = "missing-staff-acceptance-reservation";
+  const staffCommandChecks = [
+    ["assign-room", { action: "assign-room", reservationId: missingReservationId, roomId: "missing-staff-acceptance-room" }, 404],
+    ["check-in", { action: "check-in", reservationId: missingReservationId }, 404],
+    ["check-out", { action: "check-out", reservationId: missingReservationId }, 404],
+    ["cancel", { action: "cancel", reservationId: missingReservationId }, 403],
+    ["move-room", { action: "move-room", reservationId: missingReservationId, roomId: "room-b", expectedRoomId: "room-a" }, 403],
+    ["early-departure", { action: "check-out", reservationId: missingReservationId, earlyDeparture: { checkOut: "2026-12-04", expectedVersion: 1, expectedTotal: "100" } }, 403],
+  ] as const;
+  for (const [label, command, status] of staffCommandChecks) {
+    const response = await apiJson(staffEndpoint, staffCookie, "POST", command, { "idempotency-key": `staff-${label}-acceptance` });
+    assert.equal(response.response.status, status, status === 404
+      ? `STAFF ${label} reaches the property-scoped reservation lookup`
+      : `STAFF ${label} remains manager-only`);
+  }
+  for (const section of ["manual", "groups"]) {
+    const response = await apiJson(`${staffEndpoint}/${section}`, staffCookie, "POST", {}, { "idempotency-key": `staff-${section}-acceptance` });
+    assert.equal(response.response.status, 403, `STAFF cannot create ${section} reservations`);
+  }
+  assert.equal((await apiJson(`${staffEndpoint}/groups`, staffCookie)).response.status, 403, "STAFF cannot list groups");
   const foreignStaffPaths = [
     `/api/organizations/${ownedOrgIds[1]}/hotels/${propertyBId}/reservations`,
     `/api/organizations/${orgAId}/hotels/${propertyBId}/reservations`,

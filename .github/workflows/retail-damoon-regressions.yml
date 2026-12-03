@@ -8,6 +8,7 @@ on:
       - 'components/retail/**'
       - 'components/dashboard/retail-*.tsx'
       - 'lib/retail/**'
+      - 'lib/payments/snappay-woocommerce-*.server.ts'
       - 'lib/security/bounded-json.ts'
       - 'app/api/demo/catalog/connections/**'
       - 'app/api/demo/seo-content/**'
@@ -62,6 +63,11 @@ jobs:
           tests/unit/retail-cart-missing-items.test.ts
           tests/unit/retail-checkout-presentation.test.ts
           tests/unit/retail-checkout-quote-contract.test.ts
+          tests/unit/snappay-installment-pricing.test.ts
+          tests/unit/snappay-woocommerce-adapter.test.ts
+          tests/unit/snappay-woocommerce-flow.test.ts
+          tests/unit/provider-lifecycle.test.ts
+          tests/unit/provider-event-ledger.test.ts
           tests/unit/retail-order-operations.test.ts
           tests/unit/retail-variant-deletion-contract.test.ts
           tests/unit/retail-variant-deletion-draft.test.ts

@@ -43,11 +43,15 @@ const POST_PR192_MIGRATIONS = [
   "20261127150000_hotel_reservation_ownership",
   "20261128120000_hotel_guest_recovery",
   "20261128130000_hotel_damoon_data_import",
+  "20261128140000_snapppay_installments",
+  "20261128150000_snapppay_payment_lifecycle",
   "20261129120000_hotel_damoon_production_import_records",
+  "20261129120000_organization_integration_credentials",
   "20261130110000_hotel_website_source_category_media",
   "20261201120000_hotel_draft_source_field_review",
   "20261201150000_hotel_accommodation_management_contract",
   "20261202100000_hotel_accommodation_categories",
+  "20261203120000_installment_payment_order_binding",
 ] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;
@@ -97,9 +101,9 @@ async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaP
   assert.deepEqual(
     pendingNames.slice(PENDING_MIGRATIONS.length + LATER_MIGRATIONS.length),
     [...POST_GAP_MIGRATIONS, ...POST_PR192_MIGRATIONS],
-      "guest-profile, waitlist, proof, ownership, recovery, Damoon import, editorial-media, source-review and accommodation-management migrations must remain in release order",
+      "Hotel and payment migrations must remain in reviewed release order",
   );
-  assert.deepEqual(lineage.afterPr192, POST_PR192_MIGRATIONS, "the PR192 lineage must be followed by proof, ownership, recovery, Damoon import, editorial media, draft-source review and accommodation management");
+  assert.deepEqual(lineage.afterPr192, POST_PR192_MIGRATIONS, "the PR192 lineage must be followed by the reviewed Hotel and payment migrations");
 
   for (const name of pendingNames) {
     assert.ok(migrationNames.includes(name), `Expected pending migration ${name} is missing from source`);
@@ -249,15 +253,6 @@ async function main(): Promise<void> {
     for (const name of LATER_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     for (const name of POST_PR192_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     assert.equal(completed.size, temporary.migrationNames.length, "Every source migration must be completed exactly once in the fresh rehearsal ledger");
-    assert.deepEqual(temporary.pendingNames.slice(-7), [
-      "20261128120000_hotel_guest_recovery",
-      "20261128130000_hotel_damoon_data_import",
-      "20261129120000_hotel_damoon_production_import_records",
-      "20261130110000_hotel_website_source_category_media",
-      "20261201120000_hotel_draft_source_field_review",
-      "20261201150000_hotel_accommodation_management_contract",
-      "20261202100000_hotel_accommodation_categories",
-    ]);
     assert.equal(await db.hotelGuestRecoveryCredential.count(), 0, "recovery migration must not backfill existing reservations");
     assert.equal(await db.hotelDamoonDataImport.count(), 0, "real-data migration must not import or backfill source rows");
     assert.equal(await db.hotelDamoonPhysicalUnitImport.count(), 0, "physical source migration must not import or backfill source rows");

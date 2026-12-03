@@ -71,8 +71,12 @@ let serverStopped = true;
 let stage = "module-load";
 let cleanupFailureAt: string | null = null;
 
+const progress = setInterval(() => console.info(`Hotel operations acceptance stage: ${stage}`), 30_000);
+progress.unref();
+
 const resultPath = join(process.cwd(), ".tmp", "hotel-operations-p0", "hotel-operations-http.result.json");
 process.on("exit", () => {
+  clearInterval(progress);
   const exitCode = process.exitCode ?? (testPassed && fixtureCleanupPassed ? 0 : 1);
   const passed = exitCode === 0 && testPassed && fixtureCleanupPassed && serverStopped && browserStopped && browserPassed;
   try {
@@ -164,7 +168,10 @@ async function request(path: string, host = hostA, origin?: string, init: Reques
   headers.set("host", `${host}:${port}`);
   if (origin) headers.set("origin", origin);
   return new Promise<Response>((resolve, reject) => {
-    const outgoing = httpRequest({ hostname: loopback, port: Number(port), path, method: init.method ?? "GET", headers: Object.fromEntries(headers) }, incoming => {
+    const outgoing = httpRequest({
+      hostname: loopback, port: Number(port), path, method: init.method ?? "GET", headers: Object.fromEntries(headers),
+      signal: AbortSignal.timeout(120_000),
+    }, incoming => {
       const chunks: Buffer[] = [];
       incoming.on("data", chunk => chunks.push(Buffer.from(chunk)));
       incoming.on("end", () => {
@@ -1406,11 +1413,21 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     await delayedResponseRelease;
     await route.fulfill({ response });
   });
-  const delayedPreviewResponse = page.waitForResponse((response) => response.url().includes("/availability-preview?") && response.status() === 200);
-  await page.getByRole("button", { name: "Check availability and rates" }).click();
-  await delayedResponseStarted;
-  await previewPanel.getByLabel("Adults").fill("1");
-  releaseDelayedResponse?.();
+  const delayedPreviewResponse = page.waitForResponse(
+    (response) => response.url().includes("/availability-preview?") && response.status() === 200,
+  );
+  try {
+    await Promise.all([
+      page.getByRole("button", { name: "Check availability and rates" }).click(),
+      Promise.race([
+        delayedResponseStarted,
+        delayedPreviewResponse.then(() => assert.fail("preview response arrived before the test released it")),
+      ]),
+    ]);
+    await previewPanel.getByLabel("Adults").fill("1");
+  } finally {
+    releaseDelayedResponse?.();
+  }
   await delayedPreviewResponse;
   await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some((button) => button.textContent?.trim() === "Check availability and rates" && !(button as HTMLButtonElement).disabled));
   assert.equal(await page.getByRole("status", { name: "Result for current configuration" }).count(), 0, "a delayed response for the prior occupancy cannot appear under changed guest inputs");
@@ -1843,6 +1860,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await readiness.getByText("ثبت رزرو تلفنی و حضوری برای این ملک غیرفعال است. از مدیر مجاز بخواهید تنظیم موجود را بررسی کند.").waitFor({ state: "visible" });
   assert.equal(await page.getByLabel("تاریخ ورود").count(), 0, "the center hides inactive reservation-entry fields when manual intake is disabled");
   await page.unroute(`**/api/organizations/${orgAId}/hotels/${propertyAId}/reservations*`);
+  stage = "browser-staff-reception-permissions";
   const staffContext = await browser.newContext({ viewport: { width: 1280, height: 850 } });
   await staffContext.addCookies(staffLogin.cookies.map((value) => {
     const separator = value.indexOf("=");

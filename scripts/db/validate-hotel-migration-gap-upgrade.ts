@@ -33,9 +33,6 @@ const LATER_MIGRATIONS = [
   "20261121130000_hotel_guest_request_preferred_category",
   "20261121140000_hotel_draft_accommodation_promotion",
   "20261122110000_hotel_room_maintenance_blocks",
-  "20261126170000_hotel_guest_profiles",
-  "20261126180000_hotel_reception_waitlist",
-  "20261129120000_organization_integration_credentials",
 ] as const;
 const POST_GAP_MIGRATIONS = [
   "20261126170000_hotel_guest_profiles",

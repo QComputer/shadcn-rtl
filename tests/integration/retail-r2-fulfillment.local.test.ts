@@ -385,7 +385,7 @@ test("Retail R2 fulfillment settings, quote, handover history, and owner trackin
       originalMerchandiseAmount: 1000, adjustedMerchandiseAmount: 1110, deliveryAmount: 0, discountAmount: 0,
       finalPayableAmountToman: BigInt(1110), currency: "TOMAN",
       lines: { create: {
-        organizationSlug: slug, productIdSnapshot: variant.productId, variantIdSnapshot: variant.id, quantity: 1,
+        productIdSnapshot: variant.productId, variantIdSnapshot: variant.id, quantity: 1,
         originalUnitAmount: 1000, adjustedUnitAmount: 1110, originalLineAmount: 1000, adjustedLineAmount: 1110,
       } },
     } });

@@ -225,7 +225,7 @@ export async function createRetailCheckout(owner: RetailCheckoutOwner, input: Ch
         lines: { create: order.items.map((orderItem) => {
           const item = items.find((candidate) => candidate.productId === orderItem.productId && candidate.variantId === orderItem.variantId);
           if (!item) throw new ApiError(500, "Installment snapshot item could not be matched.");
-          return { organizationSlug: organization.slug, productIdSnapshot: item.productId, variantIdSnapshot: item.variantId,
+          return { productIdSnapshot: item.productId, variantIdSnapshot: item.variantId,
             quantity: orderItem.quantity, originalUnitAmount: item.originalPrice, adjustedUnitAmount: item.price,
             originalLineAmount: item.originalPrice.mul(item.quantity), adjustedLineAmount: item.price.mul(item.quantity) };
         }) },

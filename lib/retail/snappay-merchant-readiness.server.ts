@@ -2,7 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/db";
 
-const credentialFields = ["client-id", "client-secret", "username", "password"] as const;
+import { snappPayCredentialKeys } from "@/lib/integrations/snappay-credential-keys";
 
 export async function getSnappPayMerchantReadiness(organizationId: string) {
   const [{ pricingAvailable, vaultAvailable }] = await prisma.$queryRaw<[{ pricingAvailable: boolean; vaultAvailable: boolean }]>`
@@ -15,7 +15,7 @@ export async function getSnappPayMerchantReadiness(organizationId: string) {
   }) : null;
   const keys = new Set(integration?.credentials.map(({ credentialKey }) => credentialKey));
   const hasCredentials = (environment: "stage" | "production") =>
-    credentialFields.every(field => keys.has(`snapppay.${environment}.${field}`));
+    snappPayCredentialKeys[environment].every(key => keys.has(key));
   return {
     pricingAvailable,
     stageCredentialsStored: hasCredentials("stage"),

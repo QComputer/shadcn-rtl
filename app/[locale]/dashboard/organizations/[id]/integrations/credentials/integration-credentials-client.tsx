@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { appFetch } from "@/lib/app-base-path";
+import { snappPayCredentialEnvironments, snappPayCredentialKeys } from "@/lib/integrations/snappay-credential-keys";
 
 type Locale = "fa" | "en";
 type Integration = { id: string; provider: string; type: string; displayName: string | null; status: string };
@@ -75,16 +76,33 @@ export function IntegrationCredentialsClient({ locale, organizationId }: { local
     } catch { setError(t.error); } finally { setBusy(false); }
   }
 
+  const snappPay = integrations.find(item => item.id === integrationId)?.provider === "SNAPPPAY";
   const inputClass = "w-full rounded-lg border bg-background px-3 py-2 text-sm";
   return <main className="space-y-6 p-4 lg:p-6" dir={locale === "fa" ? "rtl" : "ltr"} lang={locale}>
     <header><h1 className="text-2xl font-bold">{t.title}</h1><p className="mt-1 text-sm text-muted-foreground">{t.intro}</p></header>
     {error && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{error}</p>}{notice && <p role="status" className="rounded-lg border border-emerald-500/40 p-3 text-sm">{notice}</p>}
     {integrations.length === 0 ? <p className="rounded-xl border p-5 text-sm">{t.empty}</p> : <section className="max-w-3xl space-y-5 rounded-xl border bg-card p-4">
-      <label className="grid gap-1.5 text-sm">{t.integration}<select className={inputClass} value={integrationId} onChange={(event) => { setIntegrationId(event.target.value); setError(""); setNotice(""); }}>
+      <label className="grid gap-1.5 text-sm">{t.integration}<select className={inputClass} value={integrationId} disabled={busy} onChange={(event) => {
+        setIntegrationId(event.target.value); setCredentials([]); setKey(""); setValue(""); setError(""); setNotice("");
+      }}>
         {integrations.map((item) => <option key={item.id} value={item.id}>{item.displayName || item.provider} · {item.type} · {item.status}</option>)}
       </select></label>
       <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1.5 text-sm">{t.key}<input required minLength={1} maxLength={80} pattern="[A-Za-z][A-Za-z0-9_.:-]*" className={inputClass} autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} placeholder={t.keyHint} /></label>
+        {snappPay ? <label className="grid gap-1.5 text-sm">{t.key}
+          <select required className={inputClass} value={key} onChange={event => {
+            setKey(event.target.value);
+            setValue("");
+          }}>
+            <option value="">{locale === "fa" ? "محیط و فیلد را انتخاب کنید" : "Choose environment and field"}</option>
+            {snappPayCredentialEnvironments.map(environment => <optgroup key={environment} label={environment === "stage"
+              ? (locale === "fa" ? "آزمایشی" : "Stage")
+              : (locale === "fa" ? "عملیاتی" : "Production")}>
+              {snappPayCredentialKeys[environment].map(credentialKey => <option key={credentialKey} value={credentialKey} dir="ltr">
+                {credentialKey.split(".").at(-1)}
+              </option>)}
+            </optgroup>)}
+          </select>
+        </label> : <label className="grid gap-1.5 text-sm">{t.key}<input required minLength={1} maxLength={80} pattern="[A-Za-z][A-Za-z0-9_.:-]*" className={inputClass} autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} placeholder={t.keyHint} /></label>}
         <label className="grid gap-1.5 text-sm">{t.value}<input required maxLength={16384} className={inputClass} type="password" autoComplete="new-password" value={value} onChange={(event) => setValue(event.target.value)} /></label>
         <button disabled={busy || !integrationId} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50 sm:col-span-2">{busy ? t.saving : t.save}</button>
       </form>

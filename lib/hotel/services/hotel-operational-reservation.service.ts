@@ -62,6 +62,9 @@ const MANUAL_RESERVATIONS = "HOTEL_MANUAL_RESERVATION";
 const fail = (message: string, status = 409): never => { throw new ApiError(status, message); };
 const HOTEL_MANAGEMENT_ROLES = new Set(["ADMIN", "MANAGER", "SUPER_ADMIN"]);
 const HOTEL_STAFF_RECEPTION_ACTIONS = new Set(["assign-room", "check-in", "check-out"]);
+const staffReceptionReceipt = z.object({
+  reservation: z.object({ id: z.string(), reference: z.string(), status: z.string() }),
+});
 function receptionActions(role: HotelBookingActor["role"], enabled: boolean, manualEnabled = enabled) {
   const manager = HOTEL_MANAGEMENT_ROLES.has(role);
   const receptionist = manager || role === "STAFF";
@@ -70,7 +73,7 @@ function receptionActions(role: HotelBookingActor["role"], enabled: boolean, man
     checkIn: receptionist && enabled,
     checkOut: receptionist && enabled,
     moveRoom: manager && manualEnabled,
-    manageReservations: manager && enabled,
+    manageReservations: manager,
   };
 }
 const json = (value: unknown) => JSON.parse(JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item)) as Prisma.InputJsonValue;
@@ -374,7 +377,7 @@ export class HotelOperationalReservationService {
     if (idempotencyKey.length < 8 || idempotencyKey.length > 200) fail("Idempotency-Key required", 400);
     if (["quote", "search", "quote-request"].includes(submitted.action)) await this.expire(organizationId, propertyId);
     const fingerprint = createHash("sha256").update(JSON.stringify([actor.userId, propertyId, submitted])).digest("hex");
-    return this.db.$transaction(async tx => {
+    const receipt = await this.db.$transaction(async tx => {
       await assertHotelOperationalReservationSchemaReady(tx);
       await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([organizationId, ACTIONS, idempotencyKey])},0))`);
       const key = { organizationId_operationScope_idempotencyKey: { organizationId, operationScope: ACTIONS, idempotencyKey } };
@@ -594,6 +597,7 @@ export class HotelOperationalReservationService {
       if (stayChange && error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2002" || error.code === "P2034")) fail("Room or inventory changed while saving; refresh and choose another room", 409);
       throw error;
     });
+    return actor.role === "STAFF" ? staffReceptionReceipt.parse(receipt) : receipt;
   }
   private summary(row: { id: string; reference: string; status: string; paymentMethod?: string | null; totalAmount: string | number | bigint; currency: string }) { return { id: row.id, reference: row.reference, status: row.status, paymentMethod: row.paymentMethod ?? null, totalAmount: row.totalAmount.toString(), currency: row.currency, simulated: false }; }
   private async isDamoonDemoProperty(actor: HotelBookingActor, organizationId: string, propertyId: string) {

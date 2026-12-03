@@ -5,6 +5,13 @@ import { HotelOperationalReservationService } from "../../lib/hotel/services/hot
 
 const actor = { userId: "admin-1", role: "ADMIN", organizationId: "org-1" } as const;
 
+const authorizedOperationsFixture = {
+  user: { findFirst: async () => ({ id: actor.userId }) },
+  organizationMember: { findFirst: async () => ({ id: "member-1" }) },
+  hotelProperty: { findFirst: async () => ({ id: "prop-1", slug: "damoon" }) },
+  organization: { findFirst: async () => ({ slug: "damoon" }) },
+};
+
 function missingSchemaError(code = "P2022") {
   const error = new Error("missing schema") as Error & { code?: string };
   error.code = code;
@@ -43,7 +50,10 @@ test("operational reservation get fails closed by feature flag without reading p
   delete process.env.HOTEL_OPERATIONAL_RESERVATIONS_ENABLED;
   delete process.env.HOTEL_GUEST_PORTAL_ENABLED;
   let queried = false;
-  const db = { $queryRaw: async () => { queried = true; return [{ ready: true }]; } } as unknown as PrismaClient;
+  const db = {
+    ...authorizedOperationsFixture,
+    $queryRaw: async () => { queried = true; return [{ ready: true }]; },
+  } as unknown as PrismaClient;
   try {
     const service = new HotelOperationalReservationService(db);
     await assert.rejects(() => service.get(actor, "org-1", "prop-1"), (error: unknown) => {
@@ -60,7 +70,7 @@ test("operational reservation get fails closed by feature flag without reading p
 test("manual reception entry fails closed when its independent gate is disabled", async () => {
   const previous = process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED;
   delete process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED;
-  const service = new HotelOperationalReservationService({} as PrismaClient);
+  const service = new HotelOperationalReservationService(authorizedOperationsFixture as unknown as PrismaClient);
   try {
     await assert.rejects(() => service.createManual(actor, "org-1", "prop-1", {}, "manual-key-123"), /manual room management is disabled/i);
   } finally {

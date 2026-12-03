@@ -377,7 +377,7 @@ after(async () => {
   if (cleanupError || !fixtureCleanupPassed || !serverStopped) throw new Error("Hotel operations HTTP fixture cleanup failed");
 });
 
-it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", async () => {
+it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000 }, async () => {
   stage = "admin-password-login";
   const login = await passwordLogin();
   assert.ok([200, 302].includes(login.callback.status));
@@ -1914,6 +1914,61 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(staffCommandStatuses.checkIn, 404, "STAFF check-in passes the action allowlist and reaches property-scoped reservation lookup");
   assert.equal(staffCommandStatuses.checkOut, 404, "STAFF standard check-out passes the action allowlist and reaches property-scoped reservation lookup");
   for (const action of ["cancel", "moveRoom", "earlyDeparture", "manualReservation", "groupReservation", "groupRead"] as const) assert.equal(staffCommandStatuses[action], 403, `STAFF ${action} remains manager-only`);
+  const staffCookie = cookieHeader(staffLogin.cookies);
+  const foreignStaffPaths = [
+    `/api/organizations/${ownedOrgIds[1]}/hotels/${propertyBId}/reservations`,
+    `/api/organizations/${orgAId}/hotels/${propertyBId}/reservations`,
+  ];
+  const staffReservation = groupRows[0];
+  const staffAssignment = { action: "assign-room", reservationId: staffReservation.id, roomId: staffReservation.nights[0].roomId };
+  const assignmentHeaders = { "idempotency-key": `staff-assignment-${suffix}` };
+  for (const foreignPath of foreignStaffPaths) {
+    assert.equal((await apiJson(`${foreignPath}?view=center`, staffCookie)).response.status, 403, "STAFF cannot read another property's reception snapshot");
+    assert.equal((await apiJson(foreignPath, staffCookie, "POST", staffAssignment, assignmentHeaders)).response.status, 403, "STAFF cannot assign a room through another property's endpoint");
+  }
+  const assignment = await apiJson(staffEndpoint, staffCookie, "POST", staffAssignment, assignmentHeaders);
+  assert.equal(assignment.response.status, 200, `STAFF can assign a scoped reservation: ${JSON.stringify(assignment.data)}`);
+  assert.deepEqual(assignment.data, { reservation: { id: staffReservation.id, reference: staffReservation.reference, status: "CONFIRMED" } }, "successful STAFF commands expose only the reception receipt");
+  const assignmentReplay = await apiJson(staffEndpoint, staffCookie, "POST", staffAssignment, assignmentHeaders);
+  assert.equal(assignmentReplay.response.status, 200);
+  assert.deepEqual(assignmentReplay.data, assignment.data, "STAFF retries retain the same restricted response");
+  const assignedReservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: staffReservation.id }, include: { nights: true } });
+  assert.equal(assignedReservation.version, staffReservation.version + 1);
+  assert.equal(assignedReservation.nights[0].roomId, staffAssignment.roomId);
+  assert.equal(assignedReservation.totalAmount, staffReservation.totalAmount);
+  assert.equal(assignedReservation.paidAmount, staffReservation.paidAmount);
+
+  const staffArrivalDay = propertyCalendarDate(manualProperty.timezone);
+  const staffDepartureDay = offsetPropertyDate(staffArrivalDay, 1);
+  await db.hotelInventory.createMany({ data: [{
+    organizationId: orgAId, propertyId: propertyAId, roomTypeId,
+    date: new Date(staffArrivalDay + "T00:00:00Z"), allotment: 2,
+  }], skipDuplicates: true });
+  const staffStay = await apiJson<{ reservationId: string; reference: string }>(`${staffEndpoint}/manual`, cookie, "POST", {
+    checkIn: staffArrivalDay, checkOut: staffDepartureDay, roomId: roomIds[1], roomTypeId, ratePlanId,
+    source: "RECEPTION", adults: 1, childAges: [], guests: [{ fullName: `Staff Acceptance ${suffix.slice(0, 8)}`, isPrimary: true }],
+  }, { "idempotency-key": `staff-fixture-${suffix}` });
+  assert.equal(staffStay.response.status, 200, `manager prepares the STAFF lifecycle fixture: ${JSON.stringify(staffStay.data)}`);
+  assert.ok(staffStay.data?.reservationId);
+  const { reservationId, reference } = staffStay.data;
+  const beforeStaffLifecycle = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  for (const [command, status] of [
+    [{ action: "check-in", reservationId, allowEarlyArrival: true }, "CHECKED_IN"],
+    [{ action: "check-out", reservationId, retainBookedNights: true }, "CHECKED_OUT"],
+  ] as const) {
+    const response = await apiJson(staffEndpoint, staffCookie, "POST", command, { "idempotency-key": `staff-${command.action}-${suffix}` });
+    assert.equal(response.response.status, 200, `STAFF can record ${command.action}: ${JSON.stringify(response.data)}`);
+    assert.deepEqual(response.data, { reservation: { id: reservationId, reference, status } });
+  }
+  const afterStaffLifecycle = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(afterStaffLifecycle.status, "CHECKED_OUT");
+  assert.ok(afterStaffLifecycle.checkedInAt && afterStaffLifecycle.checkedOutAt);
+  assert.deepEqual(
+    [afterStaffLifecycle.totalAmount, afterStaffLifecycle.paidAmount, afterStaffLifecycle.refundedAmount, afterStaffLifecycle.checkOut],
+    [beforeStaffLifecycle.totalAmount, beforeStaffLifecycle.paidAmount, beforeStaffLifecycle.refundedAmount, beforeStaffLifecycle.checkOut],
+    "standard STAFF departure preserves pricing, payment, and booked dates",
+  );
+
   await staffContext.close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${baseUrl}/fa/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });

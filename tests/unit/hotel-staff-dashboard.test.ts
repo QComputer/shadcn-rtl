@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { HotelStaffReceptionShortcut } from "@/components/hotel-operations/hotel-staff-dashboard";
 import { getDashboardRouteAccessDecision, isDashboardNavigationItemVisible } from "@/lib/dashboard/navigation-policy";
 import { readHotelStaffDashboardProperties, selectHotelStaffDashboardProperty } from "@/lib/hotel/dashboard/staff-properties";
 
@@ -36,6 +39,27 @@ test("property selection is explicit and cannot produce an aggregate or arbitrar
   assert.equal(selectHotelStaffDashboardProperty(parsed.scope.properties, "unknown-property"), null);
   assert.equal(selectHotelStaffDashboardProperty(parsed.scope.properties, "training-property")?.environment, "TRAINING");
   assert.equal(selectHotelStaffDashboardProperty(parsed.scope.properties, "operations-property")?.environment, "OPERATIONS");
+});
+
+test("staff reception shortcut is localized and points only to the selected property queue", () => {
+  const property = response.scope.properties[1];
+  const cases = [
+    { locale: "fa", label: "رفتن به صف پذیرش", direction: "rtl" },
+    { locale: "en", label: "Open reception queue", direction: "ltr" },
+    { locale: "ar", label: "فتح قائمة الاستقبال", direction: "rtl" },
+  ] as const;
+
+  for (const entry of cases) {
+    const html = renderToStaticMarkup(createElement(HotelStaffReceptionShortcut, {
+      organizationId: "org / selected",
+      property,
+      locale: entry.locale,
+    }));
+
+    assert.ok(html.includes(entry.label), `${entry.locale} exposes the reception action`);
+    assert.ok(html.includes(`href="/${entry.locale}/dashboard/hotel-operations/org%20%2F%20selected/training-property/reservations"`));
+    assert.ok(html.includes('min-h-11'));
+  }
 });
 
 test("STAFF receives only the read-only Hotel dashboard route and sidebar link", () => {

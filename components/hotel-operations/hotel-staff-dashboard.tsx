@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { HotelDailyDashboard } from "./hotel-daily-dashboard";
+import { hotelWorkspaceSectionHref } from "@/lib/hotel/dashboard/workspace-navigation";
 import {
   readHotelStaffDashboardProperties,
   selectHotelStaffDashboardProperty,
@@ -11,44 +13,66 @@ import {
 const copy = {
   fa: {
     title: "نمای روزانه هتل",
-    description: "پس از انتخاب ملک، وضعیت روزانهٔ همان ملک نمایش داده می‌شود. این صفحه فقط برای مشاهده است.",
+    description: "پس از انتخاب ملک، شاخص‌های روزانه و صف‌های پذیرش همان ملک را ببینید. عملیات مجاز بر اساس نقش کارکنان است.",
     noOrganization: "برای این نشست، سازمان هتلی فعالی انتخاب نشده است.",
     property: "انتخاب ملک",
     choose: "یک ملک را انتخاب کنید",
     timezone: "منطقهٔ زمانی",
     operations: "عملیات",
     training: "آموزشی",
+    reception: "رفتن به صف پذیرش",
     empty: "ملک فعالی برای مشاهده در دسترس نیست.",
     error: "اطلاعات ملک بارگذاری نشد یا دسترسی این نشست معتبر نیست.",
     retry: "تلاش دوباره",
   },
   en: {
     title: "Hotel daily overview",
-    description: "Choose a property to view its daily metrics. This page is read-only.",
+    description: "Choose a property to review its daily metrics or open its reception queues. Available actions depend on your staff role.",
     noOrganization: "No active Hotel organization is selected for this session.",
     property: "Choose a property",
     choose: "Select a property",
     timezone: "Time zone",
     operations: "Operations",
     training: "Training",
+    reception: "Open reception queue",
     empty: "No active properties are available to view.",
     error: "Property access could not be loaded or is no longer valid for this session.",
     retry: "Try again",
   },
   ar: {
     title: "نظرة يومية للفندق",
-    description: "اختر عقاراً لعرض مؤشراته اليومية. هذه الصفحة للقراءة فقط.",
+    description: "اختر عقاراً لمراجعة مؤشراته اليومية أو فتح قوائم الاستقبال. تعتمد الإجراءات المتاحة على دور الموظف.",
     noOrganization: "لم يتم اختيار مؤسسة فندقية نشطة لهذه الجلسة.",
     property: "اختيار العقار",
     choose: "اختر عقاراً",
     timezone: "المنطقة الزمنية",
     operations: "تشغيل",
     training: "تدريب",
+    reception: "فتح قائمة الاستقبال",
     empty: "لا توجد عقارات نشطة متاحة للعرض.",
     error: "تعذر تحميل صلاحية العقار أو لم تعد صالحة لهذه الجلسة.",
     retry: "حاول مرة أخرى",
   },
 } as const;
+
+type StaffDashboardProperty = HotelStaffDashboardPropertiesResponse["scope"]["properties"][number];
+
+export function HotelStaffReceptionShortcut({ organizationId, property, locale }: {
+  organizationId: string;
+  property: StaffDashboardProperty;
+  locale: keyof typeof copy;
+}) {
+  const text = copy[locale];
+  return <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p className="text-sm text-muted-foreground"><bdi>{property.name}</bdi> · <bdi>{text.timezone}: {property.timezone}</bdi> · {property.environment === "TRAINING" ? text.training : text.operations}</p>
+    <Link
+      href={hotelWorkspaceSectionHref(locale, organizationId, property.id, "reservations")}
+      className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {text.reception}
+    </Link>
+  </div>;
+}
 
 export function HotelStaffDashboard({ organizationId, locale }: { organizationId: string | null; locale: string }) {
   const language = locale === "en" || locale === "ar" ? locale : "fa";
@@ -135,7 +159,7 @@ export function HotelStaffDashboard({ organizationId, locale }: { organizationId
         </label>
         {!selectedId ? <p className="text-sm text-muted-foreground">{text.choose}</p> : null}
         {property ? <>
-          <p className="text-sm text-muted-foreground"><bdi>{property.name}</bdi> · <bdi>{text.timezone}: {property.timezone}</bdi> · {property.environment === "TRAINING" ? text.training : text.operations}</p>
+          <HotelStaffReceptionShortcut organizationId={organizationId} property={property} locale={language} />
           <HotelDailyDashboard key={`${organizationId}:${property.id}`} organizationId={organizationId} propertyId={property.id} locale={language} />
         </> : null}
       </section> : null}

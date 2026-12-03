@@ -71,8 +71,12 @@ let serverStopped = true;
 let stage = "module-load";
 let cleanupFailureAt: string | null = null;
 
+const progress = setInterval(() => console.info(`Hotel operations acceptance stage: ${stage}`), 30_000);
+progress.unref();
+
 const resultPath = join(process.cwd(), ".tmp", "hotel-operations-p0", "hotel-operations-http.result.json");
 process.on("exit", () => {
+  clearInterval(progress);
   const exitCode = process.exitCode ?? (testPassed && fixtureCleanupPassed ? 0 : 1);
   const passed = exitCode === 0 && testPassed && fixtureCleanupPassed && serverStopped && browserStopped && browserPassed;
   try {
@@ -164,7 +168,10 @@ async function request(path: string, host = hostA, origin?: string, init: Reques
   headers.set("host", `${host}:${port}`);
   if (origin) headers.set("origin", origin);
   return new Promise<Response>((resolve, reject) => {
-    const outgoing = httpRequest({ hostname: loopback, port: Number(port), path, method: init.method ?? "GET", headers: Object.fromEntries(headers) }, incoming => {
+    const outgoing = httpRequest({
+      hostname: loopback, port: Number(port), path, method: init.method ?? "GET", headers: Object.fromEntries(headers),
+      signal: AbortSignal.timeout(120_000),
+    }, incoming => {
       const chunks: Buffer[] = [];
       incoming.on("data", chunk => chunks.push(Buffer.from(chunk)));
       incoming.on("end", () => {
@@ -370,7 +377,7 @@ after(async () => {
   if (cleanupError || !fixtureCleanupPassed || !serverStopped) throw new Error("Hotel operations HTTP fixture cleanup failed");
 });
 
-it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", async () => {
+it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000 }, async () => {
   stage = "admin-password-login";
   const login = await passwordLogin();
   assert.ok([200, 302].includes(login.callback.status));
@@ -768,8 +775,19 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   page.on("console", (message) => { if (message.type() === "error" && consoleErrors.length < 12) consoleErrors.push(message.text()); });
   page.on("requestfailed", (request) => { if (failedRequests.length < 12) failedRequests.push({ path: request.url(), error: request.failure()?.errorText ?? null }); });
   page.on("request", (request) => { const source = request.redirectedFrom(); if (source && redirects.length < 12) redirects.push({ from: source.url(), to: request.url() }); });
-  await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
+  const operationsOverview = await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
+  try {
+    assert.equal(operationsOverview?.status(), 200);
+    await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
+  } catch (error) {
+    console.error("HOTEL_OPERATIONS_OVERVIEW_DIAGNOSTIC", JSON.stringify({
+      status: operationsOverview?.status() ?? null,
+      route: new URL(page.url()).pathname.replace(orgAId, "{org}").replace(propertyAId, "{property}"),
+      headings: await page.getByRole("heading").allTextContents(),
+      errors: pageErrors,
+    }));
+    throw error;
+  }
   const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
   const demoTab = propertyTabs.getByRole("link", { name: "Demo", exact: true });
   assert.equal(await demoTab.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}`, "the authorized Training tab preserves the current Operations section");
@@ -794,6 +812,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const trainingResponseOffset = sectionResponses.length;
   const trainingPageErrorOffset = pageErrors.length;
   const trainingStartedAt = Date.now();
+  stage = "training-auth-and-property-probes";
   const authProbe = await apiJson<{ user?: { id?: string; role?: string } }>("/api/auth/session", cookie);
   const propertyProbe = await apiJson<{
     contractVersion?: number;
@@ -814,6 +833,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     environment: resolvedTrainingProperty?.environment ?? null,
     hotelBookingCapability: propertyProbeOrganization?.activeCapabilities?.includes("HOTEL_BOOKING") ?? false,
   };
+  stage = "training-unit-types-navigation";
   let trainingPageStatus: number | null = null;
   try {
     const trainingPageResponse = await page.goto(trainingTypesUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -845,6 +865,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     }));
     throw new Error("Training accommodation types route did not render within the 60-second allowance");
   }
+  stage = "training-category-list-and-create";
   const trainingCatalog = await apiJson<{ items: Array<{ id: string; key: string | null; kind: "STANDARD" | "CUSTOM"; labels: { fa: string; en: string; ar: string }; version: number; sortOrder: number }> }>(categoryApiPath, cookie);
   assert.equal(trainingCatalog.response.status, 200, "Training can read its property-scoped category catalog");
   const standardRoomCategory = trainingCatalog.data?.items.find((item) => item.key === "ROOM" && item.kind === "STANDARD");
@@ -853,18 +874,26 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.getByRole("button", { name: "Add custom category" }).click();
   const categoryForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
   await categoryForm.getByLabel("Category name (FA)").fill(`رده آزمایشی ${suffix.slice(0, 6)}`);
-  await categoryForm.getByLabel("Category name (EN)").fill(`Training category ${suffix.slice(0, 6)}`);
+  const trainingCategoryName = `Training category ${suffix.slice(0, 6)}`;
+  await categoryForm.getByLabel("Category name (EN)").fill(trainingCategoryName);
   await categoryForm.getByLabel("Category name (AR)").fill(`فئة تدريب ${suffix.slice(0, 6)}`);
   await categoryForm.getByLabel("Display order").fill("90");
-  const createCategoryResponse = page.waitForResponse((response) => response.url().endsWith("/accommodation-categories") && response.request().method() === "POST");
-  await categoryForm.getByRole("button", { name: "Save category" }).click();
-  const categoryCreatedResponse = await createCategoryResponse;
+  const [categoryCreatedResponse] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/accommodation-categories") && response.request().method() === "POST"),
+    categoryForm.getByRole("button", { name: "Save category" }).click(),
+  ]);
   assert.equal(categoryCreatedResponse.status(), 201, "Training custom category create succeeds through the scoped UI");
-  const createdCategoryPayload = await categoryCreatedResponse.json() as { item: { id: string; key: string | null; kind: string; version: number } };
-  const trainingCategoryId = createdCategoryPayload.item.id;
-  assert.equal(createdCategoryPayload.item.key, null, "custom category identity is its stable id, with no mutable standard key");
-  assert.equal(createdCategoryPayload.item.kind, "CUSTOM");
+  stage = "training-category-persistence";
+  // Verify persistence through the scoped read API after observing the browser write.
+  const createdTrainingCatalog = await apiJson<typeof trainingCatalog.data>(categoryApiPath, cookie);
+  assert.equal(createdTrainingCatalog.response.status, 200);
+  const createdTrainingCategory = createdTrainingCatalog.data?.items.find((item) => item.labels.en === trainingCategoryName);
+  assert.ok(createdTrainingCategory?.id);
+  const trainingCategoryId = createdTrainingCategory.id;
+  assert.equal(createdTrainingCategory.key, null, "custom category identity is its stable id, with no mutable standard key");
+  assert.equal(createdTrainingCategory.kind, "CUSTOM");
   const trainingCategoryRow = page.locator(`[data-category-id="${trainingCategoryId}"]`);
+  stage = "training-category-edit";
   await trainingCategoryRow.waitFor({ state: "visible" });
   await trainingCategoryRow.getByRole("button", { name: "Edit category" }).click();
   const categoryEditForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
@@ -906,17 +935,25 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await trainingTypeForm.getByRole("button", { name: "Add bed", exact: true }).click();
   await trainingTypeForm.getByLabel("Bed type").last().selectOption("queen");
   await trainingTypeForm.getByLabel("Count", { exact: true }).first().fill("1");
-  const trainingTypeCreateResponse = page.waitForResponse((response) => response.url().endsWith("/unit-types") && response.request().method() === "POST");
-  await trainingTypeForm.getByRole("button", { name: "Save unit type" }).click();
-  const trainingTypeCreate = await trainingTypeCreateResponse;
+  stage = "training-unit-type-create";
+  const [trainingTypeCreate] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/unit-types") && response.request().method() === "POST"),
+    trainingTypeForm.getByRole("button", { name: "Save unit type" }).click(),
+  ]);
   assert.equal(trainingTypeCreate.status(), 201, "Training type create persists through the UI");
-  const trainingTypePayload = await trainingTypeCreate.json() as { item: { id: string; categoryId: string | null; legacyCategoryValue: string | null } };
-  const trainingTypeId = trainingTypePayload.item.id;
-  assert.equal(trainingTypePayload.item.categoryId, standardRoomCategory.id, "standard category assignment uses its stable category id");
-  assert.equal(trainingTypePayload.item.legacyCategoryValue, null, "new managed category assignment does not synthesize a legacy string");
+  const trainingTypeList = await apiJson<{ items: Array<{ id: string; slug: string; categoryId: string | null; legacyCategoryValue: string | null }> }>(
+    `/api/organizations/${orgAId}/hotels/${demoPropertyId}/unit-types`, cookie,
+  );
+  assert.equal(trainingTypeList.response.status, 200);
+  const trainingType = trainingTypeList.data?.items.find((item) => item.slug === trainingTypeSlug);
+  assert.ok(trainingType?.id);
+  const trainingTypeId = trainingType.id;
+  assert.equal(trainingType.categoryId, standardRoomCategory.id, "standard category assignment uses its stable category id");
+  assert.equal(trainingType.legacyCategoryValue, null, "new managed category assignment does not synthesize a legacy string");
   await page.locator(`[data-unit-type-id="${trainingTypeId}"]`).getByRole("button", { name: "Edit type" }).click();
   const trainingTypeEditForm = page.locator("form").filter({ has: page.getByLabel("Type name") });
   await trainingTypeEditForm.getByLabel("Category").selectOption(trainingCategoryId);
+  stage = "training-unit-type-reassign";
   const assignTrainingCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/unit-types/${trainingTypeId}`) && response.request().method() === "PATCH");
   await trainingTypeEditForm.getByRole("button", { name: "Save unit type" }).click();
   assert.equal((await assignTrainingCategoryResponse).status(), 200, "the unit type can be reassigned to the tenant custom category by stable id");
@@ -924,6 +961,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(trainingTypeAssignment[0]?.categoryId, trainingCategoryId);
   assert.equal(trainingTypeAssignment[0]?.category, null, "category assignment leaves the legacy string unchanged");
 
+  stage = "training-legacy-unit-type-edit";
   const legacyCategoryValue = `Legacy training classification ${suffix.slice(0, 6)}`;
   const legacyTrainingType = await db.hotelRoomType.create({ data: { organizationId: orgAId!, propertyId: demoPropertyId, slug: `${prefix}-legacy-training`, name: `${prefix} Legacy Training Type`, category: legacyCategoryValue, maxAdults: 1, maxChildren: 0, maxOccupancy: 1, beds: [{ kind: "single", count: 1 }] } });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -939,6 +977,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const preservedLegacyType = await db.hotelRoomType.findUnique({ where: { id: legacyTrainingType.id } });
   assert.equal(preservedLegacyType?.category, legacyCategoryValue, "existing legacy category text remains unchanged after a non-category edit");
 
+  stage = "training-physical-unit-create";
   const trainingUnitsUrl = `${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}/accommodations/units`;
   await page.goto(trainingUnitsUrl, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Accommodation Units", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
@@ -958,6 +997,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.goto(trainingTypesUrl, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
   await page.getByRole("button", { name: "Manage categories" }).click();
+  stage = "training-category-archive";
   const trainingCategoryBeforeArchive = await apiJson<{ items: Array<{ id: string; version: number; isActive: boolean; archivedAt: string | null; assignedUnitTypeCount: number }> }>(categoryApiPath, cookie);
   const trainingCategoryAssigned = trainingCategoryBeforeArchive.data?.items.find((item) => item.id === trainingCategoryId);
   assert.ok(trainingCategoryAssigned && trainingCategoryAssigned.assignedUnitTypeCount >= 1, "Training category reports its current assignment before archive");
@@ -980,6 +1020,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(await archivedAssignmentForm.getByLabel("Category").locator(`option[value="${trainingCategoryId}"]`).count(), 0, "archived Training category cannot be newly assigned");
   await archivedAssignmentForm.getByRole("button", { name: "Cancel" }).click();
   page.once("dialog", (dialog) => void dialog.accept());
+  stage = "training-unit-type-archive";
   const archiveTrainingTypeResponse = page.waitForResponse((response) => response.url().endsWith(`/unit-types/${legacyTrainingType.id}`) && response.request().method() === "DELETE");
   await page.locator(`[data-unit-type-id="${legacyTrainingType.id}"]`).getByRole("button", { name: "Archive" }).click();
   assert.equal((await archiveTrainingTypeResponse).status(), 200, "Training can archive a legacy unit type without deleting its classification value");
@@ -987,9 +1028,16 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(archivedLegacyType?.category, legacyCategoryValue);
   assert.ok(archivedLegacyType?.deletedAt);
 
+  stage = "operations-workspace-return";
   const operationalTab = page.getByRole("navigation", { name: "Choose property" }).getByRole("link", { name: propertyAName, exact: true });
+  const operationalOverviewPath = `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`;
+  const operationalTypePath = `${operationalOverviewPath}/accommodations/types`;
+  assert.equal(await operationalTab.getAttribute("href"), operationalTypePath, "switching properties retains the accommodation types section");
   await operationalTab.click();
-  await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { timeout: 30_000 });
+  await page.waitForURL((url) => url.pathname === operationalTypePath, { timeout: 30_000 });
+  await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("link", { name: "Hotel operations", exact: true }).click();
+  await page.waitForURL((url) => url.pathname === operationalOverviewPath, { timeout: 30_000 });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal(await page.getByRole("link", { name: "Open guest request page" }).getAttribute("href"), `/en/hotel/${orgAId}/${propertyAId}`, "ordinary operational property keeps its existing guest link");
   const uiAmenityKey = `ui-amenity-${suffix.slice(0, 8)}`;
@@ -1009,6 +1057,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     const bodyText = (await page.locator("body").innerText()).slice(0, 1800);
     throw new Error(`Unified Accommodation Unit Types page did not render at ${page.url()}; cause=${error instanceof Error ? error.message : String(error)}; pageErrors=${JSON.stringify(pageErrors)}; navigations=${JSON.stringify(pageNavigations)}; sectionResponses=${JSON.stringify(sectionResponses)}; body=${bodyText}`);
   }
+  stage = "operations-category-crud";
   const operationsCategoryApiPath = `/api/organizations/${encodeURIComponent(orgAId)}/hotels/${encodeURIComponent(propertyAId)}/accommodation-categories?includeArchived=true`;
   const operationsCatalogBefore = await apiJson<{ items: Array<{ id: string; key: string | null; kind: string; labels: { fa: string; en: string; ar: string } }> }>(operationsCategoryApiPath, cookie);
   assert.equal(operationsCatalogBefore.response.status, 200);
@@ -1019,15 +1068,20 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.getByRole("button", { name: "Add custom category" }).click();
   const operationsCategoryForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
   await operationsCategoryForm.getByLabel("Category name (FA)").fill(`رده عملیاتی ${suffix.slice(0, 6)}`);
-  await operationsCategoryForm.getByLabel("Category name (EN)").fill(`Operations category ${suffix.slice(0, 6)}`);
+  const operationsCategoryName = `Operations category ${suffix.slice(0, 6)}`;
+  await operationsCategoryForm.getByLabel("Category name (EN)").fill(operationsCategoryName);
   await operationsCategoryForm.getByLabel("Category name (AR)").fill(`فئة تشغيل ${suffix.slice(0, 6)}`);
   await operationsCategoryForm.getByLabel("Display order").fill("90");
-  const createOperationsCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/hotels/${encodeURIComponent(propertyAId)}/accommodation-categories`) && response.request().method() === "POST");
-  await operationsCategoryForm.getByRole("button", { name: "Save category" }).click();
-  const operationsCategoryCreated = await createOperationsCategoryResponse;
+  const [operationsCategoryCreated] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith(`/hotels/${encodeURIComponent(propertyAId)}/accommodation-categories`) && response.request().method() === "POST"),
+    operationsCategoryForm.getByRole("button", { name: "Save category" }).click(),
+  ]);
   assert.equal(operationsCategoryCreated.status(), 201, "Operations creates its own custom category through the same shared workspace");
-  const operationsCategoryCreatedBody = await operationsCategoryCreated.json() as { item: { id: string; key: string | null; version: number } };
-  const operationsCategoryId = operationsCategoryCreatedBody.item.id;
+  const createdOperationsCatalog = await apiJson<typeof operationsCatalogBefore.data>(operationsCategoryApiPath, cookie);
+  assert.equal(createdOperationsCatalog.response.status, 200);
+  const createdOperationsCategory = createdOperationsCatalog.data?.items.find((item) => item.labels.en === operationsCategoryName);
+  assert.ok(createdOperationsCategory?.id);
+  const operationsCategoryId = createdOperationsCategory.id;
   assert.notEqual(operationsCategoryId, trainingCategoryId, "custom category identity is property-scoped");
   const operationsCategoryRow = page.locator(`[data-category-id="${operationsCategoryId}"]`);
   await operationsCategoryRow.getByRole("button", { name: "Edit category" }).click();
@@ -1105,7 +1159,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await typeEditor.getByRole("button", { name: "Save unit type" }).click();
   const amenityLinkResult = await amenityLinkResponse;
   page.off("request", captureTypePatch);
-  assert.equal(amenityLinkResult.status(), 200, `room-type amenity association should succeed: ${await amenityLinkResult.text()}`);
+  assert.equal(amenityLinkResult.status(), 200, "room-type amenity association should succeed");
   assert.deepEqual(unexpectedTypePatches, [], "an amenity-only edit does not resend unchanged type fields to the guarded type PATCH");
   const persistedAmenityLink = await db.hotelRoomTypeAmenity.findFirst({ where: { organizationId: orgAId, roomTypeId: persistedUiType.id, amenityId: persistedAmenity.id } });
   assert.ok(persistedAmenityLink, "room-type amenity assignment persists through the management UI");
@@ -1321,12 +1375,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(await saveReview.isEnabled(), true, `manager must be able to save the visible source review; api=${JSON.stringify(sourceDraftListItem.source)}; selectedType=${sourceReviewSelectValue}; reviewForm=${await sourceReviewForm.innerText()}`);
   await saveReview.click();
   const sourceReviewResult = await sourceReviewResponse;
-  let sourceReviewError: string | null = null;
-  if (sourceReviewResult.status() !== 200) {
-    const body = await sourceReviewResult.json().catch(() => null) as { error?: unknown; code?: unknown } | null;
-    sourceReviewError = typeof body?.error === "string" ? body.error : typeof body?.code === "string" ? body.code : "No safe API error field";
-  }
-  assert.equal(sourceReviewResult.status(), 200, `manager can explicitly resolve a source-backed type review; apiError=${sourceReviewError ?? "none"}`);
+  assert.equal(sourceReviewResult.status(), 200, "manager can explicitly resolve a source-backed type review");
   const reviewedSourceDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: sourceDraft!.id } });
   const reviewRecord = reviewedSourceDraft?.sourceFieldReview as { accommodationReview?: { sourceDigest?: string; roomTypeId?: string; confirmedFields?: string[] } } | null;
   assert.equal(reviewRecord?.accommodationReview?.sourceDigest, sourceDigest);
@@ -1406,11 +1455,21 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     await delayedResponseRelease;
     await route.fulfill({ response });
   });
-  const delayedPreviewResponse = page.waitForResponse((response) => response.url().includes("/availability-preview?") && response.status() === 200);
-  await page.getByRole("button", { name: "Check availability and rates" }).click();
-  await delayedResponseStarted;
-  await previewPanel.getByLabel("Adults").fill("1");
-  releaseDelayedResponse?.();
+  const delayedPreviewResponse = page.waitForResponse(
+    (response) => response.url().includes("/availability-preview?") && response.status() === 200,
+  );
+  try {
+    await Promise.all([
+      page.getByRole("button", { name: "Check availability and rates" }).click(),
+      Promise.race([
+        delayedResponseStarted,
+        delayedPreviewResponse.then(() => assert.fail("preview response arrived before the test released it")),
+      ]),
+    ]);
+    await previewPanel.getByLabel("Adults").fill("1");
+  } finally {
+    releaseDelayedResponse?.();
+  }
   await delayedPreviewResponse;
   await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some((button) => button.textContent?.trim() === "Check availability and rates" && !(button as HTMLButtonElement).disabled));
   assert.equal(await page.getByRole("status", { name: "Result for current configuration" }).count(), 0, "a delayed response for the prior occupancy cannot appear under changed guest inputs");
@@ -1658,7 +1717,12 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });
     const dashboardResponse = await dashboardResponsePromise;
     assert.equal(dashboardResponse.status(), 200, `${locale} reservation center loads the authorized daily metrics API`);
-    const dashboard = await dashboardResponse.json() as { metrics: Record<string, { state: "AVAILABLE" | "UNAVAILABLE"; value?: number; unit: string }> };
+    const dashboardRead = await apiJson<{ metrics: Record<string, { state: "AVAILABLE" | "UNAVAILABLE"; value?: number; unit: string }> }>(
+      new URL(dashboardResponse.url()).pathname, cookie,
+    );
+    assert.equal(dashboardRead.response.status, 200);
+    const dashboard = dashboardRead.data;
+    assert.ok(dashboard);
     await page.locator("main > div").first().getByRole("heading", { name: locale === "en" ? "Reservation center" : "مركز الحجوزات", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const localizedCenter = page.getByRole("region", { name: locale === "en" ? "Reservation center" : "مركز الحجوزات" });
     assert.equal(await localizedCenter.getAttribute("dir"), locale === "en" ? "ltr" : "rtl", `${locale} reservation center uses the expected direction`);
@@ -1683,11 +1747,15 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
       : { ARRIVALS: "وصول اليوم", DEPARTURES: "مغادرة اليوم", IN_HOUSE: "الضيوف المقيمون" };
     const assertQueueResponse = async (response: Awaited<ReturnType<typeof page.waitForResponse>>, queue: "ARRIVALS" | "DEPARTURES" | "IN_HOUSE") => {
       assert.equal(response.status(), 200, `${locale} ${queue} queue is available for the selected property`);
-      const body = await response.json() as {
+      const { pathname, search } = new URL(response.url());
+      const queueRead = await apiJson<{
         contractVersion: number; queue: string; businessDate: string; timezone: string;
         items: Array<{ status: string; checkIn: string; checkOut: string }>;
         nextCursor: string | null;
-      };
+      }>(`${pathname}${search}`, cookie);
+      assert.equal(queueRead.response.status, 200);
+      const body = queueRead.data;
+      assert.ok(body);
       assert.equal(body.contractVersion, 1);
       assert.equal(body.queue, queue);
       assert.match(body.businessDate, /^\d{4}-\d{2}-\d{2}$/);
@@ -1843,6 +1911,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await readiness.getByText("ثبت رزرو تلفنی و حضوری برای این ملک غیرفعال است. از مدیر مجاز بخواهید تنظیم موجود را بررسی کند.").waitFor({ state: "visible" });
   assert.equal(await page.getByLabel("تاریخ ورود").count(), 0, "the center hides inactive reservation-entry fields when manual intake is disabled");
   await page.unroute(`**/api/organizations/${orgAId}/hotels/${propertyAId}/reservations*`);
+  stage = "browser-staff-reception-permissions";
   const staffContext = await browser.newContext({ viewport: { width: 1280, height: 850 } });
   await staffContext.addCookies(staffLogin.cookies.map((value) => {
     const separator = value.indexOf("=");
@@ -1852,21 +1921,106 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const staffArrivalsResponsePromise = staffPage.waitForResponse((response) => response.url().includes(`/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue?`) && new URL(response.url()).searchParams.get("queue") === "ARRIVALS" && response.request().method() === "GET");
   await staffPage.goto(`${baseUrl}/fa/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });
   await staffPage.getByRole("heading", { name: "مرکز رزرواسیون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
-  await staffPage.getByText("دسترسی پذیرش کارکنان فقط برای مشاهده است؛ تغییر رزرو را مدیر انجام می‌دهد.", { exact: true }).waitFor({ state: "visible" });
   await staffPage.getByRole("region", { name: "تقویم اشغال اتاق‌ها" }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal((await staffArrivalsResponsePromise).status(), 200, "STAFF can read the property-scoped arrivals queue");
   const staffQueue = staffPage.getByRole("region", { name: "صف‌های پذیرش امروز", exact: true });
   await staffQueue.getByRole("tab", { name: "ورودهای امروز", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  const staffSnapshot = await staffPage.evaluate(async (url) => {
+    const response = await fetch(url, { cache: "no-store", headers: { accept: "application/json" } });
+    return { status: response.status, data: await response.json() as { receptionActions?: Record<string, boolean>; reservations?: unknown[]; ratePlans?: unknown[]; receptionHistory?: unknown[]; confirmationPolicy?: unknown } };
+  }, `${baseUrl}/api/organizations/${orgAId}/hotels/${propertyAId}/reservations?view=center`);
+  assert.equal(staffSnapshot.status, 200);
+  assert.deepEqual(staffSnapshot.data.receptionActions, { assignRoom: true, checkIn: true, checkOut: true, moveRoom: false, manageReservations: false }, "authorized STAFF receives only property-scoped room assignment and standard arrival/departure permissions");
+  assert.deepEqual(staffSnapshot.data.reservations, [], "STAFF snapshot does not disclose reservation financial details");
+  assert.deepEqual(staffSnapshot.data.ratePlans, [], "STAFF snapshot does not disclose rate plans");
+  assert.deepEqual(staffSnapshot.data.receptionHistory, [], "STAFF snapshot omits manager reception history");
+  assert.equal("confirmationPolicy" in staffSnapshot.data, false, "STAFF snapshot omits payment policy details");
+  const staffSnapshotUrl = `${baseUrl}/api/organizations/${orgAId}/hotels/${propertyAId}/reservations`;
+  const generalSnapshot = await staffPage.evaluate(async (url) => (await fetch(url, { cache: "no-store" })).status, staffSnapshotUrl);
+  assert.equal(generalSnapshot, 403, "STAFF cannot query the non-reception reservations snapshot");
   const staffDeparturesResponsePromise = staffPage.waitForResponse((response) => response.url().includes(`/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue?`) && new URL(response.url()).searchParams.get("queue") === "DEPARTURES" && response.request().method() === "GET");
   await staffQueue.getByRole("tab", { name: "خروج‌های امروز", exact: true }).click();
   assert.equal((await staffDeparturesResponsePromise).status(), 200, "STAFF can read the property-scoped departures queue");
   assert.equal(await staffPage.getByLabel("تاریخ ورود").count(), 0, "STAFF cannot access manual reservation entry");
   assert.equal(await staffPage.getByRole("link", { name: "نمای اتاق‌ها و موجودی", exact: true }).count(), 0, "STAFF cannot open room management from the reception metrics");
-  assert.equal(await staffQueue.getByRole("button", { name: "تخصیص اتاق", exact: true }).count(), 0, "STAFF cannot assign rooms from the daily queue");
-  for (const actionLabel of ["ثبت ورود", "ثبت خروج"]) {
-    const actionButtons = staffQueue.getByRole("button", { name: actionLabel, exact: true });
-    for (const action of await actionButtons.all()) assert.equal(await action.isDisabled(), true, `STAFF ${actionLabel} remains disabled`);
+  assert.equal(await staffPage.getByRole("button", { name: "ساخت گروه رزرو", exact: true }).count(), 0, "STAFF cannot create group reservations");
+  assert.equal(await staffPage.getByRole("button", { name: "ثبت پرداخت نقدی", exact: true }).count(), 0, "STAFF does not receive payment controls in the reservation center");
+  const staffEndpoint = `/api/organizations/${orgAId}/hotels/${propertyAId}/reservations`;
+  const staffCookie = cookieHeader(staffLogin.cookies);
+  const missingReservationId = "missing-staff-acceptance-reservation";
+  const staffCommandChecks = [
+    ["assign-room", { action: "assign-room", reservationId: missingReservationId, roomId: "missing-staff-acceptance-room" }, 404],
+    ["check-in", { action: "check-in", reservationId: missingReservationId }, 404],
+    ["check-out", { action: "check-out", reservationId: missingReservationId }, 404],
+    ["cancel", { action: "cancel", reservationId: missingReservationId }, 403],
+    ["move-room", { action: "move-room", reservationId: missingReservationId, roomId: "room-b", expectedRoomId: "room-a" }, 403],
+    ["early-departure", { action: "check-out", reservationId: missingReservationId, earlyDeparture: { checkOut: "2026-12-04", expectedVersion: 1, expectedTotal: "100" } }, 403],
+  ] as const;
+  for (const [label, command, status] of staffCommandChecks) {
+    const response = await apiJson(staffEndpoint, staffCookie, "POST", command, { "idempotency-key": `staff-${label}-acceptance` });
+    assert.equal(response.response.status, status, status === 404
+      ? `STAFF ${label} reaches the property-scoped reservation lookup`
+      : `STAFF ${label} remains manager-only`);
   }
+  for (const section of ["manual", "groups"]) {
+    const response = await apiJson(`${staffEndpoint}/${section}`, staffCookie, "POST", {}, { "idempotency-key": `staff-${section}-acceptance` });
+    assert.equal(response.response.status, 403, `STAFF cannot create ${section} reservations`);
+  }
+  assert.equal((await apiJson(`${staffEndpoint}/groups`, staffCookie)).response.status, 403, "STAFF cannot list groups");
+  const foreignStaffPaths = [
+    `/api/organizations/${ownedOrgIds[1]}/hotels/${propertyBId}/reservations`,
+    `/api/organizations/${orgAId}/hotels/${propertyBId}/reservations`,
+  ];
+  const staffReservation = groupRows[0];
+  const staffAssignment = { action: "assign-room", reservationId: staffReservation.id, roomId: staffReservation.nights[0].roomId };
+  const assignmentHeaders = { "idempotency-key": `staff-assignment-${suffix}` };
+  for (const foreignPath of foreignStaffPaths) {
+    assert.equal((await apiJson(`${foreignPath}?view=center`, staffCookie)).response.status, 403, "STAFF cannot read another property's reception snapshot");
+    assert.equal((await apiJson(foreignPath, staffCookie, "POST", staffAssignment, assignmentHeaders)).response.status, 403, "STAFF cannot assign a room through another property's endpoint");
+  }
+  const assignment = await apiJson(staffEndpoint, staffCookie, "POST", staffAssignment, assignmentHeaders);
+  assert.equal(assignment.response.status, 200, `STAFF can assign a scoped reservation: ${JSON.stringify(assignment.data)}`);
+  assert.deepEqual(assignment.data, { reservation: { id: staffReservation.id, reference: staffReservation.reference, status: "CONFIRMED" } }, "successful STAFF commands expose only the reception receipt");
+  const assignmentReplay = await apiJson(staffEndpoint, staffCookie, "POST", staffAssignment, assignmentHeaders);
+  assert.equal(assignmentReplay.response.status, 200);
+  assert.deepEqual(assignmentReplay.data, assignment.data, "STAFF retries retain the same restricted response");
+  const assignedReservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: staffReservation.id }, include: { nights: true } });
+  assert.equal(assignedReservation.version, staffReservation.version + 1);
+  assert.equal(assignedReservation.nights[0].roomId, staffAssignment.roomId);
+  assert.equal(assignedReservation.totalAmount, staffReservation.totalAmount);
+  assert.equal(assignedReservation.paidAmount, staffReservation.paidAmount);
+
+  const staffArrivalDay = propertyCalendarDate(manualProperty.timezone);
+  const staffDepartureDay = offsetPropertyDate(staffArrivalDay, 1);
+  await db.hotelInventory.createMany({ data: [{
+    organizationId: orgAId, propertyId: propertyAId, roomTypeId,
+    date: new Date(staffArrivalDay + "T00:00:00Z"), allotment: 2,
+  }], skipDuplicates: true });
+  const staffStay = await apiJson<{ reservationId: string; reference: string }>(`${staffEndpoint}/manual`, cookie, "POST", {
+    checkIn: staffArrivalDay, checkOut: staffDepartureDay, roomId: roomIds[1], roomTypeId, ratePlanId,
+    source: "RECEPTION", adults: 1, childAges: [], guests: [{ fullName: `Staff Acceptance ${suffix.slice(0, 8)}`, isPrimary: true }],
+  }, { "idempotency-key": `staff-fixture-${suffix}` });
+  assert.equal(staffStay.response.status, 200, `manager prepares the STAFF lifecycle fixture: ${JSON.stringify(staffStay.data)}`);
+  assert.ok(staffStay.data?.reservationId);
+  const { reservationId, reference } = staffStay.data;
+  const beforeStaffLifecycle = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  for (const [command, status] of [
+    [{ action: "check-in", reservationId, allowEarlyArrival: true }, "CHECKED_IN"],
+    [{ action: "check-out", reservationId, retainBookedNights: true }, "CHECKED_OUT"],
+  ] as const) {
+    const response = await apiJson(staffEndpoint, staffCookie, "POST", command, { "idempotency-key": `staff-${command.action}-${suffix}` });
+    assert.equal(response.response.status, 200, `STAFF can record ${command.action}: ${JSON.stringify(response.data)}`);
+    assert.deepEqual(response.data, { reservation: { id: reservationId, reference, status } });
+  }
+  const afterStaffLifecycle = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(afterStaffLifecycle.status, "CHECKED_OUT");
+  assert.ok(afterStaffLifecycle.checkedInAt && afterStaffLifecycle.checkedOutAt);
+  assert.deepEqual(
+    [afterStaffLifecycle.totalAmount, afterStaffLifecycle.paidAmount, afterStaffLifecycle.refundedAmount, afterStaffLifecycle.checkOut],
+    [beforeStaffLifecycle.totalAmount, beforeStaffLifecycle.paidAmount, beforeStaffLifecycle.refundedAmount, beforeStaffLifecycle.checkOut],
+    "standard STAFF departure preserves pricing, payment, and booked dates",
+  );
+
   await staffContext.close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${baseUrl}/fa/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });

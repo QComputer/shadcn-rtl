@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseHotelAccommodationCategories, suggestUniqueUnitTypeSlug, unitTypeSafeError } from "../../components/hotel-operations/hotel-accommodation-unit-type-catalog";
+import { accommodationUnitSafeError, parseHotelAccommodationCategories, suggestUniqueUnitTypeSlug, unitTypeSafeError } from "../../components/hotel-operations/hotel-accommodation-unit-type-catalog";
 
 const categories = {
   contractVersion: 1,
@@ -41,4 +41,14 @@ test("maps safe status outcomes without exposing API response text", () => {
   assert.equal(unitTypeSafeError(503, "create", "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED"), "unavailable");
   assert.equal(unitTypeSafeError(422, "update", "HOTEL_ACCOMMODATION_CATEGORY_ARCHIVED"), "category-archived");
   assert.equal(unitTypeSafeError(422, "category", "HOTEL_ACCOMMODATION_STANDARD_CATEGORY_LABELS_FIXED"), "standard-category-labels-fixed");
+});
+
+test("maps accommodation-unit API failures to safe actionable message keys", () => {
+  assert.equal(accommodationUnitSafeError(422, "HOTEL_MANAGEMENT_VALIDATION_FAILED"), "validation");
+  assert.equal(accommodationUnitSafeError(403, "HOTEL_MANAGEMENT_FORBIDDEN"), "forbidden");
+  assert.equal(accommodationUnitSafeError(409, "HOTEL_MANAGEMENT_CONFLICT"), "conflict");
+  assert.equal(accommodationUnitSafeError(409, "HOTEL_RESOURCE_CONFLICT"), "conflict");
+  assert.equal(accommodationUnitSafeError(404, "HOTEL_RESOURCE_NOT_FOUND"), "not-found");
+  assert.equal(accommodationUnitSafeError(503, "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED"), "unavailable");
+  assert.equal(accommodationUnitSafeError(500, "UPSTREAM_HTML_OR_DATABASE_DETAILS"), "failed");
 });

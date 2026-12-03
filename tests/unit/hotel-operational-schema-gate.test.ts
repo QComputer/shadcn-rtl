@@ -5,6 +5,13 @@ import { HotelOperationalReservationService } from "../../lib/hotel/services/hot
 
 const actor = { userId: "admin-1", role: "ADMIN", organizationId: "org-1" } as const;
 
+const authorizedOperationsFixture = {
+  user: { findFirst: async () => ({ id: actor.userId }) },
+  organizationMember: { findFirst: async () => ({ id: "member-1" }) },
+  hotelProperty: { findFirst: async () => ({ id: "prop-1", slug: "damoon" }) },
+  organization: { findFirst: async () => ({ slug: "damoon" }) },
+};
+
 function missingSchemaError(code = "P2022") {
   const error = new Error("missing schema") as Error & { code?: string };
   error.code = code;
@@ -43,7 +50,10 @@ test("operational reservation get fails closed by feature flag without reading p
   delete process.env.HOTEL_OPERATIONAL_RESERVATIONS_ENABLED;
   delete process.env.HOTEL_GUEST_PORTAL_ENABLED;
   let queried = false;
-  const db = { $queryRaw: async () => { queried = true; return [{ ready: true }]; } } as unknown as PrismaClient;
+  const db = {
+    ...authorizedOperationsFixture,
+    $queryRaw: async () => { queried = true; return [{ ready: true }]; },
+  } as unknown as PrismaClient;
   try {
     const service = new HotelOperationalReservationService(db);
     await assert.rejects(() => service.get(actor, "org-1", "prop-1"), (error: unknown) => {
@@ -60,7 +70,7 @@ test("operational reservation get fails closed by feature flag without reading p
 test("manual reception entry fails closed when its independent gate is disabled", async () => {
   const previous = process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED;
   delete process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED;
-  const service = new HotelOperationalReservationService({} as PrismaClient);
+  const service = new HotelOperationalReservationService(authorizedOperationsFixture as unknown as PrismaClient);
   try {
     await assert.rejects(() => service.createManual(actor, "org-1", "prop-1", {}, "manual-key-123"), /manual room management is disabled/i);
   } finally {
@@ -77,4 +87,28 @@ test("manual reception entry rejects customer actors before querying tenant data
   } finally {
     if (previous === undefined) delete process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED; else process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED = previous;
   }
+});
+
+test("STAFF reservation commands are limited to ordinary reception actions before any database access", async () => {
+  const staff = { userId: "staff-1", role: "STAFF", organizationId: "org-1" } as const;
+  const service = new HotelOperationalReservationService({} as PrismaClient);
+  const forbidden = [
+    { action: "cancel", reservationId: "reservation-1" },
+    { action: "confirm-reservation", reservationId: "reservation-1" },
+    { action: "move-room", reservationId: "reservation-1", roomId: "room-2", expectedRoomId: "room-1" },
+    { action: "preview-amend-stay", reservationId: "reservation-1", checkIn: "2026-12-03", checkOut: "2026-12-05" },
+    { action: "mark-no-show", reservationId: "reservation-1" },
+    { action: "check-out", reservationId: "reservation-1", earlyDeparture: { checkOut: "2026-12-04", expectedVersion: 1, expectedTotal: "100" } },
+  ] as const;
+  for (const command of forbidden) {
+    await assert.rejects(() => service.execute(staff, "org-1", "property-1", command, "staff-action-key"), (error: unknown) => {
+      assert.equal((error as { status?: number }).status, 403);
+      assert.match((error as Error).message, /manager authorization required/i);
+      return true;
+    });
+  }
+  await assert.rejects(() => service.createManual(staff, "org-1", "property-1", {}, "staff-manual-key"), (error: unknown) => (error as { status?: number }).status === 403);
+  await assert.rejects(() => service.createGroup(staff, "org-1", "property-1", {}, "staff-group-key"), (error: unknown) => (error as { status?: number }).status === 403);
+  await assert.rejects(() => service.listGroups(staff, "org-1", "property-1", null), (error: unknown) => (error as { status?: number }).status === 403);
+  await assert.rejects(() => service.get(staff, "org-1", "property-1"), (error: unknown) => (error as { status?: number }).status === 403);
 });

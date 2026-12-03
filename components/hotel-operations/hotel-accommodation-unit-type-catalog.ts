@@ -82,6 +82,23 @@ export function suggestUniqueUnitTypeSlug(name: string, existingSlugs: readonly 
 export type UnitTypeAction = "create" | "update" | "archive" | "category";
 export type UnitTypeSafeError = "slug-conflict" | "conflict" | "archive-conflict" | "invalid" | "forbidden" | "not-found" | "unavailable" | "category-archived" | "standard-category-labels-fixed" | "failed";
 
+export type AccommodationUnitSafeError = "validation" | "forbidden" | "conflict" | "not-found" | "unavailable" | "failed";
+
+/** Use stable safe API codes only; never display server, provider, or database text. */
+export function accommodationUnitSafeError(status: number, code?: unknown): AccommodationUnitSafeError {
+  if (code === "HOTEL_MANAGEMENT_VALIDATION_FAILED" || code === "HOTEL_ACCOMMODATION_STANDARD_CATEGORY_LABELS_FIXED") return "validation";
+  if (code === "HOTEL_MANAGEMENT_FORBIDDEN") return "forbidden";
+  if (code === "HOTEL_MANAGEMENT_CONFLICT" || code === "HOTEL_RESOURCE_CONFLICT" || code === "HOTEL_ACCOMMODATION_CATEGORY_ARCHIVED") return "conflict";
+  if (code === "HOTEL_RESOURCE_NOT_FOUND") return "not-found";
+  if (code === "HOTEL_ACCOMMODATION_MANAGEMENT_MIGRATION_REQUIRED") return "unavailable";
+  if (status === 400 || status === 422) return "validation";
+  if (status === 401 || status === 403) return "forbidden";
+  if (status === 404) return "not-found";
+  if (status === 409) return "conflict";
+  if (status === 503) return "unavailable";
+  return "failed";
+}
+
 /** Map stable API codes with status fallbacks; never render backend or provider text. */
 export function unitTypeSafeError(status: number, action: UnitTypeAction, code?: unknown): UnitTypeSafeError {
   if (code === "HOTEL_ACCOMMODATION_CATEGORY_ARCHIVED") return "category-archived";

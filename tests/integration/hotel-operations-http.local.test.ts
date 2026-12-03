@@ -775,8 +775,19 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   page.on("console", (message) => { if (message.type() === "error" && consoleErrors.length < 12) consoleErrors.push(message.text()); });
   page.on("requestfailed", (request) => { if (failedRequests.length < 12) failedRequests.push({ path: request.url(), error: request.failure()?.errorText ?? null }); });
   page.on("request", (request) => { const source = request.redirectedFrom(); if (source && redirects.length < 12) redirects.push({ from: source.url(), to: request.url() }); });
-  await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
+  const operationsOverview = await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { waitUntil: "domcontentloaded" });
+  try {
+    assert.equal(operationsOverview?.status(), 200);
+    await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
+  } catch (error) {
+    console.error("HOTEL_OPERATIONS_OVERVIEW_DIAGNOSTIC", JSON.stringify({
+      status: operationsOverview?.status() ?? null,
+      route: new URL(page.url()).pathname.replace(orgAId, "{org}").replace(propertyAId, "{property}"),
+      headings: await page.getByRole("heading").allTextContents(),
+      errors: pageErrors,
+    }));
+    throw error;
+  }
   const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
   const demoTab = propertyTabs.getByRole("link", { name: "Demo", exact: true });
   assert.equal(await demoTab.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}`, "the authorized Training tab preserves the current Operations section");
@@ -801,6 +812,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const trainingResponseOffset = sectionResponses.length;
   const trainingPageErrorOffset = pageErrors.length;
   const trainingStartedAt = Date.now();
+  stage = "training-auth-and-property-probes";
   const authProbe = await apiJson<{ user?: { id?: string; role?: string } }>("/api/auth/session", cookie);
   const propertyProbe = await apiJson<{
     contractVersion?: number;
@@ -821,6 +833,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     environment: resolvedTrainingProperty?.environment ?? null,
     hotelBookingCapability: propertyProbeOrganization?.activeCapabilities?.includes("HOTEL_BOOKING") ?? false,
   };
+  stage = "training-unit-types-navigation";
   let trainingPageStatus: number | null = null;
   try {
     const trainingPageResponse = await page.goto(trainingTypesUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -852,6 +865,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     }));
     throw new Error("Training accommodation types route did not render within the 60-second allowance");
   }
+  stage = "training-category-list-and-create";
   const trainingCatalog = await apiJson<{ items: Array<{ id: string; key: string | null; kind: "STANDARD" | "CUSTOM"; labels: { fa: string; en: string; ar: string }; version: number; sortOrder: number }> }>(categoryApiPath, cookie);
   assert.equal(trainingCatalog.response.status, 200, "Training can read its property-scoped category catalog");
   const standardRoomCategory = trainingCatalog.data?.items.find((item) => item.key === "ROOM" && item.kind === "STANDARD");
@@ -860,18 +874,26 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.getByRole("button", { name: "Add custom category" }).click();
   const categoryForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
   await categoryForm.getByLabel("Category name (FA)").fill(`رده آزمایشی ${suffix.slice(0, 6)}`);
-  await categoryForm.getByLabel("Category name (EN)").fill(`Training category ${suffix.slice(0, 6)}`);
+  const trainingCategoryName = `Training category ${suffix.slice(0, 6)}`;
+  await categoryForm.getByLabel("Category name (EN)").fill(trainingCategoryName);
   await categoryForm.getByLabel("Category name (AR)").fill(`فئة تدريب ${suffix.slice(0, 6)}`);
   await categoryForm.getByLabel("Display order").fill("90");
-  const createCategoryResponse = page.waitForResponse((response) => response.url().endsWith("/accommodation-categories") && response.request().method() === "POST");
-  await categoryForm.getByRole("button", { name: "Save category" }).click();
-  const categoryCreatedResponse = await createCategoryResponse;
+  const [categoryCreatedResponse] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/accommodation-categories") && response.request().method() === "POST"),
+    categoryForm.getByRole("button", { name: "Save category" }).click(),
+  ]);
   assert.equal(categoryCreatedResponse.status(), 201, "Training custom category create succeeds through the scoped UI");
-  const createdCategoryPayload = await categoryCreatedResponse.json() as { item: { id: string; key: string | null; kind: string; version: number } };
-  const trainingCategoryId = createdCategoryPayload.item.id;
-  assert.equal(createdCategoryPayload.item.key, null, "custom category identity is its stable id, with no mutable standard key");
-  assert.equal(createdCategoryPayload.item.kind, "CUSTOM");
+  stage = "training-category-persistence";
+  // Verify persistence through the scoped read API after observing the browser write.
+  const createdTrainingCatalog = await apiJson<typeof trainingCatalog.data>(categoryApiPath, cookie);
+  assert.equal(createdTrainingCatalog.response.status, 200);
+  const createdTrainingCategory = createdTrainingCatalog.data?.items.find((item) => item.labels.en === trainingCategoryName);
+  assert.ok(createdTrainingCategory?.id);
+  const trainingCategoryId = createdTrainingCategory.id;
+  assert.equal(createdTrainingCategory.key, null, "custom category identity is its stable id, with no mutable standard key");
+  assert.equal(createdTrainingCategory.kind, "CUSTOM");
   const trainingCategoryRow = page.locator(`[data-category-id="${trainingCategoryId}"]`);
+  stage = "training-category-edit";
   await trainingCategoryRow.waitFor({ state: "visible" });
   await trainingCategoryRow.getByRole("button", { name: "Edit category" }).click();
   const categoryEditForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
@@ -913,17 +935,25 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await trainingTypeForm.getByRole("button", { name: "Add bed", exact: true }).click();
   await trainingTypeForm.getByLabel("Bed type").last().selectOption("queen");
   await trainingTypeForm.getByLabel("Count", { exact: true }).first().fill("1");
-  const trainingTypeCreateResponse = page.waitForResponse((response) => response.url().endsWith("/unit-types") && response.request().method() === "POST");
-  await trainingTypeForm.getByRole("button", { name: "Save unit type" }).click();
-  const trainingTypeCreate = await trainingTypeCreateResponse;
+  stage = "training-unit-type-create";
+  const [trainingTypeCreate] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/unit-types") && response.request().method() === "POST"),
+    trainingTypeForm.getByRole("button", { name: "Save unit type" }).click(),
+  ]);
   assert.equal(trainingTypeCreate.status(), 201, "Training type create persists through the UI");
-  const trainingTypePayload = await trainingTypeCreate.json() as { item: { id: string; categoryId: string | null; legacyCategoryValue: string | null } };
-  const trainingTypeId = trainingTypePayload.item.id;
-  assert.equal(trainingTypePayload.item.categoryId, standardRoomCategory.id, "standard category assignment uses its stable category id");
-  assert.equal(trainingTypePayload.item.legacyCategoryValue, null, "new managed category assignment does not synthesize a legacy string");
+  const trainingTypeList = await apiJson<{ items: Array<{ id: string; slug: string; categoryId: string | null; legacyCategoryValue: string | null }> }>(
+    `/api/organizations/${orgAId}/hotels/${demoPropertyId}/unit-types`, cookie,
+  );
+  assert.equal(trainingTypeList.response.status, 200);
+  const trainingType = trainingTypeList.data?.items.find((item) => item.slug === trainingTypeSlug);
+  assert.ok(trainingType?.id);
+  const trainingTypeId = trainingType.id;
+  assert.equal(trainingType.categoryId, standardRoomCategory.id, "standard category assignment uses its stable category id");
+  assert.equal(trainingType.legacyCategoryValue, null, "new managed category assignment does not synthesize a legacy string");
   await page.locator(`[data-unit-type-id="${trainingTypeId}"]`).getByRole("button", { name: "Edit type" }).click();
   const trainingTypeEditForm = page.locator("form").filter({ has: page.getByLabel("Type name") });
   await trainingTypeEditForm.getByLabel("Category").selectOption(trainingCategoryId);
+  stage = "training-unit-type-reassign";
   const assignTrainingCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/unit-types/${trainingTypeId}`) && response.request().method() === "PATCH");
   await trainingTypeEditForm.getByRole("button", { name: "Save unit type" }).click();
   assert.equal((await assignTrainingCategoryResponse).status(), 200, "the unit type can be reassigned to the tenant custom category by stable id");
@@ -931,6 +961,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(trainingTypeAssignment[0]?.categoryId, trainingCategoryId);
   assert.equal(trainingTypeAssignment[0]?.category, null, "category assignment leaves the legacy string unchanged");
 
+  stage = "training-legacy-unit-type-edit";
   const legacyCategoryValue = `Legacy training classification ${suffix.slice(0, 6)}`;
   const legacyTrainingType = await db.hotelRoomType.create({ data: { organizationId: orgAId!, propertyId: demoPropertyId, slug: `${prefix}-legacy-training`, name: `${prefix} Legacy Training Type`, category: legacyCategoryValue, maxAdults: 1, maxChildren: 0, maxOccupancy: 1, beds: [{ kind: "single", count: 1 }] } });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -946,6 +977,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const preservedLegacyType = await db.hotelRoomType.findUnique({ where: { id: legacyTrainingType.id } });
   assert.equal(preservedLegacyType?.category, legacyCategoryValue, "existing legacy category text remains unchanged after a non-category edit");
 
+  stage = "training-physical-unit-create";
   const trainingUnitsUrl = `${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}/accommodations/units`;
   await page.goto(trainingUnitsUrl, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Accommodation Units", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
@@ -965,6 +997,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.goto(trainingTypesUrl, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
   await page.getByRole("button", { name: "Manage categories" }).click();
+  stage = "training-category-archive";
   const trainingCategoryBeforeArchive = await apiJson<{ items: Array<{ id: string; version: number; isActive: boolean; archivedAt: string | null; assignedUnitTypeCount: number }> }>(categoryApiPath, cookie);
   const trainingCategoryAssigned = trainingCategoryBeforeArchive.data?.items.find((item) => item.id === trainingCategoryId);
   assert.ok(trainingCategoryAssigned && trainingCategoryAssigned.assignedUnitTypeCount >= 1, "Training category reports its current assignment before archive");
@@ -987,6 +1020,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(await archivedAssignmentForm.getByLabel("Category").locator(`option[value="${trainingCategoryId}"]`).count(), 0, "archived Training category cannot be newly assigned");
   await archivedAssignmentForm.getByRole("button", { name: "Cancel" }).click();
   page.once("dialog", (dialog) => void dialog.accept());
+  stage = "training-unit-type-archive";
   const archiveTrainingTypeResponse = page.waitForResponse((response) => response.url().endsWith(`/unit-types/${legacyTrainingType.id}`) && response.request().method() === "DELETE");
   await page.locator(`[data-unit-type-id="${legacyTrainingType.id}"]`).getByRole("button", { name: "Archive" }).click();
   assert.equal((await archiveTrainingTypeResponse).status(), 200, "Training can archive a legacy unit type without deleting its classification value");
@@ -994,9 +1028,16 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(archivedLegacyType?.category, legacyCategoryValue);
   assert.ok(archivedLegacyType?.deletedAt);
 
+  stage = "operations-workspace-return";
   const operationalTab = page.getByRole("navigation", { name: "Choose property" }).getByRole("link", { name: propertyAName, exact: true });
+  const operationalOverviewPath = `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`;
+  const operationalTypePath = `${operationalOverviewPath}/accommodations/types`;
+  assert.equal(await operationalTab.getAttribute("href"), operationalTypePath, "switching properties retains the accommodation types section");
   await operationalTab.click();
-  await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`, { timeout: 30_000 });
+  await page.waitForURL((url) => url.pathname === operationalTypePath, { timeout: 30_000 });
+  await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
+  await page.getByRole("link", { name: "Hotel operations", exact: true }).click();
+  await page.waitForURL((url) => url.pathname === operationalOverviewPath, { timeout: 30_000 });
   await page.getByRole("heading", { name: "Hotel operations" }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal(await page.getByRole("link", { name: "Open guest request page" }).getAttribute("href"), `/en/hotel/${orgAId}/${propertyAId}`, "ordinary operational property keeps its existing guest link");
   const uiAmenityKey = `ui-amenity-${suffix.slice(0, 8)}`;
@@ -1016,6 +1057,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     const bodyText = (await page.locator("body").innerText()).slice(0, 1800);
     throw new Error(`Unified Accommodation Unit Types page did not render at ${page.url()}; cause=${error instanceof Error ? error.message : String(error)}; pageErrors=${JSON.stringify(pageErrors)}; navigations=${JSON.stringify(pageNavigations)}; sectionResponses=${JSON.stringify(sectionResponses)}; body=${bodyText}`);
   }
+  stage = "operations-category-crud";
   const operationsCategoryApiPath = `/api/organizations/${encodeURIComponent(orgAId)}/hotels/${encodeURIComponent(propertyAId)}/accommodation-categories?includeArchived=true`;
   const operationsCatalogBefore = await apiJson<{ items: Array<{ id: string; key: string | null; kind: string; labels: { fa: string; en: string; ar: string } }> }>(operationsCategoryApiPath, cookie);
   assert.equal(operationsCatalogBefore.response.status, 200);
@@ -1026,15 +1068,20 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.getByRole("button", { name: "Add custom category" }).click();
   const operationsCategoryForm = page.locator("form").filter({ has: page.getByLabel("Category name (FA)") });
   await operationsCategoryForm.getByLabel("Category name (FA)").fill(`رده عملیاتی ${suffix.slice(0, 6)}`);
-  await operationsCategoryForm.getByLabel("Category name (EN)").fill(`Operations category ${suffix.slice(0, 6)}`);
+  const operationsCategoryName = `Operations category ${suffix.slice(0, 6)}`;
+  await operationsCategoryForm.getByLabel("Category name (EN)").fill(operationsCategoryName);
   await operationsCategoryForm.getByLabel("Category name (AR)").fill(`فئة تشغيل ${suffix.slice(0, 6)}`);
   await operationsCategoryForm.getByLabel("Display order").fill("90");
-  const createOperationsCategoryResponse = page.waitForResponse((response) => response.url().endsWith(`/hotels/${encodeURIComponent(propertyAId)}/accommodation-categories`) && response.request().method() === "POST");
-  await operationsCategoryForm.getByRole("button", { name: "Save category" }).click();
-  const operationsCategoryCreated = await createOperationsCategoryResponse;
+  const [operationsCategoryCreated] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith(`/hotels/${encodeURIComponent(propertyAId)}/accommodation-categories`) && response.request().method() === "POST"),
+    operationsCategoryForm.getByRole("button", { name: "Save category" }).click(),
+  ]);
   assert.equal(operationsCategoryCreated.status(), 201, "Operations creates its own custom category through the same shared workspace");
-  const operationsCategoryCreatedBody = await operationsCategoryCreated.json() as { item: { id: string; key: string | null; version: number } };
-  const operationsCategoryId = operationsCategoryCreatedBody.item.id;
+  const createdOperationsCatalog = await apiJson<typeof operationsCatalogBefore.data>(operationsCategoryApiPath, cookie);
+  assert.equal(createdOperationsCatalog.response.status, 200);
+  const createdOperationsCategory = createdOperationsCatalog.data?.items.find((item) => item.labels.en === operationsCategoryName);
+  assert.ok(createdOperationsCategory?.id);
+  const operationsCategoryId = createdOperationsCategory.id;
   assert.notEqual(operationsCategoryId, trainingCategoryId, "custom category identity is property-scoped");
   const operationsCategoryRow = page.locator(`[data-category-id="${operationsCategoryId}"]`);
   await operationsCategoryRow.getByRole("button", { name: "Edit category" }).click();

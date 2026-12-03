@@ -1852,21 +1852,50 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const staffArrivalsResponsePromise = staffPage.waitForResponse((response) => response.url().includes(`/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue?`) && new URL(response.url()).searchParams.get("queue") === "ARRIVALS" && response.request().method() === "GET");
   await staffPage.goto(`${baseUrl}/fa/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });
   await staffPage.getByRole("heading", { name: "مرکز رزرواسیون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
-  await staffPage.getByText("دسترسی پذیرش کارکنان فقط برای مشاهده است؛ تغییر رزرو را مدیر انجام می‌دهد.", { exact: true }).waitFor({ state: "visible" });
   await staffPage.getByRole("region", { name: "تقویم اشغال اتاق‌ها" }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal((await staffArrivalsResponsePromise).status(), 200, "STAFF can read the property-scoped arrivals queue");
   const staffQueue = staffPage.getByRole("region", { name: "صف‌های پذیرش امروز", exact: true });
   await staffQueue.getByRole("tab", { name: "ورودهای امروز", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  const staffSnapshot = await staffPage.evaluate(async (url) => {
+    const response = await fetch(url, { cache: "no-store", headers: { accept: "application/json" } });
+    return { status: response.status, data: await response.json() as { receptionActions?: Record<string, boolean>; reservations?: unknown[]; ratePlans?: unknown[]; receptionHistory?: unknown[]; confirmationPolicy?: unknown } };
+  }, `${baseUrl}/api/organizations/${orgAId}/hotels/${propertyAId}/reservations?view=center`);
+  assert.equal(staffSnapshot.status, 200);
+  assert.deepEqual(staffSnapshot.data.receptionActions, { assignRoom: true, checkIn: true, checkOut: true, moveRoom: false, manageReservations: false }, "authorized STAFF receives only property-scoped room assignment and standard arrival/departure permissions");
+  assert.deepEqual(staffSnapshot.data.reservations, [], "STAFF snapshot does not disclose reservation financial details");
+  assert.deepEqual(staffSnapshot.data.ratePlans, [], "STAFF snapshot does not disclose rate plans");
+  assert.deepEqual(staffSnapshot.data.receptionHistory, [], "STAFF snapshot omits manager reception history");
+  assert.equal("confirmationPolicy" in staffSnapshot.data, false, "STAFF snapshot omits payment policy details");
+  const staffSnapshotUrl = `${baseUrl}/api/organizations/${orgAId}/hotels/${propertyAId}/reservations`;
+  const generalSnapshot = await staffPage.evaluate(async (url) => (await fetch(url, { cache: "no-store" })).status, staffSnapshotUrl);
+  assert.equal(generalSnapshot, 403, "STAFF cannot query the non-reception reservations snapshot");
   const staffDeparturesResponsePromise = staffPage.waitForResponse((response) => response.url().includes(`/api/organizations/${orgAId}/hotels/${propertyAId}/reservations/daily-queue?`) && new URL(response.url()).searchParams.get("queue") === "DEPARTURES" && response.request().method() === "GET");
   await staffQueue.getByRole("tab", { name: "خروج‌های امروز", exact: true }).click();
   assert.equal((await staffDeparturesResponsePromise).status(), 200, "STAFF can read the property-scoped departures queue");
   assert.equal(await staffPage.getByLabel("تاریخ ورود").count(), 0, "STAFF cannot access manual reservation entry");
   assert.equal(await staffPage.getByRole("link", { name: "نمای اتاق‌ها و موجودی", exact: true }).count(), 0, "STAFF cannot open room management from the reception metrics");
-  assert.equal(await staffQueue.getByRole("button", { name: "تخصیص اتاق", exact: true }).count(), 0, "STAFF cannot assign rooms from the daily queue");
-  for (const actionLabel of ["ثبت ورود", "ثبت خروج"]) {
-    const actionButtons = staffQueue.getByRole("button", { name: actionLabel, exact: true });
-    for (const action of await actionButtons.all()) assert.equal(await action.isDisabled(), true, `STAFF ${actionLabel} remains disabled`);
-  }
+  assert.equal(await staffPage.getByRole("button", { name: "ساخت گروه رزرو", exact: true }).count(), 0, "STAFF cannot create group reservations");
+  assert.equal(await staffPage.getByRole("button", { name: "ثبت پرداخت نقدی", exact: true }).count(), 0, "STAFF does not receive payment controls in the reservation center");
+  const staffEndpoint = `/api/organizations/${orgAId}/hotels/${propertyAId}/reservations`;
+  const staffCommandStatuses = await staffPage.evaluate(async (endpoint) => {
+    const call = async (command: Record<string, unknown>, key: string) => (await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify(command) })).status;
+    const denied = async (path: string, method: string, body?: unknown, key?: string) => (await fetch(path, { method, headers: { "content-type": "application/json", ...(key ? { "idempotency-key": key } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })).status;
+    return {
+      assignRoom: await call({ action: "assign-room", reservationId: "missing-staff-acceptance-reservation", roomId: "missing-staff-acceptance-room" }, "staff-assign-acceptance-01"),
+      checkIn: await call({ action: "check-in", reservationId: "missing-staff-acceptance-reservation" }, "staff-checkin-acceptance-01"),
+      checkOut: await call({ action: "check-out", reservationId: "missing-staff-acceptance-reservation" }, "staff-checkout-acceptance-01"),
+      cancel: await call({ action: "cancel", reservationId: "missing-staff-acceptance-reservation" }, "staff-cancel-acceptance-01"),
+      moveRoom: await call({ action: "move-room", reservationId: "missing-staff-acceptance-reservation", roomId: "room-b", expectedRoomId: "room-a" }, "staff-move-acceptance-01"),
+      earlyDeparture: await call({ action: "check-out", reservationId: "missing-staff-acceptance-reservation", earlyDeparture: { checkOut: "2026-12-04", expectedVersion: 1, expectedTotal: "100" } }, "staff-early-departure-01"),
+      manualReservation: await denied(`${endpoint}/manual`, "POST", {}, "staff-manual-acceptance-01"),
+      groupReservation: await denied(`${endpoint}/groups`, "POST", {}, "staff-group-acceptance-01"),
+      groupRead: await denied(`${endpoint}/groups`, "GET"),
+    };
+  }, staffEndpoint);
+  assert.equal(staffCommandStatuses.assignRoom, 404, "STAFF room assignment passes the action allowlist and reaches property-scoped reservation lookup");
+  assert.equal(staffCommandStatuses.checkIn, 404, "STAFF check-in passes the action allowlist and reaches property-scoped reservation lookup");
+  assert.equal(staffCommandStatuses.checkOut, 404, "STAFF standard check-out passes the action allowlist and reaches property-scoped reservation lookup");
+  for (const action of ["cancel", "moveRoom", "earlyDeparture", "manualReservation", "groupReservation", "groupRead"] as const) assert.equal(staffCommandStatuses[action], 403, `STAFF ${action} remains manager-only`);
   await staffContext.close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${baseUrl}/fa/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });

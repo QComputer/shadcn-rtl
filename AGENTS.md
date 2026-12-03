@@ -100,3 +100,10 @@ Deliver cohesive functional batches and use the validation needed for engineerin
 ## Hotel mandatory phase boundary
 
 OWNER GATE (2026-11-26): After completion of PMS Professional (1A/1B/1C and remaining reception items), STOP immediately before any Housekeeping implementation. The owner will specify an intervening phase. Do not start Housekeeping until that phase is completed and the owner explicitly authorizes resumption.
+
+<!-- BB-AGENT10-AGENT13-TRANSITION-20261203:BEGIN -->
+
+## Owner coordination override — 2026-12-03 (Agent 10 retirement / Agent 13 succession)
+This dated override supersedes older agent numbering, stale priorities and optional-cost-policy wording above, not Next.js-generated instructions, security/release guards or historical evidence. On owner-confirmed handover, fresh Agent 13 is sole Main Agent for backend/API, database, integration, main merges and Production release coordination. Agent 9 owns Hotel frontend/UX/browser acceptance. Agent 10 retires after this docs-only checkpoint; Agent 11 and Agent 12 standby. Hotel First: `DAMOON OPERATIONAL LAUNCH V1`; first resolve PR309 and preserve unpublished Agent 9 work. Searchwise last; Housekeeping stopped; PR310 draft gated. Use maximum practical Kilo CLI Auto Free and low-cost authorized delegation for non-sensitive tasks, deterministic CLI first, minimum paid tokens; main agent handles sensitive and final acceptance. No routine Chrome/Computer Use, no paid fallback, no secret/private data delegation, no unnecessary clones/worktrees/installs/builds. Necessary safety checks remain mandatory. Further cleanup and service disruption deferred until separately authorized maintenance. See [docs/handoffs/AGENT10-AGENT13-TRANSITION-2026-12-03.md](docs/handoffs/AGENT10-AGENT13-TRANSITION-2026-12-03.md).
+
+<!-- BB-AGENT10-AGENT13-TRANSITION-20261203:END -->

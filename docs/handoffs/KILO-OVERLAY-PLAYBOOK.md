@@ -221,3 +221,10 @@ Not applied to tracked Playbook in this recovery (candidate must remain unchange
 - Kilo monitors the detached runner with bounded calls until terminal state or documented monitoring limit, never relaunches on ACTIVE.
 - HOTEL-QA-001 intermittent manual reception missing check-in date: retain failed attempts and diagnose; do not weaken form or tests.
 - Schema additions: isolated fixture migration allowed only by task scope; production migration, activation and any deployment that would apply a pending migration require separate review/authorization.
+
+<!-- BB-AGENT10-AGENT13-TRANSITION-20261203:BEGIN -->
+
+## Owner execution-resource and authority override — 2026-12-03
+Latest owner policy: maximum practical Kilo CLI Auto Free and authorized cheap agents for bounded routine/non-sensitive implementation, tests and sanitized analysis; minimum paid tokens; deterministic CLI first. Discover installed syntax/model, never guess or use paid fallback without approval. Main agent personally handles material architecture, financial/tenant correctness, security, secrets, destructive operations, migration/release decisions and independent acceptance. Necessary tests remain mandatory; reuse valid exact-source evidence and do not rerun equivalent work. No routine Chrome/Computer Use, unnecessary clone/worktree/install or concurrent shared .next writes. Do not delegate secrets/private questionnaire/customer data. After owner-confirmed transfer, Agent 13 is sole main controller, Agent 9 frontend, Agent 10 retired, Agents 11/12 standby. No change to owner approval or branch/release safeguards. [Transition](AGENT10-AGENT13-TRANSITION-2026-12-03.md).
+
+<!-- BB-AGENT10-AGENT13-TRANSITION-20261203:END -->

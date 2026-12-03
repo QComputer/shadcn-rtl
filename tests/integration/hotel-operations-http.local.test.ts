@@ -1159,7 +1159,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await typeEditor.getByRole("button", { name: "Save unit type" }).click();
   const amenityLinkResult = await amenityLinkResponse;
   page.off("request", captureTypePatch);
-  assert.equal(amenityLinkResult.status(), 200, `room-type amenity association should succeed: ${await amenityLinkResult.text()}`);
+  assert.equal(amenityLinkResult.status(), 200, "room-type amenity association should succeed");
   assert.deepEqual(unexpectedTypePatches, [], "an amenity-only edit does not resend unchanged type fields to the guarded type PATCH");
   const persistedAmenityLink = await db.hotelRoomTypeAmenity.findFirst({ where: { organizationId: orgAId, roomTypeId: persistedUiType.id, amenityId: persistedAmenity.id } });
   assert.ok(persistedAmenityLink, "room-type amenity assignment persists through the management UI");
@@ -1375,12 +1375,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(await saveReview.isEnabled(), true, `manager must be able to save the visible source review; api=${JSON.stringify(sourceDraftListItem.source)}; selectedType=${sourceReviewSelectValue}; reviewForm=${await sourceReviewForm.innerText()}`);
   await saveReview.click();
   const sourceReviewResult = await sourceReviewResponse;
-  let sourceReviewError: string | null = null;
-  if (sourceReviewResult.status() !== 200) {
-    const body = await sourceReviewResult.json().catch(() => null) as { error?: unknown; code?: unknown } | null;
-    sourceReviewError = typeof body?.error === "string" ? body.error : typeof body?.code === "string" ? body.code : "No safe API error field";
-  }
-  assert.equal(sourceReviewResult.status(), 200, `manager can explicitly resolve a source-backed type review; apiError=${sourceReviewError ?? "none"}`);
+  assert.equal(sourceReviewResult.status(), 200, "manager can explicitly resolve a source-backed type review");
   const reviewedSourceDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: sourceDraft!.id } });
   const reviewRecord = reviewedSourceDraft?.sourceFieldReview as { accommodationReview?: { sourceDigest?: string; roomTypeId?: string; confirmedFields?: string[] } } | null;
   assert.equal(reviewRecord?.accommodationReview?.sourceDigest, sourceDigest);
@@ -1722,7 +1717,12 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     await page.goto(`${baseUrl}/${locale}/dashboard/hotel-operations/${orgAId}/${propertyAId}/reservations`, { waitUntil: "domcontentloaded" });
     const dashboardResponse = await dashboardResponsePromise;
     assert.equal(dashboardResponse.status(), 200, `${locale} reservation center loads the authorized daily metrics API`);
-    const dashboard = await dashboardResponse.json() as { metrics: Record<string, { state: "AVAILABLE" | "UNAVAILABLE"; value?: number; unit: string }> };
+    const dashboardRead = await apiJson<{ metrics: Record<string, { state: "AVAILABLE" | "UNAVAILABLE"; value?: number; unit: string }> }>(
+      new URL(dashboardResponse.url()).pathname, cookie,
+    );
+    assert.equal(dashboardRead.response.status, 200);
+    const dashboard = dashboardRead.data;
+    assert.ok(dashboard);
     await page.locator("main > div").first().getByRole("heading", { name: locale === "en" ? "Reservation center" : "مركز الحجوزات", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const localizedCenter = page.getByRole("region", { name: locale === "en" ? "Reservation center" : "مركز الحجوزات" });
     assert.equal(await localizedCenter.getAttribute("dir"), locale === "en" ? "ltr" : "rtl", `${locale} reservation center uses the expected direction`);
@@ -1747,11 +1747,15 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
       : { ARRIVALS: "وصول اليوم", DEPARTURES: "مغادرة اليوم", IN_HOUSE: "الضيوف المقيمون" };
     const assertQueueResponse = async (response: Awaited<ReturnType<typeof page.waitForResponse>>, queue: "ARRIVALS" | "DEPARTURES" | "IN_HOUSE") => {
       assert.equal(response.status(), 200, `${locale} ${queue} queue is available for the selected property`);
-      const body = await response.json() as {
+      const { pathname, search } = new URL(response.url());
+      const queueRead = await apiJson<{
         contractVersion: number; queue: string; businessDate: string; timezone: string;
         items: Array<{ status: string; checkIn: string; checkOut: string }>;
         nextCursor: string | null;
-      };
+      }>(`${pathname}${search}`, cookie);
+      assert.equal(queueRead.response.status, 200);
+      const body = queueRead.data;
+      assert.ok(body);
       assert.equal(body.contractVersion, 1);
       assert.equal(body.queue, queue);
       assert.match(body.businessDate, /^\d{4}-\d{2}-\d{2}$/);

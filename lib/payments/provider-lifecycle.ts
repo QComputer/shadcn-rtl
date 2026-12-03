@@ -24,6 +24,19 @@ const TERMINAL_REQUEST_STATES = new Set<PaymentRequestStatus>([
 
 export type FinalizedProviderAmount = Readonly<{ amountToman: bigint; currency: "TOMAN" }>;
 
+// These are currency conversions. The provider contract determines the wire unit.
+export function wholeTomanToIrr(amountToman: bigint): bigint {
+  if (amountToman <= BigInt(0)) throw new RangeError("Payment amount must be positive.");
+  return amountToman * BigInt(10);
+}
+
+export function irrToWholeToman(amountIrr: bigint): bigint {
+  if (amountIrr <= BigInt(0) || amountIrr % BigInt(10) !== BigInt(0)) {
+    throw new RangeError("IRR amount must represent a positive whole-Toman payment.");
+  }
+  return amountIrr / BigInt(10);
+}
+
 /** The adapter receives only the amount already frozen in the merchant quote and request. */
 export function finalizedProviderAmount(input: {
   snapshotAmountToman: bigint;
@@ -53,8 +66,10 @@ export function decidePaymentVerification(input: {
 
   if (input.alreadyApplied) {
     if (verification.outcome === "CONFIRMED_PAID" &&
-        input.alreadyApplied.amountToman === verification.amountToman &&
-        input.alreadyApplied.providerTransactionId === verification.providerTransactionId) {
+        verification.currency === "TOMAN" &&
+        verification.amountToman === expectedAmountToman &&
+        input.alreadyApplied.amountToman === expectedAmountToman &&
+        input.alreadyApplied.providerTransactionId === verification.providerTransactionId.trim()) {
       return { action: "IDEMPOTENT_REPLAY" };
     }
     return { action: "REJECT", reason: "WRONG_STATE" };

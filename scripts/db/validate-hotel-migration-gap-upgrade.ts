@@ -54,6 +54,7 @@ const POST_PR192_MIGRATIONS = [
   "20261201120000_hotel_draft_source_field_review",
   "20261201150000_hotel_accommodation_management_contract",
   "20261202100000_hotel_accommodation_categories",
+  "20261203120000_installment_payment_order_binding",
 ] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;

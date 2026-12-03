@@ -22,7 +22,7 @@ export function retailProductPriceForPaymentMethod(
     ? installmentProductPrice(ordinaryProductPrice, installmentMarkupPercent) : ordinaryProductPrice;
 }
 
-/** SnappPay Self API amounts use whole Toman; fractional totals must fail closed. */
+/** The merchant checkout freezes installment totals in whole Toman. */
 export function isWholeTomanAmount(amount: Prisma.Decimal): boolean {
   return amount.isFinite() && amount.gt(0) && amount.isInteger();
 }

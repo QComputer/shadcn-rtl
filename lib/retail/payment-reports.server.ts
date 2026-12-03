@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/api-guards";
 import { prisma } from "@/lib/db";
 import { checkoutOrderOwner, type RetailCheckoutOwner } from "@/lib/retail/checkout-owner.server";
-import { getRetailPaymentPolicy } from "@/lib/retail/payment-policy.server";
+import { getRetailOperationalPaymentPolicy } from "@/lib/retail/payment-policy.server";
 import { removeRetailReceipt, storeRetailReceipt } from "@/lib/retail/receipt-storage.server";
 
 export const bankTimeInput = z.object({
@@ -37,7 +37,7 @@ async function submitBankReport(input: {
   if (order.retailPaymentDeadlineAt && order.retailPaymentDeadlineAt <= new Date()) {
     throw new ApiError(409, "The payment deadline for this order has passed.");
   }
-  const policy = await getRetailPaymentPolicy(order.organization.slug);
+  const policy = await getRetailOperationalPaymentPolicy(order.organization.slug);
   if (!policy.bankTransferEnabled) throw new ApiError(409, "Bank transfer reporting is unavailable.");
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${order.id} FOR UPDATE`;

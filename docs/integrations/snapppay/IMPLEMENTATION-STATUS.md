@@ -39,3 +39,39 @@ This status accompanies the SnappPay protocol handoff registered separately by P
 - Next action: refresh the updated PR #202 head's required hosted checks and complete financial, security, lifecycle, and checkout acceptance. Searchwise remains suspended pending explicit owner authorization.
 
 No SnappPay purchase is exposed or activated by this change. Bank transfer, cash, guest checkout, customer identity, and existing payment records retain their current behavior.
+
+
+## Aka Shoes delivery candidate (2026-12-03)
+
+This candidate combines PRs #201, #202 and #204 on reviewed main
+1defeb6fd6dd1d582a9fe69172942d5a662a2704. It keeps existing checkout reads independent of
+the additive installment tables, preserves an existing manager markup when ordinary settings
+are saved, displays Stage and Production credential storage status separately, and adds a
+database guard for binding a quote to its exact order and payment request.
+The additional migration is 20261203120000_installment_payment_order_binding. The three
+historical migration files retain their accepted source.
+
+- The vault scopes credentials to the tenant and integration. Key names follow
+  **snapppay.stage.<field>** and **snapppay.production.<field>**, with **client-id**,
+  **client-secret**, **username** and **password** as field names. The readiness display
+  reports storage status. Configure a separate PAYMENT_CREDENTIAL_VAULT_ACTIVE_KEY_VERSION
+  and PAYMENT_CREDENTIAL_VAULT_KEY_V{n} key ring for each environment.
+- Production callback URI prepared for routing review:
+  <https://www.akashoes.ir/api/retail/v1/payments/snappay/callback>. The reserved POST path
+  returns HTTP 503 pending the Self API contract. Confirm the HTTP method, body,
+  authentication, acknowledgment and registered URI with SnappPay. Stage requires a
+  separate verified HTTPS host, provider base URL and credentials.
+- Register the public source address of outbound HTTPS connections from the active Aka Shoes
+  app runtime. Verify the Runflare service identity and its static SNAT assignment across
+  replicas, restarts and rollouts, then match the SnappPay allowlist. Both storefront hosts
+  respond to HTTPS. The exact Runflare egress assignment remains unverified.
+- The provider-linked WooCommerce and third-party Laravel sources corroborate broad
+  authentication, eligibility, token, verification, settlement, status and cancellation
+  operations. The exact Self API wire contract, customer return authentication, authoritative
+  financial states, retry rules and allowed post-settlement adjustments remain unresolved.
+  Customer installment checkout stays disabled.
+- Agent 10 owns integration into main, Production migration and release. Verify the exact
+  Production ledger and backup/restore point before applying the additive migrations.
+  Provision the credential key ring out of band. Keep checkout disabled during schema and
+  ordinary payment smoke tests. A future rollback must first disable new initiation and
+  preserve financial evidence and status reconciliation for any accepted in-flight payment.

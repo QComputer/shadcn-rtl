@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "@/lib/db";
 import { generateBazarBaazFactorId } from "@/lib/payments/payment-request.service";
 import { tomanToInotiRial } from "@/lib/integrations/inoti-ussd/currency";
-import { getRetailPaymentPolicy } from "@/lib/retail/payment-policy.server";
+import { getRetailOperationalPaymentPolicy } from "@/lib/retail/payment-policy.server";
 import { expireRetailOrderAfterPaymentDeadlineTx } from "@/lib/retail/payment-expiration.server";
 import type {
   PaymentSettlementInput,
@@ -225,7 +225,7 @@ export class PrismaUssdIntegrationRepository implements UssdIntegrationRepositor
       if (order.paymentMethod !== "INOTI_USSD" || order.paymentStatus !== "PENDING" ||
           ["CANCELLED", "REFUNDED"].includes(order.status) ||
           (order.retailPaymentDeadlineAt && order.retailPaymentDeadlineAt <= new Date())) return null;
-      const policy = await getRetailPaymentPolicy(integration.organizationSlug);
+      const policy = await getRetailOperationalPaymentPolicy(integration.organizationSlug);
       if (!policy.inotiUssdEnabled) return null;
     }
     return {

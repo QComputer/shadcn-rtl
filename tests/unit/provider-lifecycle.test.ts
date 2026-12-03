@@ -1,14 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { POST as snappPayCallback } from "@/app/api/retail/v1/payments/snappay/callback/route";
 import {
   decideCallbackReplay,
   decidePaymentVerification,
   fingerprintProviderCallback,
   finalizedProviderAmount,
+  irrToWholeToman,
+  wholeTomanToIrr,
   paymentRecoveryAction,
   providerFinancialMutationCapability,
   sanitizeLifecycleAudit,
 } from "@/lib/payments/provider-lifecycle";
+
+test("IRR and whole Toman round trip exactly without Number conversion or rounding", () => {
+  const toman = BigInt("9007199254740993");
+  assert.equal(wholeTomanToIrr(toman), BigInt("90071992547409930"));
+  assert.equal(irrToWholeToman(wholeTomanToIrr(toman)), toman);
+  assert.throws(() => irrToWholeToman(BigInt(111)), RangeError);
+  assert.throws(() => wholeTomanToIrr(BigInt(0)), RangeError);
+});
 
 test("provider receives only the exact finalized amount from the immutable installment quote", () => {
   assert.deepEqual(finalizedProviderAmount({ snapshotAmountToman: BigInt(11_100), paymentRequestAmountToman: BigInt(11_100), currency: "TOMAN" }),
@@ -31,6 +42,9 @@ test("client-supplied or terminal-state results cannot change the server snapsho
     verification: { outcome: "CONFIRMED_PAID", amountToman: BigInt(20), currency: "TOMAN", providerTransactionId: "txn" } }), { action: "REJECT", reason: "WRONG_STATE" });
   assert.deepEqual(decidePaymentVerification({ currentStatus: "PENDING_VERIFICATION", expectedAmountToman: BigInt(20),
     verification: { outcome: "CONFIRMED_PAID", amountToman: BigInt(20), currency: "TOMAN", providerTransactionId: "txn" },
+    alreadyApplied: { amountToman: BigInt(19), providerTransactionId: "txn" } }), { action: "REJECT", reason: "WRONG_STATE" });
+  assert.deepEqual(decidePaymentVerification({ currentStatus: "PAID", expectedAmountToman: BigInt(20),
+    verification: { outcome: "CONFIRMED_PAID", amountToman: BigInt(19), currency: "TOMAN", providerTransactionId: "txn" },
     alreadyApplied: { amountToman: BigInt(19), providerTransactionId: "txn" } }), { action: "REJECT", reason: "WRONG_STATE" });
 });
 
@@ -64,4 +78,11 @@ test("audit payload removes callback and secret-like content", () => {
     event: "VERIFICATION_RESULT", outcome: "REJECTED", code: "AUTH_FAILED\nBearer super-secret" });
   assert.deepEqual(safe, { organizationId: "org-a", paymentRequestId: "request-a", attemptId: "attempt-a",
     event: "VERIFICATION_RESULT", outcome: "REJECTED" });
+});
+
+test("the reserved callback denies processing before provider acceptance", async () => {
+  const response = await snappPayCallback();
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), { code: "SNAPPPAY_PROVIDER_READINESS_REQUIRED" });
 });

@@ -62,18 +62,24 @@ export async function rotateCredentials(input: { organizationId: string; integra
   const rows = await prisma.organizationIntegrationCredential.findMany({ where: scope });
   const targetVersion = Number(process.env.PAYMENT_CREDENTIAL_VAULT_ACTIVE_KEY_VERSION ?? "1");
   if (!Number.isSafeInteger(targetVersion) || targetVersion < 1 || targetVersion > 999) throw new ApiError(503, "Credential encryption is not configured.");
-  const changes: Array<{ id: string; data: EncryptedCredential }> = [];
+  const changes: Array<{ previous: EncryptedCredential & { id: string }; data: EncryptedCredential }> = [];
   try {
     for (const row of rows) {
       if (row.keyVersion === targetVersion) continue;
       const context = { organizationId, integrationId, credentialKey: row.credentialKey };
       const value = decryptCredential(row, context);
       const encrypted = encryptCredential(value, context);
-      changes.push({ id: row.id, data: encrypted });
+      changes.push({ previous: row, data: encrypted });
     }
   } catch { throw new ApiError(503, "Credential key rotation is not configured."); }
   if (changes.length) await prisma.$transaction(async (tx) => {
-    for (const { id, data } of changes) await tx.organizationIntegrationCredential.update({ where: { id }, data });
+    for (const { previous, data } of changes) {
+      const updated = await tx.organizationIntegrationCredential.updateMany({
+        where: { ...scope, id: previous.id, keyVersion: previous.keyVersion, ciphertext: previous.ciphertext },
+        data,
+      });
+      if (updated.count !== 1) throw new ApiError(409, "Credentials changed during rotation. Reload and retry.");
+    }
     await tx.auditLog.create({ data: {
       action: "UPDATE", entityType: "OrganizationIntegration", entityId: input.integrationId,
       description: "Re-encrypted tenant integration credentials with the active key version.",

@@ -14,7 +14,11 @@ const asideDir = path.join(os.tmpdir(), `${migrationName}-${randomUUID()}`);
 const container = `codex-snapppay-migration-${randomUUID().slice(0, 8)}`;
 const database = `snapppay_migration_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
 let port;
+const bindingName = "20261203120000_installment_payment_order_binding";
+const bindingDir = path.join(root, "prisma", "migrations", bindingName);
+const bindingAsideDir = path.join(os.tmpdir(), bindingName + "-" + randomUUID());
 let moved = false;
+let bindingMoved = false;
 
 function run(command, args, env = process.env, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", env, shell: process.platform === "win32" && ["pnpm", "npx"].includes(command), ...options });
@@ -39,6 +43,7 @@ try {
   const env = { ...process.env, DATABASE_URL: dbUrl, DIRECT_URL: dbUrl, NODE_ENV: "test", VERCEL_ENV: "test" };
 
   fs.renameSync(migrationDir, asideDir); moved = true;
+  fs.renameSync(bindingDir, bindingAsideDir); bindingMoved = true;
   run("pnpm", ["exec", "prisma", "migrate", "deploy", "--schema=prisma/schema.prisma"], env);
 
   const orgId = `snapppay_org_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
@@ -61,6 +66,7 @@ INSERT INTO "PaymentSettings" (id, "organizationSlug", settings) VALUES ('${paym
 `;
   run("docker", ["exec", "-i", container, "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1"], process.env, { input: seeded });
   fs.renameSync(asideDir, migrationDir); moved = false;
+  fs.renameSync(bindingAsideDir, bindingDir); bindingMoved = false;
   run("pnpm", ["exec", "prisma", "migrate", "deploy", "--schema=prisma/schema.prisma"], env);
 
   const request = psql(`SELECT "amountToman"::text || '|' || currency || '|' || purpose FROM "PaymentRequest" WHERE id='${requestId}'`);
@@ -87,7 +93,7 @@ INSERT INTO "PaymentSettings" (id, "organizationSlug", settings) VALUES ('${paym
   const matchingPaymentPublicId = randomUUID();
   run("docker", ["exec", "-i", container, "psql", "-U", "postgres", "-d", database, "-v", "ON_ERROR_STOP=1"], process.env, { input: `
 INSERT INTO "OrganizationIntegration" (id, "publicId", "organizationId", provider, "codeName", "createdAt", "updatedAt") VALUES ('${integrationId}', '${integrationPublicId}', '${orgId}', 'SNAPPPAY', 'sp-${integrationId.slice(-8)}', NOW(), NOW());
-INSERT INTO "PaymentRequest" (id, "publicId", "organizationId", "amountToman", currency, purpose, "publicPaymentId", "createdAt", "updatedAt") VALUES ('${matchingRequestId}', '${matchingPublicId}', '${orgId}', 11100, 'TOMAN', 'matching-installment-snapshot', '${matchingPaymentPublicId}', NOW(), NOW());
+INSERT INTO "PaymentRequest" (id, "publicId", "organizationId", "orderId", "amountToman", currency, purpose, "publicPaymentId", "createdAt", "updatedAt") VALUES ('${matchingRequestId}', '${matchingPublicId}', '${orgId}', '${orderId}', 11100, 'TOMAN', 'matching-installment-snapshot', '${matchingPaymentPublicId}', NOW(), NOW());
 INSERT INTO "Order" (id, "orderNumber", type, subtotal, "deliveryFee", tax, discount, total, "organizationSlug", "createdAt", "updatedAt") VALUES ('${orderId}', '${orderId}', 'PICK_UP', 11100, 0, 0, 0, 11100, '${slug}', NOW(), NOW());
 BEGIN;
 INSERT INTO "RetailInstallmentQuoteSnapshot" (id, "organizationId", "organizationSlug", "orderId", "policyVersion", "appliedMarkupPercent", "originalMerchandiseAmount", "adjustedMerchandiseAmount", "deliveryAmount", "discountAmount", "finalPayableAmountToman") VALUES ('${snapshotId}', '${orgId}', '${slug}', '${orderId}', 1, 11, 10000, 11100, 0, 0, 11100);
@@ -108,7 +114,19 @@ COMMIT;
     try { psql(sql); } catch { rejected = true; }
     if (!rejected) throw new Error(`Lifecycle immutable/dedup constraint accepted an invalid write: ${sql.slice(0, 50)}`);
   }
+  let unrelatedOrderRejected = false;
+  psql(`UPDATE "PaymentRequest" SET "orderId"=NULL WHERE id='${matchingRequestId}'`);
+  try {
+    psql(`UPDATE "RetailInstallmentQuoteSnapshot" SET "paymentRequestId"='${matchingRequestId}' WHERE id='${snapshotId}'`);
+  } catch { unrelatedOrderRejected = true; }
+  if (!unrelatedOrderRejected) throw new Error("An equal-amount request without the quote order was linked.");
+  psql(`UPDATE "PaymentRequest" SET "orderId"='${orderId}' WHERE id='${matchingRequestId}'`);
   psql(`UPDATE "RetailInstallmentQuoteSnapshot" SET "paymentRequestId"='${matchingRequestId}' WHERE id='${snapshotId}'`);
+  let boundOrderChangeRejected = false;
+  try {
+    psql(`UPDATE "PaymentRequest" SET "orderId"=NULL WHERE id='${matchingRequestId}'`);
+  } catch { boundOrderChangeRejected = true; }
+  if (!boundOrderChangeRejected) throw new Error("A bound PaymentRequest was detached from the quote order.");
   let boundAmountChangeRejected = false;
   try { psql(`UPDATE "PaymentRequest" SET "amountToman"=1 WHERE id='${matchingRequestId}'`); } catch { boundAmountChangeRejected = true; }
   if (!boundAmountChangeRejected) throw new Error("A PaymentRequest bound to an installment snapshot accepted an amount change.");
@@ -127,5 +145,6 @@ COMMIT;
   console.log("PASS: lifecycle migration applied on a disposable PostgreSQL 16 database.");
 } finally {
   if (moved) fs.renameSync(asideDir, migrationDir);
+  if (bindingMoved) fs.renameSync(bindingAsideDir, bindingDir);
   spawnSync("docker", ["rm", "-f", container], { stdio: "ignore" });
 }

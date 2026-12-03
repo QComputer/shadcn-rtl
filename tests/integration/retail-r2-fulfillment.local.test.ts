@@ -4,15 +4,20 @@ import { mock, test } from "node:test";
 
 const enabled = process.env.RETAIL_P13_ORDER_OPS_PG_ACCEPTANCE === "1";
 
+const vaultFixture = process.env.PAYMENT_CREDENTIAL_VAULT_PG_ACCEPTANCE === "1";
+const fixture = vaultFixture
+  ? { port: "55434", database: "payment_credential_vault_acceptance", username: /^vault_test$/, pgMajor: 17 }
+  : { port: "54713", database: "retail_p0_20261019", username: /^consol_[a-f0-9]+$/, pgMajor: 16 };
+
 function assertGuardedDatabase() {
   assert.equal(process.env.DATABASE_URL, process.env.DIRECT_URL);
   for (const key of ["DATABASE_URL", "DIRECT_URL"]) {
     const url = new URL(process.env[key] ?? "");
     assert.equal(url.protocol, "postgresql:");
     assert.equal(url.hostname, "127.0.0.1");
-    assert.equal(url.port, "54713");
-    assert.equal(url.pathname, "/retail_p0_20261019");
-    assert.match(decodeURIComponent(url.username), /^consol_[a-f0-9]+$/);
+    assert.equal(url.port, fixture.port);
+    assert.equal(url.pathname, "/" + fixture.database);
+    assert.match(decodeURIComponent(url.username), fixture.username);
   }
 }
 
@@ -57,9 +62,9 @@ test("Retail R2 fulfillment settings, quote, handover history, and owner trackin
     const identity = await db.$queryRaw<Array<{ database: string; username: string; version_num: number }>>`
       SELECT current_database() AS database, current_user AS username,
         current_setting('server_version_num')::int AS version_num`;
-    assert.equal(identity[0]?.database, "retail_p0_20261019");
-    assert.match(identity[0]?.username ?? "", /^consol_[a-f0-9]+$/);
-    assert.ok(identity[0]!.version_num >= 160000 && identity[0]!.version_num < 170000);
+    assert.equal(identity[0]?.database, fixture.database);
+    assert.match(identity[0]?.username ?? "", fixture.username);
+    assert.equal(Math.floor(identity[0]!.version_num / 10_000), fixture.pgMajor);
 
     const [organization, foreignOrganization] = await Promise.all([
       db.organization.create({ data: { name: `Retail R2 ${suffix}`, slug, type: "SHOP", address: "12 Synthetic Lane", phone: "09120000000", capabilitiesInitializedAt: new Date() } }),
@@ -118,6 +123,14 @@ test("Retail R2 fulfillment settings, quote, handover history, and owner trackin
     assert.equal(initialMerchantPolicy.installmentMarkupPercent, "0", "new non-Aka tenant starts without an installment uplift");
     assert.equal((await paymentPolicyModule.getRetailPaymentPolicy(foreignSlug)).installmentMarkupPercent, "0",
       "pricing policy reads remain isolated to their tenant");
+    await paymentPolicyModule.saveRetailPaymentPolicy(slug, organization.id, admin.id, {
+      ...initialMerchantPolicy, installmentMarkupPercent: "6.5",
+    });
+    await paymentPolicyModule.saveRetailPaymentPolicy(slug, organization.id, admin.id, {
+      ...initialMerchantPolicy, installmentMarkupPercent: undefined,
+    });
+    assert.equal((await paymentPolicyModule.getRetailPaymentPolicy(slug)).installmentMarkupPercent, "6.5",
+      "ordinary settings saves preserve the authoritative manager markup");
     const concurrentPricingUpdates = await Promise.allSettled([
       paymentPolicyModule.saveRetailPaymentPolicy(slug, organization.id, admin.id, { ...initialMerchantPolicy, installmentMarkupPercent: "4.125" }),
       paymentPolicyModule.saveRetailPaymentPolicy(slug, organization.id, manager.id, { ...initialMerchantPolicy, installmentMarkupPercent: "8.5" }),
@@ -361,6 +374,41 @@ test("Retail R2 fulfillment settings, quote, handover history, and owner trackin
     assert.equal(orderAfterHandover.deliveryFee.toNumber(), 300);
     assert.equal((await db.productVariant.findUniqueOrThrow({ where: { id: variant.id } })).inventory, stockBeforeHandover,
       "handover does not decrement or restore stock");
+    const installmentOrder = await db.order.create({ data: {
+      organizationSlug: slug, orderNumber: "SP-QUOTE-" + suffix, type: "PICK_UP",
+      subtotal: 1110, total: 1110, paymentMethod: "SNAPPPAY_INSTALLMENT",
+    } });
+    orderIds.push(installmentOrder.id);
+    const snapshot = await db.retailInstallmentQuoteSnapshot.create({ data: {
+      organizationId: organization.id, organizationSlug: slug, orderId: installmentOrder.id,
+      policyVersion: 1, appliedMarkupPercent: 11,
+      originalMerchandiseAmount: 1000, adjustedMerchandiseAmount: 1110, deliveryAmount: 0, discountAmount: 0,
+      finalPayableAmountToman: BigInt(1110), currency: "TOMAN",
+      lines: { create: {
+        organizationSlug: slug, productIdSnapshot: variant.productId, variantIdSnapshot: variant.id, quantity: 1,
+        originalUnitAmount: 1000, adjustedUnitAmount: 1110, originalLineAmount: 1000, adjustedLineAmount: 1110,
+      } },
+    } });
+    const createRequest = (orderId: string) => db.paymentRequest.create({ data: {
+      organizationId: organization.id, providerIntegrationId: integration.id, orderId,
+      amountToman: BigInt(1110), currency: "TOMAN", purpose: "synthetic-installment-binding",
+    } });
+    const [wrongOrderRequest, matchingRequest] = await Promise.all([
+      createRequest(pickupOrder.id),
+      createRequest(installmentOrder.id),
+    ]);
+    await assert.rejects(() => db.retailInstallmentQuoteSnapshot.update({
+      where: { id: snapshot.id }, data: { paymentRequestId: wrongOrderRequest.id },
+    }), /must match the installment quote/);
+    const { attachInstallmentSnapshotToPaymentRequest } = await import("@/lib/payments/installment-snapshot.server");
+    const bind = () => db.$transaction(tx => attachInstallmentSnapshotToPaymentRequest(tx, {
+      organizationId: organization.id, orderId: installmentOrder.id, paymentRequestId: matchingRequest.id,
+    }));
+    assert.deepEqual(await bind(), { linked: true, replay: false });
+    assert.deepEqual(await bind(), { linked: true, replay: true });
+    await assert.rejects(() => db.paymentRequest.update({
+      where: { id: matchingRequest.id }, data: { orderId: pickupOrder.id },
+    }), /order cannot change/);
   } finally {
     if (cartIds.length) await db.shopCart.deleteMany({ where: { id: { in: cartIds } } });
     if (orderIds.length) {
@@ -370,6 +418,7 @@ test("Retail R2 fulfillment settings, quote, handover history, and owner trackin
       await db.inventoryMovement.deleteMany({ where: { orderId: { in: orderIds } } });
       await db.payment.deleteMany({ where: { orderId: { in: orderIds } } });
       await db.orderItem.deleteMany({ where: { orderId: { in: orderIds } } });
+      await db.retailInstallmentQuoteSnapshot.deleteMany({ where: { orderId: { in: orderIds } } });
       await db.order.deleteMany({ where: { id: { in: orderIds } } });
     }
     if (variantIds.length) await db.productVariant.deleteMany({ where: { id: { in: variantIds } } });

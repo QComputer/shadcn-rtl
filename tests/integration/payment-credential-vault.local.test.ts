@@ -20,10 +20,11 @@ test("payment credential vault scopes, masks, updates, deletes, retrieves, and r
   concurrency: false,
 }, async () => {
   assertGuardedDatabase();
-  const [{ PrismaClient }, vault, dbModule] = await Promise.all([
+  const [{ PrismaClient }, vault, dbModule, { getSnappPayMerchantReadiness }] = await Promise.all([
     import("@prisma/client"),
     import("@/lib/integrations/credential-vault.server"),
     import("@/lib/db"),
+    import("@/lib/retail/snappay-merchant-readiness.server"),
   ]);
   const db = new PrismaClient({ log: ["error"] });
   const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
@@ -46,7 +47,7 @@ test("payment credential vault scopes, masks, updates, deletes, retrieves, and r
       } });
       organizationIds.push(organization.id);
       const integration = await db.organizationIntegration.create({ data: {
-        organizationId: organization.id, provider: "PAYMENT", type: "PAYMENT", codeName: `V${label.toUpperCase()}${suffix.slice(0, 5)}`,
+        organizationId: organization.id, provider: "SNAPPPAY", type: "PAYMENT", codeName: `V${label.toUpperCase()}${suffix.slice(0, 5)}`,
       } });
       return { organization, integration };
     }));
@@ -101,6 +102,30 @@ test("payment credential vault scopes, masks, updates, deletes, retrieves, and r
     await vault.deleteCredential({ organizationId: alpha.organization.id, integrationId: alpha.integration.id, credentialKey: "merchantToken", audit });
     assert.equal(await vault.getCredential({ organizationId: alpha.organization.id, integrationId: alpha.integration.id, credentialKey: "merchantToken" }), null);
     assert.deepEqual(await vault.listCredentialDescriptors({ organizationId: alpha.organization.id, integrationId: alpha.integration.id }), []);
+    for (const field of ["client-id", "client-secret", "username", "password"]) {
+      await vault.saveCredential({
+        organizationId: alpha.organization.id,
+        integrationId: alpha.integration.id,
+        credentialKey: "snapppay.stage." + field,
+        value: syntheticSecret,
+        audit,
+      });
+    }
+    await vault.saveCredential({
+      organizationId: alpha.organization.id,
+      integrationId: alpha.integration.id,
+      credentialKey: "snapppay.production.client-id",
+      value: syntheticSecret,
+      audit,
+    });
+    assert.deepEqual(await getSnappPayMerchantReadiness(alpha.organization.id), {
+      pricingAvailable: true,
+      stageCredentialsStored: true,
+      productionCredentialsStored: false,
+      available: false,
+      reason: "SELF_API_AND_STAGE_ACCEPTANCE_REQUIRED",
+    });
+    assert.equal((await getSnappPayMerchantReadiness(beta.organization.id)).stageCredentialsStored, false);
   } finally {
     for (const [name, value] of Object.entries({
       PAYMENT_CREDENTIAL_VAULT_ACTIVE_KEY_VERSION: previousEnv.active,

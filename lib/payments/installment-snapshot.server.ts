@@ -14,7 +14,7 @@ export async function attachInstallmentSnapshotToPaymentRequest(tx: Prisma.Trans
       select: { id: true, paymentRequestId: true, finalPayableAmountToman: true, currency: true },
     }),
     tx.paymentRequest.findFirst({
-      where: { id: input.paymentRequestId, organizationId: input.organizationId },
+      where: { id: input.paymentRequestId, organizationId: input.organizationId, orderId: input.orderId },
       select: { id: true, amountToman: true, currency: true },
     }),
   ]);

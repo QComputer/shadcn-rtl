@@ -34,7 +34,7 @@ describe("SnappPay installment price", () => {
       paymentDeadlinesMinutes: { bankTransfer: 1440, cash: 2880, inotiUssd: 15 },
     });
     assert.equal(legacyPolicy.snappPayInstallmentsEnabled, false);
-    assert.equal(legacyPolicy.installmentMarkupPercent, "0");
+    assert.equal(legacyPolicy.installmentMarkupPercent, undefined);
     assert.equal(legacyPolicy.bankTransferEnabled, true);
     await assert.rejects(() => saveRetailPaymentPolicy("synthetic-shop", "synthetic-org", "synthetic-user", {
       ...legacyPolicy, snappPayInstallmentsEnabled: true,

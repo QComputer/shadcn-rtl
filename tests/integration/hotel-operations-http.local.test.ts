@@ -561,7 +561,8 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   const property = await db.hotelProperty.create({ data: {
     organizationId, organizationSlug: "damoon-hotel", slug: `${prefix}-lifecycle`, name: `${prefix} Lifecycle property`,
     timezone: "Asia/Tehran", checkInTime: "00:00", checkOutTime: "23:59", operationalMode: "RESERVATION",
-    manualConfirmationPolicy: "CASH_ON_ARRIVAL", allowedOfflinePaymentMethods: ["BANK_TRANSFER", "CASH", "POS"], pendingPaymentMinutes: 60,
+    manualConfirmationPolicy: "MINIMUM_VERIFIED_DEPOSIT", minimumVerifiedDepositAmount: BigInt(2500),
+    allowedOfflinePaymentMethods: ["BANK_TRANSFER", "CASH", "POS"], pendingPaymentMinutes: 60,
   } });
   propertyAId = property.id;
   const propertyRoot = `/api/organizations/${organizationId}/hotels/${property.id}`;
@@ -737,17 +738,17 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal(partiallySettled.response.status, 200);
   assert.deepEqual([partiallySettled.data?.totalToman, partiallySettled.data?.paidToman, partiallySettled.data?.outstandingToman], ["10000", "5000", "5000"]);
   assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "PENDING_PAYMENT");
-  const pos = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "RECORD_POS", amountToman: "5000", terminalReference: `synthetic-terminal-${suffix}` }, { "idempotency-key": `life-pos-${suffix}` });
-  assert.equal(pos.response.status, 200, `synthetic offline POS collection: ${JSON.stringify(pos.data)}`);
-  assert.equal(pos.data?.entry.method, "POS");
-  assert.equal(pos.data?.entry.status, "VERIFIED");
-  const ledger = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string; entries: Array<{ method: string; status: string }> }>(offlinePath(reservationId), managerCookie);
-  assert.equal(ledger.response.status, 200);
-  assert.deepEqual([ledger.data?.totalToman, ledger.data?.paidToman, ledger.data?.outstandingToman], ["10000", "10000", "0"]);
-  assert.deepEqual(ledger.data?.entries.map((entry) => [entry.method, entry.status]).sort(), [["BANK_TRANSFER", "VERIFIED"], ["CASH", "VERIFIED"], ["POS", "VERIFIED"]]);
+  const depositPos = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "RECORD_POS", amountToman: "2500", terminalReference: `synthetic-terminal-deposit-${suffix}` }, { "idempotency-key": `life-pos-deposit-${suffix}` });
+  assert.equal(depositPos.response.status, 200, `synthetic partial offline POS collection: ${JSON.stringify(depositPos.data)}`);
+  assert.equal(depositPos.data?.entry.method, "POS");
+  assert.equal(depositPos.data?.entry.status, "VERIFIED");
+  const depositLedger = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string; entries: Array<{ method: string; status: string }> }>(offlinePath(reservationId), managerCookie);
+  assert.equal(depositLedger.response.status, 200);
+  assert.deepEqual([depositLedger.data?.totalToman, depositLedger.data?.paidToman, depositLedger.data?.outstandingToman], ["10000", "7500", "2500"]);
+  assert.deepEqual(depositLedger.data?.entries.map((entry) => [entry.method, entry.status]).sort(), [["BANK_TRANSFER", "VERIFIED"], ["CASH", "VERIFIED"], ["POS", "VERIFIED"]]);
   const beforeConfirmation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
-  assert.equal(beforeConfirmation.status, "PENDING_PAYMENT", "ledger settlement remains separate from reservation confirmation");
-  assert.equal(beforeConfirmation.paidAmount, beforeConfirmation.totalAmount);
+  assert.equal(beforeConfirmation.status, "PENDING_PAYMENT", "deposit collection remains separate from reservation confirmation");
+  assert.equal(beforeConfirmation.paidAmount, BigInt(7500));
 
   stage = "lifecycle-confirm-assign-check-in-check-out";
   const runReceptionCommand = async (command: Record<string, unknown>, key: string) => apiJson<{ reservation?: { id: string; status: string }; lifecycle?: unknown }>(reservationPath, managerCookie, "POST", command, { "idempotency-key": key });
@@ -759,6 +760,16 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   const checkedIn = await runReceptionCommand({ action: "check-in", reservationId }, `life-checkin-${suffix}`);
   assert.equal(checkedIn.response.status, 200, `check-in: ${JSON.stringify(checkedIn.data)}`);
   assert.equal(checkedIn.data?.reservation?.status, "CHECKED_IN");
+
+  const finalPos = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "RECORD_POS", amountToman: "2500", terminalReference: `synthetic-terminal-remainder-${suffix}` }, { "idempotency-key": `life-pos-remainder-${suffix}` });
+  assert.equal(finalPos.response.status, 200, `settle remaining balance after check-in: ${JSON.stringify(finalPos.data)}`);
+  assert.equal(finalPos.data?.entry.method, "POS");
+  assert.equal(finalPos.data?.entry.status, "VERIFIED");
+  const settledLedger = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string; entries: Array<{ method: string; status: string }> }>(offlinePath(reservationId), managerCookie);
+  assert.equal(settledLedger.response.status, 200);
+  assert.deepEqual([settledLedger.data?.totalToman, settledLedger.data?.paidToman, settledLedger.data?.outstandingToman], ["10000", "10000", "0"]);
+  assert.deepEqual(settledLedger.data?.entries.map((entry) => [entry.method, entry.status]).sort(), [["BANK_TRANSFER", "VERIFIED"], ["CASH", "VERIFIED"], ["POS", "VERIFIED"], ["POS", "VERIFIED"]]);
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "CHECKED_IN", "post-arrival settlement does not rewrite lifecycle status");
 
   stage = "lifecycle-manual-amendment";
   const manualStart = offsetPropertyDate(today, 4), manualEnd = offsetPropertyDate(today, 5), extendedEnd = offsetPropertyDate(today, 6);
@@ -785,7 +796,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.ok(finalReservation.checkedOutAt);
   assert.equal(finalReservation.nights.length, 1, "checkout records the physical event while retaining the booked night");
   assert.equal(await db.hotelOfflinePaymentAuditEvent.count({ where: { organizationId, ledgerEntryId: transferEntryId } }), 2, "submission and Manager approval are represented in the audit ledger");
-  assert.equal(await db.hotelOfflinePayment.count({ where: { organizationId, reservationId } }), 3);
+  assert.equal(await db.hotelOfflinePayment.count({ where: { organizationId, reservationId } }), 4);
   assert.ok(await db.hotelReservationRoom.findFirst({ where: { organizationId, reservationId, roomId: unitId } }));
   const firstNightInventory = await db.hotelInventory.findUniqueOrThrow({
     where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${today}T00:00:00.000Z`) } },
@@ -795,7 +806,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   testPassed = true;
   browserPassed = true;
   stage = "pms-lifecycle-acceptance-complete";
-  console.log("HOTEL_PMS_LIFECYCLE_HTTP=PASSED draftEditFinalize=PASSED availabilityQuoteHoldOwnedReservation=PASSED transferReviewCashPosLedger=PASSED confirmAssignCheckInAmendCheckOutInventory=PASSED sms=NOT_SENT");
+  console.log("HOTEL_PMS_LIFECYCLE_HTTP=PASSED draftEditFinalize=PASSED availabilityQuoteHoldOwnedReservation=PASSED transferReviewCashPreCheckInAndPostCheckInPosLedger=PASSED confirmAssignCheckInAmendCheckOutInventory=PASSED sms=NOT_SENT policy=MINIMUM_VERIFIED_DEPOSIT");
   await context.close();
 });
 

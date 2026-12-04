@@ -729,7 +729,12 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal((await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId } })).userId, lifecycleCustomerUserId);
   const selection = await guestCommand({ action: "select-payment-method", reservationId, method: "BANK_TRANSFER" }, `life-method-${suffix}`);
   assert.equal(selection.status, 200);
-  await guestPage.goto(`${originA}/fa/hotel-reservations/${organizationId}/${property.id}`, { waitUntil: "domcontentloaded" });
+  const [guestReservationsResponse] = await Promise.all([
+    guestPage.waitForResponse((response) =>
+      response.url() === `${originA}${reservationPath}` && response.request().method() === "GET", { timeout: 60_000 }),
+    guestPage.goto(`${originA}/fa/hotel-reservations/${organizationId}/${property.id}`, { waitUntil: "domcontentloaded" }),
+  ]);
+  assert.equal(guestReservationsResponse.status(), 200, "the guest browser loads the owned reservation snapshot");
   const guestReservations = guestPage.getByRole("region", { name: "رزروهای هتل" });
   await guestReservations.waitFor({ state: "visible", timeout: 30_000 });
   const guestReservationItem = guestReservations.getByRole("listitem").filter({ hasText: reservation.reference });

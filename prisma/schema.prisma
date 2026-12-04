@@ -5249,10 +5249,23 @@ model HotelProperty {
   websiteOperations    HotelWebsiteOperation[]
   guestProfiles        HotelGuestProfile[]
   receptionWaitlist    HotelReceptionWaitlist[]
+  offlineTransferInstructions HotelOfflineTransferInstructions?
 
   @@unique([organizationId, slug])
   @@unique([id, organizationId])
   @@index([organizationId, isActive])
+}
+
+/// Private instructions for eligible, owned Hotel reservation payments.
+model HotelOfflineTransferInstructions {
+  organizationId String
+  propertyId     String
+  instructions   String @db.VarChar(1500)
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade, map: "HotelOfflineTransferInstructions_property_fkey")
+
+  @@id([organizationId, propertyId])
 }
 
 /// Internal, non-published staging record. Amounts remain in their source IRR units.

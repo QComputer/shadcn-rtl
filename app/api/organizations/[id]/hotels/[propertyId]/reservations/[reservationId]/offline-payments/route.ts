@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db-runtime";
 import { authorizeHotelBookingActor } from "@/lib/hotel/services/booking-context";
 import { createHotelOfflinePaymentService } from "@/lib/hotel/offline-payments/service";
 import { createPrismaHotelOfflinePaymentRepository } from "@/lib/hotel/offline-payments/prisma-repository";
+import { readHotelTransferInstructions } from "@/lib/hotel/offline-payments/transfer-instructions.server";
 import { readBoundedJson } from "@/lib/security/bounded-json";
 
 const command = z.discriminatedUnion("action", [
@@ -50,10 +51,12 @@ async function supportsPosPayments() {
 export async function GET(request: NextRequest, params: Params) {
   try {
     const scope = await authorize(request, params);
-    const reservation = await prisma.hotelReservation.findFirst({ where: { id: scope.reservationId, organizationId: scope.organizationId, propertyId: scope.propertyId }, select: { totalAmount: true, paidAmount: true, guestCustomerId: true } });
+    const reservation = await prisma.hotelReservation.findFirst({ where: { id: scope.reservationId, organizationId: scope.organizationId, propertyId: scope.propertyId }, select: { totalAmount: true, paidAmount: true, guestCustomerId: true, status: true } });
     if (!reservation) throw new ApiError(404, "Reservation not found");
     if (scope.role === "CUSTOMER" && (!reservation.guestCustomerId || !await prisma.customerIdentity.findFirst({ where: { organizationId: scope.organizationId, userId: scope.userId, guestCustomerId: reservation.guestCustomerId, status: "ACTIVE" }, select: { id: true } }))) throw new ApiError(404, "Reservation not found");
     const canReviewEvidence = isManagement(scope.role) || scope.role === "CUSTOMER";
+    const canShowInstructions = scope.role === "CUSTOMER" && reservation.paidAmount < reservation.totalAmount &&
+      ["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT"].includes(reservation.status);
     const entries = await prisma.$queryRaw<Array<{ id: string; method: string; status: string; amountToman: bigint; createdAt: Date; verifiedAt: Date | null; hasReceipt: boolean; reference: string | null; rejectionReason: string | null }>>(Prisma.sql`
       SELECT p."id", p."method"::text, p."status"::text, p."amountToman", p."createdAt", p."verifiedAt",
         (p."receiptKey" IS NOT NULL) AS "hasReceipt",
@@ -72,6 +75,7 @@ export async function GET(request: NextRequest, params: Params) {
       paidToman: reservation.paidAmount.toString(),
       outstandingToman: (reservation.totalAmount > reservation.paidAmount ? reservation.totalAmount - reservation.paidAmount : BigInt(0)).toString(),
       ...(isManagement(scope.role) ? { canRecordPos: await supportsPosPayments() } : {}),
+      ...(canShowInstructions ? { transferInstructions: await readHotelTransferInstructions(prisma, scope) } : {}),
       entries: entries.map(({ reference, rejectionReason, ...entry }) => ({
         ...entry,
         amountToman: entry.amountToman.toString(),

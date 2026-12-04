@@ -10,6 +10,8 @@ let customerIdentityActive = true;
 let rawEntries: Array<Record<string, unknown>> = [];
 let rawQueryError: Error | null = null;
 let posAvailable = false;
+let reservationStatus = "PENDING_PAYMENT";
+let instructions: string | null = null;
 let serviceResult: unknown = { outcome: "APPLIED", entry: { id: "entry-1", method: "CASH", status: "VERIFIED", amountToman: BigInt(125) } };
 const calls: Array<{ name: string; args: unknown[] }> = [];
 
@@ -17,7 +19,7 @@ class TestApiError extends Error { constructor(public status: number, message: s
 
 const prisma = {
   hotelReservation: {
-    findFirst: async (args: unknown) => { calls.push({ name: "reservation.findFirst", args: [args] }); return reservationExists ? { totalAmount: BigInt(500), paidAmount: BigInt(125), guestCustomerId: "guest-1" } : null; },
+    findFirst: async (args: unknown) => { calls.push({ name: "reservation.findFirst", args: [args] }); return reservationExists ? { totalAmount: BigInt(500), paidAmount: BigInt(125), guestCustomerId: "guest-1", status: reservationStatus } : null; },
   },
   customerIdentity: {
     findFirst: async (args: unknown) => { calls.push({ name: "customerIdentity.findFirst", args: [args] }); return customerIdentityActive ? { id: "identity-1" } : null; },
@@ -45,6 +47,14 @@ mock.module("@/lib/hotel/services/booking-context", { namedExports: {
     if (!bookingAllowed || organizationId !== "org-1" || propertyId !== "property-1" || (actor.role === "CUSTOMER" && !actor.customerContextVerified)) {
       throw new TestApiError(403, "Hotel property access denied");
     }
+    return { organizationSlug: "synthetic-hotel" };
+  },
+} });
+mock.module("@/lib/hotel/offline-payments/transfer-instructions.server", { namedExports: {
+  readHotelTransferInstructions: async () => { calls.push({ name: "readInstructions", args: [] }); return instructions; },
+  saveHotelTransferInstructions: async (_db: unknown, scope: unknown, text: string | null) => {
+    calls.push({ name: "saveInstructions", args: [scope, text] });
+    instructions = text;
   },
 } });
 mock.module("@/lib/hotel/offline-payments/service", { namedExports: {
@@ -66,10 +76,12 @@ mock.module("@/lib/security/bounded-json", { namedExports: {
 
 let GET: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/reservations/[reservationId]/offline-payments/route").GET;
 let POST: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/reservations/[reservationId]/offline-payments/route").POST;
+let instructionsRoute: typeof import("../../app/api/organizations/[id]/hotels/[propertyId]/offline-transfer-instructions/route");
 before(async () => {
   process.env.HOTEL_OPERATIONAL_RESERVATIONS_ENABLED = "1";
   process.env.HOTEL_OFFLINE_PAYMENT_OPERATIONAL_ENABLED = "1";
   ({ GET, POST } = await import("../../app/api/organizations/[id]/hotels/[propertyId]/reservations/[reservationId]/offline-payments/route"));
+  instructionsRoute = await import("../../app/api/organizations/[id]/hotels/[propertyId]/offline-transfer-instructions/route");
 });
 
 const params = { params: Promise.resolve({ id: "org-1", propertyId: "property-1", reservationId: "reservation-1" }) };
@@ -83,6 +95,8 @@ function reset() {
   rawEntries = [];
   rawQueryError = null;
   posAvailable = false;
+  reservationStatus = "PENDING_PAYMENT";
+  instructions = null;
   serviceResult = { outcome: "APPLIED", entry: { id: "entry-1", method: "CASH", status: "VERIFIED", amountToman: BigInt(125) } };
   calls.length = 0;
 }
@@ -227,4 +241,34 @@ test("transfer references and rejection evidence are scoped to management and th
   const manager = await read();
   assert.equal(manager.canRecordPos, true);
   assert.equal(manager.entries[1].terminalReference, "fixture-terminal-ref");
+});
+
+test("property transfer instructions are managed privately and shown only for an eligible owned reservation", async () => {
+  reset();
+  const url = "https://app.example/api/offline-transfer-instructions";
+  const save = (transferInstructions: string | null, origin = "https://app.example") => instructionsRoute.PATCH(
+    new NextRequest(url, { method: "PATCH", headers: { origin }, body: JSON.stringify({ transferInstructions }) }), params,
+  );
+  const sample = "Synthetic transfer instructions";
+  assert.equal((await save(sample)).status, 403);
+  session = { user: { id: "manager-1", role: "MANAGER", organizationId: "org-1" } };
+  assert.equal((await save(sample, "https://other.example")).status, 403);
+  assert.equal((await save("x".repeat(1501))).status, 400);
+  assert.equal(calls.some(({ name }) => name === "saveInstructions"), false);
+  const stored = await save(`  ${sample}  `);
+  assert.equal(stored.status, 200);
+  assert.equal(stored.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(await stored.json(), { transferInstructions: sample });
+  assert.deepEqual(calls.find(({ name }) => name === "saveInstructions")?.args, [
+    { organizationId: "org-1", propertyId: "property-1", organizationSlug: "synthetic-hotel", userId: "manager-1" }, sample,
+  ]);
+  assert.deepEqual(await (await instructionsRoute.GET(new NextRequest(url), params)).json(), { transferInstructions: sample });
+  session = { user: { id: "guest-1", role: "CUSTOMER", organizationId: "org-1" }, customerContext: { organizationId: "org-1" } };
+  assert.equal((await instructionsRoute.GET(new NextRequest(url), params)).status, 403);
+  const payment = new NextRequest("https://app.example/api/offline-payments");
+  assert.equal((await (await GET(payment, params)).json()).transferInstructions, sample);
+  reservationStatus = "EXPIRED";
+  assert.equal((await (await GET(payment, params)).json()).transferInstructions, undefined);
+  customerIdentityActive = false;
+  assert.equal((await GET(payment, params)).status, 404);
 });

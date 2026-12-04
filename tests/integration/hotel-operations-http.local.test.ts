@@ -781,7 +781,10 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   const managerCenter = managerPage.getByRole("region", { name: "مرکز رزرواسیون" });
   const managerSearch = managerCenter.getByRole("searchbox", { name: "جست‌وجوی نام مهمان یا همراه، کد رزرو یا اتاق", exact: true });
   await managerSearch.fill(reservation.reference);
-  const managerItem = managerCenter.getByRole("listitem").filter({ hasText: reservation.reference });
+  const managerItem = managerCenter.getByRole("listitem").filter({
+    hasText: reservation.reference,
+    has: managerPage.getByRole("button", { name: "جزئیات", exact: true }),
+  });
   await managerItem.waitFor({ state: "visible", timeout: 30_000 });
   await managerItem.getByRole("button", { name: "جزئیات", exact: true }).click();
   const selectedDetails = managerPage.getByRole("complementary", { name: "جزئیات رزرو انتخاب‌شده" });

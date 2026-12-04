@@ -15,7 +15,7 @@ export type OfflinePaymentActor = {
   /** Must be derived from the authenticated session, never request fields. */
   readonly organizationId: string;
   readonly userId: string;
-  readonly permissions: readonly ("hotel:offline-payment:record-cash" | "hotel:offline-payment:record-pos" | "hotel:offline-payment:submit-transfer" | "hotel:offline-payment:verify-transfer" | "hotel:offline-payment:reject-transfer" | "hotel:offline-payment:reverse-cash")[];
+  readonly permissions: readonly ("hotel:offline-payment:record-cash" | "hotel:offline-payment:record-pos" | "hotel:offline-payment:submit-transfer" | "hotel:offline-payment:verify-transfer" | "hotel:offline-payment:reject-transfer" | "hotel:offline-payment:reverse-cash" | "hotel:offline-payment:reverse-pos")[];
 };
 
 export type OfflinePaymentCommand =
@@ -69,7 +69,7 @@ export type OfflinePaymentCommand =
       readonly now: Date;
     }
   | {
-      readonly type: "REVERSE_CASH";
+      readonly type: "REVERSE_CASH" | "REVERSE_POS";
       readonly organizationId: string;
       readonly reservationId: string;
       readonly ledgerEntryId: string;
@@ -113,13 +113,16 @@ export interface HotelOfflinePaymentRepository {
   applyOfflinePaymentCommand(command: OfflinePaymentCommand): Promise<OfflinePaymentCommandResult>;
 }
 
+type OfflinePaymentReversalInput = { actor: OfflinePaymentActor; reservationId: string; ledgerEntryId: string; idempotencyKey: string; reason: string };
+
 export interface HotelOfflinePaymentService {
   recordCash(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountToman: bigint }): Promise<OfflinePaymentCommandResult>;
   recordPos(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountToman: bigint; terminalReference?: string | null }): Promise<OfflinePaymentCommandResult>;
   submitBankTransfer(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountToman: bigint; bankReference?: string | null; receiptPending?: boolean }): Promise<OfflinePaymentCommandResult>;
   verifyBankTransfer(input: { actor: OfflinePaymentActor; reservationId: string; ledgerEntryId: string; idempotencyKey: string }): Promise<OfflinePaymentCommandResult>;
   rejectBankTransfer(input: { actor: OfflinePaymentActor; reservationId: string; ledgerEntryId: string; idempotencyKey: string; reason: string }): Promise<OfflinePaymentCommandResult>;
-  reverseCash(input: { actor: OfflinePaymentActor; reservationId: string; ledgerEntryId: string; idempotencyKey: string; reason: string }): Promise<OfflinePaymentCommandResult>;
+  reverseCash(input: OfflinePaymentReversalInput): Promise<OfflinePaymentCommandResult>;
+  reversePos(input: OfflinePaymentReversalInput): Promise<OfflinePaymentCommandResult>;
 }
 
 const PERMISSION = {
@@ -129,6 +132,7 @@ const PERMISSION = {
   VERIFY_BANK_TRANSFER: "hotel:offline-payment:verify-transfer",
   REJECT_BANK_TRANSFER: "hotel:offline-payment:reject-transfer",
   REVERSE_CASH: "hotel:offline-payment:reverse-cash",
+  REVERSE_POS: "hotel:offline-payment:reverse-pos",
 } as const;
 
 const MAX_AUDIT_REASON_LENGTH = 500;
@@ -148,6 +152,19 @@ export function createHotelOfflinePaymentService(deps: {
   readonly repository: HotelOfflinePaymentRepository;
   readonly now: () => Date;
 }): HotelOfflinePaymentService {
+  async function reversePayment(input: OfflinePaymentReversalInput, type: "REVERSE_CASH" | "REVERSE_POS"): Promise<OfflinePaymentCommandResult> {
+    const invalid = validateCommon(input);
+    if (invalid) return { outcome: invalid === "INVALID_ACTOR" ? "INVALID_INPUT" : invalid };
+    if (!hasPermission(input.actor, PERMISSION[type])) return { outcome: "UNAUTHORIZED" };
+    const reason = input.reason.trim();
+    if (!input.ledgerEntryId.trim() || !reason || reason.length > MAX_AUDIT_REASON_LENGTH) return { outcome: "INVALID_INPUT" };
+    return deps.repository.applyOfflinePaymentCommand({
+      type, organizationId: input.actor.organizationId,
+      reservationId: input.reservationId, ledgerEntryId: input.ledgerEntryId,
+      actorUserId: input.actor.userId, idempotencyKey: input.idempotencyKey, reason, now: deps.now(),
+    });
+  }
+
   return {
     async recordCash(input) {
       const invalid = validateCommon(input);
@@ -208,17 +225,7 @@ export function createHotelOfflinePaymentService(deps: {
         actorUserId: input.actor.userId, idempotencyKey: input.idempotencyKey, reason, now: deps.now(),
       });
     },
-    async reverseCash(input) {
-      const invalid = validateCommon(input);
-      if (invalid) return { outcome: invalid === "INVALID_ACTOR" ? "INVALID_INPUT" : invalid };
-      if (!hasPermission(input.actor, PERMISSION.REVERSE_CASH)) return { outcome: "UNAUTHORIZED" };
-      const reason = input.reason.trim();
-      if (!input.ledgerEntryId.trim() || !reason || reason.length > MAX_AUDIT_REASON_LENGTH) return { outcome: "INVALID_INPUT" };
-      return deps.repository.applyOfflinePaymentCommand({
-        type: "REVERSE_CASH", organizationId: input.actor.organizationId,
-        reservationId: input.reservationId, ledgerEntryId: input.ledgerEntryId,
-        actorUserId: input.actor.userId, idempotencyKey: input.idempotencyKey, reason, now: deps.now(),
-      });
-    },
+    reverseCash: (input) => reversePayment(input, "REVERSE_CASH"),
+    reversePos: (input) => reversePayment(input, "REVERSE_POS"),
   };
 }

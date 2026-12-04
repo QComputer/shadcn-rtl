@@ -133,6 +133,35 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     assert.equal(await db.hotelOfflinePayment.count({ where: { reservationId: mixed.id, status: "VERIFIED" } }), 4);
     assert.equal(await db.hotelOfflinePaymentAuditEvent.count({ where: { ledgerEntryId: recordedPos.entry.id, organizationId: orgA.id } }), 1);
 
+    const posReverser: OfflinePaymentActor = { ...posCollector, permissions: ["hotel:offline-payment:reverse-pos"] };
+    const correction = { actor: posReverser, reservationId: mixed.id, ledgerEntryId: recordedPos.entry.id, idempotencyKey: `pos-correction-${token}`, reason: "Terminal entry recorded twice" };
+    assert.equal((await service.reversePos({ ...correction, actor: posCollector })).outcome, "UNAUTHORIZED");
+    assert.equal((await service.reversePos({ ...correction, actor: { ...posReverser, organizationId: orgB.id, userId: staffB.id } })).outcome, "NOT_FOUND");
+    assert.equal((await service.reversePos({ ...correction, ledgerEntryId: transfer.entry.id })).outcome, "PAYMENT_NOT_PENDING");
+    const competingCorrections = [correction, { ...correction, idempotencyKey: `pos-correction-race-${token}` }];
+    const results = await Promise.all(competingCorrections.map((command) => service.reversePos(command)));
+    assert.deepEqual(results.map((result) => result.outcome).sort(), ["APPLIED", "PAYMENT_NOT_PENDING"]);
+    const appliedIndex = results.findIndex((result) => result.outcome === "APPLIED");
+    const applied = results[appliedIndex]!;
+    assert.equal(applied.outcome, "APPLIED");
+    assert.equal(applied.entry.method, "POS");
+    assert.equal(applied.entry.status, "REVERSED");
+    assert.equal(applied.entry.terminalReference, pos.terminalReference);
+    assert.equal((await service.reversePos(competingCorrections[appliedIndex]!)).outcome, "REPLAY");
+    assert.equal((await service.reversePos({ ...competingCorrections[appliedIndex]!, reason: "Different reason" })).outcome, "IDEMPOTENCY_CONFLICT");
+    const correctedBalance = await db.hotelReservation.findUniqueOrThrow({ where: { id: mixed.id } });
+    assert.equal(correctedBalance.totalAmount - correctedBalance.paidAmount, BigInt(300000));
+    assert.equal(correctedBalance.status, settled.status);
+    const correctionAudit = await db.hotelOfflinePaymentAuditEvent.findMany({
+      where: { organizationId: orgA.id, ledgerEntryId: recordedPos.entry.id },
+      select: { eventType: true, reason: true, actorUserId: true, amountToman: true },
+    });
+    assert.equal(correctionAudit.length, 2);
+    assert.ok(correctionAudit.some((event) => event.eventType === "POS_RECORDED"));
+    assert.deepEqual(correctionAudit.find((event) => event.eventType === "POS_REVERSED"), {
+      eventType: "POS_REVERSED", reason: correction.reason, actorUserId: posReverser.userId, amountToman: BigInt(300000),
+    });
+
     const cash = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountToman: BigInt(200000), idempotencyKey: `cash-${token}` });
     assert.equal(cash.outcome, "APPLIED");
     if (cash.outcome !== "APPLIED") return;

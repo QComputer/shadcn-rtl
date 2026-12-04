@@ -25,7 +25,11 @@ function makeDb(overrides: Record<string, unknown> = {}) {
     hotelAmenity: { count: async (args: Record<string, unknown>) => { record("hotelAmenity", args); return 0; } },
     hotelWebsitePublication: { findMany: async (args: Record<string, unknown>) => { record("hotelWebsitePublication", args); return [{ pageId: "page-a" }, { pageId: "page-a" }]; } },
     hotelDamoonPhysicalUnitImport: { findMany: async (args: Record<string, unknown>) => { record("hotelDamoonPhysicalUnitImport", args); return Array.from({ length: 31 }, (_, index) => ({ sourceCode: String(index + 1) })); } },
-    hotelDraftAccommodation: { findMany: async (args: Record<string, unknown>) => { record("hotelDraftAccommodation", args); return [...Array.from({ length: 31 }, (_, index) => ({ temporaryCode: String(index + 1) })), ...Array.from({ length: 9 }, (_, index) => ({ temporaryCode: `LEGACY-${index + 1}` }))]; } },
+    hotelDraftAccommodation: { findMany: async (args: Record<string, unknown>) => {
+      record("hotelDraftAccommodation", args);
+      return [...Array.from({ length: 31 }, (_, index) => String(index + 1)), ...Array.from({ length: 9 }, (_, index) => `LEGACY-${index + 1}`)]
+        .map((temporaryCode) => ({ temporaryCode, archivedAt: null, promotedRoomId: null }));
+    } },
     ...overrides,
   };
   return { db: db as unknown as PrismaClient, calls };
@@ -42,7 +46,10 @@ test("manager readiness keeps source, inventory, rates and publication counts di
   assert.equal(result.scope.organization.effectiveRole, "MANAGER");
   assert.equal(result.scope.organization.vertical, "HOTEL");
   assert.deepEqual(result.scope.property.environment, "TRAINING");
-  assert.deepEqual(result.sourceAccommodation, { importedRows: 31, matchedDrafts: 31, draftsWithoutSourceMatch: 9 });
+  assert.deepEqual(result.sourceAccommodation, {
+    importedRows: 31, matchedDrafts: 31, draftsWithoutSourceMatch: 9,
+    matchedArchivedDrafts: 0, matchedPromotedDrafts: 0, sourceRowsWithoutOpenDraftOrPromotion: 0,
+  });
   assert.deepEqual(result.operationalSetup.inventory, {
     activeRoomTypes: 2, activePhysicalRooms: 2, outOfServicePhysicalRooms: 1,
     roomTypesWithInventoryForBusinessDate: 1, state: "DAILY_INVENTORY_INCOMPLETE",
@@ -61,6 +68,27 @@ test("manager readiness keeps source, inventory, rates and publication counts di
   assert.equal(inventoryQuery.where.date.toISOString(), "2026-12-01T00:00:00.000Z");
   assert.equal(JSON.stringify(result).includes("sourceDigest"), false);
 });
+test("readiness distinguishes editable drafts, promoted units, archived drafts, and missing source codes", async () => {
+  const archivedAt = new Date("2026-12-01T00:00:00Z");
+  const { db } = makeDb({
+    hotelDamoonPhysicalUnitImport: { findMany: async () => ["editable", "archived", "promoted", "missing"].map((sourceCode) => ({ sourceCode })) },
+    hotelDraftAccommodation: { findMany: async () => [
+      { temporaryCode: "editable", archivedAt: null, promotedRoomId: null },
+      { temporaryCode: "archived", archivedAt, promotedRoomId: null },
+      { temporaryCode: "promoted", archivedAt, promotedRoomId: "physical-unit" },
+      { temporaryCode: "legacy", archivedAt: null, promotedRoomId: null },
+    ] },
+  });
+  const readiness = await new HotelDashboardSetupReadinessService(db).get({
+    actor: { userId: "user-a", role: "MANAGER", organizationId: "org-a" },
+    organizationId: "org-a", propertyId: "property-a", now: archivedAt,
+  });
+  assert.deepEqual(readiness.sourceAccommodation, {
+    importedRows: 4, matchedDrafts: 3, draftsWithoutSourceMatch: 1,
+    matchedArchivedDrafts: 2, matchedPromotedDrafts: 1, sourceRowsWithoutOpenDraftOrPromotion: 2,
+  });
+});
+
 test("readiness denies STAFF and cross-organization tenant selection", async () => {
   const staff = makeDb();
   await assert.rejects(() => new HotelDashboardSetupReadinessService(staff.db).get({

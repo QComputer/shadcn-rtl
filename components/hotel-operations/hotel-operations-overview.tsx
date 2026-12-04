@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { ArrowUpLeft, ArrowUpRight, CalendarDays, Building2 } from "lucide-react";
+import { ArrowUpLeft, ArrowUpRight, CalendarDays, Building2, ClipboardList } from "lucide-react";
 import { hotelWorkspaceSectionHref } from "@/lib/hotel/dashboard/workspace-navigation";
 
 const labels = {
-  fa: { title: "نمای کلی عملیات", intro: "بخش‌های مدیریت این ملک از منوی هتل در دسترس هستند.", today: "مشاهدهٔ وضعیت امروز", property: "ملک انتخاب‌شده", guestPage: "مشاهدهٔ صفحهٔ درخواست مهمان" },
-  en: { title: "Operations overview", intro: "Use the Hotel sidebar to open this property’s workspaces.", today: "View today’s overview", property: "Selected property", guestPage: "Open guest request page" },
-  ar: { title: "نظرة عامة على العمليات", intro: "استخدم قائمة الفندق لفتح مساحات العمل لهذا العقار.", today: "عرض نظرة اليوم", property: "العقار المحدد", guestPage: "فتح صفحة طلبات الضيوف" },
+  fa: { title: "نمای کلی عملیات", intro: "بخش‌های مدیریت این ملک از منوی هتل در دسترس هستند.", today: "مشاهدهٔ وضعیت امروز", reservations: "ورود به مرکز رزروها", property: "ملک انتخاب‌شده", guestPage: "مشاهدهٔ صفحهٔ درخواست مهمان" },
+  en: { title: "Operations overview", intro: "Use the Hotel sidebar to open this property’s workspaces.", today: "View today’s overview", reservations: "Open reservation center", property: "Selected property", guestPage: "Open guest request page" },
+  ar: { title: "نظرة عامة على العمليات", intro: "استخدم قائمة الفندق لفتح مساحات العمل لهذا العقار.", today: "عرض نظرة اليوم", reservations: "فتح مركز الحجوزات", property: "العقار المحدد", guestPage: "فتح صفحة طلبات الضيوف" },
 } as const;
 
 export function HotelOperationsOverview({ locale, organizationId, propertyId, propertyName }: { locale: string; organizationId: string; propertyId: string; propertyName: string }) {
@@ -25,6 +25,11 @@ export function HotelOperationsOverview({ locale, organizationId, propertyId, pr
       <Link href={hotelWorkspaceSectionHref(locale, organizationId, propertyId, "today")} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <CalendarDays className="h-4 w-4" aria-hidden="true" />
         {text.today}
+        <Arrow className="h-4 w-4" aria-hidden="true" />
+      </Link>
+      <Link href={hotelWorkspaceSectionHref(locale, organizationId, propertyId, "reservations")} className="inline-flex min-h-11 items-center gap-2 rounded-md border bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ClipboardList className="h-4 w-4" aria-hidden="true" />
+        {text.reservations}
         <Arrow className="h-4 w-4" aria-hidden="true" />
       </Link>
       <Link href={`/${locale}/hotel/${encodeURIComponent(organizationId)}/${encodeURIComponent(propertyId)}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

@@ -53,3 +53,16 @@ test("POS summaries preserve the exact amount, reference and server permission",
   assert.equal(confirmedHotelOfflinePaymentMutation({ outcome: "REPLAY", entry }, "RECORD_POS"), true);
   assert.equal(confirmedHotelOfflinePaymentMutation({ outcome: "APPLIED", entry: verifiedCash }, "RECORD_POS"), false);
 });
+
+test("POS corrections require a verified POS record and preserve the server capability", () => {
+  const pos: HotelOfflinePaymentEntry = { ...verifiedCash, id: "pos-1", method: "POS" };
+  assert.deepEqual(buildReasonedHotelOfflinePaymentAction(pos, "REVERSE_POS", "Duplicate terminal entry"), {
+    action: "REVERSE_POS", ledgerEntryId: pos.id, reason: "Duplicate terminal entry",
+  });
+  assert.equal(buildReasonedHotelOfflinePaymentAction(verifiedCash, "REVERSE_POS", "Wrong method"), null);
+  const reversed = { ...pos, status: "REVERSED" as const };
+  assert.equal(buildReasonedHotelOfflinePaymentAction(reversed, "REVERSE_POS", "Already reversed"), null);
+  assert.equal(parseHotelOfflinePaymentSummary({ ...base, entries: [reversed], canReversePos: true })?.canReversePos, true);
+  assert.equal(parseHotelOfflinePaymentSummary({ ...base, entries: [reversed] })?.canReversePos, undefined);
+  assert.equal(confirmedHotelOfflinePaymentMutation({ outcome: "REPLAY", entry: reversed }, "REVERSE_POS"), true);
+});

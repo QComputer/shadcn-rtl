@@ -112,6 +112,7 @@ enum HotelOfflinePaymentCommandType {
   VERIFY_BANK_TRANSFER
   REJECT_BANK_TRANSFER
   REVERSE_CASH
+  REVERSE_POS
 }
 
 enum HotelOfflinePaymentAuditEventType {
@@ -121,6 +122,7 @@ enum HotelOfflinePaymentAuditEventType {
   BANK_TRANSFER_VERIFIED
   BANK_TRANSFER_REJECTED
   CASH_REVERSED
+  POS_REVERSED
 }
 
 enum HotelManualConfirmationPolicy {

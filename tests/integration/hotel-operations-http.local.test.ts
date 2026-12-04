@@ -886,9 +886,13 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: manualReservationId } })).checkOut.toISOString().slice(0, 10), extendedEnd);
 
   stage = "lifecycle-manager-ui-check-out";
-  const checkoutResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
-  await managerItem.getByRole("button", { name: "ثبت خروج با حفظ تمام شب‌ها و مبلغ", exact: true }).click();
-  assert.equal((await checkoutResponse).status(), 200, "Manager records checkout through the UI");
+  const checkoutButton = managerItem.getByRole("button", { name: "ثبت خروج", exact: true });
+  await checkoutButton.waitFor({ state: "visible", timeout: 30_000 });
+  const [checkoutResponse] = await Promise.all([
+    managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST"),
+    checkoutButton.click(),
+  ]);
+  assert.equal(checkoutResponse.status(), 200, "Manager records checkout through the UI");
   await selectedDetails.getByText("وضعیت: خروج ثبت‌شده", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "CHECKED_OUT");
   const finalReservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId }, include: { nights: true } });

@@ -2,20 +2,22 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { createServer } from "node:net";
 import { request as httpRequest } from "node:http";
 import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, it } from "node:test";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { chromium } from "playwright";
 import { PrismaHotelRepositories } from "../../lib/hotel/persistence/prisma-hotel-repositories";
 import { searchPublicHotelAvailability } from "../../lib/hotel/services/public-availability.service";
 import { priceHotelStay } from "../../lib/hotel/services/booking-quote";
 import { propertyCalendarDate, offsetPropertyDate } from "../../lib/hotel/domain/property-calendar";
+import { CustomerPhoneAuthService } from "../../lib/customer-auth/core.server";
+import { customerAuthDigest, decryptCustomerAuthPayload } from "../../lib/customer-auth/crypto";
 
 // Real local HTTP acceptance for the Hotel operations APIs and their persisted view.
 // Only the guarded disposable PostgreSQL fixture is used; external providers are disabled.
@@ -39,6 +41,8 @@ const baseUrl = `http://${loopback}:${port}`;
 const productionSmoke = process.env.HOTEL_PRODUCTION_SMOKE === "1";
 const membershipOnly = process.env.HOTEL_BOOKING_MEMBERSHIP_HTTP_ONLY === "1";
 const posAcceptance = membershipOnly && process.env.HOTEL_POS_HTTP_ACCEPTANCE === "1";
+const pmsLifecycleOptIn = process.env.HOTEL_PMS_LIFECYCLE_HTTP === "1";
+const fixtureAuthSecret = `fixture-${randomUUID()}-${randomUUID()}`;
 const b003FixturePath = process.env.HOTEL_B003_FIXTURE_PATH ?? "";
 const b003OptIn = b003FixturePath.length > 0;
 if (b003OptIn) {
@@ -67,6 +71,8 @@ let userId = "";
 let platformUserId = "";
 let managerUserId = "";
 let staffUserId = "";
+let lifecycleCustomerUserId = "";
+const lifecyclePhoneQuotaKeys = new Set<string>();
 let propertyAId = "";
 let demoPropertyId = "";
 let propertyBId = "";
@@ -121,7 +127,7 @@ function isolatedServerEnv(): NodeJS.ProcessEnv {
     NEXT_TELEMETRY_DISABLED: "1",
     NEXTAUTH_URL: baseUrl,
     NEXTAUTH_URL_INTERNAL: baseUrl,
-    NEXTAUTH_SECRET: `fixture-${randomUUID()}-${randomUUID()}`,
+    NEXTAUTH_SECRET: fixtureAuthSecret,
     CUSTOMER_SSO_SECRET: `fixture-${randomUUID()}-${randomUUID()}`,
     CUSTOMER_SSO_ENABLED: "1",
     HOTEL_INVENTORY_IDEMPOTENCY_ENABLED: "1",
@@ -149,6 +155,18 @@ function isolatedServerEnv(): NodeJS.ProcessEnv {
     STRIPE_SECRET_KEY: "",
     STRIPE_WEBHOOK_SECRET: "",
     NODE_OPTIONS: `--require=${join(process.cwd(), "scripts/dev/isolated-next-env.cjs").replaceAll("\\", "/")}`,
+    ...(pmsLifecycleOptIn ? {
+      HOTEL_OPERATIONAL_RESERVATIONS_ENABLED: "1",
+      HOTEL_GUEST_PORTAL_ENABLED: "1",
+      HOTEL_OFFLINE_PAYMENT_OPERATIONAL_ENABLED: "1",
+      CUSTOMER_PHONE_AUTH_ENABLED: "1",
+      CUSTOMER_PROGRESSIVE_ENROLLMENT_ENABLED: "1",
+      CUSTOMER_AUTH_SMS_WORKER_ENABLED: "0",
+      INOTI_ALLOW_LIVE_SMS: "false",
+      INOTI_RUNTIME_MUTATIONS_APPROVED: "false",
+      INOTI_PLATFORM_SMS_TOKEN: "",
+      INOTI_PLATFORM_SMS_LINE_NO: "",
+    } : {}),
   });
   return env;
 }
@@ -371,6 +389,12 @@ after(async () => {
     serverStopped = !server || server.exitCode !== null || server.signalCode !== null;
     if (ownedOrgIds.length) {
       cleanupStep = "hotel-transactional-records";
+      await db.hotelReservationOwnership.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelOfflinePaymentAuditEvent.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelOfflinePaymentCommandIdempotency.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelOfflinePayment.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelPaymentAllocation.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelReservationRoom.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelReservation.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelBookingHold.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelStayQuote.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
@@ -396,6 +420,15 @@ after(async () => {
       await db.organizationCapability.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.auditLog.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       cleanupStep = "organization-and-user-removal";
+      if (lifecycleCustomerUserId) {
+        await db.customerAccessLink.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+        await db.customerPhoneSession.deleteMany({ where: { userId: lifecycleCustomerUserId } });
+        await db.customerPhoneIdentity.deleteMany({ where: { userId: lifecycleCustomerUserId } });
+        await db.customerIdentity.deleteMany({ where: { organizationId: { in: ownedOrgIds }, userId: lifecycleCustomerUserId } });
+        await db.guestCustomer.deleteMany({ where: { sessionId: `hotel-operational:${ownedOrgIds[0]}:${lifecycleCustomerUserId}` } });
+        await db.user.deleteMany({ where: { id: lifecycleCustomerUserId } });
+      }
+      if (lifecyclePhoneQuotaKeys.size) await db.customerPhoneAuthQuota.deleteMany({ where: { key: { in: [...lifecyclePhoneQuotaKeys] } } });
       await db.organization.deleteMany({ where: { id: { in: ownedOrgIds } } });
       if (userId) await db.user.deleteMany({ where: { id: userId } });
       if (platformUserId) await db.user.deleteMany({ where: { id: platformUserId } });
@@ -431,7 +464,7 @@ after(async () => {
   if (cleanupError || !fixtureCleanupPassed || !serverStopped) throw new Error("Hotel operations HTTP fixture cleanup failed");
 });
 
-it("enforces persisted Hotel membership on signed sessions", { skip: !membershipOnly, timeout: 5 * 60_000 }, async () => {
+it("enforces persisted Hotel membership on signed sessions", { skip: !membershipOnly || pmsLifecycleOptIn, timeout: 5 * 60_000 }, async () => {
   stage = "signed-hotel-membership";
   const [organizationId, foreignOrganizationId] = ownedOrgIds;
   assert.ok(organizationId && foreignOrganizationId);
@@ -446,13 +479,13 @@ it("enforces persisted Hotel membership on signed sessions", { skip: !membership
     data: { organizationId, propertyId: property.id, slug: "membership-room", name: "Fixture room", maxAdults: 2, maxOccupancy: 2, beds: [{ kind: "double", count: 1 }] },
   });
   const rate = await db.hotelRatePlan.create({
-    data: { organizationId, propertyId: property.id, roomTypeId: roomType.id, code: "MEMBERSHIP", name: "Fixture rate", baseNightlyRate: 100n },
+    data: { organizationId, propertyId: property.id, roomTypeId: roomType.id, code: "MEMBERSHIP", name: "Fixture rate", baseNightlyRate: BigInt(100) },
   });
   const reservation = await db.hotelReservation.create({
     data: {
       organizationId, propertyId: property.id, roomTypeId: roomType.id, ratePlanId: rate.id,
       reference: prefix, idempotencyKey: prefix, checkIn: new Date("2099-01-01"), checkOut: new Date("2099-01-02"),
-      cancellationPolicyKey: "fixture", cancellationPolicySnapshot: {}, totalAmount: 100n,
+      cancellationPolicyKey: "fixture", cancellationPolicySnapshot: {}, totalAmount: BigInt(100),
     },
   });
   const manager = await passwordLogin(managerUsername, managerPassword);
@@ -513,7 +546,260 @@ it("enforces persisted Hotel membership on signed sessions", { skip: !membership
   testPassed = true;
 });
 
-it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000, skip: membershipOnly || b003OptIn ? "A focused fixture case is selected" : false }, async () => {
+it("completes one isolated guest-to-reception PMS lifecycle across inventory and offline ledger", { skip: !pmsLifecycleOptIn, timeout: 12 * 60_000 }, async () => {
+  stage = "lifecycle-manager-session";
+  const managerLogin = await passwordLogin(managerUsername, managerPassword);
+  const managerCookie = cookieHeader(managerLogin.cookies);
+  const organizationId = managerLogin.session.user?.organizationId;
+  assert.equal(managerLogin.session.user?.role, "MANAGER");
+  assert.ok(organizationId);
+  await db.organizationCapability.upsert({
+    where: { organizationId_key: { organizationId, key: "HOTEL_WEBSITE" } },
+    create: { organizationId, key: "HOTEL_WEBSITE", status: "ACTIVE", enabledAt: new Date() },
+    update: { status: "ACTIVE", enabledAt: new Date() },
+  });
+  const property = await db.hotelProperty.create({ data: {
+    organizationId, organizationSlug: "damoon-hotel", slug: `${prefix}-lifecycle`, name: `${prefix} Lifecycle property`,
+    timezone: "Asia/Tehran", checkInTime: "00:00", checkOutTime: "23:59", operationalMode: "RESERVATION",
+    manualConfirmationPolicy: "CASH_ON_ARRIVAL", allowedOfflinePaymentMethods: ["BANK_TRANSFER", "CASH", "POS"], pendingPaymentMinutes: 60,
+  } });
+  propertyAId = property.id;
+  const propertyRoot = `/api/organizations/${organizationId}/hotels/${property.id}`;
+  const reservationPath = `${propertyRoot}/reservations`;
+  const offlinePath = (reservationId: string) => `${reservationPath}/${reservationId}/offline-payments`;
+
+  stage = "lifecycle-rate-policy-and-capacity";
+  const roomType = await db.hotelRoomType.create({ data: {
+    organizationId, propertyId: property.id, slug: `${prefix}-lifecycle-room`, name: "Synthetic lifecycle room",
+    maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [{ kind: "queen", count: 1 }], sizeSqm: 24, totalAllotment: 1,
+  } });
+  const policy = await db.hotelCancellationPolicy.create({ data: {
+    organizationId, propertyId: property.id, key: `${suffix}-shared-policy`, name: "Synthetic shared policy",
+    freeCancellationCutoffHours: 24, fullCancellationRetention: 0, isActive: true, version: 1,
+  } });
+  const rate = await db.hotelRatePlan.create({ data: {
+    organizationId, propertyId: property.id, roomTypeId: roomType.id, code: `${suffix}-LIFE`, name: "Synthetic lifecycle rate",
+    baseNightlyRate: BigInt(10000), cancellationPolicyId: policy.id, isActive: true,
+  } });
+  const today = propertyCalendarDate(property.timezone);
+  const checkOut = offsetPropertyDate(today, 1);
+  const inventoryDates = Array.from({ length: 14 }, (_, index) => offsetPropertyDate(today, index));
+  await db.hotelInventory.createMany({ data: inventoryDates.map((date) => ({
+    organizationId, propertyId: property.id, roomTypeId: roomType.id, date: new Date(`${date}T00:00:00.000Z`), allotment: 1,
+  })) });
+
+  stage = "lifecycle-draft-edit-and-finalize";
+  const draftCreate = await apiJson<{ item: { id: string; version: number } }>(`${propertyRoot}/units`, managerCookie, "POST", {
+    kind: "DRAFT",
+    draft: { temporaryCode: `${suffix.slice(0, 6)}-life`, roomTypeId: roomType.id, category: "ROOM", floor: "1", description: "Synthetic lifecycle draft", maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [{ type: "queen", count: 1 }] },
+  });
+  assert.equal(draftCreate.response.status, 201);
+  const draft = draftCreate.data?.item;
+  assert.ok(draft?.id);
+  const draftEdit = await apiJson<{ item: { id: string; version: number } }>(`${propertyRoot}/units/drafts/${draft.id}`, managerCookie, "PATCH", {
+    version: draft.version, floor: "2", description: "Edited synthetic lifecycle draft",
+  });
+  assert.equal(draftEdit.response.status, 200);
+  const finalized = await apiJson<{ unit: { id: string; code: string } }>(`${propertyRoot}/units/drafts/${draft.id}/finalize`, managerCookie, "POST", {
+    expectedVersion: draftEdit.data!.item.version, roomTypeId: roomType.id, physicalRoomCode: `${suffix.slice(0, 6)}-101`,
+    confirmPhysicalRoomCode: true, confirmFields: ["floor", "description", "maxAdults", "maxChildren", "maxOccupancy", "beds"],
+  });
+  assert.equal(finalized.response.status, 200);
+  const unitId = finalized.data?.unit.id;
+  assert.ok(unitId);
+  let unit = await db.hotelRoom.findUniqueOrThrow({ where: { id: unitId } });
+  assert.equal(unit.isOutOfService, true, "finalized inventory stays out of service until a separate reviewed action");
+  const activate = await apiJson(`${propertyRoot}/units/${unitId}/operational-status`, managerCookie, "PATCH", { expectedVersion: unit.version, status: "IN_SERVICE", confirmedOperationalReview: true });
+  assert.equal(activate.response.status, 200);
+  unit = await db.hotelRoom.findUniqueOrThrow({ where: { id: unitId } });
+  assert.equal(unit.isOutOfService, false);
+
+  stage = "lifecycle-private-transfer-instructions";
+  const instructionsText = `Synthetic bank instructions ${suffix.slice(0, 8)}`;
+  const instructionSave = await apiJson<{ transferInstructions: string }>(`${propertyRoot}/offline-transfer-instructions`, managerCookie, "PATCH", { transferInstructions: instructionsText });
+  assert.equal(instructionSave.response.status, 200);
+  assert.equal(instructionSave.data?.transferInstructions, instructionsText);
+
+  stage = "lifecycle-verified-customer-session";
+  const phone = `09${randomInt(100_000_000, 999_999_999)}`;
+  const ip = "2001:db8::44";
+  for (const key of [`phone:${customerAuthDigest(phone, fixtureAuthSecret)}`, `ip:${customerAuthDigest(ip, fixtureAuthSecret)}`, `org:${organizationId}`]) lifecyclePhoneQuotaKeys.add(key);
+  const issuer = new CustomerPhoneAuthService(db, { enabled: true, secret: fixtureAuthSecret, senderAvailable: () => true });
+  const issued = await issuer.requestVerification({ phone, organizationId, origin: originA, ip }, "ACCOUNT_ENROLL");
+  const challenge = await db.customerAccessLink.findUniqueOrThrow({ where: { id: issued.challengeId }, include: { smsOutbox: true } });
+  assert.ok(challenge.smsOutbox);
+  assert.equal(challenge.smsOutbox.status, "PENDING");
+  assert.equal(challenge.smsOutbox.attempts, 0, "the synthetic OTP remains in the encrypted local outbox; no SMS worker runs");
+  const otp = decryptCustomerAuthPayload(challenge.smsOutbox.encryptedPayload, fixtureAuthSecret, challenge.id).url.slice(4);
+  assert.match(otp, /^\d{4}$/);
+  const csrf = await request("/api/auth/csrf");
+  assert.equal(csrf.status, 200);
+  const csrfCookies = setCookies(csrf);
+  const csrfToken = (await csrf.json() as { csrfToken: string }).csrfToken;
+  const customerLogin = await request("/api/auth/callback/customer-phone", hostA, originA, {
+    method: "POST", redirect: "manual",
+    headers: { cookie: cookieHeader(csrfCookies), "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrfToken, callbackUrl: originA, otp, phone, organization: "damoon-hotel", purpose: "ACCOUNT_ENROLL", challengeId: issued.challengeId, enrollmentConfirmed: "true" }),
+  });
+  assert.ok([200, 302].includes(customerLogin.status), `synthetic OTP callback must complete; status=${customerLogin.status}`);
+  const customerCookies = mergeCookies(csrfCookies, customerLogin);
+  const customerCookie = cookieHeader(customerCookies);
+  const sessionResponse = await request("/api/auth/session", hostA, undefined, { headers: { cookie: customerCookie } });
+  assert.equal(sessionResponse.status, 200);
+  const customerSession = await sessionResponse.json() as { user?: { id?: string; role?: string; organizationId?: string } };
+  assert.equal(customerSession.user?.role, "CUSTOMER");
+  assert.equal(customerSession.user?.organizationId, organizationId);
+  assert.ok(customerSession.user?.id);
+  lifecycleCustomerUserId = customerSession.user.id;
+
+  browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-sandbox", "--no-proxy-server", `--host-resolver-rules=MAP ${hostA} 127.0.0.1`] });
+  browserStopped = false;
+  const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await context.route("**/*", (route) => new URL(route.request().url()).origin === originA || new URL(route.request().url()).origin === baseUrl ? route.continue() : route.abort());
+  await context.addCookies(customerCookies.map((cookie) => {
+    const splitAt = cookie.indexOf("=");
+    return { name: cookie.slice(0, splitAt), value: cookie.slice(splitAt + 1), url: originA };
+  }));
+  const guestPage = await context.newPage();
+  guestPage.setDefaultTimeout(30_000);
+  guestPage.setDefaultNavigationTimeout(60_000);
+  const guestStart = await guestPage.goto(`${originA}/fa/hotel-reservations/start?property=${property.slug}&checkIn=${today}&checkOut=${checkOut}&adults=1&guests=1&children=0`, { waitUntil: "domcontentloaded" });
+  assert.equal(guestStart?.status(), 200);
+  const browserSession = await guestPage.evaluate(async () => (await fetch("/api/auth/session", { cache: "no-store" })).json()) as { user?: { id?: string; role?: string; organizationId?: string } };
+  assert.equal(browserSession.user?.id, lifecycleCustomerUserId);
+  assert.equal(browserSession.user?.organizationId, organizationId);
+
+  const guestCommand = async (command: Record<string, unknown>, idempotencyKey: string) => {
+    const response = await request("/api/hotel/v1/guest-reservations", hostA, originA, {
+      method: "POST", headers: { cookie: customerCookie, "content-type": "application/json", "idempotency-key": idempotencyKey },
+      body: JSON.stringify({ property: property.slug, command }),
+    });
+    return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() as Record<string, unknown> };
+  };
+
+  stage = "lifecycle-search-quote-and-owned-reservation";
+  const stayCommand = { roomTypeId: roomType.id, ratePlanId: rate.id, checkIn: today, checkOut, adults: 1, childAges: [] };
+  const search = await guestCommand({ action: "search", ...stayCommand }, `life-search-${suffix}`);
+  assert.equal(search.status, 200, `server availability search: ${JSON.stringify(search.body)}`);
+  assert.equal(search.body.available, true);
+  const quote = await guestCommand({ action: "quote", ...stayCommand }, `life-quote-${suffix}`);
+  assert.equal(quote.status, 200, `server quote: ${JSON.stringify(quote.body)}`);
+  const quoteData = quote.body.quote as { id?: string; policy?: { id?: string }; totalAmount?: string } | undefined;
+  const quoteId = quoteData?.id;
+  assert.ok(quoteId);
+  assert.equal(quoteData?.policy?.id, policy.id, "the approved shared property policy is frozen in the quote terms");
+  assert.equal(quoteData?.totalAmount, "10000");
+  const hold = await guestCommand({ action: "hold", quoteId }, `life-hold-${suffix}`);
+  assert.equal(hold.status, 200, `inventory hold: ${JSON.stringify(hold.body)}`);
+  const holdId = (hold.body.hold as { id?: string } | undefined)?.id;
+  assert.ok(holdId);
+  const reserve = await guestCommand({ action: "reserve", quoteId, holdId, guests: [{ fullName: "Synthetic lifecycle guest", isPrimary: true }] }, `life-reserve-${suffix}`);
+  assert.equal(reserve.status, 200, `owned reservation: ${JSON.stringify(reserve.body)}`);
+  const reservationId = (reserve.body.reservation as { id?: string } | undefined)?.id;
+  assert.ok(reservationId);
+  const reservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(reservation.status, "PENDING_PAYMENT");
+  assert.equal(reservation.cancellationPolicyKey, policy.key);
+  assert.equal((reservation.cancellationPolicySnapshot as { id?: string }).id, policy.id);
+  assert.equal((await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId } })).userId, lifecycleCustomerUserId);
+  const selection = await guestCommand({ action: "select-payment-method", reservationId, method: "BANK_TRANSFER" }, `life-method-${suffix}`);
+  assert.equal(selection.status, 200);
+
+  stage = "lifecycle-guest-transfer-submission";
+  const guestBalanceResponse = await request(offlinePath(reservationId), hostA, undefined, { headers: { cookie: customerCookie } });
+  const guestBalance = { status: guestBalanceResponse.status, cache: guestBalanceResponse.headers.get("cache-control"), body: await guestBalanceResponse.json() as Record<string, unknown> };
+  assert.equal(guestBalance.status, 200);
+  assert.match(guestBalance.cache ?? "", /private.*no-store|no-store.*private/);
+  assert.equal(guestBalance.body.transferInstructions, instructionsText);
+  const transferResponse = await request(offlinePath(reservationId), hostA, originA, {
+    method: "POST", headers: { cookie: customerCookie, "content-type": "application/json", "idempotency-key": `life-transfer-${suffix}` },
+    body: JSON.stringify({ action: "SUBMIT_BANK_TRANSFER", amountToman: "2500", bankReference: `synthetic-transfer-${suffix}` }),
+  });
+  const transfer = { status: transferResponse.status, body: await transferResponse.json() as Record<string, unknown> };
+  assert.equal(transfer.status, 200, `guest transfer submission: ${JSON.stringify(transfer.body)}`);
+  const transferEntry = transfer.body.entry as { id?: string; status?: string } | undefined;
+  const transferEntryId = transferEntry?.id;
+  assert.ok(transferEntryId);
+  assert.equal(transferEntry?.status, "SUBMITTED");
+  const pending = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(pending.paidAmount, BigInt(0), "a submitted bank transfer does not change paid balance");
+  assert.equal(pending.status, "PENDING_PAYMENT", "a submitted transfer does not confirm a reservation");
+
+  stage = "lifecycle-manager-verification-cash-and-pos";
+  const verified = await apiJson<{ outcome: string; entry: { status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "VERIFY_BANK_TRANSFER", ledgerEntryId: transferEntryId }, { "idempotency-key": `life-verify-${suffix}` });
+  assert.equal(verified.response.status, 200);
+  assert.equal(verified.data?.outcome, "APPLIED");
+  assert.equal(verified.data?.entry.status, "VERIFIED");
+  const cash = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "RECORD_CASH", amountToman: "2500" }, { "idempotency-key": `life-cash-${suffix}` });
+  assert.equal(cash.response.status, 200);
+  assert.equal(cash.data?.entry.method, "CASH");
+  const partiallySettled = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string }>(offlinePath(reservationId), managerCookie);
+  assert.equal(partiallySettled.response.status, 200);
+  assert.deepEqual([partiallySettled.data?.totalToman, partiallySettled.data?.paidToman, partiallySettled.data?.outstandingToman], ["10000", "5000", "5000"]);
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "PENDING_PAYMENT");
+  const pos = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "RECORD_POS", amountToman: "5000", terminalReference: `synthetic-terminal-${suffix}` }, { "idempotency-key": `life-pos-${suffix}` });
+  assert.equal(pos.response.status, 200, `synthetic offline POS collection: ${JSON.stringify(pos.data)}`);
+  assert.equal(pos.data?.entry.method, "POS");
+  assert.equal(pos.data?.entry.status, "VERIFIED");
+  const ledger = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string; entries: Array<{ method: string; status: string }> }>(offlinePath(reservationId), managerCookie);
+  assert.equal(ledger.response.status, 200);
+  assert.deepEqual([ledger.data?.totalToman, ledger.data?.paidToman, ledger.data?.outstandingToman], ["10000", "10000", "0"]);
+  assert.deepEqual(ledger.data?.entries.map((entry) => [entry.method, entry.status]).sort(), [["BANK_TRANSFER", "VERIFIED"], ["CASH", "VERIFIED"], ["POS", "VERIFIED"]]);
+  const beforeConfirmation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(beforeConfirmation.status, "PENDING_PAYMENT", "ledger settlement remains separate from reservation confirmation");
+  assert.equal(beforeConfirmation.paidAmount, beforeConfirmation.totalAmount);
+
+  stage = "lifecycle-confirm-assign-check-in-check-out";
+  const runReceptionCommand = async (command: Record<string, unknown>, key: string) => apiJson<{ reservation?: { id: string; status: string }; lifecycle?: unknown }>(reservationPath, managerCookie, "POST", command, { "idempotency-key": key });
+  const confirmed = await runReceptionCommand({ action: "confirm-reservation", reservationId }, `life-confirm-${suffix}`);
+  assert.equal(confirmed.response.status, 200);
+  assert.equal(confirmed.data?.reservation?.status, "CONFIRMED");
+  const assigned = await runReceptionCommand({ action: "assign-room", reservationId, roomId: unitId }, `life-assign-${suffix}`);
+  assert.equal(assigned.response.status, 200, `assign room: ${JSON.stringify(assigned.data)}`);
+  const checkedIn = await runReceptionCommand({ action: "check-in", reservationId }, `life-checkin-${suffix}`);
+  assert.equal(checkedIn.response.status, 200, `check-in: ${JSON.stringify(checkedIn.data)}`);
+  assert.equal(checkedIn.data?.reservation?.status, "CHECKED_IN");
+
+  stage = "lifecycle-manual-amendment";
+  const manualStart = offsetPropertyDate(today, 4), manualEnd = offsetPropertyDate(today, 5), extendedEnd = offsetPropertyDate(today, 6);
+  const manual = await apiJson<{ reservationId: string; status: string }>(`${reservationPath}/manual`, managerCookie, "POST", {
+    roomId: unitId, roomTypeId: roomType.id, ratePlanId: rate.id, checkIn: manualStart, checkOut: manualEnd, adults: 1, childAges: [], source: "RECEPTION",
+    guests: [{ fullName: "Synthetic manual amendment guest", isPrimary: true, isChild: false }],
+  }, { "idempotency-key": `life-manual-${suffix}` });
+  assert.equal(manual.response.status, 200, `manual reservation for the supported amend-stay command: ${JSON.stringify(manual.data)}`);
+  const manualReservationId = manual.data?.reservationId;
+  assert.ok(manualReservationId);
+  const amendmentPreview = await runReceptionCommand({ action: "preview-amend-stay", reservationId: manualReservationId, checkIn: manualStart, checkOut: extendedEnd }, `life-amend-preview-${suffix}`);
+  assert.equal(amendmentPreview.response.status, 200);
+  const amendment = (amendmentPreview.data as unknown as { amendment?: { total: string; version: number } }).amendment;
+  assert.ok(amendment);
+  const amended = await runReceptionCommand({ action: "amend-stay", reservationId: manualReservationId, checkIn: manualStart, checkOut: extendedEnd, expectedVersion: amendment.version, expectedTotal: amendment.total }, `life-amend-${suffix}`);
+  assert.equal(amended.response.status, 200);
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: manualReservationId } })).checkOut.toISOString().slice(0, 10), extendedEnd);
+
+  const checkedOut = await runReceptionCommand({ action: "check-out", reservationId, retainBookedNights: true }, `life-checkout-${suffix}`);
+  assert.equal(checkedOut.response.status, 200, `check-out: ${JSON.stringify(checkedOut.data)}`);
+  assert.equal(checkedOut.data?.reservation?.status, "CHECKED_OUT");
+  const finalReservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId }, include: { nights: true } });
+  assert.ok(finalReservation.checkedInAt);
+  assert.ok(finalReservation.checkedOutAt);
+  assert.equal(finalReservation.nights.length, 1, "checkout records the physical event while retaining the booked night");
+  assert.equal(await db.hotelOfflinePaymentAuditEvent.count({ where: { organizationId, ledgerEntryId: transferEntryId } }), 2, "submission and Manager approval are represented in the audit ledger");
+  assert.equal(await db.hotelOfflinePayment.count({ where: { organizationId, reservationId } }), 3);
+  assert.ok(await db.hotelReservationRoom.findFirst({ where: { organizationId, reservationId, roomId: unitId } }));
+  const firstNightInventory = await db.hotelInventory.findUniqueOrThrow({
+    where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${today}T00:00:00.000Z`) } },
+  });
+  assert.equal(firstNightInventory.booked, 1);
+  assert.equal(await db.hotelReservationOwnership.count({ where: { reservationId, organizationId, propertyId: property.id, userId: lifecycleCustomerUserId } }), 1);
+  testPassed = true;
+  browserPassed = true;
+  stage = "pms-lifecycle-acceptance-complete";
+  console.log("HOTEL_PMS_LIFECYCLE_HTTP=PASSED draftEditFinalize=PASSED availabilityQuoteHoldOwnedReservation=PASSED transferReviewCashPosLedger=PASSED confirmAssignCheckInAmendCheckOutInventory=PASSED sms=NOT_SENT");
+  await context.close();
+});
+
+it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000, skip: membershipOnly || b003OptIn || pmsLifecycleOptIn ? "A focused fixture case is selected" : false }, async () => {
   stage = "admin-password-login";
   const login = await passwordLogin();
   assert.ok([200, 302].includes(login.callback.status));
@@ -2203,7 +2489,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   testPassed = true;
 });
 
-it("opens all B003 source-backed drafts in the manager UI and safely finalizes an independent synthetic draft", { timeout: 8 * 60_000, skip: !b003OptIn ? "Set HOTEL_B003_FIXTURE_PATH for the private local fixture" : false }, async () => {
+it("opens all B003 source-backed drafts in the manager UI and safely finalizes an independent synthetic draft", { timeout: 8 * 60_000, skip: !b003OptIn || pmsLifecycleOptIn ? "A focused fixture case is selected" : false }, async () => {
   stage = "b003-fixture-validation";
   const fixture = readB003Fixture();
   const adminLogin = await passwordLogin();
@@ -2224,7 +2510,7 @@ it("opens all B003 source-backed drafts in the manager UI and safely finalizes a
     const sourceImportId = `b003-source-${randomUUID()}`;
     await db.hotelDamoonPhysicalUnitImport.create({ data: {
       id: sourceImportId, organizationId, propertyId: property.id, sourceCode: row.sourceCode,
-      sourceDigest, category: row.category, sourceSnapshot: row.sourceSnapshot,
+      sourceDigest, category: row.category, sourceSnapshot: row.sourceSnapshot as Prisma.InputJsonValue,
       verificationState: "SOURCE_REVIEWED", publicationState: "NOT_PUBLISHED", bookable: false,
     } });
     await db.hotelDraftAccommodation.create({ data: {

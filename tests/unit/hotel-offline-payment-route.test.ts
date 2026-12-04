@@ -222,8 +222,8 @@ test("POS collection requires management and a compatible ledger schema", async 
 test("transfer references and rejection evidence are scoped to management and the reservation owner", async () => {
   reset();
   rawEntries = [
-    { id: "bank", method: "BANK_TRANSFER", status: "REJECTED", amountToman: 10n, reference: "fixture-bank-ref", rejectionReason: "Fixture evidence mismatch" },
-    { id: "pos", method: "POS", status: "VERIFIED", amountToman: 15n, reference: "fixture-terminal-ref" },
+    { id: "bank", method: "BANK_TRANSFER", status: "REJECTED", amountToman: BigInt(10), reference: "fixture-bank-ref", rejectionReason: "Fixture evidence mismatch" },
+    { id: "pos", method: "POS", status: "VERIFIED", amountToman: BigInt(15), reference: "fixture-terminal-ref" },
   ];
   const read = async () => (await GET(new NextRequest("https://app.example/api/offline-payments"), params)).json();
   const staff = await read();

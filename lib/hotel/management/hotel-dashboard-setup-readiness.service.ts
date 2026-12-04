@@ -25,6 +25,9 @@ export type HotelDashboardSetupReadinessResponse = {
     importedRows: number;
     matchedDrafts: number;
     draftsWithoutSourceMatch: number;
+    matchedArchivedDrafts: number;
+    matchedPromotedDrafts: number;
+    sourceRowsWithoutOpenDraftOrPromotion: number;
   };
   operationalSetup: {
     inventory: {
@@ -109,7 +112,7 @@ export class HotelDashboardSetupReadinessService {
       }),
       this.db.hotelDraftAccommodation.findMany({
         where: { organizationId: input.organizationId, propertyId: input.propertyId },
-        select: { temporaryCode: true },
+        select: { temporaryCode: true, archivedAt: true, promotedRoomId: true },
       }),
     ]);
 
@@ -117,6 +120,10 @@ export class HotelDashboardSetupReadinessService {
     const sourceCodes = new Set(sourceRows.map((row) => row.sourceCode));
     const draftCodes = new Set(draftRows.map((row) => row.temporaryCode));
     const matchedDrafts = [...sourceCodes].filter((code) => draftCodes.has(code)).length;
+    const matchedDraftRows = draftRows.filter((draft) => sourceCodes.has(draft.temporaryCode));
+    const representedCodes = new Set(matchedDraftRows
+      .filter((draft) => draft.archivedAt === null || draft.promotedRoomId !== null)
+      .map((draft) => draft.temporaryCode));
     const roomTypeIdsWithInventory = new Set(inventoryRows.map((row) => row.roomTypeId));
     const inventoryState = roomTypes.length === 0
       ? "NO_ACTIVE_ROOM_TYPES" as const
@@ -151,6 +158,9 @@ export class HotelDashboardSetupReadinessService {
         importedRows: sourceRows.length,
         matchedDrafts,
         draftsWithoutSourceMatch: draftRows.filter((draft) => !sourceCodes.has(draft.temporaryCode)).length,
+          matchedArchivedDrafts: matchedDraftRows.filter((draft) => draft.archivedAt !== null).length,
+          matchedPromotedDrafts: matchedDraftRows.filter((draft) => draft.promotedRoomId !== null).length,
+          sourceRowsWithoutOpenDraftOrPromotion: sourceCodes.size - representedCodes.size,
       },
       operationalSetup: {
         inventory: {

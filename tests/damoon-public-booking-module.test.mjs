@@ -558,7 +558,11 @@ test("availability comparison cards and shortlist localize approved facts across
       page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
       page.locator(".booking-form .booking-submit[type=submit]").click(),
     ]);
-    await page.locator("[data-select-option='0']").click();
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.request().method() === "POST" && response.status() === 200),
+      page.locator("[data-select-option='0']").click(),
+    ]);
+    await page.locator("[data-account-start]").waitFor({ state: "visible" });
     assert.equal(await page.locator("[data-account-start]").count(), 1, "eligible public reservation entry offers an explicit account choice");
     assert.equal(accountCalls.length, 0, "selecting a room does not probe private account access");
     await Promise.all([

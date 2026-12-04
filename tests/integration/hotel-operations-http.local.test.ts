@@ -552,7 +552,13 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   const managerCookie = cookieHeader(managerLogin.cookies);
   const organizationId = managerLogin.session.user?.organizationId;
   assert.equal(managerLogin.session.user?.role, "MANAGER");
+  assert.equal(managerLogin.session.user?.id, managerUserId, "the reservation operations session is a persisted Manager membership");
   assert.ok(organizationId);
+  const staffLogin = await passwordLogin(staffUsername, staffPassword);
+  assert.equal(staffLogin.session.user?.role, "STAFF");
+  assert.equal(staffLogin.session.user?.organizationId, organizationId, "the reception denial uses a separately persisted, same-tenant Staff membership");
+  assert.equal(staffLogin.session.user?.id, staffUserId);
+  const staffCookie = cookieHeader(staffLogin.cookies);
   await db.organizationCapability.upsert({
     where: { organizationId_key: { organizationId, key: "HOTEL_WEBSITE" } },
     create: { organizationId, key: "HOTEL_WEBSITE", status: "ACTIVE", enabledAt: new Date() },
@@ -568,11 +574,22 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   const propertyRoot = `/api/organizations/${organizationId}/hotels/${property.id}`;
   const reservationPath = `${propertyRoot}/reservations`;
   const offlinePath = (reservationId: string) => `${reservationPath}/${reservationId}/offline-payments`;
+  const requestOnlyProperty = await db.hotelProperty.create({ data: {
+    organizationId, organizationSlug: "damoon-hotel", slug: `${prefix}-request-only`, name: `${prefix} Request-only property`,
+    timezone: "Asia/Tehran", operationalMode: "REQUEST_ONLY",
+  } });
 
   stage = "lifecycle-rate-policy-and-capacity";
   const roomType = await db.hotelRoomType.create({ data: {
     organizationId, propertyId: property.id, slug: `${prefix}-lifecycle-room`, name: "Synthetic lifecycle room",
     maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [{ kind: "queen", count: 1 }], sizeSqm: 24, totalAllotment: 1,
+  } });
+  const requestOnlyRoomType = await db.hotelRoomType.create({ data: {
+    organizationId, propertyId: requestOnlyProperty.id, slug: `${prefix}-request-only-room`, name: "Synthetic request-only room",
+    maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [{ kind: "queen", count: 1 }],
+  } });
+  const wrongPropertyRoom = await db.hotelRoom.create({ data: {
+    organizationId, propertyId: requestOnlyProperty.id, roomTypeId: requestOnlyRoomType.id, code: `${suffix.slice(0, 6)}-wrong-property`,
   } });
   const policy = await db.hotelCancellationPolicy.create({ data: {
     organizationId, propertyId: property.id, key: `${suffix}-shared-policy`, name: "Synthetic shared policy",
@@ -670,16 +687,20 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal(browserSession.user?.id, lifecycleCustomerUserId);
   assert.equal(browserSession.user?.organizationId, organizationId);
 
-  const guestCommand = async (command: Record<string, unknown>, idempotencyKey: string) => {
+  const guestCommand = async (command: Record<string, unknown>, idempotencyKey: string, propertySlug = property.slug) => {
     const response = await request("/api/hotel/v1/guest-reservations", hostA, originA, {
       method: "POST", headers: { cookie: customerCookie, "content-type": "application/json", "idempotency-key": idempotencyKey },
-      body: JSON.stringify({ property: property.slug, command }),
+      body: JSON.stringify({ property: propertySlug, command }),
     });
     return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() as Record<string, unknown> };
   };
 
   stage = "lifecycle-search-quote-and-owned-reservation";
   const stayCommand = { roomTypeId: roomType.id, ratePlanId: rate.id, checkIn: today, checkOut, adults: 1, childAges: [] };
+  const requestOnlyQuoteCount = await db.hotelStayQuote.count({ where: { organizationId, propertyId: requestOnlyProperty.id, userId: lifecycleCustomerUserId } });
+  const requestOnlySearch = await guestCommand({ action: "search", ...stayCommand }, `life-request-only-search-${suffix}`, requestOnlyProperty.slug);
+  assert.equal(requestOnlySearch.status, 404, "the reservation engine hides a REQUEST_ONLY property even while global test gates are enabled");
+  assert.equal(await db.hotelStayQuote.count({ where: { organizationId, propertyId: requestOnlyProperty.id, userId: lifecycleCustomerUserId } }), requestOnlyQuoteCount, "a rejected REQUEST_ONLY search creates no quote");
   const search = await guestCommand({ action: "search", ...stayCommand }, `life-search-${suffix}`);
   assert.equal(search.status, 200, `server availability search: ${JSON.stringify(search.body)}`);
   assert.equal(search.body.available, true);
@@ -705,6 +726,15 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal((await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId } })).userId, lifecycleCustomerUserId);
   const selection = await guestCommand({ action: "select-payment-method", reservationId, method: "BANK_TRANSFER" }, `life-method-${suffix}`);
   assert.equal(selection.status, 200);
+  const staffPosDenied = await apiJson(offlinePath(reservationId), staffCookie, "POST", { action: "RECORD_POS", amountToman: "1", terminalReference: `staff-denied-${suffix}` }, { "idempotency-key": `life-staff-pos-${suffix}` });
+  assert.equal(staffPosDenied.response.status, 403, "persisted STAFF may not record financial settlement");
+  assert.equal(await db.hotelOfflinePayment.count({ where: { organizationId, reservationId } }), 0, "STAFF denial creates no ledger entry");
+  const prematureStaffConfirm = await apiJson(reservationPath, staffCookie, "POST", { action: "confirm-reservation", reservationId }, { "idempotency-key": `life-staff-confirm-${suffix}` });
+  assert.equal(prematureStaffConfirm.response.status, 403, "persisted STAFF membership cannot confirm a quote-backed reservation");
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "PENDING_PAYMENT");
+  const prematureCheckIn = await apiJson(reservationPath, managerCookie, "POST", { action: "check-in", reservationId }, { "idempotency-key": `life-early-checkin-${suffix}` });
+  assert.equal(prematureCheckIn.response.status, 409, "a pending-payment reservation cannot be checked in");
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "PENDING_PAYMENT");
 
   stage = "lifecycle-guest-transfer-submission";
   const guestBalanceResponse = await request(offlinePath(reservationId), hostA, undefined, { headers: { cookie: customerCookie } });
@@ -752,12 +782,18 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
 
   stage = "lifecycle-confirm-assign-check-in-check-out";
   const runReceptionCommand = async (command: Record<string, unknown>, key: string) => apiJson<{ reservation?: { id: string; status: string }; lifecycle?: unknown }>(reservationPath, managerCookie, "POST", command, { "idempotency-key": key });
+  const runStaffReceptionCommand = async (command: Record<string, unknown>, key: string) => apiJson<{ reservation?: { id: string; status: string }; lifecycle?: unknown }>(reservationPath, staffCookie, "POST", command, { "idempotency-key": key });
   const confirmed = await runReceptionCommand({ action: "confirm-reservation", reservationId }, `life-confirm-${suffix}`);
   assert.equal(confirmed.response.status, 200);
   assert.equal(confirmed.data?.reservation?.status, "CONFIRMED");
-  const assigned = await runReceptionCommand({ action: "assign-room", reservationId, roomId: unitId }, `life-assign-${suffix}`);
-  assert.equal(assigned.response.status, 200, `assign room: ${JSON.stringify(assigned.data)}`);
-  const checkedIn = await runReceptionCommand({ action: "check-in", reservationId }, `life-checkin-${suffix}`);
+  const prematureCheckOut = await runReceptionCommand({ action: "check-out", reservationId, retainBookedNights: true }, `life-early-checkout-${suffix}`);
+  assert.equal(prematureCheckOut.response.status, 409, "a confirmed, not checked-in reservation cannot be checked out");
+  const wrongPropertyAssignment = await runReceptionCommand({ action: "assign-room", reservationId, roomId: wrongPropertyRoom.id }, `life-wrong-property-room-${suffix}`);
+  assert.equal(wrongPropertyAssignment.response.status, 409, `a room from another property is rejected: ${JSON.stringify(wrongPropertyAssignment.data)}`);
+  assert.equal(await db.hotelReservationRoom.count({ where: { organizationId, reservationId, roomId: wrongPropertyRoom.id } }), 0);
+  const assigned = await runStaffReceptionCommand({ action: "assign-room", reservationId, roomId: unitId }, `life-assign-${suffix}`);
+  assert.equal(assigned.response.status, 200, `persisted STAFF can assign a scoped room: ${JSON.stringify(assigned.data)}`);
+  const checkedIn = await runStaffReceptionCommand({ action: "check-in", reservationId }, `life-checkin-${suffix}`);
   assert.equal(checkedIn.response.status, 200, `check-in: ${JSON.stringify(checkedIn.data)}`);
   assert.equal(checkedIn.data?.reservation?.status, "CHECKED_IN");
 

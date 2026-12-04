@@ -325,6 +325,8 @@ test("Hotel transfer instructions lock persisted authority and audit private cha
   } finally {
     if (organizationId) {
       await db.auditLog.deleteMany({ where: { organizationId } });
+      await db.organizationMember.deleteMany({ where: { organizationId } });
+      await db.hotelProperty.deleteMany({ where: { organizationId } });
       await db.organization.delete({ where: { id: organizationId } });
     }
     if (userId) await db.user.delete({ where: { id: userId } });

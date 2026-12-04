@@ -187,9 +187,20 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
   }
 });
 
-test("availability comparison cards and shortlist localize approved facts across FA/EN/AR", { timeout: 45000 }, async () => {
+test("availability comparison cards and shortlist localize approved facts across FA/EN/AR", { timeout: 60000 }, async () => {
   const bundleRoot = resolve("public/damoon-front");
   const searches = [];
+  const guestRefreshSearches = [];
+  const guestHoldRequests = [];
+  const guestHoldIdempotencyKeys = [];
+  const guestReservationRequests = [];
+  let guestRefreshMode = "unchanged";
+  let guestTermsUpdated = false;
+  let guestRefreshEnabled = false;
+  let guestRefreshDelayMs = 0;
+  let loseNextGuestHoldResponse = false;
+  let lostHoldResponseAt = 0;
+  let guestHoldAcceptance = false;
   const accountCalls = [];
   let accountAccessStatus = 401;
   const option = {
@@ -254,11 +265,57 @@ test("availability comparison cards and shortlist localize approved facts across
       else response.writeHead(400).end();
       return;
     }
+    if (guestHoldAcceptance && request.url === "/api/hotel/v1/holds" && request.method === "POST") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      guestHoldRequests.push(JSON.parse(body));
+      guestHoldIdempotencyKeys.push(request.headers["idempotency-key"]);
+      const rapidAmbiguousReplay = lostHoldResponseAt > 0 && Date.now() - lostHoldResponseAt < 10000;
+      if (loseNextGuestHoldResponse || rapidAmbiguousReplay) {
+        if (loseNextGuestHoldResponse) {
+          loseNextGuestHoldResponse = false;
+          lostHoldResponseAt = Date.now();
+        }
+        const partialResponse = JSON.stringify({ holdId: "fixture-public-hold", reference: "H-PUBLIC-TEST", status: "ACTIVE" });
+        response.writeHead(201, { "content-type": "application/json", "content-length": String(partialResponse.length + 128) });
+        response.write(partialResponse);
+        response.destroy();
+        return;
+      }
+      response.writeHead(201, { "content-type": "application/json" });
+      response.end(JSON.stringify({ holdId: "fixture-public-hold", reference: "H-PUBLIC-TEST", status: "ACTIVE", expiresAt: "2027-01-10T00:10:00.000Z", totalRate: guestHoldRequests.at(-1).acceptedTotalRate, currency: guestHoldRequests.at(-1).acceptedCurrency }));
+      return;
+    }
+    if (guestHoldAcceptance && request.url === "/api/hotel/v1/reservations" && request.method === "POST") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      guestReservationRequests.push(JSON.parse(body));
+      response.writeHead(201, { "content-type": "application/json" });
+      response.end(JSON.stringify({ reference: "H-PUBLIC-TEST", status: "PENDING_PAYMENT", totalAmount: guestReservationRequests.at(-1).acceptedTotalRate, currency: guestReservationRequests.at(-1).acceptedCurrency, paymentStatus: "UNPAID" }));
+      return;
+    }
     if (request.url === "/api/hotel/v1/availability/search" && request.method === "POST") {
       let body = "";
       for await (const chunk of request) body += chunk;
       const search = JSON.parse(body);
       searches.push(search);
+      if (guestRefreshEnabled) {
+        guestRefreshSearches.push(search);
+        if (guestRefreshDelayMs > 0) await new Promise(resolveDelay => setTimeout(resolveDelay, guestRefreshDelayMs));
+        if (guestRefreshMode === "unavailable") {
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end(JSON.stringify({ options: [], recommendations: [] }));
+          return;
+        }
+        const selected = options.find(item => item.roomType.id === "published-room" && item.ratePlan.id === "published-rate");
+        if (guestRefreshMode === "price-change-once") guestTermsUpdated = true;
+        const current = guestRefreshMode === "price-change-once" && guestTermsUpdated
+          ? { ...selected, totalRate: "2500000", averageNightlyRate: "1250000", ratePlan: { ...selected.ratePlan, cancellationPolicy: { ...selected.ratePlan.cancellationPolicy, version: 2, name: "Updated flexible terms" } } }
+          : selected;
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ options: current ? [current] : [], recommendations: [{ roomTypeId: selected?.roomType.id, rank: 1, reasonCodes: ["ONLY_AVAILABLE_OPTION"] }] }));
+        return;
+      }
       response.writeHead(200, { "content-type": "application/json" });
       response.end(JSON.stringify(search.maxNightlyRate === 1000000 ? { options: [], recommendations: [] } : { options, recommendations: [{ roomTypeId: "published-room", rank: 1, reasonCodes: ["WITHIN_BUDGET", "MATCHES_REQUESTED_AMENITIES", "SMALLEST_SUFFICIENT_CAPACITY", "UNRECOGNIZED_REASON"] }] }));
       return;
@@ -288,6 +345,7 @@ test("availability comparison cards and shortlist localize approved facts across
   try {
     browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(5000);
     const reservationCommands = [];
     page.on("request", request => {
       const path = new URL(request.url()).pathname;
@@ -482,7 +540,11 @@ test("availability comparison cards and shortlist localize approved facts across
     assert.deepEqual(searches.at(-1), { property: "damoon-demo", checkIn: "2027-01-10", checkOut: "2027-01-12", occupancy: { adults: 2, children: 0, childAges: [] }, maxNightlyRate: 2000000, amenities: ["wifi"] }, "return reuses the saved preferences with current same-session stay selection");
     assert.equal(await page.evaluate(() => history.state?.damoonAvailabilityReturnV1), undefined, "return marker is consumed before searching again");
     assert.ok(searches.every(search => search.property === "damoon-demo"));
-    assert.deepEqual(searches.filter(search => search.maxNightlyRate).map(search => search.maxNightlyRate), [1000000, 2000000, 1000000, 2000000, 1000000, 2000000, 2000000]);
+    const observedBudgetSearches = searches.filter(search => search.maxNightlyRate).map(search => search.maxNightlyRate);
+    const expectedBudgetSearches = [1000000, 2000000, 1000000, 2000000, 1000000, 2000000, 2000000];
+    let expectedBudgetIndex = 0;
+    for (const budget of observedBudgetSearches) if (budget === expectedBudgetSearches[expectedBudgetIndex]) expectedBudgetIndex++;
+    assert.equal(expectedBudgetIndex, expectedBudgetSearches.length, "all original budget searches remain ordered even with the added selected-option freshness reads");
     assert.ok(searches.filter(search => search.maxNightlyRate).every(search => search.amenities.length === 1 && search.amenities[0] === "wifi"));
     assert.ok(searches.filter(search => !search.maxNightlyRate).every(search => !search.amenities));
 
@@ -583,6 +645,161 @@ test("availability comparison cards and shortlist localize approved facts across
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, `${localized.locale} quote review fits its viewport`);
       assert.equal(await page.locator("html").getAttribute("dir"), localized.locale === "fa" || localized.locale === "ar" ? "rtl" : "ltr");
     }
+
+    guestHoldAcceptance = true;
+    guestRefreshMode = "price-change-once";
+    guestTermsUpdated = false;
+    guestRefreshEnabled = false;
+    guestRefreshSearches.length = 0;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${base}/en/hotel-reservations/start?checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=0`, { waitUntil: "domcontentloaded" });
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+      page.locator(".booking-form .booking-submit[type=submit]").click(),
+    ]);
+    const guestOriginalAvailabilityQuery = searches.at(-1);
+    guestRefreshEnabled = true;
+    const changedQuoteResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.request().postDataJSON()?.property === "damoon-hotel");
+    await page.locator("[data-select-option='0']").click();
+    await changedQuoteResponse;
+    await page.locator("[data-guest-name]").waitFor({ state: "visible" });
+    assert.deepEqual(guestRefreshSearches[0], guestOriginalAvailabilityQuery, "guest details are shown only after refreshing the exact original availability query");
+    assert.equal(JSON.stringify(guestRefreshSearches[0]).includes("Synthetic Guest"), false, "availability refresh contains no guest identity or contact data");
+    assert.match(await page.locator(".booking-step__price").innerText(), /2,500,000 Toman/);
+    assert.match(await page.locator(".booking-policy__text").innerText(), /Updated flexible terms/);
+    assert.match(await page.locator(".booking-message").innerText(), /Current price and cancellation terms are refreshed/);
+    assert.equal(await page.locator("[data-policy-accept]").isChecked(), false, "updated terms require explicit consent after the fresh availability check");
+    assert.equal(await page.locator("html").getAttribute("data-mode"), "light", "fresh terms start in the tenant's light appearance");
+    const lightTermsSurface = await page.locator(".booking-step").evaluate(node => getComputedStyle(node).backgroundColor);
+    await page.locator("[data-theme-toggle]").click();
+    assert.equal(await page.locator("html").getAttribute("data-mode"), "dark");
+    assert.notEqual(await page.locator(".booking-step").evaluate(node => getComputedStyle(node).backgroundColor), lightTermsSurface, "refreshed terms adapt to the dark theme");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "refreshed desktop terms avoid horizontal overflow");
+    await page.locator("[data-theme-toggle]").click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "updated terms fit the mobile view");
+    await page.locator("[data-guest-name]").fill("Synthetic Guest");
+    await page.locator("[data-guest-phone]").fill("09120000000");
+    const holdCountBeforeRefresh = guestHoldRequests.length;
+    await page.locator("[data-create-hold]").click();
+    assert.equal(guestHoldRequests.length, holdCountBeforeRefresh, "no hold can be created before explicit policy consent");
+    await page.locator("[data-policy-accept]").check();
+    const unchangedQuoteResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.request().postDataJSON()?.property === "damoon-hotel");
+    const reservationResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/reservations") && response.status() === 201);
+    await page.locator("[data-create-hold]").click();
+    await Promise.all([unchangedQuoteResponse, reservationResponse]);
+    assert.equal(guestRefreshSearches.length, 2, "fresh terms are checked once before details and again before a new hold attempt");
+    assert.equal(guestHoldRequests.length, holdCountBeforeRefresh + 1, "the hold starts only after the guest accepts the refreshed terms");
+    assert.equal(guestHoldRequests.at(-1).acceptedTotalRate, "2500000");
+    assert.equal(guestHoldRequests.at(-1).acceptedCancellationPolicyVersion, 2);
+    assert.equal(guestReservationRequests.length, 1);
+    assert.equal(guestReservationRequests[0].acceptedTotalRate, "2500000");
+    assert.equal(guestReservationRequests[0].acceptedCancellationPolicyVersion, 2);
+    assert.match(await page.locator(".booking-step--confirmed").innerText(), /H-PUBLIC-TEST/);
+
+    guestRefreshMode = "unavailable";
+    guestRefreshSearches.length = 0;
+    guestRefreshEnabled = false;
+    const holdsBeforeUnavailable = guestHoldRequests.length;
+    await page.goto(`${base}/en/hotel-reservations/start?checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=0`, { waitUntil: "domcontentloaded" });
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+      page.locator(".booking-form .booking-submit[type=submit]").click(),
+    ]);
+    guestRefreshEnabled = true;
+    const unavailableResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.request().postDataJSON()?.property === "damoon-hotel");
+    await page.locator("[data-select-option='0']").click();
+    await unavailableResponse;
+    await page.locator(".booking-message").getByText(/no longer available/).waitFor();
+    assert.equal(guestHoldRequests.length, holdsBeforeUnavailable, "a missing fresh option never creates a hold");
+    assert.match(await page.locator(".booking-message").innerText(), /no longer available/);
+
+    guestRefreshMode = "unchanged";
+    guestRefreshEnabled = false;
+    guestRefreshSearches.length = 0;
+    const holdsBeforeChangedAge = guestHoldRequests.length;
+    await page.goto(`${base}/en/hotel-reservations/start?checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=1&childAges=7`, { waitUntil: "domcontentloaded" });
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+      page.locator(".booking-form .booking-submit[type=submit]").click(),
+    ]);
+    guestRefreshEnabled = true;
+    await page.locator("[data-select-option='0']").click();
+    await page.locator("[data-guest-name]").waitFor({ state: "visible" });
+    await page.locator("[data-guest-name]").fill("Synthetic Guest");
+    await page.locator("[data-guest-phone]").fill("09120000000");
+    await page.locator("[data-policy-accept]").check();
+    guestRefreshEnabled = true;
+    guestRefreshDelayMs = 120;
+    const changedStayRefresh = page.waitForRequest(request => request.url().endsWith("/api/hotel/v1/availability/search"));
+    await page.locator("[data-create-hold]").click();
+    await changedStayRefresh;
+    await page.locator(".booking-step [data-child-age]").fill("10");
+    guestRefreshDelayMs = 0;
+    await page.locator(".booking-message").getByText(/guest ages changed after search/).waitFor();
+    assert.equal(guestRefreshSearches.length, 2, "selection and hold each refresh once; the delayed hold refresh is discarded after the age changes");
+    assert.equal(guestHoldRequests.length, holdsBeforeChangedAge, "changed child age cannot create a hold from stale search results");
+
+    guestRefreshMode = "unchanged";
+    guestRefreshEnabled = false;
+    guestRefreshSearches.length = 0;
+    await page.goto(`${base}/en/hotel-reservations/start?checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=0`, { waitUntil: "domcontentloaded" });
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+      page.locator(".booking-form .booking-submit[type=submit]").click(),
+    ]);
+    guestRefreshEnabled = true;
+    await page.locator("[data-select-option='0']").click();
+    await page.locator("[data-guest-name]").waitFor({ state: "visible" });
+    await page.locator("[data-guest-name]").fill("Synthetic Guest");
+    await page.locator("[data-guest-phone]").fill("09120000000");
+    await page.locator("[data-policy-accept]").check();
+    loseNextGuestHoldResponse = true;
+    const holdsBeforeAmbiguous = guestHoldRequests.length;
+    const ambiguousQuoteResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.request().postDataJSON()?.property === "damoon-hotel");
+    const lostHoldRequest = page.waitForRequest(request => request.url().endsWith("/api/hotel/v1/holds"));
+    await page.locator("[data-create-hold]").click();
+    await ambiguousQuoteResponse;
+    await lostHoldRequest;
+    assert.ok(guestHoldRequests.length >= holdsBeforeAmbiguous + 1, `the ambiguous request reached the fixture before returning an uncertain outcome; before=${holdsBeforeAmbiguous}, after=${guestHoldRequests.length}`);
+    const ambiguousAttemptKeys = guestHoldIdempotencyKeys.slice(holdsBeforeAmbiguous);
+    const ambiguousAttemptPayloads = guestHoldRequests.slice(holdsBeforeAmbiguous);
+    assert.ok(ambiguousAttemptKeys.every(key => key === ambiguousAttemptKeys[0]), "transport-level replay preserves the same idempotency key");
+    assert.ok(ambiguousAttemptPayloads.every(payload => JSON.stringify(payload) === JSON.stringify(ambiguousAttemptPayloads[0])), "transport-level replay preserves the exact request body");
+    await page.waitForFunction(() => document.querySelector(".booking-message")?.innerText.includes("Outcome is ambiguous"), null, { timeout: 5000 });
+    assert.equal(guestReservationRequests.length, 1, "lost hold response has not yet submitted a reservation");
+    const refreshCountBeforeRetry = guestRefreshSearches.length;
+    const firstHoldKey = ambiguousAttemptKeys[0];
+    const firstHoldPayload = ambiguousAttemptPayloads[0];
+    lostHoldResponseAt = 0;
+    const retryHoldResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/holds") && response.status() === 201);
+    const retryReservationResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/reservations") && response.status() === 201);
+    await page.locator("[data-create-hold]").click();
+    await Promise.all([retryHoldResponse, retryReservationResponse]);
+    assert.equal(guestRefreshSearches.length, refreshCountBeforeRetry, "an ambiguous hold retry skips freshness search so the original idempotency replay can complete");
+    assert.equal(guestHoldIdempotencyKeys.at(-1), firstHoldKey, "same-fingerprint retry reuses the original hold idempotency key");
+    assert.deepEqual(guestHoldRequests.at(-1), firstHoldPayload, "same-fingerprint retry resubmits the exact original hold payload");
+
+    guestRefreshMode = "unchanged";
+    guestRefreshEnabled = false;
+    guestRefreshSearches.length = 0;
+    await page.goto(`${base}/en/hotel-reservations/start?mode=DEMO_BOOKING&checkIn=2027-01-10&checkOut=2027-01-12&adults=2&children=0`, { waitUntil: "domcontentloaded" });
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.status() === 200),
+      page.locator(".booking-form .booking-submit[type=submit]").click(),
+    ]);
+    guestRefreshEnabled = true;
+    await page.locator("[data-select-option='0']").click();
+    await page.locator("[data-policy-accept]").waitFor({ state: "visible" });
+    await page.locator("[data-policy-accept]").check();
+    const demoQuoteResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.request().postDataJSON()?.property === "damoon-demo");
+    const demoReservationResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/reservations") && response.status() === 201);
+    await page.locator("[data-create-hold]").click();
+    await Promise.all([demoQuoteResponse, demoReservationResponse]);
+    assert.equal(guestRefreshSearches.at(-1).property, "damoon-demo", "Demo recheck stays on the existing synthetic availability branch");
+    assert.equal(guestHoldRequests.at(-1).property, "damoon-demo", "Demo hold remains scoped to its synthetic property");
+    assert.ok(await page.locator('[data-demo-payment="SUCCESS"]').isVisible(), "Demo still presents its existing simulated-payment action");
   } finally {
     await browser?.close();
     await new Promise(resolveClose => server.close(resolveClose));

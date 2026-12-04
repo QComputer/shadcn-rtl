@@ -41,6 +41,10 @@ export function parseHotelOfflineTransferInstructions(value: unknown): string | 
   return instructions === null || (typeof instructions === "string" && instructions.length <= 1500) ? instructions : undefined;
 }
 
+export function normalizeHotelOfflineTransferInstructions(value: string): string | null {
+  return value.trim() || null;
+}
+
 export function buildHotelOfflinePolicySettings(value: Omit<HotelOfflinePolicySettingsValue, "mode" | "pendingPaymentMinutes"> & { pendingPaymentMinutes?: number }): HotelOfflinePolicySettingsValue | null {
   const pendingPaymentMinutes = value.pendingPaymentMinutes ?? 15;
   if (!Number.isInteger(pendingPaymentMinutes) || pendingPaymentMinutes < 5 || pendingPaymentMinutes > 10080) return null;
@@ -75,6 +79,8 @@ export function HotelOfflinePolicySettings({ organizationId, propertyId, locale,
   const [deposit, setDeposit] = useState(initialValues.minimumVerifiedDepositAmount || "");
   const [pendingPaymentMinutes, setPendingPaymentMinutes] = useState(String(initialValues.pendingPaymentMinutes ?? 15));
   const [transferInstructions, setTransferInstructions] = useState("");
+  const [loadedInstructionsEndpoint, setLoadedInstructionsEndpoint] = useState<string | null>(null);
+  const [instructionsStatusEndpoint, setInstructionsStatusEndpoint] = useState<string | null>(null);
   const [instructionsBusy, setInstructionsBusy] = useState(false);
   const [instructionsMessage, setInstructionsMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -88,20 +94,28 @@ export function HotelOfflinePolicySettings({ organizationId, propertyId, locale,
     void fetch(instructionsEndpoint, { credentials: "same-origin", cache: "no-store" }).then(async (response) => {
       const value = response.ok ? parseHotelOfflineTransferInstructions(await response.json().catch(() => null)) : undefined;
       if (!active) return;
+      setInstructionsStatusEndpoint(instructionsEndpoint);
       if (value === undefined) setInstructionsMessage(t.instructionsError);
-      else setTransferInstructions(value ?? "");
-    }).catch(() => { if (active) setInstructionsMessage(t.instructionsError); });
+      else {
+        setTransferInstructions(value ?? "");
+        setLoadedInstructionsEndpoint(instructionsEndpoint);
+        setInstructionsMessage("");
+      }
+    }).catch(() => { if (active) { setInstructionsStatusEndpoint(instructionsEndpoint); setInstructionsMessage(t.instructionsError); } });
     return () => { active = false; };
   }, [apiWired, instructionsEndpoint, t.instructionsError]);
 
   async function saveInstructions() {
-    if (!apiWired || transferInstructions.length > 1500) return;
+    if (!apiWired || loadedInstructionsEndpoint !== instructionsEndpoint || transferInstructions.length > 1500) return;
+    const normalizedInstructions = normalizeHotelOfflineTransferInstructions(transferInstructions);
     setInstructionsBusy(true); setInstructionsMessage("");
     try {
-      const response = await fetch(instructionsEndpoint, { method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ transferInstructions: transferInstructions || null }) });
+      const response = await fetch(instructionsEndpoint, { method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ transferInstructions: normalizedInstructions }) });
       const value = response.ok ? parseHotelOfflineTransferInstructions(await response.json().catch(() => null)) : undefined;
-      if (value === undefined || value !== (transferInstructions || null)) throw new Error(t.instructionsError);
+      if (value === undefined || value !== normalizedInstructions) throw new Error(t.instructionsError);
+      setTransferInstructions(normalizedInstructions ?? "");
       setInstructionsMessage(t.instructionsSaved);
+      setInstructionsStatusEndpoint(instructionsEndpoint);
     } catch { setInstructionsMessage(t.instructionsError); }
     finally { setInstructionsBusy(false); }
   }
@@ -137,9 +151,9 @@ export function HotelOfflinePolicySettings({ organizationId, propertyId, locale,
       {policy === "DISABLED" && <p className="text-xs text-muted-foreground">{t.disabledMethods}</p>}
     </fieldset>
     {policy === "MINIMUM_VERIFIED_DEPOSIT" && <label className="grid gap-1 text-sm"><span className="font-medium">{t.depositAmount}</span><input className="min-h-10 rounded-md border bg-background px-3" inputMode="numeric" pattern="[0-9]*" value={deposit} disabled={busy} onChange={(event) => setDeposit(event.target.value)} /></label>}
-    <label className="grid gap-1 text-sm"><span className="font-medium">{t.transferInstructions}</span><span className="text-muted-foreground">{t.transferInstructionsHelp}</span><textarea className="min-h-24 rounded-md border bg-background p-3" maxLength={1500} value={transferInstructions} disabled={!apiWired || instructionsBusy} onChange={(event) => setTransferInstructions(event.target.value)} /></label>
-    {instructionsMessage && <p role="status" className="rounded-md border p-3 text-sm">{instructionsMessage}</p>}
-    <button type="button" className="min-h-10 rounded-md border px-4 disabled:opacity-50" disabled={!apiWired || instructionsBusy || transferInstructions.length > 1500} onClick={() => void saveInstructions()}>{instructionsBusy ? t.saving : t.saveInstructions}</button>
+    <label className="grid gap-1 text-sm"><span className="font-medium">{t.transferInstructions}</span><span className="text-muted-foreground">{t.transferInstructionsHelp}</span><textarea className="min-h-24 rounded-md border bg-background p-3" maxLength={1500} value={loadedInstructionsEndpoint === instructionsEndpoint ? transferInstructions : ""} disabled={!apiWired || loadedInstructionsEndpoint !== instructionsEndpoint || instructionsBusy} onChange={(event) => setTransferInstructions(event.target.value)} /></label>
+    {instructionsStatusEndpoint === instructionsEndpoint && instructionsMessage && <p role="status" className="rounded-md border p-3 text-sm">{instructionsMessage}</p>}
+    <button type="button" className="min-h-10 rounded-md border px-4 disabled:opacity-50" disabled={!apiWired || loadedInstructionsEndpoint !== instructionsEndpoint || instructionsBusy || transferInstructions.length > 1500} onClick={() => void saveInstructions()}>{instructionsBusy ? t.saving : t.saveInstructions}</button>
     <label className="grid gap-1 text-sm"><span className="font-medium">{t.pendingDeadline}</span><input className="min-h-10 rounded-md border bg-background px-3" type="number" inputMode="numeric" min={5} max={10080} step={1} value={pendingPaymentMinutes} disabled={busy} onChange={(event) => setPendingPaymentMinutes(event.target.value)} /></label>
     {message && <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm">{message}</p>}
     <button type="button" className="min-h-10 rounded-md bg-primary px-4 text-primary-foreground disabled:opacity-50" disabled={!apiWired || busy} onClick={() => void save()}>{busy ? t.saving : t.save}</button>

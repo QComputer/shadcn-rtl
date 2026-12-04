@@ -4,15 +4,50 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { hotelOfflinePaymentEndpoint, parseHotelOfflinePaymentSummary, type HotelOfflinePaymentSummary } from "./hotel-offline-payments";
 
 const labels = {
-  fa: { title: "پرداخت اقامت", due: "مانده (تومان)", amount: "مبلغ واریز (تومان)", reference: "شماره پیگیری واریز", submit: "ثبت واریز برای بررسی", refresh: "تازه‌سازی", pending: "ثبت‌شده؛ تأییدنشده", verified: "تأییدشده", rejected: "ردشده", reversed: "ثبت نقدی برگشت داده شد", error: "دریافت یا ثبت اطلاعات پرداخت انجام نشد.", notice: "ثبت شماره واریز به معنی تأیید پرداخت یا رزرو نیست.", receipt: "تصویر رسید", upload: "بارگذاری رسید", view: "مشاهده رسید" },
-  en: { title: "Stay payment", due: "Outstanding (Toman)", amount: "Transfer amount (Toman)", reference: "Transfer reference", submit: "Submit transfer for review", refresh: "Refresh", pending: "Submitted; unverified", verified: "Verified", rejected: "Rejected", reversed: "Cash entry reversed", error: "Payment information could not be loaded or submitted.", notice: "Submitting a reference does not confirm payment or reservation.", receipt: "Receipt image", upload: "Upload receipt", view: "View receipt" },
-  ar: { title: "دفع الإقامة", due: "المبلغ المتبقي (تومان)", amount: "مبلغ التحويل (تومان)", reference: "مرجع التحويل", submit: "إرسال التحويل للمراجعة", refresh: "تحديث", pending: "مرسل؛ غير مؤكد", verified: "تم التأكيد", rejected: "مرفوض", reversed: "تم عكس القيد النقدي", error: "تعذر تحميل معلومات الدفع أو إرسالها.", notice: "إرسال المرجع لا يعني تأكيد الدفع أو الحجز.", receipt: "صورة الإيصال", upload: "رفع الإيصال", view: "عرض الإيصال" },
+  fa: { title: "پرداخت اقامت", due: "مانده (تومان)", amount: "مبلغ واریز (تومان)", reference: "شماره پیگیری واریز", bankReference: "شماره پیگیری واریز", rejectionReason: "دلیل رد واریز", submit: "ثبت واریز برای بررسی", refresh: "تازه‌سازی", pending: "ثبت‌شده؛ تأییدنشده", verified: "تأییدشده", rejected: "ردشده", reversed: "ثبت نقدی برگشت داده شد", error: "دریافت یا ثبت اطلاعات پرداخت انجام نشد.", notice: "ثبت شماره واریز به معنی تأیید پرداخت یا رزرو نیست.", receipt: "تصویر رسید", upload: "بارگذاری رسید", view: "مشاهده رسید" },
+  en: { title: "Stay payment", due: "Outstanding (Toman)", amount: "Transfer amount (Toman)", reference: "Transfer reference", bankReference: "Bank transfer reference", rejectionReason: "Reason the transfer was rejected", submit: "Submit transfer for review", refresh: "Refresh", pending: "Submitted; unverified", verified: "Verified", rejected: "Rejected", reversed: "Cash entry reversed", error: "Payment information could not be loaded or submitted.", notice: "Submitting a reference does not confirm payment or reservation.", receipt: "Receipt image", upload: "Upload receipt", view: "View receipt" },
+  ar: { title: "دفع الإقامة", due: "المبلغ المتبقي (تومان)", amount: "مبلغ التحويل (تومان)", reference: "مرجع التحويل", bankReference: "مرجع التحويل المصرفي", rejectionReason: "سبب رفض التحويل", submit: "إرسال التحويل للمراجعة", refresh: "تحديث", pending: "مرسل؛ غير مؤكد", verified: "تم التأكيد", rejected: "مرفوض", reversed: "تم عكس القيد النقدي", error: "تعذر تحميل معلومات الدفع أو إرسالها.", notice: "إرسال المرجع لا يعني تأكيد الدفع أو الحجز.", receipt: "صورة الإيصال", upload: "رفع الإيصال", view: "عرض الإيصال" },
 } as const;
+
+type GuestOfflinePaymentEntry = HotelOfflinePaymentSummary["entries"][number] & {
+  bankReference?: string;
+  rejectionReason?: string;
+};
+
+export type HotelGuestOfflinePaymentSummary = Omit<HotelOfflinePaymentSummary, "entries"> & { entries: GuestOfflinePaymentEntry[] };
+
+export function parseHotelGuestOfflinePaymentSummary(value: unknown): HotelGuestOfflinePaymentSummary | null {
+  const parsed = parseHotelOfflinePaymentSummary(value);
+  if (!parsed || !value || typeof value !== "object") return null;
+  const rawEntries = (value as Record<string, unknown>).entries;
+  if (!Array.isArray(rawEntries)) return null;
+  return {
+    ...parsed,
+    entries: parsed.entries.map((entry, index) => {
+      const raw = rawEntries[index] as Record<string, unknown>;
+      const bankReference = typeof raw.bankReference === "string" ? raw.bankReference.trim() : "";
+      const rejectionReason = typeof raw.rejectionReason === "string" ? raw.rejectionReason.trim() : "";
+      return {
+        ...entry,
+        ...(bankReference && bankReference.length <= 160 ? { bankReference } : {}),
+        ...(rejectionReason && rejectionReason.length <= 500 ? { rejectionReason } : {}),
+      };
+    }),
+  };
+}
+
+export function HotelGuestOfflinePaymentEntryDetails({ entry, locale }: { entry: GuestOfflinePaymentEntry; locale: string }) {
+  const t = labels[locale === "fa" || locale === "ar" ? locale : "en"];
+  return <>
+    {entry.method === "BANK_TRANSFER" && entry.bankReference ? <p>{t.bankReference}: <bdi dir="auto">{entry.bankReference}</bdi></p> : null}
+    {entry.method === "BANK_TRANSFER" && entry.rejectionReason ? <p>{t.rejectionReason}: {entry.rejectionReason}</p> : null}
+  </>;
+}
 
 export function HotelGuestOfflinePayment({ organizationId, propertyId, reservationId, locale }: { organizationId: string; propertyId: string; reservationId: string; locale: string }) {
   const t = labels[locale === "fa" || locale === "ar" ? locale : "en"];
   const endpoint = hotelOfflinePaymentEndpoint(organizationId, propertyId, reservationId);
-  const [summary, setSummary] = useState<HotelOfflinePaymentSummary | null>(null);
+  const [summary, setSummary] = useState<HotelGuestOfflinePaymentSummary | null>(null);
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
@@ -22,7 +57,7 @@ export function HotelGuestOfflinePayment({ organizationId, propertyId, reservati
   const retry = useRef<{ fingerprint: string; key: string } | null>(null);
   const refresh = useCallback(async () => {
     const response = await fetch(endpoint, { credentials: "same-origin", cache: "no-store" });
-    const parsed = response.ok ? parseHotelOfflinePaymentSummary(await response.json()) : null;
+    const parsed = response.ok ? parseHotelGuestOfflinePaymentSummary(await response.json()) : null;
     if (!parsed) throw new Error("Payment status unavailable");
     setSummary(parsed);
   }, [endpoint]);
@@ -58,6 +93,7 @@ export function HotelGuestOfflinePayment({ organizationId, propertyId, reservati
   }
   return <section className="space-y-2 rounded border p-3" aria-label={t.title}><h3 className="font-semibold">{t.title}</h3>
     <p>{t.notice}</p>{summary ? <><p>{t.due}: <bdi>{summary.outstandingToman}</bdi></p><ul>{summary.entries.map((entry) => <li key={entry.id}>{entry.method}: <bdi>{entry.amountToman}</bdi> — {entry.status === "VERIFIED" ? t.verified : entry.status === "REJECTED" ? t.rejected : entry.status === "REVERSED" ? t.reversed : t.pending}
+      <HotelGuestOfflinePaymentEntryDetails entry={entry} locale={locale} />
       {entry.method === "BANK_TRANSFER" && entry.hasReceipt ? <a href={`${endpoint}/${encodeURIComponent(entry.id)}/receipt`} target="_blank" rel="noopener noreferrer"> {t.view}</a> : null}
       {entry.method === "BANK_TRANSFER" && entry.status === "SUBMITTED" && !entry.hasReceipt ? <div><label>{t.receipt}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setReceipts((current) => ({ ...current, [entry.id]: event.target.files?.[0] }))} /></label><button type="button" disabled={busy || !receipts[entry.id]} onClick={() => void uploadReceipt(entry.id)}>{t.upload}</button></div> : null}</li>)}</ul></> : null}
     <label className="block">{t.amount}<input className="block w-full rounded border p-2" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>

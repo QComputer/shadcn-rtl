@@ -778,12 +778,12 @@ test("availability comparison cards and shortlist localize approved facts across
     await page.locator("[data-create-hold]").click();
     await ambiguousQuoteResponse;
     await lostHoldRequest;
+    await page.waitForFunction(() => document.querySelector(".booking-message")?.innerText.includes("Outcome is ambiguous"), null, { timeout: 5000 });
     assert.ok(guestHoldRequests.length >= holdsBeforeAmbiguous + 1, `the ambiguous request reached the fixture before returning an uncertain outcome; before=${holdsBeforeAmbiguous}, after=${guestHoldRequests.length}`);
     const ambiguousAttemptKeys = guestHoldIdempotencyKeys.slice(holdsBeforeAmbiguous);
     const ambiguousAttemptPayloads = guestHoldRequests.slice(holdsBeforeAmbiguous);
     assert.ok(ambiguousAttemptKeys.every(key => key === ambiguousAttemptKeys[0]), "transport-level replay preserves the same idempotency key");
     assert.ok(ambiguousAttemptPayloads.every(payload => JSON.stringify(payload) === JSON.stringify(ambiguousAttemptPayloads[0])), "transport-level replay preserves the exact request body");
-    await page.waitForFunction(() => document.querySelector(".booking-message")?.innerText.includes("Outcome is ambiguous"), null, { timeout: 5000 });
     assert.equal(guestReservationRequests.length, 1, "lost hold response has not yet submitted a reservation");
     const refreshCountBeforeRetry = guestRefreshSearches.length;
     const firstHoldKey = ambiguousAttemptKeys[0];

@@ -37,6 +37,7 @@ const port = "3034";
 const loopback = "127.0.0.1";
 const baseUrl = `http://${loopback}:${port}`;
 const productionSmoke = process.env.HOTEL_PRODUCTION_SMOKE === "1";
+const membershipOnly = process.env.HOTEL_BOOKING_MEMBERSHIP_HTTP_ONLY === "1";
 const suffix = randomUUID().replaceAll("-", "");
 const prefix = `hotel-ops-${suffix}`;
 const hostA = `hotel-ops-a-${suffix}.localhost`;
@@ -116,6 +117,11 @@ function isolatedServerEnv(): NodeJS.ProcessEnv {
     HOTEL_INVENTORY_IDEMPOTENCY_ENABLED: "1",
     HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED: "1",
     HOTEL_RECEPTION_WAITLIST_ENABLED: "1",
+    ...(membershipOnly ? {
+      HOTEL_GUEST_PORTAL_ENABLED: "1",
+      HOTEL_OPERATIONAL_RESERVATIONS_ENABLED: "1",
+      HOTEL_OFFLINE_PAYMENT_OPERATIONAL_ENABLED: "1",
+    } : {}),
     AUTH_TRUST_HOST: "true",
     NEXT_PUBLIC_APP_URL: baseUrl,
     NEXT_PUBLIC_DEPLOYED_APP_URL: baseUrl,
@@ -377,7 +383,70 @@ after(async () => {
   if (cleanupError || !fixtureCleanupPassed || !serverStopped) throw new Error("Hotel operations HTTP fixture cleanup failed");
 });
 
-it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000 }, async () => {
+it("enforces persisted Hotel membership on signed sessions", { skip: !membershipOnly, timeout: 5 * 60_000 }, async () => {
+  stage = "signed-hotel-membership";
+  const [organizationId, foreignOrganizationId] = ownedOrgIds;
+  assert.ok(organizationId && foreignOrganizationId);
+  const foreignOrganization = await db.organization.findUniqueOrThrow({ where: { id: foreignOrganizationId } });
+  const property = await db.hotelProperty.create({
+    data: { organizationId, organizationSlug: "damoon-hotel", slug: "membership-property", name: "Membership fixture" },
+  });
+  const foreignProperty = await db.hotelProperty.create({
+    data: { organizationId: foreignOrganizationId, organizationSlug: foreignOrganization.slug, slug: "membership-foreign", name: "Foreign fixture" },
+  });
+  const roomType = await db.hotelRoomType.create({
+    data: { organizationId, propertyId: property.id, slug: "membership-room", name: "Fixture room", maxAdults: 2, maxOccupancy: 2, beds: [{ kind: "double", count: 1 }] },
+  });
+  const rate = await db.hotelRatePlan.create({
+    data: { organizationId, propertyId: property.id, roomTypeId: roomType.id, code: "MEMBERSHIP", name: "Fixture rate", baseNightlyRate: 100n },
+  });
+  const reservation = await db.hotelReservation.create({
+    data: {
+      organizationId, propertyId: property.id, roomTypeId: roomType.id, ratePlanId: rate.id,
+      reference: prefix, idempotencyKey: prefix, checkIn: new Date("2099-01-01"), checkOut: new Date("2099-01-02"),
+      cancellationPolicyKey: "fixture", cancellationPolicySnapshot: {}, totalAmount: 100n,
+    },
+  });
+  const manager = await passwordLogin(managerUsername, managerPassword);
+  const staff = await passwordLogin(staffUsername, staffPassword);
+  assert.deepEqual(manager.session.user, { ...manager.session.user, id: managerUserId, role: "MANAGER", organizationId });
+  assert.deepEqual(staff.session.user, { ...staff.session.user, id: staffUserId, role: "STAFF", organizationId });
+  const managerCookie = cookieHeader(manager.cookies);
+  const staffCookie = cookieHeader(staff.cookies);
+  const reservationsPath = `/api/organizations/${organizationId}/hotels/${property.id}/reservations`;
+  const centerPath = `${reservationsPath}?view=center`;
+  const financePath = `${reservationsPath}/${reservation.id}/offline-payments`;
+  const targetMembership = { organizationId_userId: { organizationId, userId: managerUserId } };
+
+  assert.equal((await apiJson(centerPath, "")).response.status, 401);
+  assert.equal((await apiJson(centerPath, managerCookie)).response.status, 200);
+  const staffCenter = await apiJson<{ reservations: unknown[]; confirmationPolicy?: unknown }>(centerPath, staffCookie);
+  assert.equal(staffCenter.response.status, 200);
+  assert.deepEqual(staffCenter.data?.reservations, []);
+  assert.equal(staffCenter.data?.confirmationPolicy, undefined);
+  assert.equal((await apiJson(centerPath.replace(property.id, foreignProperty.id), managerCookie)).response.status, 403);
+  assert.equal((await apiJson(centerPath.replace(organizationId, foreignOrganizationId).replace(property.id, foreignProperty.id), managerCookie)).response.status, 403);
+
+  const verifyTransfer = { action: "VERIFY_BANK_TRANSFER", ledgerEntryId: "absent-fixture-ledger" };
+  const headers = { "idempotency-key": `verify-${suffix}` };
+  assert.equal((await apiJson(financePath, staffCookie, "POST", verifyTransfer, headers)).response.status, 403);
+  await db.organizationMember.update({ where: targetMembership, data: { role: "ADMIN" } });
+  const managerFinance = await apiJson<{ totalToman: string }>(financePath, managerCookie);
+  assert.equal(managerFinance.response.status, 200);
+  assert.equal(managerFinance.data?.totalToman, "100");
+  assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 404, "authorized management reaches the ledger lookup");
+
+  await db.organizationMember.update({ where: targetMembership, data: { role: "STAFF" } });
+  const unchangedSession = await apiJson<{ user?: { role: string } }>("/api/auth/session", managerCookie);
+  assert.equal(unchangedSession.data?.user?.role, "MANAGER", "the original signed session still reflects global role");
+  assert.equal((await apiJson(centerPath, managerCookie)).response.status, 403);
+  assert.equal((await apiJson(financePath, managerCookie)).response.status, 403);
+  assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 403);
+  assert.equal(await db.hotelOfflinePayment.count({ where: { reservationId: reservation.id } }), 0);
+  testPassed = true;
+});
+
+it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { skip: membershipOnly, timeout: 12 * 60_000 }, async () => {
   stage = "admin-password-login";
   const login = await passwordLogin();
   assert.ok([200, 302].includes(login.callback.status));

@@ -73,20 +73,67 @@ export function HotelOfflinePolicySettings({ organizationId, propertyId, locale,
   const language: Locale = locale === "en" || locale === "ar" ? locale : "fa";
   const t = copy[language];
   const endpoint = useMemo(() => hotelReservationPolicyEndpoint(organizationId, propertyId), [organizationId, propertyId]);
-  const instructionsEndpoint = useMemo(() => hotelOfflineTransferInstructionsEndpoint(organizationId, propertyId), [organizationId, propertyId]);
   const [policy, setPolicy] = useState<HotelOfflinePolicy>(initialValues.manualConfirmationPolicy || "DISABLED");
   const [methods, setMethods] = useState<HotelOfflinePaymentMethod[]>(initialValues.allowedOfflinePaymentMethods || []);
   const [deposit, setDeposit] = useState(initialValues.minimumVerifiedDepositAmount || "");
   const [pendingPaymentMinutes, setPendingPaymentMinutes] = useState(String(initialValues.pendingPaymentMinutes ?? 15));
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const activeMethods = policy === "DISABLED" ? [] : methods;
+  const provisional = policy === "DISABLED";
+
+  function toggleMethod(method: HotelOfflinePaymentMethod, checked: boolean) {
+    setMethods((current) => checked ? [...new Set([...current, method])] : current.filter((item) => item !== method));
+  }
+
+  async function save() {
+    const pendingMinutes = /^\d{1,5}$/.test(pendingPaymentMinutes) ? Number(pendingPaymentMinutes) : NaN;
+    const payload = buildHotelOfflinePolicySettings({ manualConfirmationPolicy: policy, allowedOfflinePaymentMethods: activeMethods, minimumVerifiedDepositAmount: policy === "MINIMUM_VERIFIED_DEPOSIT" ? deposit : null, pendingPaymentMinutes: pendingMinutes });
+    if (!payload) { setMessage(!Number.isInteger(pendingMinutes) || pendingMinutes < 5 || pendingMinutes > 10080 ? t.invalidDeadline : policy === "MINIMUM_VERIFIED_DEPOSIT" && !/^[1-9]\d{0,14}$/.test(deposit) ? t.invalidDeposit : t.requiredMethod); return; }
+    if (!apiWired) { setMessage(t.saveError); return; }
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch(endpoint, { method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+      const data = await response.json().catch(() => null);
+      if (response.status === 401 || response.status === 403) throw new Error(t.access);
+      if (!response.ok || !data || data.manualConfirmationPolicy !== payload.manualConfirmationPolicy || data.pendingPaymentMinutes !== payload.pendingPaymentMinutes) throw new Error(t.saveError);
+      setMessage(t.saved);
+      onSaved?.();
+    } catch (error) { setMessage(error instanceof Error ? error.message : t.saveError); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6" dir={language === "en" ? "ltr" : "rtl"} aria-labelledby="hotel-offline-policy-title">
+    <header><h2 id="hotel-offline-policy-title" className="text-xl font-semibold">{t.title}</h2><p className="mt-1 text-sm text-muted-foreground">{t.role}</p></header>
+    {provisional ? <p className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm" role="note">{t.provisional}</p> : <p className="rounded-md border p-3 text-sm" role="note">{t.configured}</p>}
+    <label className="grid gap-1 text-sm"><span className="font-medium">{t.policy}</span><select className="min-h-10 rounded-md border bg-background px-3" value={policy} disabled={busy} onChange={(event) => { const next = event.target.value as HotelOfflinePolicy; setPolicy(next); if (next === "DISABLED") setMethods([]); }}>{[["DISABLED", t.disabled], ["CASH_ON_ARRIVAL", t.cashArrival], ["MINIMUM_VERIFIED_DEPOSIT", t.deposit]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+    <fieldset disabled={policy === "DISABLED" || busy} className="space-y-2 rounded-lg border p-3"><legend className="px-1 text-sm font-medium">{t.methods}</legend>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={methods.includes("CASH")} onChange={(event) => toggleMethod("CASH", event.target.checked)} />{t.cash}</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={methods.includes("BANK_TRANSFER")} onChange={(event) => toggleMethod("BANK_TRANSFER", event.target.checked)} />{t.transfer}</label>
+      {policy === "DISABLED" && <p className="text-xs text-muted-foreground">{t.disabledMethods}</p>}
+    </fieldset>
+    {policy === "MINIMUM_VERIFIED_DEPOSIT" && <label className="grid gap-1 text-sm"><span className="font-medium">{t.depositAmount}</span><input className="min-h-10 rounded-md border bg-background px-3" inputMode="numeric" pattern="[0-9]*" value={deposit} disabled={busy} onChange={(event) => setDeposit(event.target.value)} /></label>}
+    <HotelTransferInstructionsEditor key={JSON.stringify([organizationId, propertyId])} organizationId={organizationId} propertyId={propertyId} locale={locale} apiWired={apiWired} />
+    <label className="grid gap-1 text-sm"><span className="font-medium">{t.pendingDeadline}</span><input className="min-h-10 rounded-md border bg-background px-3" type="number" inputMode="numeric" min={5} max={10080} step={1} value={pendingPaymentMinutes} disabled={busy} onChange={(event) => setPendingPaymentMinutes(event.target.value)} /></label>
+    {message && <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm">{message}</p>}
+    <button type="button" className="min-h-10 rounded-md bg-primary px-4 text-primary-foreground disabled:opacity-50" disabled={!apiWired || busy} onClick={() => void save()}>{busy ? t.saving : t.save}</button>
+  </section>;
+}
+
+export function HotelTransferInstructionsEditor({ organizationId, propertyId, locale, apiWired = false }: {
+  organizationId: string;
+  propertyId: string;
+  locale: string;
+  apiWired?: boolean;
+}) {
+  const language: Locale = locale === "en" || locale === "ar" ? locale : "fa";
+  const t = copy[language];
+  const instructionsEndpoint = useMemo(() => hotelOfflineTransferInstructionsEndpoint(organizationId, propertyId), [organizationId, propertyId]);
   const [transferInstructions, setTransferInstructions] = useState("");
   const [loadedInstructionsEndpoint, setLoadedInstructionsEndpoint] = useState<string | null>(null);
   const [instructionsStatusEndpoint, setInstructionsStatusEndpoint] = useState<string | null>(null);
   const [instructionsBusy, setInstructionsBusy] = useState(false);
   const [instructionsMessage, setInstructionsMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const activeMethods = policy === "DISABLED" ? [] : methods;
-  const provisional = policy === "DISABLED";
 
   useEffect(() => {
     if (!apiWired) return;
@@ -120,42 +167,9 @@ export function HotelOfflinePolicySettings({ organizationId, propertyId, locale,
     finally { setInstructionsBusy(false); }
   }
 
-  function toggleMethod(method: HotelOfflinePaymentMethod, checked: boolean) {
-    setMethods((current) => checked ? [...new Set([...current, method])] : current.filter((item) => item !== method));
-  }
-
-  async function save() {
-    const pendingMinutes = /^\d{1,5}$/.test(pendingPaymentMinutes) ? Number(pendingPaymentMinutes) : NaN;
-    const payload = buildHotelOfflinePolicySettings({ manualConfirmationPolicy: policy, allowedOfflinePaymentMethods: activeMethods, minimumVerifiedDepositAmount: policy === "MINIMUM_VERIFIED_DEPOSIT" ? deposit : null, pendingPaymentMinutes: pendingMinutes });
-    if (!payload) { setMessage(!Number.isInteger(pendingMinutes) || pendingMinutes < 5 || pendingMinutes > 10080 ? t.invalidDeadline : policy === "MINIMUM_VERIFIED_DEPOSIT" && !/^[1-9]\d{0,14}$/.test(deposit) ? t.invalidDeposit : t.requiredMethod); return; }
-    if (!apiWired) { setMessage(t.saveError); return; }
-    setBusy(true); setMessage("");
-    try {
-      const response = await fetch(endpoint, { method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
-      const data = await response.json().catch(() => null);
-      if (response.status === 401 || response.status === 403) throw new Error(t.access);
-      if (!response.ok || !data || data.manualConfirmationPolicy !== payload.manualConfirmationPolicy || data.pendingPaymentMinutes !== payload.pendingPaymentMinutes) throw new Error(t.saveError);
-      setMessage(t.saved);
-      onSaved?.();
-    } catch (error) { setMessage(error instanceof Error ? error.message : t.saveError); }
-    finally { setBusy(false); }
-  }
-
-  return <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-6" dir={language === "en" ? "ltr" : "rtl"} aria-labelledby="hotel-offline-policy-title">
-    <header><h2 id="hotel-offline-policy-title" className="text-xl font-semibold">{t.title}</h2><p className="mt-1 text-sm text-muted-foreground">{t.role}</p></header>
-    {provisional ? <p className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm" role="note">{t.provisional}</p> : <p className="rounded-md border p-3 text-sm" role="note">{t.configured}</p>}
-    <label className="grid gap-1 text-sm"><span className="font-medium">{t.policy}</span><select className="min-h-10 rounded-md border bg-background px-3" value={policy} disabled={busy} onChange={(event) => { const next = event.target.value as HotelOfflinePolicy; setPolicy(next); if (next === "DISABLED") setMethods([]); }}>{[["DISABLED", t.disabled], ["CASH_ON_ARRIVAL", t.cashArrival], ["MINIMUM_VERIFIED_DEPOSIT", t.deposit]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    <fieldset disabled={policy === "DISABLED" || busy} className="space-y-2 rounded-lg border p-3"><legend className="px-1 text-sm font-medium">{t.methods}</legend>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={methods.includes("CASH")} onChange={(event) => toggleMethod("CASH", event.target.checked)} />{t.cash}</label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={methods.includes("BANK_TRANSFER")} onChange={(event) => toggleMethod("BANK_TRANSFER", event.target.checked)} />{t.transfer}</label>
-      {policy === "DISABLED" && <p className="text-xs text-muted-foreground">{t.disabledMethods}</p>}
-    </fieldset>
-    {policy === "MINIMUM_VERIFIED_DEPOSIT" && <label className="grid gap-1 text-sm"><span className="font-medium">{t.depositAmount}</span><input className="min-h-10 rounded-md border bg-background px-3" inputMode="numeric" pattern="[0-9]*" value={deposit} disabled={busy} onChange={(event) => setDeposit(event.target.value)} /></label>}
+  return <section className="space-y-3 rounded-lg border p-4" dir={language === "en" ? "ltr" : "rtl"} aria-label={t.transferInstructions}>
     <label className="grid gap-1 text-sm"><span className="font-medium">{t.transferInstructions}</span><span className="text-muted-foreground">{t.transferInstructionsHelp}</span><textarea className="min-h-24 rounded-md border bg-background p-3" maxLength={1500} value={loadedInstructionsEndpoint === instructionsEndpoint ? transferInstructions : ""} disabled={!apiWired || loadedInstructionsEndpoint !== instructionsEndpoint || instructionsBusy} onChange={(event) => setTransferInstructions(event.target.value)} /></label>
     {instructionsStatusEndpoint === instructionsEndpoint && instructionsMessage && <p role="status" className="rounded-md border p-3 text-sm">{instructionsMessage}</p>}
     <button type="button" className="min-h-10 rounded-md border px-4 disabled:opacity-50" disabled={!apiWired || loadedInstructionsEndpoint !== instructionsEndpoint || instructionsBusy || transferInstructions.length > 1500} onClick={() => void saveInstructions()}>{instructionsBusy ? t.saving : t.saveInstructions}</button>
-    <label className="grid gap-1 text-sm"><span className="font-medium">{t.pendingDeadline}</span><input className="min-h-10 rounded-md border bg-background px-3" type="number" inputMode="numeric" min={5} max={10080} step={1} value={pendingPaymentMinutes} disabled={busy} onChange={(event) => setPendingPaymentMinutes(event.target.value)} /></label>
-    {message && <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm">{message}</p>}
-    <button type="button" className="min-h-10 rounded-md bg-primary px-4 text-primary-foreground disabled:opacity-50" disabled={!apiWired || busy} onClick={() => void save()}>{busy ? t.saving : t.save}</button>
   </section>;
 }

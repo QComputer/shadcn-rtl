@@ -38,7 +38,8 @@ export function hotelOfflineTransferInstructionsEndpoint(organizationId: string,
 export function parseHotelOfflineTransferInstructions(value: unknown): string | null | undefined {
   if (!value || typeof value !== "object") return undefined;
   const instructions = (value as Record<string, unknown>).transferInstructions;
-  return instructions === null || (typeof instructions === "string" && instructions.length <= 1500) ? instructions : undefined;
+  if (instructions === null) return null;
+  return typeof instructions === "string" && instructions.length <= 1500 ? instructions : undefined;
 }
 
 export function normalizeHotelOfflineTransferInstructions(value: string): string | null {

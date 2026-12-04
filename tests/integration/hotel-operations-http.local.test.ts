@@ -155,10 +155,12 @@ function isolatedServerEnv(): NodeJS.ProcessEnv {
     STRIPE_SECRET_KEY: "",
     STRIPE_WEBHOOK_SECRET: "",
     NODE_OPTIONS: `--require=${join(process.cwd(), "scripts/dev/isolated-next-env.cjs").replaceAll("\\", "/")}`,
-    ...(pmsLifecycleOptIn ? {
+    ...(membershipOnly || pmsLifecycleOptIn ? {
       HOTEL_OPERATIONAL_RESERVATIONS_ENABLED: "1",
-      HOTEL_GUEST_PORTAL_ENABLED: "1",
       HOTEL_OFFLINE_PAYMENT_OPERATIONAL_ENABLED: "1",
+    } : {}),
+    ...(pmsLifecycleOptIn ? {
+      HOTEL_GUEST_PORTAL_ENABLED: "1",
       CUSTOMER_PHONE_AUTH_ENABLED: "1",
       CUSTOMER_PROGRESSIVE_ENROLLMENT_ENABLED: "1",
       CUSTOMER_AUTH_SMS_WORKER_ENABLED: "0",

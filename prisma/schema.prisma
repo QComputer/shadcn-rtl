@@ -5265,7 +5265,7 @@ model HotelOfflineTransferInstructions {
 
   property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade, map: "HotelOfflineTransferInstructions_property_fkey")
 
-  @@id([organizationId, propertyId])
+  @@id([propertyId, organizationId])
 }
 
 /// Internal, non-published staging record. Amounts remain in their source IRR units.

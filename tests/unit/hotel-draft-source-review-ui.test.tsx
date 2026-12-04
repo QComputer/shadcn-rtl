@@ -63,10 +63,17 @@ const review: DraftAccommodationSourceReviewResponse = {
 };
 
 test("source review is localized, scope-bound and distinguishes source facts from operations", () => {
-  for (const [locale, expected, unmatched, unknown] of [
-    ["en", "Not operationally verified", "No source import match", "Unknown"],
-    ["fa", "از نظر عملیاتی تأیید نشده", "تطبیقی با واردات منبع ندارد", "نامشخص"],
-    ["ar", "لم يتم التحقق تشغيلياً", "لا يوجد تطابق مع استيراد المصدر", "غير معروف"],
+  const confirmedUnitReview = {
+    ...review,
+    tariffs: review.tariffs.map((tariff) => ({
+      ...tariff,
+      activationState: { ...tariff.activationState, pricingUnitState: "CONFIRMED" as const },
+    })),
+  };
+  for (const [locale, expected, unmatched, unknown, confirmedPricingUnit] of [
+    ["en", "Not operationally verified", "No source import match", "Unknown", "Pricing unit confirmed"],
+    ["fa", "از نظر عملیاتی تأیید نشده", "تطبیقی با واردات منبع ندارد", "نامشخص", "واحد قیمت‌گذاری تأییدشده"],
+    ["ar", "لم يتم التحقق تشغيلياً", "لا يوجد تطابق مع استيراد المصدر", "غير معروف", "وحدة التسعير مؤكدة"],
   ] as const) {
     const markup = renderToStaticMarkup(createElement(DraftSourceReviewPanel, { review, locale }));
     assert.ok(markup.includes("data-source-review-scope=\"org-selected:property-selected\""));
@@ -80,6 +87,9 @@ test("source review is localized, scope-bound and distinguishes source facts fro
     assert.ok(markup.includes("LEGACY-4"));
     assert.ok(markup.includes("aria-labelledby=\"draft-source-unmatched-title\""));
     assert.ok(markup.includes("NOT_PUBLISHED") === false, "status codes are presented as localized labels");
+    const confirmedMarkup = renderToStaticMarkup(createElement(DraftSourceReviewPanel, { review: confirmedUnitReview, locale }));
+    assert.ok(confirmedMarkup.includes(confirmedPricingUnit), `${locale} localizes the confirmed pricing-unit state`);
+    assert.ok(!confirmedMarkup.includes("CONFIRMED"), `${locale} does not expose the raw confirmation enum`);
   }
 });
 

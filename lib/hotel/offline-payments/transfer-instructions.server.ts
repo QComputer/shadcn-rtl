@@ -25,11 +25,25 @@ export async function readHotelTransferInstructions(db: PrismaClient, scope: Pro
 
 export async function saveHotelTransferInstructions(
   db: PrismaClient,
-  scope: PropertyPaymentScope & { organizationSlug: string; userId: string },
+  scope: PropertyPaymentScope & { organizationSlug: string; userId: string; role: "ADMIN" | "MANAGER" },
   instructions: string | null,
 ): Promise<void> {
   try {
     await db.$transaction(async (tx) => {
+      // Keep tenant authority valid until the update and its audit commit.
+      const membershipRoles = scope.role === "ADMIN" ? ["ADMIN"] : ["ADMIN", "MANAGER"];
+      const [authority] = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT om."id"
+        FROM "OrganizationMember" om
+        JOIN "User" u ON u."id" = om."userId"
+        JOIN "HotelProperty" p ON p."organizationId" = om."organizationId"
+        WHERE om."organizationId" = ${scope.organizationId} AND om."userId" = ${scope.userId}
+          AND u."role" = ${scope.role}::"UserRole" AND u."isActive" AND u."deletedAt" IS NULL
+          AND om."isActive" AND om."role" IN (${Prisma.join(membershipRoles.map((role) => Prisma.sql`${role}::"UserRole"`))})
+          AND p."id" = ${scope.propertyId} AND p."isActive" AND p."deletedAt" IS NULL
+        FOR SHARE OF om, u, p
+      `);
+      if (!authority) throw new ApiError(403, "Hotel management access required");
       if (instructions === null) {
         await tx.$executeRaw(Prisma.sql`
           DELETE FROM "HotelOfflineTransferInstructions"

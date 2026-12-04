@@ -260,7 +260,7 @@ test("property transfer instructions are managed privately and shown only for an
   assert.equal(stored.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(await stored.json(), { transferInstructions: sample });
   assert.deepEqual(calls.find(({ name }) => name === "saveInstructions")?.args, [
-    { organizationId: "org-1", propertyId: "property-1", organizationSlug: "synthetic-hotel", userId: "manager-1" }, sample,
+    { organizationId: "org-1", propertyId: "property-1", organizationSlug: "synthetic-hotel", userId: "manager-1", role: "MANAGER" }, sample,
   ]);
   assert.deepEqual(await (await instructionsRoute.GET(new NextRequest(url), params)).json(), { transferInstructions: sample });
   session = { user: { id: "guest-1", role: "CUSTOMER", organizationId: "org-1" }, customerContext: { organizationId: "org-1" } };

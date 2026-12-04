@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { createHotelOfflinePaymentService, type OfflinePaymentActor } from "../../lib/hotel/offline-payments/service";
 import { createPrismaHotelOfflinePaymentRepository } from "../../lib/hotel/offline-payments/prisma-repository";
+import { readHotelTransferInstructions, saveHotelTransferInstructions } from "../../lib/hotel/offline-payments/transfer-instructions.server";
 
 const enabled = process.env.HOTEL_OFFLINE_PAYMENT_PG_ACCEPTANCE === "1";
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -286,6 +287,47 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
       await db.organization.deleteMany({ where: { id: { in: orgIds } } });
       await db.user.deleteMany({ where: { id: { in: userIds } } });
     }
+    await db.$disconnect();
+  }
+});
+
+test("Hotel transfer instructions lock persisted authority and audit private changes", { skip: !enabled }, async () => {
+  const connection = guardedConnection();
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: connection.toString(), max: 3 }), log: [] });
+  const marker = randomUUID();
+  let organizationId: string | undefined;
+  let userId: string | undefined;
+  try {
+    const [target] = await db.$queryRaw<Array<{ database: string; role: string }>>`
+      SELECT current_database()::text AS database, current_user::text AS role`;
+    assert.deepEqual(target, { database: "retail_hero_test", role: "hero_test" });
+    const organization = await db.organization.create({ data: { type: "SHOP", vertical: "HOTEL", name: "Synthetic property", slug: `hotel-transfer-${marker}` } });
+    organizationId = organization.id;
+    const user = await db.user.create({ data: { name: `transfer-manager-${marker}`, password: "fixture-only", role: "MANAGER", isTeamMember: true } });
+    userId = user.id;
+    const member = await db.organizationMember.create({ data: { organizationId, organizationSlug: organization.slug, userId, role: "MANAGER", isActive: true } });
+    const property = await db.hotelProperty.create({ data: { organizationId, organizationSlug: organization.slug, slug: "primary", name: "Primary fixture" } });
+    const otherProperty = await db.hotelProperty.create({ data: { organizationId, organizationSlug: organization.slug, slug: "secondary", name: "Secondary fixture" } });
+    const scope = { organizationId, propertyId: property.id, organizationSlug: organization.slug, userId, role: "MANAGER" as const };
+    const instructions = "Synthetic payment reference for this property";
+    await saveHotelTransferInstructions(db, scope, instructions);
+    assert.equal(await readHotelTransferInstructions(db, scope), instructions);
+    assert.equal(await readHotelTransferInstructions(db, { organizationId, propertyId: otherProperty.id }), null);
+    await db.organizationMember.update({ where: { id: member.id }, data: { role: "STAFF" } });
+    await assert.rejects(saveHotelTransferInstructions(db, scope, "unauthorized change"), { status: 403 });
+    assert.equal(await readHotelTransferInstructions(db, scope), instructions);
+    await db.organizationMember.update({ where: { id: member.id }, data: { role: "MANAGER" } });
+    await saveHotelTransferInstructions(db, scope, null);
+    assert.equal(await readHotelTransferInstructions(db, scope), null);
+    const audit = await db.auditLog.findMany({ where: { organizationId, entityType: "HotelOfflineTransferInstructions", entityId: property.id }, select: { newValue: true, description: true } });
+    assert.deepEqual(audit.map(({ newValue }) => newValue).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))), [{ configured: false }, { configured: true }]);
+    assert.ok(!JSON.stringify(audit).includes(instructions));
+  } finally {
+    if (organizationId) {
+      await db.auditLog.deleteMany({ where: { organizationId } });
+      await db.organization.delete({ where: { id: organizationId } });
+    }
+    if (userId) await db.user.delete({ where: { id: userId } });
     await db.$disconnect();
   }
 });

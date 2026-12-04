@@ -15,7 +15,7 @@ async function authorize(request: NextRequest, { params }: Params) {
   const { user } = await requireAuthSession(request);
   if (user.role !== "ADMIN" && user.role !== "MANAGER") throw new ApiError(403, "Hotel management access required");
   const property = await authorizeHotelBookingActor(prisma, { userId: user.id, role: user.role, organizationId: user.organizationId }, organizationId, propertyId);
-  return { organizationId, propertyId, organizationSlug: property.organizationSlug, userId: user.id };
+  return { organizationId, propertyId, organizationSlug: property.organizationSlug, userId: user.id, role: user.role };
 }
 
 export async function GET(request: NextRequest, params: Params) {

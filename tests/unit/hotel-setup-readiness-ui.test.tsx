@@ -34,6 +34,20 @@ test("readiness UI rejects mismatched scope, malformed counts, and unknown inven
   assert.equal(parseHotelSetupReadiness({ ...readiness, operationalSetup: { ...readiness.operationalSetup, inventory: { ...readiness.operationalSetup.inventory, state: "READY_TO_BOOK" } } }, "org-a", "property-a"), null);
 });
 
+test("readiness parser supports older responses and validates optional reconciliation counters", () => {
+  const parsedOld = parseHotelSetupReadiness(readiness, "org-a", "property-a");
+  assert.ok(parsedOld);
+  assert.equal(parsedOld.sourceAccommodation.matchedArchivedDrafts, undefined);
+  const parsedNew = parseHotelSetupReadiness({ ...readiness, sourceAccommodation: { ...readiness.sourceAccommodation, matchedArchivedDrafts: 0, matchedPromotedDrafts: 4, sourceRowsWithoutOpenDraftOrPromotion: 5 } }, "org-a", "property-a");
+  assert.ok(parsedNew);
+  assert.equal(parsedNew.sourceAccommodation.matchedArchivedDrafts, 0);
+  assert.equal(parsedNew.sourceAccommodation.matchedPromotedDrafts, 4);
+  assert.equal(parsedNew.sourceAccommodation.sourceRowsWithoutOpenDraftOrPromotion, 5);
+  for (const invalid of [-1, 1.5, "2", null]) {
+    assert.equal(parseHotelSetupReadiness({ ...readiness, sourceAccommodation: { ...readiness.sourceAccommodation, matchedPromotedDrafts: invalid } }, "org-a", "property-a"), null);
+  }
+});
+
 test("only the API's CONFIGURED inventory state is presented as complete", () => {
   assert.equal(isInventorySetupComplete("CONFIGURED"), true);
   assert.equal(isInventorySetupComplete("NO_ACTIVE_ROOM_TYPES"), false);

@@ -543,6 +543,7 @@ it("enforces persisted Hotel membership on signed sessions", { skip: !membership
   assert.equal((await apiJson(financePath, managerCookie)).response.status, 403);
   assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 403);
   assert.equal(await db.hotelOfflinePayment.count({ where: { reservationId: reservation.id } }), posAcceptance ? 1 : 0);
+  if (posAcceptance) console.log("HOTEL_POS_HTTP_ACCEPTANCE=PASSED staffDenied=PASSED managerRecordAndReplay=PASSED balance=PASSED");
   testPassed = true;
 });
 
@@ -568,7 +569,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
     organizationId, organizationSlug: "damoon-hotel", slug: `${prefix}-lifecycle`, name: `${prefix} Lifecycle property`,
     timezone: "Asia/Tehran", checkInTime: "00:00", checkOutTime: "23:59", operationalMode: "RESERVATION",
     manualConfirmationPolicy: "MINIMUM_VERIFIED_DEPOSIT", minimumVerifiedDepositAmount: BigInt(2500),
-    allowedOfflinePaymentMethods: ["BANK_TRANSFER", "CASH", "POS"], pendingPaymentMinutes: 60,
+    allowedOfflinePaymentMethods: ["BANK_TRANSFER", "CASH"], pendingPaymentMinutes: 60,
   } });
   propertyAId = property.id;
   const propertyRoot = `/api/organizations/${organizationId}/hotels/${property.id}`;
@@ -726,6 +727,14 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal((await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId } })).userId, lifecycleCustomerUserId);
   const selection = await guestCommand({ action: "select-payment-method", reservationId, method: "BANK_TRANSFER" }, `life-method-${suffix}`);
   assert.equal(selection.status, 200);
+  await guestPage.goto(`${originA}/fa/hotel-reservations/${organizationId}/${property.id}`, { waitUntil: "domcontentloaded" });
+  const guestReservations = guestPage.getByRole("region", { name: "رزروهای هتل" });
+  await guestReservations.waitFor({ state: "visible", timeout: 30_000 });
+  const guestReservationItem = guestReservations.getByRole("listitem").filter({ hasText: reservation.reference });
+  await guestReservationItem.waitFor({ state: "visible", timeout: 30_000 });
+  await guestReservationItem.getByRole("button", { name: /نقدی در هتل/ }).waitFor({ state: "visible" });
+  await guestReservationItem.getByRole("button", { name: /واریز بانکی/ }).waitFor({ state: "visible" });
+  assert.equal(await guestReservationItem.getByRole("button", { name: /کارت.?خوان|POS|نقطه بيع/ }).count(), 0, "guest payment choices exclude in-person POS while Manager settlement remains available");
   const staffPosDenied = await apiJson(offlinePath(reservationId), staffCookie, "POST", { action: "RECORD_POS", amountToman: "1", terminalReference: `staff-denied-${suffix}` }, { "idempotency-key": `life-staff-pos-${suffix}` });
   assert.equal(staffPosDenied.response.status, 403, "persisted STAFF may not record financial settlement");
   assert.equal(await db.hotelOfflinePayment.count({ where: { organizationId, reservationId } }), 0, "STAFF denial creates no ledger entry");
@@ -756,51 +765,98 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal(pending.paidAmount, BigInt(0), "a submitted bank transfer does not change paid balance");
   assert.equal(pending.status, "PENDING_PAYMENT", "a submitted transfer does not confirm a reservation");
 
-  stage = "lifecycle-manager-verification-cash-and-pos";
-  const verified = await apiJson<{ outcome: string; entry: { status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "VERIFY_BANK_TRANSFER", ledgerEntryId: transferEntryId }, { "idempotency-key": `life-verify-${suffix}` });
-  assert.equal(verified.response.status, 200);
-  assert.equal(verified.data?.outcome, "APPLIED");
-  assert.equal(verified.data?.entry.status, "VERIFIED");
-  const cash = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "RECORD_CASH", amountToman: "2500" }, { "idempotency-key": `life-cash-${suffix}` });
-  assert.equal(cash.response.status, 200);
-  assert.equal(cash.data?.entry.method, "CASH");
-  const partiallySettled = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string }>(offlinePath(reservationId), managerCookie);
-  assert.equal(partiallySettled.response.status, 200);
-  assert.deepEqual([partiallySettled.data?.totalToman, partiallySettled.data?.paidToman, partiallySettled.data?.outstandingToman], ["10000", "5000", "5000"]);
-  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "PENDING_PAYMENT");
-  const depositPos = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "RECORD_POS", amountToman: "2500", terminalReference: `synthetic-terminal-deposit-${suffix}` }, { "idempotency-key": `life-pos-deposit-${suffix}` });
-  assert.equal(depositPos.response.status, 200, `synthetic partial offline POS collection: ${JSON.stringify(depositPos.data)}`);
-  assert.equal(depositPos.data?.entry.method, "POS");
-  assert.equal(depositPos.data?.entry.status, "VERIFIED");
-  const depositLedger = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string; entries: Array<{ method: string; status: string }> }>(offlinePath(reservationId), managerCookie);
-  assert.equal(depositLedger.response.status, 200);
-  assert.deepEqual([depositLedger.data?.totalToman, depositLedger.data?.paidToman, depositLedger.data?.outstandingToman], ["10000", "7500", "2500"]);
-  assert.deepEqual(depositLedger.data?.entries.map((entry) => [entry.method, entry.status]).sort(), [["BANK_TRANSFER", "VERIFIED"], ["CASH", "VERIFIED"], ["POS", "VERIFIED"]]);
+  const managerContext = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+  await managerContext.route("**/*", (route) => new URL(route.request().url()).origin === originA || new URL(route.request().url()).origin === baseUrl ? route.continue() : route.abort());
+  await managerContext.addCookies(managerLogin.cookies.map((cookie) => {
+    const splitAt = cookie.indexOf("=");
+    return { name: cookie.slice(0, splitAt), value: cookie.slice(splitAt + 1), url: baseUrl };
+  }));
+  const managerPage = await managerContext.newPage();
+  managerPage.setDefaultTimeout(30_000);
+  managerPage.setDefaultNavigationTimeout(60_000);
+  stage = "lifecycle-manager-ui-open-reservation";
+  const managerCenterResponse = await managerPage.goto(`${baseUrl}/fa/dashboard/hotel-operations/${organizationId}/${property.id}/reservations`, { waitUntil: "domcontentloaded" });
+  assert.equal(managerCenterResponse?.status(), 200);
+  await managerPage.getByRole("heading", { name: "مرکز رزرواسیون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  const managerCenter = managerPage.getByRole("region", { name: "مرکز رزرواسیون" });
+  const managerSearch = managerCenter.getByRole("searchbox", { name: "جست‌وجوی نام مهمان یا همراه، کد رزرو یا اتاق", exact: true });
+  await managerSearch.fill(reservation.reference);
+  const managerItem = managerCenter.getByRole("listitem").filter({ hasText: reservation.reference });
+  await managerItem.waitFor({ state: "visible", timeout: 30_000 });
+  await managerItem.getByRole("button", { name: "جزئیات", exact: true }).click();
+  const selectedDetails = managerPage.getByRole("complementary", { name: "جزئیات رزرو انتخاب‌شده" });
+  await selectedDetails.getByText(reservation.reference, { exact: true }).waitFor({ state: "visible" });
+  const paymentWidget = managerItem.getByRole("region", { name: "پرداخت‌های خارج از درگاه" });
+  await paymentWidget.getByRole("button", { name: "تأیید و ثبت واریز", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  const offlineUrl = `${baseUrl}${offlinePath(reservationId)}`;
+  const waitForOfflinePost = () => managerPage.waitForResponse((response) => response.url() === offlineUrl && response.request().method() === "POST");
+  const normalizeToman = (value: string) => value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/\D/g, "");
+  const readPaymentTotals = async () => Object.fromEntries(await paymentWidget.locator("dl > div").evaluateAll((rows) => rows.map((row): [string, string] => [row.querySelector("dt")?.textContent?.trim() ?? "", row.querySelector("dd")?.textContent?.trim() ?? ""]))) as Record<string, string>;
+  const waitForTotals = async (paid: string, outstanding: string) => {
+    const deadline = Date.now() + 15_000;
+    let totals: Record<string, string> = {};
+    while (Date.now() < deadline) {
+      totals = await readPaymentTotals();
+      if (normalizeToman(totals["پرداخت تأییدشده"] ?? "") === paid && normalizeToman(totals["مانده"] ?? "") === outstanding) return;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    assert.deepEqual({ paid: normalizeToman(totals["پرداخت تأییدشده"] ?? ""), outstanding: normalizeToman(totals["مانده"] ?? "") }, { paid, outstanding }, "Manager payment widget refreshes to the authoritative server ledger");
+  };
+
+  stage = "lifecycle-manager-ui-transfer-verification-and-cash";
+  const verifyResponse = waitForOfflinePost();
+  await paymentWidget.getByRole("button", { name: "تأیید و ثبت واریز", exact: true }).click();
+  assert.equal((await verifyResponse).status(), 200, "Manager verifies the submitted transfer through the UI");
+  await waitForTotals("2500", "7500");
+  await paymentWidget.getByLabel("مبلغ دریافتی (تومان)").fill("2500");
+  const cashResponse = waitForOfflinePost();
+  await paymentWidget.getByRole("button", { name: "ثبت دریافت نقدی", exact: true }).click();
+  assert.equal((await cashResponse).status(), 200, "Manager records cash through the UI");
+  await waitForTotals("5000", "5000");
+
+  stage = "lifecycle-manager-ui-pos-deposit-and-confirm";
+  await paymentWidget.getByLabel("مبلغ دریافتی (تومان)").fill("2500");
+  await paymentWidget.getByLabel("شماره پیگیری کارت‌خوان (اختیاری)").fill(`synthetic-terminal-deposit-${suffix}`);
+  const depositPosResponse = waitForOfflinePost();
+  await paymentWidget.getByRole("button", { name: "ثبت دریافت کارت‌خوان", exact: true }).click();
+  assert.equal((await depositPosResponse).status(), 200, "Manager records a partial POS payment through the UI");
+  await waitForTotals("7500", "2500");
   const beforeConfirmation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
   assert.equal(beforeConfirmation.status, "PENDING_PAYMENT", "deposit collection remains separate from reservation confirmation");
   assert.equal(beforeConfirmation.paidAmount, BigInt(7500));
+  console.log("HOTEL_POS_HTTP_ACCEPTANCE=PASSED managerUiVerifiedTransfer=PASSED cash=PASSED posDeposit=PASSED guestPosChoice=ABSENT outstanding=2500");
 
   stage = "lifecycle-confirm-assign-check-in-check-out";
   const runReceptionCommand = async (command: Record<string, unknown>, key: string) => apiJson<{ reservation?: { id: string; status: string }; lifecycle?: unknown }>(reservationPath, managerCookie, "POST", command, { "idempotency-key": key });
-  const runStaffReceptionCommand = async (command: Record<string, unknown>, key: string) => apiJson<{ reservation?: { id: string; status: string }; lifecycle?: unknown }>(reservationPath, staffCookie, "POST", command, { "idempotency-key": key });
-  const confirmed = await runReceptionCommand({ action: "confirm-reservation", reservationId }, `life-confirm-${suffix}`);
-  assert.equal(confirmed.response.status, 200);
-  assert.equal(confirmed.data?.reservation?.status, "CONFIRMED");
+  const confirmResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
+  await managerItem.getByRole("button", { name: "تأیید رزرو", exact: true }).click();
+  assert.equal((await confirmResponse).status(), 200, "Manager confirms the sufficiently paid reservation through the UI");
+  await managerItem.getByText(/تأییدشده/).waitFor({ state: "visible", timeout: 30_000 });
+  const confirmedRow = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(confirmedRow.status, "CONFIRMED");
   const prematureCheckOut = await runReceptionCommand({ action: "check-out", reservationId, retainBookedNights: true }, `life-early-checkout-${suffix}`);
   assert.equal(prematureCheckOut.response.status, 409, "a confirmed, not checked-in reservation cannot be checked out");
   const wrongPropertyAssignment = await runReceptionCommand({ action: "assign-room", reservationId, roomId: wrongPropertyRoom.id }, `life-wrong-property-room-${suffix}`);
   assert.equal(wrongPropertyAssignment.response.status, 409, `a room from another property is rejected: ${JSON.stringify(wrongPropertyAssignment.data)}`);
   assert.equal(await db.hotelReservationRoom.count({ where: { organizationId, reservationId, roomId: wrongPropertyRoom.id } }), 0);
-  const assigned = await runStaffReceptionCommand({ action: "assign-room", reservationId, roomId: unitId }, `life-assign-${suffix}`);
-  assert.equal(assigned.response.status, 200, `persisted STAFF can assign a scoped room: ${JSON.stringify(assigned.data)}`);
-  const checkedIn = await runStaffReceptionCommand({ action: "check-in", reservationId }, `life-checkin-${suffix}`);
-  assert.equal(checkedIn.response.status, 200, `check-in: ${JSON.stringify(checkedIn.data)}`);
-  assert.equal(checkedIn.data?.reservation?.status, "CHECKED_IN");
+  await managerItem.getByLabel("اتاق فیزیکی").selectOption(unitId);
+  const assignResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
+  await managerItem.getByRole("button", { name: "تخصیص اتاق", exact: true }).click();
+  assert.equal((await assignResponse).status(), 200, "Manager assigns a scoped room through the UI");
+  const checkInResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
+  await managerItem.getByRole("button", { name: "ثبت ورود", exact: true }).click();
+  assert.equal((await checkInResponse).status(), 200, "Manager records check-in through the UI");
+  await managerItem.getByText(/ورود ثبت‌شده/).waitFor({ state: "visible", timeout: 30_000 });
+  const checkedIn = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(checkedIn.status, "CHECKED_IN");
 
-  const finalPos = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(offlinePath(reservationId), managerCookie, "POST", { action: "RECORD_POS", amountToman: "2500", terminalReference: `synthetic-terminal-remainder-${suffix}` }, { "idempotency-key": `life-pos-remainder-${suffix}` });
-  assert.equal(finalPos.response.status, 200, `settle remaining balance after check-in: ${JSON.stringify(finalPos.data)}`);
-  assert.equal(finalPos.data?.entry.method, "POS");
-  assert.equal(finalPos.data?.entry.status, "VERIFIED");
+  stage = "lifecycle-manager-ui-pos-remainder-after-check-in";
+  await paymentWidget.getByLabel("مبلغ دریافتی (تومان)").fill("2500");
+  await paymentWidget.getByLabel("شماره پیگیری کارت‌خوان (اختیاری)").fill(`synthetic-terminal-remainder-${suffix}`);
+  const finalPosResponse = waitForOfflinePost();
+  await paymentWidget.getByRole("button", { name: "ثبت دریافت کارت‌خوان", exact: true }).click();
+  assert.equal((await finalPosResponse).status(), 200, "Manager settles the remaining POS balance through the UI after check-in");
+  await waitForTotals("10000", "0");
   const settledLedger = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string; entries: Array<{ method: string; status: string }> }>(offlinePath(reservationId), managerCookie);
   assert.equal(settledLedger.response.status, 200);
   assert.deepEqual([settledLedger.data?.totalToman, settledLedger.data?.paidToman, settledLedger.data?.outstandingToman], ["10000", "10000", "0"]);
@@ -824,9 +880,12 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal(amended.response.status, 200);
   assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: manualReservationId } })).checkOut.toISOString().slice(0, 10), extendedEnd);
 
-  const checkedOut = await runReceptionCommand({ action: "check-out", reservationId, retainBookedNights: true }, `life-checkout-${suffix}`);
-  assert.equal(checkedOut.response.status, 200, `check-out: ${JSON.stringify(checkedOut.data)}`);
-  assert.equal(checkedOut.data?.reservation?.status, "CHECKED_OUT");
+  stage = "lifecycle-manager-ui-check-out";
+  const checkoutResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
+  await managerItem.getByRole("button", { name: "ثبت خروج با حفظ تمام شب‌ها و مبلغ", exact: true }).click();
+  assert.equal((await checkoutResponse).status(), 200, "Manager records checkout through the UI");
+  await managerItem.getByText(/خروج ثبت‌شده/).waitFor({ state: "visible", timeout: 30_000 });
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "CHECKED_OUT");
   const finalReservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId }, include: { nights: true } });
   assert.ok(finalReservation.checkedInAt);
   assert.ok(finalReservation.checkedOutAt);
@@ -842,8 +901,10 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   testPassed = true;
   browserPassed = true;
   stage = "pms-lifecycle-acceptance-complete";
+  console.log("HOTEL_PMS_MANAGER_UI_ACCEPTANCE=PASSED transferReviewCashPosConfirmAssignCheckInSettleCheckout=PASSED guestPosChoice=ABSENT");
   console.log("HOTEL_PMS_LIFECYCLE_HTTP=PASSED draftEditFinalize=PASSED availabilityQuoteHoldOwnedReservation=PASSED transferReviewCashPreCheckInAndPostCheckInPosLedger=PASSED confirmAssignCheckInAmendCheckOutInventory=PASSED sms=NOT_SENT policy=MINIMUM_VERIFIED_DEPOSIT");
   await context.close();
+  await managerContext.close();
 });
 
 it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000, skip: membershipOnly || b003OptIn || pmsLifecycleOptIn ? "A focused fixture case is selected" : false }, async () => {

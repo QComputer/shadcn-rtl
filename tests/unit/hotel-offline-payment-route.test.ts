@@ -9,6 +9,7 @@ let reservationExists = true;
 let customerIdentityActive = true;
 let rawEntries: Array<Record<string, unknown>> = [];
 let rawQueryError: Error | null = null;
+let posAvailable = false;
 let serviceResult: unknown = { outcome: "APPLIED", entry: { id: "entry-1", method: "CASH", status: "VERIFIED", amountToman: BigInt(125) } };
 const calls: Array<{ name: string; args: unknown[] }> = [];
 
@@ -21,8 +22,9 @@ const prisma = {
   customerIdentity: {
     findFirst: async (args: unknown) => { calls.push({ name: "customerIdentity.findFirst", args: [args] }); return customerIdentityActive ? { id: "identity-1" } : null; },
   },
-  $queryRaw: async () => {
+  $queryRaw: async (query: { strings: string[] }) => {
     if (rawQueryError) throw rawQueryError;
+    if (query.strings.join("").includes("pg_enum")) return [{ available: posAvailable }];
     return rawEntries;
   },
 };
@@ -47,6 +49,7 @@ mock.module("@/lib/hotel/services/booking-context", { namedExports: {
 } });
 mock.module("@/lib/hotel/offline-payments/service", { namedExports: {
   createHotelOfflinePaymentService: () => ({
+    recordPos: async (...args: unknown[]) => { calls.push({ name: "recordPos", args }); return serviceResult; },
     recordCash: async (...args: unknown[]) => { calls.push({ name: "recordCash", args }); return serviceResult; },
     verifyBankTransfer: async (...args: unknown[]) => { calls.push({ name: "verifyBankTransfer", args }); return serviceResult; },
     submitBankTransfer: async (...args: unknown[]) => { calls.push({ name: "submitBankTransfer", args }); return serviceResult; },
@@ -79,6 +82,7 @@ function reset() {
   customerIdentityActive = true;
   rawEntries = [];
   rawQueryError = null;
+  posAvailable = false;
   serviceResult = { outcome: "APPLIED", entry: { id: "entry-1", method: "CASH", status: "VERIFIED", amountToman: BigInt(125) } };
   calls.length = 0;
 }
@@ -182,4 +186,45 @@ test("GET serializes money and does not expose database failures", async () => {
   const failedBody = await failed.text();
   assert.deepEqual(JSON.parse(failedBody), { error: "Internal server error" });
   assert.doesNotMatch(failedBody, /DATABASE_URL|secret|Prisma|stack trace/i);
+});
+
+
+test("POS collection requires management and a compatible ledger schema", async () => {
+  reset();
+  const command = { action: "RECORD_POS", amountToman: "125", terminalReference: " POS-fixture " };
+  assert.equal((await POST(request(command), params)).status, 403);
+  session = { user: { id: "manager-1", role: "MANAGER", organizationId: "org-1" } };
+  assert.equal((await POST(request(command), params)).status, 503);
+  assert.equal(calls.some(({ name }) => name === "recordPos"), false);
+  posAvailable = true;
+  serviceResult = { outcome: "APPLIED", entry: { id: "pos-entry", method: "POS", status: "VERIFIED", amountToman: BigInt(125) } };
+  assert.equal((await POST(request(command), params)).status, 200);
+  const input = calls.find(({ name }) => name === "recordPos")?.args[0] as { actor: { permissions: string[] }; terminalReference: string; amountToman: bigint };
+  assert.deepEqual(input.actor.permissions, ["hotel:offline-payment:record-pos"]);
+  assert.equal(input.terminalReference, "POS-fixture");
+  assert.equal(input.amountToman, BigInt(125));
+});
+
+test("transfer references and rejection evidence are scoped to management and the reservation owner", async () => {
+  reset();
+  rawEntries = [
+    { id: "bank", method: "BANK_TRANSFER", status: "REJECTED", amountToman: 10n, reference: "fixture-bank-ref", rejectionReason: "Fixture evidence mismatch" },
+    { id: "pos", method: "POS", status: "VERIFIED", amountToman: 15n, reference: "fixture-terminal-ref" },
+  ];
+  const read = async () => (await GET(new NextRequest("https://app.example/api/offline-payments"), params)).json();
+  const staff = await read();
+  assert.equal(staff.canRecordPos, undefined);
+  assert.equal(staff.entries[0].bankReference, undefined);
+  assert.equal(staff.entries[0].rejectionReason, undefined);
+  assert.equal(staff.entries[1].terminalReference, undefined);
+  session = { user: { id: "guest-1", role: "CUSTOMER", organizationId: "org-1" }, customerContext: { organizationId: "org-1" } };
+  const owner = await read();
+  assert.equal(owner.entries[0].bankReference, "fixture-bank-ref");
+  assert.equal(owner.entries[0].rejectionReason, "Fixture evidence mismatch");
+  assert.equal(owner.entries[1].terminalReference, undefined);
+  session = { user: { id: "manager-1", role: "MANAGER", organizationId: "org-1" } };
+  posAvailable = true;
+  const manager = await read();
+  assert.equal(manager.canRecordPos, true);
+  assert.equal(manager.entries[1].terminalReference, "fixture-terminal-ref");
 });

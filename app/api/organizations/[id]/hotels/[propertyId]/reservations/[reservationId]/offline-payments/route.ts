@@ -10,6 +10,7 @@ import { readBoundedJson } from "@/lib/security/bounded-json";
 
 const command = z.discriminatedUnion("action", [
   z.object({ action: z.literal("RECORD_CASH"), amountToman: z.string().regex(/^[1-9][0-9]{0,14}$/) }).strict(),
+  z.object({ action: z.literal("RECORD_POS"), amountToman: z.string().regex(/^[1-9][0-9]{0,14}$/), terminalReference: z.string().trim().max(160).optional() }).strict(),
   z.object({ action: z.literal("VERIFY_BANK_TRANSFER"), ledgerEntryId: z.string().min(1).max(200) }).strict(),
   z.object({ action: z.literal("REJECT_BANK_TRANSFER"), ledgerEntryId: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict(),
   z.object({ action: z.literal("REVERSE_CASH"), ledgerEntryId: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict(),
@@ -28,18 +29,57 @@ async function authorize(request: NextRequest, params: Params) {
   return { organizationId: id, propertyId, reservationId, userId: session.user.id, role: session.user.role };
 }
 
+function isManagement(role: string) {
+  return role === "ADMIN" || role === "MANAGER";
+}
+
+async function supportsPosPayments() {
+  const [capability] = await prisma.$queryRaw<Array<{ available: boolean }>>(Prisma.sql`
+    SELECT count(*) = 3 AS available
+    FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = current_schema() AND (
+      (t.typname = 'HotelOfflinePaymentMethod' AND e.enumlabel = 'POS')
+      OR (t.typname = 'HotelOfflinePaymentCommandType' AND e.enumlabel = 'RECORD_POS')
+      OR (t.typname = 'HotelOfflinePaymentAuditEventType' AND e.enumlabel = 'POS_RECORDED')
+    )
+  `);
+  return capability?.available === true;
+}
+
 export async function GET(request: NextRequest, params: Params) {
   try {
     const scope = await authorize(request, params);
     const reservation = await prisma.hotelReservation.findFirst({ where: { id: scope.reservationId, organizationId: scope.organizationId, propertyId: scope.propertyId }, select: { totalAmount: true, paidAmount: true, guestCustomerId: true } });
     if (!reservation) throw new ApiError(404, "Reservation not found");
     if (scope.role === "CUSTOMER" && (!reservation.guestCustomerId || !await prisma.customerIdentity.findFirst({ where: { organizationId: scope.organizationId, userId: scope.userId, guestCustomerId: reservation.guestCustomerId, status: "ACTIVE" }, select: { id: true } }))) throw new ApiError(404, "Reservation not found");
-    const entries = await prisma.$queryRaw<Array<{ id: string; method: string; status: string; amountToman: bigint; createdAt: Date; verifiedAt: Date | null; hasReceipt: boolean }>>(Prisma.sql`
-      SELECT "id", "method"::text, "status"::text, "amountToman", "createdAt", "verifiedAt", ("receiptKey" IS NOT NULL) AS "hasReceipt"
-      FROM "HotelOfflinePayment" WHERE "organizationId" = ${scope.organizationId} AND "reservationId" = ${scope.reservationId}
-      ORDER BY "createdAt" DESC LIMIT 100
+    const canReviewEvidence = isManagement(scope.role) || scope.role === "CUSTOMER";
+    const entries = await prisma.$queryRaw<Array<{ id: string; method: string; status: string; amountToman: bigint; createdAt: Date; verifiedAt: Date | null; hasReceipt: boolean; reference: string | null; rejectionReason: string | null }>>(Prisma.sql`
+      SELECT p."id", p."method"::text, p."status"::text, p."amountToman", p."createdAt", p."verifiedAt",
+        (p."receiptKey" IS NOT NULL) AS "hasReceipt",
+        CASE WHEN ${canReviewEvidence} THEN p."bankReference" END AS reference,
+        CASE WHEN ${canReviewEvidence} AND p."status"::text = 'REJECTED' THEN (
+          SELECT a."reason" FROM "HotelOfflinePaymentAuditEvent" a
+          WHERE a."organizationId" = p."organizationId" AND a."ledgerEntryId" = p."id"
+            AND a."eventType"::text = 'BANK_TRANSFER_REJECTED'
+          ORDER BY a."createdAt" DESC, a."id" DESC LIMIT 1
+        ) END AS "rejectionReason"
+      FROM "HotelOfflinePayment" p WHERE p."organizationId" = ${scope.organizationId} AND p."reservationId" = ${scope.reservationId}
+      ORDER BY p."createdAt" DESC LIMIT 100
     `);
-    return NextResponse.json({ totalToman: reservation.totalAmount.toString(), paidToman: reservation.paidAmount.toString(), outstandingToman: (reservation.totalAmount > reservation.paidAmount ? reservation.totalAmount - reservation.paidAmount : BigInt(0)).toString(), entries: entries.map((entry) => ({ ...entry, amountToman: entry.amountToman.toString() })) }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({
+      totalToman: reservation.totalAmount.toString(),
+      paidToman: reservation.paidAmount.toString(),
+      outstandingToman: (reservation.totalAmount > reservation.paidAmount ? reservation.totalAmount - reservation.paidAmount : BigInt(0)).toString(),
+      ...(isManagement(scope.role) ? { canRecordPos: await supportsPosPayments() } : {}),
+      entries: entries.map(({ reference, rejectionReason, ...entry }) => ({
+        ...entry,
+        amountToman: entry.amountToman.toString(),
+        ...(canReviewEvidence && entry.method === "BANK_TRANSFER" && reference ? { bankReference: reference } : {}),
+        ...(isManagement(scope.role) && entry.method === "POS" && reference ? { terminalReference: reference } : {}),
+        ...(canReviewEvidence && entry.status === "REJECTED" && rejectionReason ? { rejectionReason } : {}),
+      })),
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return jsonError(error); }
 }
 
@@ -53,10 +93,11 @@ export async function POST(request: NextRequest, params: Params) {
     const service = createHotelOfflinePaymentService({ repository: createPrismaHotelOfflinePaymentRepository(prisma), now: () => new Date() });
     if (body.action === "SUBMIT_BANK_TRANSFER" && scope.role !== "CUSTOMER") throw new ApiError(403, "Guest access required");
     if (body.action === "RECORD_CASH" && scope.role === "CUSTOMER") throw new ApiError(403, "Reception access required");
-    if (["VERIFY_BANK_TRANSFER", "REJECT_BANK_TRANSFER", "REVERSE_CASH"].includes(body.action) && !["ADMIN", "MANAGER"].includes(scope.role)) throw new ApiError(403, "Management access required");
-    const permissions = body.action === "RECORD_CASH" ? ["hotel:offline-payment:record-cash" as const] : body.action === "VERIFY_BANK_TRANSFER" ? ["hotel:offline-payment:verify-transfer" as const] : body.action === "REJECT_BANK_TRANSFER" ? ["hotel:offline-payment:reject-transfer" as const] : body.action === "REVERSE_CASH" ? ["hotel:offline-payment:reverse-cash" as const] : ["hotel:offline-payment:submit-transfer" as const];
+    if (["RECORD_POS", "VERIFY_BANK_TRANSFER", "REJECT_BANK_TRANSFER", "REVERSE_CASH"].includes(body.action) && !isManagement(scope.role)) throw new ApiError(403, "Management access required");
+    if (body.action === "RECORD_POS" && !await supportsPosPayments()) throw new ApiError(503, "Hotel POS payment storage is not available");
+    const permissions = body.action === "RECORD_CASH" ? ["hotel:offline-payment:record-cash" as const] : body.action === "RECORD_POS" ? ["hotel:offline-payment:record-pos" as const] : body.action === "VERIFY_BANK_TRANSFER" ? ["hotel:offline-payment:verify-transfer" as const] : body.action === "REJECT_BANK_TRANSFER" ? ["hotel:offline-payment:reject-transfer" as const] : body.action === "REVERSE_CASH" ? ["hotel:offline-payment:reverse-cash" as const] : ["hotel:offline-payment:submit-transfer" as const];
     const actor = { organizationId: scope.organizationId, userId: scope.userId, permissions };
-    const result = body.action === "RECORD_CASH" ? await service.recordCash({ actor, reservationId: scope.reservationId, idempotencyKey: key, amountToman: BigInt(body.amountToman) }) : body.action === "VERIFY_BANK_TRANSFER" ? await service.verifyBankTransfer({ actor, reservationId: scope.reservationId, idempotencyKey: key, ledgerEntryId: body.ledgerEntryId }) : body.action === "REJECT_BANK_TRANSFER" ? await service.rejectBankTransfer({ actor, reservationId: scope.reservationId, idempotencyKey: key, ledgerEntryId: body.ledgerEntryId, reason: body.reason }) : body.action === "REVERSE_CASH" ? await service.reverseCash({ actor, reservationId: scope.reservationId, idempotencyKey: key, ledgerEntryId: body.ledgerEntryId, reason: body.reason }) : await service.submitBankTransfer({ actor, reservationId: scope.reservationId, idempotencyKey: key, amountToman: BigInt(body.amountToman), bankReference: body.bankReference, receiptPending: body.receiptPending });
+    const result = body.action === "RECORD_CASH" ? await service.recordCash({ actor, reservationId: scope.reservationId, idempotencyKey: key, amountToman: BigInt(body.amountToman) }) : body.action === "RECORD_POS" ? await service.recordPos({ actor, reservationId: scope.reservationId, idempotencyKey: key, amountToman: BigInt(body.amountToman), terminalReference: body.terminalReference }) : body.action === "VERIFY_BANK_TRANSFER" ? await service.verifyBankTransfer({ actor, reservationId: scope.reservationId, idempotencyKey: key, ledgerEntryId: body.ledgerEntryId }) : body.action === "REJECT_BANK_TRANSFER" ? await service.rejectBankTransfer({ actor, reservationId: scope.reservationId, idempotencyKey: key, ledgerEntryId: body.ledgerEntryId, reason: body.reason }) : body.action === "REVERSE_CASH" ? await service.reverseCash({ actor, reservationId: scope.reservationId, idempotencyKey: key, ledgerEntryId: body.ledgerEntryId, reason: body.reason }) : await service.submitBankTransfer({ actor, reservationId: scope.reservationId, idempotencyKey: key, amountToman: BigInt(body.amountToman), bankReference: body.bankReference, receiptPending: body.receiptPending });
     if (result.outcome !== "APPLIED" && result.outcome !== "REPLAY") throw new ApiError(result.outcome === "NOT_FOUND" ? 404 : result.outcome === "UNAUTHORIZED" ? 403 : 409, result.outcome);
     return NextResponse.json({ outcome: result.outcome, entry: { ...result.entry, amountToman: result.entry.amountToman.toString() } }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return jsonError(error); }

@@ -95,6 +95,7 @@ enum HotelStayRequestStatus {
 enum HotelOfflinePaymentMethod {
   CASH
   BANK_TRANSFER
+  POS
 }
 
 enum HotelOfflinePaymentStatus {
@@ -106,6 +107,7 @@ enum HotelOfflinePaymentStatus {
 
 enum HotelOfflinePaymentCommandType {
   RECORD_CASH
+  RECORD_POS
   SUBMIT_BANK_TRANSFER
   VERIFY_BANK_TRANSFER
   REJECT_BANK_TRANSFER
@@ -114,6 +116,7 @@ enum HotelOfflinePaymentCommandType {
 
 enum HotelOfflinePaymentAuditEventType {
   CASH_RECORDED
+  POS_RECORDED
   BANK_TRANSFER_SUBMITTED
   BANK_TRANSFER_VERIFIED
   BANK_TRANSFER_REJECTED

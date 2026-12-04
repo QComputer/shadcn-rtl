@@ -309,7 +309,9 @@ test("availability comparison cards and shortlist localize approved facts across
         }
         const selected = options.find(item => item.roomType.id === "published-room" && item.ratePlan.id === "published-rate");
         if (guestRefreshMode === "price-change-once") guestTermsUpdated = true;
-        const current = guestRefreshMode === "price-change-once" && guestTermsUpdated
+        const current = guestRefreshMode === "price-change-twice" && guestRefreshSearches.length >= 2
+          ? { ...selected, totalRate: "2600000", averageNightlyRate: "1300000", ratePlan: { ...selected.ratePlan, cancellationPolicy: { ...selected.ratePlan.cancellationPolicy, version: 3, name: "Final updated flexible terms" } } }
+          : guestRefreshMode === "price-change-twice" || guestRefreshMode === "price-change-once" && guestTermsUpdated
           ? { ...selected, totalRate: "2500000", averageNightlyRate: "1250000", ratePlan: { ...selected.ratePlan, cancellationPolicy: { ...selected.ratePlan.cancellationPolicy, version: 2, name: "Updated flexible terms" } } }
           : selected;
         response.writeHead(200, { "content-type": "application/json" });
@@ -647,7 +649,7 @@ test("availability comparison cards and shortlist localize approved facts across
     }
 
     guestHoldAcceptance = true;
-    guestRefreshMode = "price-change-once";
+    guestRefreshMode = "price-change-twice";
     guestTermsUpdated = false;
     guestRefreshEnabled = false;
     guestRefreshSearches.length = 0;
@@ -685,17 +687,27 @@ test("availability comparison cards and shortlist localize approved facts across
     await page.locator("[data-create-hold]").click();
     assert.equal(guestHoldRequests.length, holdCountBeforeRefresh, "no hold can be created before explicit policy consent");
     await page.locator("[data-policy-accept]").check();
+    const changedAfterConsentResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.request().postDataJSON()?.property === "damoon-hotel");
+    await page.locator("[data-create-hold]").click();
+    await changedAfterConsentResponse;
+    assert.equal(guestHoldRequests.length, holdCountBeforeRefresh, "a post-consent terms change still prevents hold creation");
+    assert.equal(guestReservationRequests.length, 0, "a post-consent terms change submits no reservation");
+    assert.equal(await page.locator("[data-policy-accept]").isChecked(), false, "post-consent terms changes clear the earlier acceptance");
+    assert.match(await page.locator(".booking-step__price").innerText(), /2,600,000 Toman/);
+    assert.match(await page.locator(".booking-policy__text").innerText(), /Final updated flexible terms/);
+    assert.match(await page.locator(".booking-message").innerText(), /Availability, price or terms changed/);
+    await page.locator("[data-policy-accept]").check();
     const unchangedQuoteResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/availability/search") && response.request().postDataJSON()?.property === "damoon-hotel");
     const reservationResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/reservations") && response.status() === 201);
     await page.locator("[data-create-hold]").click();
     await Promise.all([unchangedQuoteResponse, reservationResponse]);
-    assert.equal(guestRefreshSearches.length, 2, "fresh terms are checked once before details and again before a new hold attempt");
+    assert.equal(guestRefreshSearches.length, 3, "fresh terms are checked before details, before the original consented hold and again after reconsent");
     assert.equal(guestHoldRequests.length, holdCountBeforeRefresh + 1, "the hold starts only after the guest accepts the refreshed terms");
-    assert.equal(guestHoldRequests.at(-1).acceptedTotalRate, "2500000");
-    assert.equal(guestHoldRequests.at(-1).acceptedCancellationPolicyVersion, 2);
+    assert.equal(guestHoldRequests.at(-1).acceptedTotalRate, "2600000");
+    assert.equal(guestHoldRequests.at(-1).acceptedCancellationPolicyVersion, 3);
     assert.equal(guestReservationRequests.length, 1);
-    assert.equal(guestReservationRequests[0].acceptedTotalRate, "2500000");
-    assert.equal(guestReservationRequests[0].acceptedCancellationPolicyVersion, 2);
+    assert.equal(guestReservationRequests[0].acceptedTotalRate, "2600000");
+    assert.equal(guestReservationRequests[0].acceptedCancellationPolicyVersion, 3);
     assert.match(await page.locator(".booking-step--confirmed").innerText(), /H-PUBLIC-TEST/);
 
     guestRefreshMode = "unavailable";

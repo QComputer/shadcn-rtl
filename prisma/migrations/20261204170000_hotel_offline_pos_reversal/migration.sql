@@ -1,0 +1,2 @@
+ALTER TYPE "HotelOfflinePaymentCommandType" ADD VALUE IF NOT EXISTS 'REVERSE_POS';
+ALTER TYPE "HotelOfflinePaymentAuditEventType" ADD VALUE IF NOT EXISTS 'POS_REVERSED';

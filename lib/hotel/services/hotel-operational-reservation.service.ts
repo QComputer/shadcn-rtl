@@ -88,6 +88,7 @@ export class HotelOperationalReservationService {
     const parsed = z.object({
       mode: z.enum(["DISABLED", "REQUEST_ONLY", "RESERVATION"]),
       manualConfirmationPolicy: z.enum(["DISABLED", "CASH_ON_ARRIVAL", "MINIMUM_VERIFIED_DEPOSIT"]).optional(),
+      // These methods can be selected by the guest. Reception POS only affects the offline ledger.
       allowedOfflinePaymentMethods: z.array(z.enum(["CASH", "BANK_TRANSFER"])).max(2).optional(),
       minimumVerifiedDepositAmount: confirmationAmount,
       pendingPaymentMinutes: z.number().int().min(5).max(10080).optional(),

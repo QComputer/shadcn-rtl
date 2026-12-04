@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 export type HotelOfflinePolicy = "DISABLED" | "CASH_ON_ARRIVAL" | "MINIMUM_VERIFIED_DEPOSIT";
+// Guest-selectable reservation methods. POS is a restricted reception ledger action.
 export type HotelOfflinePaymentMethod = "CASH" | "BANK_TRANSFER";
 
 export type HotelOfflinePolicySettingsValue = {
@@ -113,6 +114,7 @@ export function HotelOfflinePolicySettings({ organizationId, propertyId, locale,
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={methods.includes("BANK_TRANSFER")} onChange={(event) => toggleMethod("BANK_TRANSFER", event.target.checked)} />{t.transfer}</label>
       {policy === "DISABLED" && <p className="text-xs text-muted-foreground">{t.disabledMethods}</p>}
     </fieldset>
+    <p className="text-sm text-muted-foreground">{language === "en" ? "Guests can select cash or bank transfer. Authorized managers record POS payments in the reservation ledger." : language === "ar" ? "يمكن للضيف اختيار النقد أو التحويل المصرفي. يسجل المدير المخوّل دفعات نقطة البيع في سجل الحجز." : "مهمان می‌تواند پرداخت نقدی یا واریز بانکی را انتخاب کند. مدیر مجاز دریافت کارت‌خوان را در دفتر پرداخت رزرو ثبت می‌کند."}</p>
     {policy === "MINIMUM_VERIFIED_DEPOSIT" && <label className="grid gap-1 text-sm"><span className="font-medium">{t.depositAmount}</span><input className="min-h-10 rounded-md border bg-background px-3" inputMode="numeric" pattern="[0-9]*" value={deposit} disabled={busy} onChange={(event) => setDeposit(event.target.value)} /></label>}
     <HotelTransferInstructionsEditor key={JSON.stringify([organizationId, propertyId])} organizationId={organizationId} propertyId={propertyId} locale={locale} apiWired={apiWired} />
     <label className="grid gap-1 text-sm"><span className="font-medium">{t.pendingDeadline}</span><input className="min-h-10 rounded-md border bg-background px-3" type="number" inputMode="numeric" min={5} max={10080} step={1} value={pendingPaymentMinutes} disabled={busy} onChange={(event) => setPendingPaymentMinutes(event.target.value)} /></label>

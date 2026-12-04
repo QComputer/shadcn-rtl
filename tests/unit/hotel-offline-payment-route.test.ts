@@ -9,6 +9,7 @@ let reservationExists = true;
 let customerIdentityActive = true;
 let rawEntries: Array<Record<string, unknown>> = [];
 let rawQueryError: Error | null = null;
+let posReversalAvailable = false;
 let posAvailable = false;
 let reservationStatus = "PENDING_PAYMENT";
 let instructions: string | null = null;
@@ -26,7 +27,7 @@ const prisma = {
   },
   $queryRaw: async (query: { strings: string[] }) => {
     if (rawQueryError) throw rawQueryError;
-    if (query.strings.join("").includes("pg_enum")) return [{ available: posAvailable }];
+    if (query.strings.join("").includes("pg_enum")) return [{ canRecordPos: posAvailable, reversalEnums: posReversalAvailable }];
     return rawEntries;
   },
 };
@@ -64,6 +65,7 @@ mock.module("@/lib/hotel/offline-payments/service", { namedExports: {
     verifyBankTransfer: async (...args: unknown[]) => { calls.push({ name: "verifyBankTransfer", args }); return serviceResult; },
     submitBankTransfer: async (...args: unknown[]) => { calls.push({ name: "submitBankTransfer", args }); return serviceResult; },
     rejectBankTransfer: async (...args: unknown[]) => { calls.push({ name: "rejectBankTransfer", args }); return serviceResult; },
+    reversePos: async (...args: unknown[]) => { calls.push({ name: "reversePos", args }); return serviceResult; },
     reverseCash: async (...args: unknown[]) => { calls.push({ name: "reverseCash", args }); return serviceResult; },
   }),
 } });
@@ -94,6 +96,7 @@ function reset() {
   customerIdentityActive = true;
   rawEntries = [];
   rawQueryError = null;
+  posReversalAvailable = false;
   posAvailable = false;
   reservationStatus = "PENDING_PAYMENT";
   instructions = null;
@@ -217,6 +220,25 @@ test("POS collection requires management and a compatible ledger schema", async 
   assert.deepEqual(input.actor.permissions, ["hotel:offline-payment:record-pos"]);
   assert.equal(input.terminalReference, "POS-fixture");
   assert.equal(input.amountToman, BigInt(125));
+});
+
+test("POS correction is restricted to management and fails closed before its migration", async () => {
+  reset();
+  const reversal = { action: "REVERSE_POS", ledgerEntryId: "pos-entry", reason: "Duplicate terminal entry" };
+  assert.equal((await POST(request(reversal), params)).status, 403);
+  session = { user: { id: "manager-1", role: "MANAGER", organizationId: "org-1" } };
+  posAvailable = true;
+  assert.equal((await POST(request(reversal), params)).status, 503);
+  assert.equal(calls.some(({ name }) => name === "reversePos"), false);
+  posReversalAvailable = true;
+  serviceResult = { outcome: "REPLAY", entry: { id: "pos-entry", method: "POS", status: "REVERSED", amountToman: BigInt(125) } };
+  const response = await POST(request(reversal), params);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).entry.amountToman, "125");
+  const input = calls.find(({ name }) => name === "reversePos")?.args[0] as { actor: { permissions: string[] }; ledgerEntryId: string; reason: string };
+  assert.deepEqual(input.actor.permissions, ["hotel:offline-payment:reverse-pos"]);
+  assert.equal(input.ledgerEntryId, reversal.ledgerEntryId);
+  assert.equal(input.reason, reversal.reason);
 });
 
 test("transfer references and rejection evidence are scoped to management and the reservation owner", async () => {

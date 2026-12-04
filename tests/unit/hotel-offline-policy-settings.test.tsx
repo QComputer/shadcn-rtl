@@ -82,3 +82,14 @@ test("configured policy is described as not confirming a reservation and does no
   assert.match(markup, /does not confirm a reservation/);
   assert.doesNotMatch(markup, /IBAN|account number|bank details/i);
 });
+
+test("policy edits preserve both guest choices and explain the separate POS ledger workflow", () => {
+  const guestChoices: Array<"CASH" | "BANK_TRANSFER"> = ["CASH", "BANK_TRANSFER"];
+  const initialValues = { manualConfirmationPolicy: "CASH_ON_ARRIVAL" as const, allowedOfflinePaymentMethods: guestChoices, minimumVerifiedDepositAmount: null };
+  const edited = buildHotelOfflinePolicySettings({ ...initialValues, pendingPaymentMinutes: 45 });
+  assert.deepEqual(edited?.allowedOfflinePaymentMethods, guestChoices);
+  assert.equal(edited?.pendingPaymentMinutes, 45);
+  const markup = renderToStaticMarkup(<HotelOfflinePolicySettings organizationId="org" propertyId="property" locale="en" initialValues={initialValues} />);
+  assert.match(markup, /Authorized managers record POS payments in the reservation ledger/);
+  assert.equal((markup.match(/type="checkbox" checked=""/g) ?? []).length, 2);
+});

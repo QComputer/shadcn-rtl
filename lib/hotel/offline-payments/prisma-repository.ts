@@ -46,14 +46,15 @@ function operation(command: OfflinePaymentCommand) {
     case "SUBMIT_BANK_TRANSFER": return "SUBMIT_BANK_TRANSFER" as const;
     case "VERIFY_BANK_TRANSFER": return "VERIFY_BANK_TRANSFER" as const;
     case "REJECT_BANK_TRANSFER": return "REJECT_BANK_TRANSFER" as const;
-    case "REVERSE_CASH": return "REVERSE_CASH" as const;
+    case "REVERSE_CASH":
+    case "REVERSE_POS": return command.type;
   }
 }
 
 function fingerprint(command: OfflinePaymentCommand) {
   const payload = command.type === "VERIFY_BANK_TRANSFER"
     ? { type: command.type, organizationId: command.organizationId, reservationId: command.reservationId, ledgerEntryId: command.ledgerEntryId, actorUserId: command.actorUserId }
-    : command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH"
+    : command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" || command.type === "REVERSE_POS"
       ? { type: command.type, organizationId: command.organizationId, reservationId: command.reservationId, ledgerEntryId: command.ledgerEntryId, actorUserId: command.actorUserId, reason: command.reason }
       : { type: command.type, organizationId: command.organizationId, reservationId: command.reservationId, actorUserId: command.actorUserId, amountToman: command.amountToman.toString(), ...(command.type === "SUBMIT_BANK_TRANSFER" ? { bankReference: command.bankReference, receiptPending: command.receiptPending } : command.type === "RECORD_POS" ? { terminalReference: command.terminalReference } : {}) };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
@@ -67,6 +68,7 @@ function auditEventType(command: OfflinePaymentCommand) {
     case "VERIFY_BANK_TRANSFER": return "BANK_TRANSFER_VERIFIED" as const;
     case "REJECT_BANK_TRANSFER": return "BANK_TRANSFER_REJECTED" as const;
     case "REVERSE_CASH": return "CASH_REVERSED" as const;
+    case "REVERSE_POS": return "POS_REVERSED" as const;
   }
 }
 
@@ -106,8 +108,8 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
     if ((command.type === "RECORD_CASH" || command.type === "RECORD_POS" || command.type === "SUBMIT_BANK_TRANSFER") && command.amountToman <= BigInt(0)) return { outcome: "INVALID_AMOUNT" };
     if (command.type === "RECORD_POS" && command.terminalReference.length > 160) return { outcome: "INVALID_INPUT" };
     if (command.type === "SUBMIT_BANK_TRANSFER" && ((!command.bankReference.trim() && !command.receiptPending) || command.bankReference.length > 160)) return { outcome: "INVALID_INPUT" };
-    if ((command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH") && (!command.ledgerEntryId.trim() || !command.reason.trim() || command.reason.trim().length > 500)) return { outcome: "INVALID_INPUT" };
-    if ((command.type === "VERIFY_BANK_TRANSFER" || command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH") && !command.ledgerEntryId.trim()) return { outcome: "INVALID_INPUT" };
+    if ((command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" || command.type === "REVERSE_POS") && (!command.ledgerEntryId.trim() || !command.reason.trim() || command.reason.trim().length > 500)) return { outcome: "INVALID_INPUT" };
+    if ((command.type === "VERIFY_BANK_TRANSFER" || command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" || command.type === "REVERSE_POS") && !command.ledgerEntryId.trim()) return { outcome: "INVALID_INPUT" };
 
     return this.client.$transaction((tx) => this.applyInTransaction(tx, command), {
       maxWait: 5_000,
@@ -233,7 +235,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
       return entry ? { outcome: "APPLIED", entry } : { outcome: "NOT_FOUND" };
     }
 
-    if (command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH") {
+    if (command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" || command.type === "REVERSE_POS") {
       const candidateRows = await tx.$queryRaw<RawLedger[]>(Prisma.sql`
         SELECT p."id", p."organizationId", p."reservationId", p."method"::text AS "method", p."status"::text AS "status",
           p."amountToman", (SELECT c."idempotencyKey" FROM ${IDEMPOTENCY_TABLE} c WHERE c."ledgerEntryId" = p."id" AND c."operation"::text IN ('RECORD_CASH', 'RECORD_POS', 'SUBMIT_BANK_TRANSFER') LIMIT 1) AS "idempotencyKey",
@@ -271,7 +273,8 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
         return rejected ? { outcome: "APPLIED", entry: rejected } : { outcome: "NOT_FOUND" };
       }
 
-      if (candidate.method !== "CASH" || candidate.status !== "VERIFIED") {
+      const expectedMethod = command.type === "REVERSE_POS" ? "POS" : "CASH";
+      if (candidate.method !== expectedMethod || candidate.status !== "VERIFIED") {
         await this.removePlaceholder(tx, command);
         return { outcome: "PAYMENT_NOT_PENDING" };
       }
@@ -283,7 +286,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
         UPDATE ${TABLE}
         SET "status" = 'REVERSED'::"HotelOfflinePaymentStatus"
         WHERE "id" = ${candidate.id} AND "organizationId" = ${command.organizationId}
-          AND "reservationId" = ${command.reservationId} AND "method" = 'CASH'::"HotelOfflinePaymentMethod"
+          AND "reservationId" = ${command.reservationId} AND "method" = ${expectedMethod}::"HotelOfflinePaymentMethod"
           AND "status" = 'VERIFIED'::"HotelOfflinePaymentStatus"
       `);
       if (changed !== 1) {
@@ -296,7 +299,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
         WHERE "id" = ${command.reservationId} AND "organizationId" = ${command.organizationId}
           AND "paidAmount" >= ${candidate.amountToman}
       `);
-      if (balanceChanged !== 1) throw new Error("Locked reservation balance changed during cash reversal.");
+      if (balanceChanged !== 1) throw new Error("Locked reservation balance changed during offline payment reversal.");
       await this.completeIdempotency(tx, command, candidate.id);
       await this.appendAuditEvent(tx, command, candidate.id, candidate.amountToman, requestFingerprint);
       const reversed = mapEntry({ ...candidate, status: "REVERSED" });
@@ -411,7 +414,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
       eventType: auditEventType(command),
       actorUserId: command.actorUserId,
       amountToman,
-      ...(command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" ? { reason: command.reason } : {}),
+      ...(command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" || command.type === "REVERSE_POS" ? { reason: command.reason } : {}),
       idempotencyKey: command.idempotencyKey,
       requestFingerprint,
       createdAt: command.now,

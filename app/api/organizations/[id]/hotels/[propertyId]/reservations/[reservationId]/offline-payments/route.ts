@@ -15,6 +15,7 @@ const command = z.discriminatedUnion("action", [
   z.object({ action: z.literal("VERIFY_BANK_TRANSFER"), ledgerEntryId: z.string().min(1).max(200) }).strict(),
   z.object({ action: z.literal("REJECT_BANK_TRANSFER"), ledgerEntryId: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict(),
   z.object({ action: z.literal("REVERSE_CASH"), ledgerEntryId: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict(),
+  z.object({ action: z.literal("REVERSE_POS"), ledgerEntryId: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict(),
   z.object({ action: z.literal("SUBMIT_BANK_TRANSFER"), amountToman: z.string().regex(/^[1-9][0-9]{0,14}$/), bankReference: z.string().trim().max(160).nullable().optional(), receiptPending: z.boolean().optional() }).strict(),
 ]);
 type Params = { params: Promise<{ id: string; propertyId: string; reservationId: string }> };
@@ -34,18 +35,25 @@ function isManagement(role: string) {
   return role === "ADMIN" || role === "MANAGER";
 }
 
-async function supportsPosPayments() {
-  const [capability] = await prisma.$queryRaw<Array<{ available: boolean }>>(Prisma.sql`
-    SELECT count(*) = 3 AS available
+async function readPosCapabilities() {
+  const [capability] = await prisma.$queryRaw<Array<{ canRecordPos: boolean; reversalEnums: boolean }>>(Prisma.sql`
+    SELECT
+      count(*) FILTER (WHERE
+        (t.typname = 'HotelOfflinePaymentMethod' AND e.enumlabel = 'POS')
+        OR (t.typname = 'HotelOfflinePaymentCommandType' AND e.enumlabel = 'RECORD_POS')
+        OR (t.typname = 'HotelOfflinePaymentAuditEventType' AND e.enumlabel = 'POS_RECORDED')
+      ) = 3 AS "canRecordPos",
+      count(*) FILTER (WHERE
+        (t.typname = 'HotelOfflinePaymentCommandType' AND e.enumlabel = 'REVERSE_POS')
+        OR (t.typname = 'HotelOfflinePaymentAuditEventType' AND e.enumlabel = 'POS_REVERSED')
+      ) = 2 AS "reversalEnums"
     FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
     JOIN pg_namespace n ON n.oid = t.typnamespace
-    WHERE n.nspname = current_schema() AND (
-      (t.typname = 'HotelOfflinePaymentMethod' AND e.enumlabel = 'POS')
-      OR (t.typname = 'HotelOfflinePaymentCommandType' AND e.enumlabel = 'RECORD_POS')
-      OR (t.typname = 'HotelOfflinePaymentAuditEventType' AND e.enumlabel = 'POS_RECORDED')
-    )
+    WHERE n.nspname = current_schema()
+      AND t.typname IN ('HotelOfflinePaymentMethod', 'HotelOfflinePaymentCommandType', 'HotelOfflinePaymentAuditEventType')
   `);
-  return capability?.available === true;
+  const canRecordPos = capability?.canRecordPos === true;
+  return { canRecordPos, canReversePos: canRecordPos && capability?.reversalEnums === true };
 }
 
 export async function GET(request: NextRequest, params: Params) {
@@ -74,7 +82,7 @@ export async function GET(request: NextRequest, params: Params) {
       totalToman: reservation.totalAmount.toString(),
       paidToman: reservation.paidAmount.toString(),
       outstandingToman: (reservation.totalAmount > reservation.paidAmount ? reservation.totalAmount - reservation.paidAmount : BigInt(0)).toString(),
-      ...(isManagement(scope.role) ? { canRecordPos: await supportsPosPayments() } : {}),
+      ...(isManagement(scope.role) ? await readPosCapabilities() : {}),
       ...(canShowInstructions ? { transferInstructions: await readHotelTransferInstructions(prisma, scope) } : {}),
       entries: entries.map(({ reference, rejectionReason, ...entry }) => ({
         ...entry,
@@ -97,12 +105,47 @@ export async function POST(request: NextRequest, params: Params) {
     const service = createHotelOfflinePaymentService({ repository: createPrismaHotelOfflinePaymentRepository(prisma), now: () => new Date() });
     if (body.action === "SUBMIT_BANK_TRANSFER" && scope.role !== "CUSTOMER") throw new ApiError(403, "Guest access required");
     if (body.action === "RECORD_CASH" && scope.role === "CUSTOMER") throw new ApiError(403, "Reception access required");
-    if (["RECORD_POS", "VERIFY_BANK_TRANSFER", "REJECT_BANK_TRANSFER", "REVERSE_CASH"].includes(body.action) && !isManagement(scope.role)) throw new ApiError(403, "Management access required");
-    if (body.action === "RECORD_POS" && !await supportsPosPayments()) throw new ApiError(503, "Hotel POS payment storage is not available");
-    const permissions = body.action === "RECORD_CASH" ? ["hotel:offline-payment:record-cash" as const] : body.action === "RECORD_POS" ? ["hotel:offline-payment:record-pos" as const] : body.action === "VERIFY_BANK_TRANSFER" ? ["hotel:offline-payment:verify-transfer" as const] : body.action === "REJECT_BANK_TRANSFER" ? ["hotel:offline-payment:reject-transfer" as const] : body.action === "REVERSE_CASH" ? ["hotel:offline-payment:reverse-cash" as const] : ["hotel:offline-payment:submit-transfer" as const];
-    const actor = { organizationId: scope.organizationId, userId: scope.userId, permissions };
-    const result = body.action === "RECORD_CASH" ? await service.recordCash({ actor, reservationId: scope.reservationId, idempotencyKey: key, amountToman: BigInt(body.amountToman) }) : body.action === "RECORD_POS" ? await service.recordPos({ actor, reservationId: scope.reservationId, idempotencyKey: key, amountToman: BigInt(body.amountToman), terminalReference: body.terminalReference }) : body.action === "VERIFY_BANK_TRANSFER" ? await service.verifyBankTransfer({ actor, reservationId: scope.reservationId, idempotencyKey: key, ledgerEntryId: body.ledgerEntryId }) : body.action === "REJECT_BANK_TRANSFER" ? await service.rejectBankTransfer({ actor, reservationId: scope.reservationId, idempotencyKey: key, ledgerEntryId: body.ledgerEntryId, reason: body.reason }) : body.action === "REVERSE_CASH" ? await service.reverseCash({ actor, reservationId: scope.reservationId, idempotencyKey: key, ledgerEntryId: body.ledgerEntryId, reason: body.reason }) : await service.submitBankTransfer({ actor, reservationId: scope.reservationId, idempotencyKey: key, amountToman: BigInt(body.amountToman), bankReference: body.bankReference, receiptPending: body.receiptPending });
+    if (!["RECORD_CASH", "SUBMIT_BANK_TRANSFER"].includes(body.action) && !isManagement(scope.role)) {
+      throw new ApiError(403, "Management access required");
+    }
+    if (body.action === "RECORD_POS" || body.action === "REVERSE_POS") {
+      const capability = await readPosCapabilities();
+      if (!(body.action === "RECORD_POS" ? capability.canRecordPos : capability.canReversePos)) {
+        throw new ApiError(503, "Hotel POS payment storage is not available");
+      }
+    }
+    const permission = {
+      RECORD_CASH: "hotel:offline-payment:record-cash",
+      RECORD_POS: "hotel:offline-payment:record-pos",
+      VERIFY_BANK_TRANSFER: "hotel:offline-payment:verify-transfer",
+      REJECT_BANK_TRANSFER: "hotel:offline-payment:reject-transfer",
+      REVERSE_CASH: "hotel:offline-payment:reverse-cash",
+      REVERSE_POS: "hotel:offline-payment:reverse-pos",
+      SUBMIT_BANK_TRANSFER: "hotel:offline-payment:submit-transfer",
+    } as const;
+    const input = {
+      actor: { organizationId: scope.organizationId, userId: scope.userId, permissions: [permission[body.action]] },
+      reservationId: scope.reservationId,
+      idempotencyKey: key,
+    };
+    const result = await executePayment(service, input, body);
     if (result.outcome !== "APPLIED" && result.outcome !== "REPLAY") throw new ApiError(result.outcome === "NOT_FOUND" ? 404 : result.outcome === "UNAUTHORIZED" ? 403 : 409, result.outcome);
     return NextResponse.json({ outcome: result.outcome, entry: { ...result.entry, amountToman: result.entry.amountToman.toString() } }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return jsonError(error); }
+}
+
+function executePayment(
+  service: ReturnType<typeof createHotelOfflinePaymentService>,
+  input: Omit<Parameters<typeof service.recordCash>[0], "amountToman">,
+  body: z.infer<typeof command>,
+) {
+  switch (body.action) {
+    case "RECORD_CASH": return service.recordCash({ ...input, amountToman: BigInt(body.amountToman) });
+    case "RECORD_POS": return service.recordPos({ ...input, amountToman: BigInt(body.amountToman), terminalReference: body.terminalReference });
+    case "VERIFY_BANK_TRANSFER": return service.verifyBankTransfer({ ...input, ledgerEntryId: body.ledgerEntryId });
+    case "REJECT_BANK_TRANSFER": return service.rejectBankTransfer({ ...input, ledgerEntryId: body.ledgerEntryId, reason: body.reason });
+    case "REVERSE_CASH": return service.reverseCash({ ...input, ledgerEntryId: body.ledgerEntryId, reason: body.reason });
+    case "REVERSE_POS": return service.reversePos({ ...input, ledgerEntryId: body.ledgerEntryId, reason: body.reason });
+    case "SUBMIT_BANK_TRANSFER": return service.submitBankTransfer({ ...input, amountToman: BigInt(body.amountToman), bankReference: body.bankReference, receiptPending: body.receiptPending });
+  }
 }

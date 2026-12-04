@@ -18,6 +18,16 @@ export type OfflinePaymentActor = {
   readonly permissions: readonly ("hotel:offline-payment:record-cash" | "hotel:offline-payment:record-pos" | "hotel:offline-payment:submit-transfer" | "hotel:offline-payment:verify-transfer" | "hotel:offline-payment:reject-transfer" | "hotel:offline-payment:reverse-cash" | "hotel:offline-payment:reverse-pos")[];
 };
 
+type ReversalCommandFields = {
+  readonly organizationId: string;
+  readonly reservationId: string;
+  readonly ledgerEntryId: string;
+  readonly actorUserId: string;
+  readonly idempotencyKey: string;
+  readonly reason: string;
+  readonly now: Date;
+};
+
 export type OfflinePaymentCommand =
   | {
       readonly type: "RECORD_CASH";
@@ -68,16 +78,8 @@ export type OfflinePaymentCommand =
       readonly reason: string;
       readonly now: Date;
     }
-  | {
-      readonly type: "REVERSE_CASH" | "REVERSE_POS";
-      readonly organizationId: string;
-      readonly reservationId: string;
-      readonly ledgerEntryId: string;
-      readonly actorUserId: string;
-      readonly idempotencyKey: string;
-      readonly reason: string;
-      readonly now: Date;
-    };
+  | (ReversalCommandFields & { readonly type: "REVERSE_CASH" })
+  | (ReversalCommandFields & { readonly type: "REVERSE_POS" });
 
 export type OfflinePaymentLedgerEntry = {
   readonly id: string;

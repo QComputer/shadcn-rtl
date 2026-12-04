@@ -72,6 +72,35 @@ const accountReservationCopy = {
   en: { start: "Reserve to my customer account", reserveGuest: "Continue as a guest", signIn: "Secure hotel account access", guestsTitle: "Names of everyone staying", guest: (index) => `Guest ${index} name`, child: (index) => `Child ${index} name`, quote: "Check final price", quotePending: "Checking the final price…", accountUnavailable: "Account reservation is unavailable now. You can choose the separate guest path if you wish.", namesRequired: "Enter a name for every guest.", quoteChanged: "The price or terms changed. Check the final price again.", reviewTitle: "Review final price", stayDates: "Stay dates", party: "Guests", adultsCount: "{count} adults", adultsCountOne: "{count} adult", adultsCountOther: "{count} adults", childrenCount: "{count} children", childrenCountOne: "{count} child", childrenCountOther: "{count} children", childAges: "Children's ages", roomCategory: "Room category", ratePlan: "Rate plan", averageNightly: "Average per night based on final quote", accepted: "I reviewed the final price and cancellation terms.", confirm: "Save stay to my account", confirming: "Saving the stay to your account…", pendingTitle: "Stay saved to your account · payment pending", pendingText: "This stay is pending payment; payment and final confirmation have not been recorded.", dashboard: "View account stays", edit: "Edit guest names", reserveFailed: "The account stay could not be saved. Review the terms and try again." },
   ar: { start: "الحجز في حساب العميل", reserveGuest: "المتابعة كضيف", signIn: "الوصول الآمن إلى حساب الفندق", guestsTitle: "أسماء جميع النزلاء", guest: (index) => `اسم الضيف ${formattedCount(index, "ar")}`, child: (index) => `اسم الطفل ${formattedCount(index, "ar")}`, quote: "تحقق من السعر النهائي", quotePending: "جارٍ التحقق من السعر النهائي…", accountUnavailable: "الحجز عبر الحساب غير متاح الآن. يمكنك اختيار مسار الضيف بشكل منفصل إذا رغبت.", namesRequired: "أدخل أسماء جميع النزلاء.", quoteChanged: "تغير السعر أو الشروط. تحقق من السعر النهائي مرة أخرى.", reviewTitle: "مراجعة السعر النهائي", stayDates: "تواريخ الإقامة", party: "النزلاء", adultsCount: "{count} بالغين", adultsCountOne: "{count} بالغ", adultsCountTwo: "{count} بالغان", adultsCountFew: "{count} بالغين", adultsCountMany: "{count} بالغ", adultsCountOther: "{count} بالغ", childrenCount: "{count} أطفال", childrenCountOne: "{count} طفل", childrenCountTwo: "{count} طفلين", childrenCountFew: "{count} أطفال", childrenCountMany: "{count} طفل", childrenCountOther: "{count} طفل", childAges: "أعمار الأطفال", roomCategory: "فئة الإقامة", ratePlan: "خطة السعر", averageNightly: "متوسط الليلة استناداً إلى السعر النهائي", accepted: "راجعت السعر النهائي وشروط الإلغاء.", confirm: "حفظ الإقامة في حسابي", confirming: "جارٍ حفظ الإقامة في حسابك…", pendingTitle: "تم حفظ الإقامة في حسابك · الدفع معلق", pendingText: "هذه الإقامة بانتظار الدفع؛ لم يتم تسجيل الدفع أو التأكيد النهائي.", dashboard: "عرض إقامات الحساب", edit: "تعديل أسماء النزلاء", reserveFailed: "تعذر حفظ الإقامة في الحساب. راجع الشروط وحاول مرة أخرى." },
 };
+const guestQuoteRefreshCopy = {
+  fa: {
+    checking: "در حال بررسی دوبارهٔ قیمت و موجودی…",
+    retrying: "در حال تلاش دوباره با همان درخواست رزرو…",
+    updated: "قیمت و شرایط لغو به‌روز شد؛ پیش از ادامه آن‌ها را بررسی کنید.",
+    changed: "موجودی، قیمت یا شرایط تغییر کرده است. جزئیات به‌روز را بررسی و دوباره تأیید کنید.",
+    unavailable: "این گزینه دیگر برای این اقامت در دسترس نیست. موجودی را دوباره بررسی کنید.",
+    failed: "بررسی تازهٔ قیمت و موجودی انجام نشد. دوباره گزینه‌ها را بررسی کنید.",
+    stayChanged: "ترکیب مهمانان یا تاریخ اقامت پس از جست‌وجو تغییر کرده است. قبل از ادامه، دوباره موجودی را بررسی کنید.",
+  },
+  en: {
+    checking: "Rechecking current price and availability…",
+    retrying: "Retrying the same booking request…",
+    updated: "Current price and cancellation terms are refreshed. Review them before continuing.",
+    changed: "Availability, price or terms changed. Review the updated details and accept them again.",
+    unavailable: "This option is no longer available for these dates. Check availability again.",
+    failed: "We could not refresh price and availability. Check the options again.",
+    stayChanged: "The stay dates or guest ages changed after search. Check availability again before continuing.",
+  },
+  ar: {
+    checking: "جارٍ إعادة التحقق من السعر والتوفر…",
+    retrying: "جارٍ إعادة إرسال طلب الحجز نفسه…",
+    updated: "تم تحديث السعر وشروط الإلغاء. راجعهما قبل المتابعة.",
+    changed: "تغيّر التوفر أو السعر أو الشروط. راجع التفاصيل المحدّثة واقبلها من جديد.",
+    unavailable: "لم يعد هذا الخيار متاحاً لهذه التواريخ. تحقق من التوفر مرة أخرى.",
+    failed: "تعذر تحديث السعر والتوفر. تحقق من الخيارات مرة أخرى.",
+    stayChanged: "تغيّرت تواريخ الإقامة أو أعمار النزلاء بعد البحث. تحقق من التوفر مرة أخرى قبل المتابعة.",
+  },
+};
 const searchableAmenityKeys = ["wifi", "air_conditioning", "private_bathroom", "breakfast_included", "parking", "wheelchair_accessible", "family_room", "city_view"];
 
 function validArrival(value, minISO) {
@@ -283,12 +312,14 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   let dialogOpener = null;
   let focusISO = "";
   let flow = { step: savedCoordination?.step || "search", options: [], selected: null, hold: null, busy: false, message: "", error: false, draftContact: savedCoordination?.draftContact || { fullName: "", phone: "", email: "" }, draftSpecialRequests: savedCoordination?.draftSpecialRequests || "", request: savedCoordination?.request || null, requestStatus: savedCoordination?.request?.status || "", policyAccepted: false };
+  let lastAvailabilityQuery = null;
   let recoveryIssuanceAvailable = false;
   let recoveryOptIn = false;
   let holdAttempt = { key: "", fingerprint: "", payload: null };
   let coordinationAttempt = savedCoordination?.pendingAttempt || null;
   let accountAttempt = null;
   const accountCopy = accountReservationCopy[locale] || accountReservationCopy.en;
+  const refreshCopy = guestQuoteRefreshCopy[locale] || guestQuoteRefreshCopy.en;
   function clearHoldAttempt() { holdAttempt = { key: "", fingerprint: "", payload: null }; }
   if (!requestOnly && !demoModeActive) fetch("/api/auth/customer/config", { cache: "no-store" }).then(response => response.ok ? response.json() : null).then(data => {
     recoveryIssuanceAvailable = data?.hotelGuestRecoveryIssuance === true;
@@ -615,6 +646,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     if (message) message.textContent = flow.message || ""; else message.textContent = "";
     message.classList.toggle("is-error", Boolean(flow.error));
     if (flow.step === "confirmed" || flow.step === "legacy-confirmed") { flowNode.innerHTML = confirmationPanel(); bindFlow(); return; }
+    if (flow.step === "refreshing-option") { flowNode.innerHTML = `<section class="booking-step" aria-busy="true"><p role="status" aria-live="polite">${escapeHtml(refreshCopy.checking)}</p></section>`; return; }
     if (flow.step === "account-review") { flowNode.innerHTML = accountReviewPanel(); bindFlow(); return; }
     if (flow.step === "coordination-details") { flowNode.innerHTML = coordinationRequestPanel(); bindFlow(); return; }
     if (flow.step === "details" || flow.selected) { flowNode.innerHTML = selectedOptionPanel(); bindFlow(); return; }
@@ -645,6 +677,56 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   }
   async function postAccountReservationCommand(command, idempotencyKey) {
     return postJson("/api/hotel/v1/guest-reservations", { property: bookingPropertySlug, command }, { "Idempotency-Key": idempotencyKey });
+  }
+  function acceptedOptionTerms(option) {
+    const policy = option?.ratePlan?.cancellationPolicy;
+    return JSON.stringify({
+      totalRate: String(option?.totalRate ?? ""),
+      currency: option?.ratePlan?.currency || "",
+      policy: policy ? {
+        key: policy.key || "",
+        version: Number.isInteger(policy.version) ? policy.version : null,
+        name: policy.name || "",
+        description: policy.description || "",
+        freeCancellationCutoffHours: policy.freeCancellationCutoffHours ?? null,
+        fullCancellationRetention: policy.fullCancellationRetention ?? null,
+        cancellationTiers: Array.isArray(policy.cancellationTiers) ? policy.cancellationTiers : [],
+      } : null,
+    });
+  }
+  function staySelectionSnapshot(ages) {
+    return { range: { ...range }, adults, children, childAges: [...ages] };
+  }
+  function staySelectionSignature(snapshot) {
+    return JSON.stringify({ checkIn: snapshot.range.checkIn, checkOut: snapshot.range.checkOut, adults: snapshot.adults, children: snapshot.children, childAges: snapshot.childAges });
+  }
+  function currentStaySelectionSnapshot() {
+    const ageRoot = flow.step === "details" ? flowNode : slot.querySelector("[data-child-ages-root]");
+    const ages = children ? parseChildAges([...(ageRoot?.querySelectorAll("[data-child-age]") || [])].map(input => input.value), children) : { ok: true, ages: [] };
+    return ages.ok ? staySelectionSnapshot(ages.ages) : null;
+  }
+  function stayMatchesLastSearch(snapshot) {
+    const occupancy = lastAvailabilityQuery?.occupancy;
+    return Boolean(lastAvailabilityQuery && occupancy
+      && snapshot.range.checkIn === lastAvailabilityQuery.checkIn
+      && snapshot.range.checkOut === lastAvailabilityQuery.checkOut
+      && snapshot.adults === occupancy.adults
+      && snapshot.children === occupancy.children
+      && JSON.stringify(snapshot.childAges) === JSON.stringify(occupancy.childAges || []));
+  }
+  async function refreshSelectedAvailability(selected, renderedFlow, staySnapshot) {
+    if (!selected?.roomType?.slug || !selected?.ratePlan?.code || !lastAvailabilityQuery) return { state: "FAILED" };
+    if (!stayMatchesLastSearch(staySnapshot)) return { state: "STALE_STAY" };
+    const query = { ...lastAvailabilityQuery };
+    let result;
+    try { result = await postJson("/api/hotel/v1/availability/search", query); } catch { return flow === renderedFlow ? { state: "FAILED" } : { state: "STALE" }; }
+    if (flow !== renderedFlow || flow.selected !== selected) return { state: "STALE" };
+    const currentStay = currentStaySelectionSnapshot();
+    if (!currentStay || staySelectionSignature(currentStay) !== staySelectionSignature(staySnapshot)) return { state: "STALE_STAY" };
+    if (!result.ok) return { state: "FAILED" };
+    const fresh = availableOptions(result.data).find(option => option.roomType?.id === selected.roomType.id && option.ratePlan?.id === selected.ratePlan.id);
+    if (!fresh) return { state: "UNAVAILABLE" };
+    return { state: acceptedOptionTerms(selected) === acceptedOptionTerms(fresh) ? "UNCHANGED" : "CHANGED", option: fresh };
   }
   let trackingAttemptId = 0;
   slot.querySelector("[data-track-request]")?.addEventListener("submit", async (event) => {
@@ -989,13 +1071,44 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       } catch (error) { flow.message = error instanceof Error ? error.message : "Sandbox payment failed."; flow.error = true; }
       finally { flow.busy = false; renderFlow(); }
     });
-    slot.querySelectorAll("[data-select-option]").forEach((btn) => btn.addEventListener("click", () => {
+    slot.querySelectorAll("[data-select-option]").forEach((btn) => btn.addEventListener("click", async () => {
+      if (flow.busy) return;
       const option = availableOptions({ options: flow.options })[Number(btn.dataset.selectOption)];
       if (!option) return;
-      flow = { ...flow, step: "details", selected: option, hold: null, message: "", error: false, policyAccepted: false };
       if (!Array.isArray(childAges) || childAges.length !== children) childAges = [];
       clearHoldAttempt();
-      renderFlow();
+      if (!reservationEntry && !demoModeActive) {
+        flow = { ...flow, step: "details", selected: option, hold: null, message: "", error: false, policyAccepted: false };
+        renderFlow();
+        flowNode.querySelector("[data-selected-option-heading]")?.focus();
+        return;
+      }
+      const searchAgeInputs = [...slot.querySelectorAll("[data-child-ages-root] [data-child-age]")];
+      const agesResult = children ? parseChildAges(searchAgeInputs.map(input => input.value), children) : { ok: true, ages: [] };
+      if (!agesResult.ok) { setMessage(ui.childAgeRequired || "Enter valid ages for each child.", true); searchAgeInputs[0]?.focus(); return; }
+      const staySnapshot = staySelectionSnapshot(agesResult.ages);
+      if (!stayMatchesLastSearch(staySnapshot)) {
+        flow = { ...flow, step: "search", options: [], selected: null, hold: null, busy: false, policyAccepted: false };
+        setMessage(refreshCopy.stayChanged, true);
+        return;
+      }
+      flow = { ...flow, step: "refreshing-option", selected: option, hold: null, busy: true, message: "", error: false, policyAccepted: false };
+      const renderedFlow = flow;
+      setMessage(refreshCopy.checking);
+      const refreshed = await refreshSelectedAvailability(option, renderedFlow, staySnapshot);
+      if (refreshed.state === "STALE") return;
+      if (refreshed.state === "STALE_STAY") {
+        flow = { ...flow, step: "search", options: [], selected: null, hold: null, busy: false, policyAccepted: false };
+        setMessage(refreshCopy.stayChanged, true);
+        return;
+      }
+      if (refreshed.state === "FAILED" || refreshed.state === "UNAVAILABLE") {
+        flow = { ...flow, step: "options", selected: null, hold: null, busy: false, policyAccepted: false };
+        setMessage(refreshed.state === "UNAVAILABLE" ? refreshCopy.unavailable : refreshCopy.failed, true);
+        return;
+      }
+      flow = { ...flow, step: "details", selected: refreshed.option, hold: null, busy: false, message: "", error: false, policyAccepted: false };
+      setMessage(refreshed.state === "CHANGED" ? refreshCopy.updated : "");
       flowNode.querySelector("[data-selected-option-heading]")?.focus();
     }));
     slot.querySelector("[data-flow-back]")?.addEventListener("click", () => { clearHoldAttempt(); flow = { ...flow, step: "options", selected: null, hold: null, message: "", error: false }; renderFlow(); });
@@ -1060,17 +1173,51 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       const accepted = slot.querySelector("[data-policy-accept]")?.checked;
       const policyKey = flow.selected.ratePlan?.cancellationPolicy?.key || "";
       if (!policyKey || !accepted) { flow.draftContact = contact.value; flow.policyAccepted = Boolean(accepted); setMessage(ui.policyRequired || "Accept the cancellation policy.", true); renderFlow(); return; }
+      const staySnapshot = staySelectionSnapshot(agesResult.ages);
+      if (!stayMatchesLastSearch(staySnapshot)) {
+        flow = { ...flow, step: "search", options: [], selected: null, hold: null, busy: false, policyAccepted: false };
+        setMessage(refreshCopy.stayChanged, true);
+        return;
+      }
+      const selectedBeforeRefresh = flow.selected;
+      const retryFingerprint = holdAttemptFingerprint({ property: bookingPropertySlug, range: staySnapshot.range, adults: staySnapshot.adults, children: staySnapshot.children, childAges: staySnapshot.childAges, option: selectedBeforeRefresh, contact: contact.value });
+      const retryExistingAttempt = Boolean(holdAttempt.key && holdAttempt.fingerprint === retryFingerprint);
       flow.policyAccepted = true;
       flow.busy = true; persist(); renderFlow();
+      const renderedFlow = flow;
+      setMessage(retryExistingAttempt ? refreshCopy.retrying : refreshCopy.checking);
+      const refreshed = retryExistingAttempt
+        ? { state: "UNCHANGED", option: selectedBeforeRefresh }
+        : await refreshSelectedAvailability(selectedBeforeRefresh, renderedFlow, staySnapshot);
+      if (refreshed.state === "STALE") return;
+      if (refreshed.state === "STALE_STAY") {
+        flow = { ...flow, step: "search", options: [], selected: null, hold: null, busy: false, policyAccepted: false };
+        setMessage(refreshCopy.stayChanged, true);
+        return;
+      }
+      if (refreshed.state === "FAILED" || refreshed.state === "UNAVAILABLE") {
+        flow = { ...flow, step: "search", options: [], selected: null, hold: null, busy: false, policyAccepted: false };
+        setMessage(refreshed.state === "UNAVAILABLE" ? refreshCopy.unavailable : refreshCopy.failed, true);
+        return;
+      }
+      flow.selected = refreshed.option;
+      if (refreshed.state === "CHANGED") {
+        flow.busy = false;
+        flow.policyAccepted = false;
+        setMessage(refreshCopy.changed, true);
+        return;
+      }
+      setMessage("");
       setMessage(locale === "fa" ? "در حال ثبت رزرو موقت..." : locale === "ar" ? "جارٍ إنشاء الحجز المؤقت..." : "Creating hold...");
-      const payload = buildHoldPayload({ property: bookingPropertySlug, range, adults, children, childAges, option: flow.selected, contact: contact.value });
-      const fingerprint = holdAttemptFingerprint({ property: bookingPropertySlug, range, adults, children, childAges, option: flow.selected, contact: contact.value });
+      const payload = buildHoldPayload({ property: bookingPropertySlug, range: staySnapshot.range, adults: staySnapshot.adults, children: staySnapshot.children, childAges: staySnapshot.childAges, option: flow.selected, contact: contact.value });
+      const fingerprint = holdAttemptFingerprint({ property: bookingPropertySlug, range: staySnapshot.range, adults: staySnapshot.adults, children: staySnapshot.children, childAges: staySnapshot.childAges, option: flow.selected, contact: contact.value });
       if (!holdAttempt.key || holdAttempt.fingerprint !== fingerprint) holdAttempt = { key: createIdempotencyKey(), fingerprint, payload };
       const submitPayload = holdAttempt.payload || payload;
       let result;
       try {
         result = await postJson("/api/hotel/v1/holds", submitPayload, { "Idempotency-Key": holdAttempt.key });
       } catch {
+        flow.busy = false;
         setMessage(locale === "fa" ? "خطای شبکه هنگام ثبت رزرو موقت. وضعیت نامشخص است؛ با همان درخواست دوباره تلاش کنید." : locale === "ar" ? "خطأ في الشبكة أثناء الحجز المؤقت. الحالة غير واضحة؛ أعد المحاولة بنفس الطلب." : "Network error while creating the hold. Outcome is ambiguous; retry the same request.", true);
         renderFlow();
         return;
@@ -1221,7 +1368,8 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     flow = { step: "search", options: [], selected: null, hold: null, busy: true, message: ui.searching || "Checking availability...", error: false }; renderFlow();
     const submitButton = form.querySelector(".booking-submit[type=submit]"); if (submitButton) submitButton.disabled = true;
     try {
-      const { ok, status, data } = await postJson("/api/hotel/v1/availability/search", { property: bookingPropertySlug, checkIn: range.checkIn, checkOut: range.checkOut, occupancy: { adults, children, childAges: validatedAges }, ...searchPreferences });
+      const availabilityQuery = { property: bookingPropertySlug, checkIn: range.checkIn, checkOut: range.checkOut, occupancy: { adults, children, childAges: validatedAges }, ...searchPreferences };
+      const { ok, status, data } = await postJson("/api/hotel/v1/availability/search", availabilityQuery);
       const items = ok ? availableOptions(data) : [];
       if (!ok) {
         flow = { step: "search", options: [], selected: null, hold: null, busy: false, message: apiErrorMessage(status, data, locale === "fa" ? "دریافت موجودی ناموفق بود." : locale === "ar" ? "فشل التحقق من التوفر." : "Availability check failed."), error: true };
@@ -1241,6 +1389,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         renderFlow();
         return;
       }
+      lastAvailabilityQuery = availabilityQuery;
       flow = { step: "options", options: data?.options || items, recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [], selected: null, hold: null, busy: false, message: (locale === "fa" ? "گزینه‌های موجود: " : locale === "ar" ? "الخيارات المتاحة: " : "Available options: ") + items.length, error: false, draftContact: flow.draftContact, policyAccepted: false }; renderFlow();
       slot.querySelector("[data-booking-flow]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
     } catch {

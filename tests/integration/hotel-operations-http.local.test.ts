@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:net";
 import { request as httpRequest } from "node:http";
@@ -37,6 +37,15 @@ const port = "3034";
 const loopback = "127.0.0.1";
 const baseUrl = `http://${loopback}:${port}`;
 const productionSmoke = process.env.HOTEL_PRODUCTION_SMOKE === "1";
+const b003FixturePath = process.env.HOTEL_B003_FIXTURE_PATH ?? "";
+const b003OptIn = b003FixturePath.length > 0;
+if (b003OptIn) {
+  assert.ok(isAbsolute(b003FixturePath), "B003 fixture path must be absolute");
+  assert.equal(productionSmoke, false, "B003 acceptance cannot run in production-smoke mode");
+  const fixtureRelativePath = relative(resolve(process.cwd()), resolve(b003FixturePath));
+  const fixtureIsInsideRepo = fixtureRelativePath === "" || (!isAbsolute(fixtureRelativePath) && fixtureRelativePath !== ".." && !fixtureRelativePath.startsWith(`..${sep}`));
+  assert.equal(fixtureIsInsideRepo, false, "B003 fixture must remain outside the repository");
+}
 const suffix = randomUUID().replaceAll("-", "");
 const prefix = `hotel-ops-${suffix}`;
 const hostA = `hotel-ops-a-${suffix}.localhost`;
@@ -140,6 +149,49 @@ function isolatedServerEnv(): NodeJS.ProcessEnv {
     NODE_OPTIONS: `--require=${join(process.cwd(), "scripts/dev/isolated-next-env.cjs").replaceAll("\\", "/")}`,
   });
   return env;
+}
+
+type B003SourceRow = { sourceCode: string; category: string; floor: string; sourceSnapshot: Record<string, unknown> };
+type B003LegacyRow = { temporaryCode: string; category: string; floor: null };
+type B003Fixture = { sourceRows: B003SourceRow[]; legacyRows: B003LegacyRow[] };
+
+function readB003Fixture(): B003Fixture {
+  let parsed: unknown;
+  try { parsed = JSON.parse(readFileSync(b003FixturePath, "utf8")); }
+  catch { throw new Error("B003 fixture could not be read as JSON"); }
+  const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!isRecord(parsed) || Object.keys(parsed).sort().join(",") !== "legacyRows,sourceRows") throw new Error("B003 fixture top-level shape is invalid");
+  if (!Array.isArray(parsed.sourceRows) || parsed.sourceRows.length !== 31 || !Array.isArray(parsed.legacyRows) || parsed.legacyRows.length !== 9) throw new Error("B003 fixture must contain exactly 31 source rows and 9 legacy rows");
+
+  const sourceRows: B003SourceRow[] = [];
+  const legacyRows: B003LegacyRow[] = [];
+  const codes = new Set<string>();
+  const addCode = (value: unknown, rowIndex: number) => {
+    if (typeof value !== "string" || value.trim() !== value || value.length < 1 || value.length > 80) throw new Error(`B003 fixture code validation failed at row ${rowIndex + 1}`);
+    const key = value.toLocaleLowerCase("en-US");
+    if (codes.has(key)) throw new Error(`B003 fixture contains a duplicate code at row ${rowIndex + 1}`);
+    codes.add(key);
+    return value;
+  };
+  const categoryValue = (value: unknown, rowIndex: number) => {
+    if (typeof value !== "string" || value.trim() !== value || value.length < 1 || value.length > 100) throw new Error(`B003 fixture category validation failed at row ${rowIndex + 1}`);
+    return value;
+  };
+
+  parsed.sourceRows.forEach((value, rowIndex) => {
+    if (!isRecord(value) || Object.keys(value).sort().join(",") !== "category,floor,sourceCode,sourceSnapshot") throw new Error(`B003 source row shape is invalid at row ${rowIndex + 1}`);
+    if (typeof value.floor !== "string" || value.floor.length > 80 || !isRecord(value.sourceSnapshot)) throw new Error(`B003 source row fields are invalid at row ${rowIndex + 1}`);
+    sourceRows.push({ sourceCode: addCode(value.sourceCode, rowIndex), category: categoryValue(value.category, rowIndex), floor: value.floor, sourceSnapshot: value.sourceSnapshot });
+  });
+  parsed.legacyRows.forEach((value, rowIndex) => {
+    if (!isRecord(value) || Object.keys(value).sort().join(",") !== "category,floor,temporaryCode" || value.floor !== null) throw new Error(`B003 legacy row shape is invalid at row ${rowIndex + 1}`);
+    legacyRows.push({ temporaryCode: addCode(value.temporaryCode, sourceRows.length + rowIndex), category: categoryValue(value.category, rowIndex), floor: null });
+  });
+  return { sourceRows, legacyRows };
+}
+
+function requireFixtureValue(condition: unknown, rowIndex: number, field: string): asserts condition {
+  if (!condition) throw new Error(`B003 manager UI did not preserve ${field} for source row ${rowIndex + 1}`);
 }
 
 async function assertPortFree() {
@@ -377,7 +429,7 @@ after(async () => {
   if (cleanupError || !fixtureCleanupPassed || !serverStopped) throw new Error("Hotel operations HTTP fixture cleanup failed");
 });
 
-it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000 }, async () => {
+it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000, skip: b003OptIn ? "B003 fixture run selects its isolated browser case" : false }, async () => {
   stage = "admin-password-login";
   const login = await passwordLogin();
   assert.ok([200, 302].includes(login.callback.status));
@@ -2065,4 +2117,267 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
 
   stage = "complete";
   testPassed = true;
+});
+
+it("opens all B003 source-backed drafts in the manager UI and safely finalizes an independent synthetic draft", { timeout: 8 * 60_000, skip: !b003OptIn ? "Set HOTEL_B003_FIXTURE_PATH for the private local fixture" : false }, async () => {
+  stage = "b003-fixture-validation";
+  const fixture = readB003Fixture();
+  const adminLogin = await passwordLogin();
+  const managerLogin = await passwordLogin(managerUsername, managerPassword);
+  const organizationId = adminLogin.session.user?.organizationId;
+  if (!organizationId || managerLogin.session.user?.role !== "MANAGER") throw new Error("B003 manager session did not resolve the synthetic Hotel organization");
+  const property = await db.hotelProperty.create({ data: {
+    organizationId,
+    organizationSlug: "damoon-hotel",
+    slug: `${prefix}-b003-${suffix.slice(0, 8)}`,
+    name: `${prefix} B003 browser fixture`,
+    timezone: "Asia/Tehran",
+  } });
+
+  stage = "b003-source-and-legacy-seed";
+  for (const [index, row] of fixture.sourceRows.entries()) {
+    const sourceDigest = createHash("sha256").update(JSON.stringify(row.sourceSnapshot)).digest("hex");
+    const sourceImportId = `b003-source-${randomUUID()}`;
+    await db.hotelDamoonPhysicalUnitImport.create({ data: {
+      id: sourceImportId, organizationId, propertyId: property.id, sourceCode: row.sourceCode,
+      sourceDigest, category: row.category, sourceSnapshot: row.sourceSnapshot,
+      verificationState: "SOURCE_REVIEWED", publicationState: "NOT_PUBLISHED", bookable: false,
+    } });
+    await db.hotelDraftAccommodation.create({ data: {
+      organizationId, propertyId: property.id, temporaryCode: row.sourceCode, category: row.category, floor: row.floor,
+      sourceFieldReview: null, roomTypeId: null,
+    } });
+    if (index % 10 === 9) stage = `b003-source-seed-${index + 1}`;
+  }
+  for (const row of fixture.legacyRows) {
+    await db.hotelDraftAccommodation.create({ data: {
+      organizationId, propertyId: property.id, temporaryCode: row.temporaryCode, category: row.category, floor: row.floor,
+      sourceFieldReview: null, roomTypeId: null,
+    } });
+  }
+  const readyType = await db.hotelRoomType.create({ data: {
+    organizationId, propertyId: property.id, slug: `${prefix}-b003-ready`, name: `${prefix} Synthetic Ready Type`,
+    category: "Suite", maxAdults: 2, maxChildren: 1, maxOccupancy: 3,
+    beds: [{ kind: "queen", count: 1 }], sizeSqm: 30, totalAllotment: 0,
+  } });
+  const readyDraftCode = `${prefix}-b003-ready-draft`;
+  const readyDraft = await db.hotelDraftAccommodation.create({ data: {
+    organizationId, propertyId: property.id, temporaryCode: readyDraftCode, category: "Suite", floor: "9",
+    description: "Synthetic finalization readiness case", roomTypeId: readyType.id,
+  } });
+
+  const sourceIds = await db.hotelDraftAccommodation.findMany({
+    where: { organizationId, propertyId: property.id, temporaryCode: { in: fixture.sourceRows.map((row) => row.sourceCode) } },
+    select: { id: true, temporaryCode: true, roomTypeId: true, sourceFieldReview: true, promotedRoomId: true },
+  });
+  if (sourceIds.length !== 31 || sourceIds.some((row) => row.roomTypeId !== null || row.sourceFieldReview !== null || row.promotedRoomId !== null)) throw new Error("B003 source fixture did not seed as unassigned, unreviewed drafts");
+  if (await db.hotelDamoonPhysicalUnitImport.count({ where: { organizationId, propertyId: property.id } }) !== 31) throw new Error("B003 source fixture import count is invalid");
+  if (await db.hotelDraftAccommodation.count({ where: { organizationId, propertyId: property.id } }) !== 41) throw new Error("B003 synthetic property draft count is invalid");
+  if (await db.hotelRoom.count({ where: { organizationId, propertyId: property.id } }) !== 0) throw new Error("B003 property unexpectedly has physical inventory before finalization");
+  const legacyRows = await db.hotelDraftAccommodation.findMany({
+    where: { organizationId, propertyId: property.id, temporaryCode: { in: fixture.legacyRows.map((row) => row.temporaryCode) } },
+    select: { id: true, temporaryCode: true, category: true, floor: true, roomTypeId: true, sourceFieldReview: true, promotedRoomId: true },
+  });
+  if (legacyRows.length !== 9 || legacyRows.some((row) => row.roomTypeId !== null || row.sourceFieldReview !== null || row.promotedRoomId !== null)) throw new Error("B003 synthetic legacy placeholder count or state is invalid");
+
+  stage = "b003-manager-browser-login-and-unit-list";
+  browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-sandbox"] });
+  browserStopped = false;
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await context.addCookies(managerLogin.cookies.map((value) => {
+    const separator = value.indexOf("=");
+    return { name: value.slice(0, separator), value: value.slice(separator + 1), url: baseUrl };
+  }).filter((entry) => entry.name && entry.value));
+  const browserSessionResponse = await context.request.get(`${baseUrl}/api/auth/session`);
+  const browserSession = await browserSessionResponse.json() as { user?: { id?: string; role?: string; organizationId?: string | null } };
+  if (browserSessionResponse.status() !== 200 || browserSession.user?.id !== managerUserId || browserSession.user.role !== "MANAGER" || browserSession.user.organizationId !== organizationId) throw new Error("B003 browser session did not retain the synthetic manager tenant context");
+  const browserMembershipResponse = await context.request.get(`${baseUrl}/api/users/me/membership`);
+  const browserMembership = await browserMembershipResponse.json() as { membership?: { organizationId?: string; role?: string; organizationCapabilities?: string[] } | null };
+  if (browserMembershipResponse.status() !== 200 || browserMembership.membership?.organizationId !== organizationId || browserMembership.membership.role !== "MANAGER" || !browserMembership.membership.organizationCapabilities?.includes("HOTEL_BOOKING")) throw new Error("B003 browser manager membership did not resolve Hotel operations authority");
+  const page = await context.newPage();
+  page.setDefaultTimeout(30_000);
+  page.setDefaultNavigationTimeout(30_000);
+  const pageErrors: string[] = [];
+  const documentStatuses: number[] = [];
+  const navigationCount = { value: 0 };
+  const navigationKinds = { target: 0, login: 0, other: 0 };
+  const consoleErrorKinds = { count: 0, hydration: false, fastRefresh: false };
+  page.on("pageerror", (error) => pageErrors.push(error.name));
+  page.on("framenavigated", (frame) => {
+    if (frame !== page.mainFrame()) return;
+    navigationCount.value++;
+    const pathname = new URL(frame.url()).pathname;
+    if (/^\/en\/dashboard\/hotel-operations\/[^/]+\/[^/]+\/accommodations\/units$/.test(pathname)) navigationKinds.target++;
+    else if (pathname.endsWith("/login")) navigationKinds.login++;
+    else navigationKinds.other++;
+  });
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    consoleErrorKinds.count++;
+    consoleErrorKinds.hydration ||= /hydration/i.test(message.text());
+    consoleErrorKinds.fastRefresh ||= /fast refresh/i.test(message.text());
+  });
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    if (response.request().resourceType() === "document" && /^\/en\/dashboard\/hotel-operations\/[^/]+\/[^/]+\/accommodations\/units$/.test(url.pathname)) documentStatuses.push(response.status());
+  });
+  const unitsPath = `/en/dashboard/hotel-operations/${encodeURIComponent(organizationId)}/${encodeURIComponent(property.id)}/accommodations/units`;
+  const initialUnitsList = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+  const unitsResponse = await page.goto(`${baseUrl}${unitsPath}`, { waitUntil: "domcontentloaded" });
+  if (unitsResponse?.status() !== 200) throw new Error("B003 manager accommodation page did not return HTTP 200");
+  try { await page.getByRole("heading", { name: "Accommodation Units", level: 1 }).waitFor({ state: "visible" }); }
+  catch {
+    const body = await page.locator("body").innerText().catch(() => "");
+    throw new Error(`B003 manager page diagnosis: ${JSON.stringify({ targetDocumentCount: documentStatuses.length, targetDocumentStatus: documentStatuses.at(-1) ?? null, finalTargetPath: page.url().endsWith(unitsPath), navigationCount: navigationCount.value, navigationKinds, pageErrorNames: pageErrors, consoleErrorKinds, notFoundText: /could not be found|page not found|not found/i.test(body), loginText: /sign in|log in/i.test(body), accessLimitedText: /not enabled for your current role|access limited/i.test(body), applicationErrorText: /application error|internal server error/i.test(body) })}`);
+  }
+  if ((await initialUnitsList).status() !== 200) throw new Error("B003 initial scoped manager unit list failed");
+  const cards = page.locator("main ul > li");
+  await cards.first().waitFor({ state: "visible" });
+  for (let pageIndex = 0; await cards.count() < 41 && pageIndex < 3; pageIndex++) {
+    const countBeforeLoad = await cards.count();
+    const loadMore = page.getByRole("button", { name: "Load more", exact: true });
+    if (await loadMore.count() !== 1) throw new Error("B003 manager list stopped before all fixture rows loaded");
+    const listResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+    await loadMore.click();
+    if ((await listResponse).status() !== 200) throw new Error("B003 manager list pagination failed");
+    await cards.nth(countBeforeLoad).waitFor({ state: "visible" });
+  }
+  if (await cards.count() !== 41) throw new Error("B003 manager list did not display the 31 source rows, 9 legacy placeholders and 1 synthetic-ready draft");
+  const cardIndexByCode = async (code: string) => cards.evaluateAll((elements, expectedCode) => elements.findIndex((element) => element.querySelector("h3")?.textContent?.trim() === expectedCode), code);
+  const loadUntilCardVisible = async (code: string) => {
+    let index = await cardIndexByCode(code);
+    for (let pageIndex = 0; index < 0 && pageIndex < 3; pageIndex++) {
+      const countBeforeLoad = await cards.count();
+      const loadMore = page.getByRole("button", { name: "Load more", exact: true });
+      if (await loadMore.count() !== 1) break;
+      const listResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+      await loadMore.click();
+      if ((await listResponse).status() !== 200) throw new Error("B003 manager list pagination failed while locating a fixture row");
+      await cards.nth(countBeforeLoad).waitFor({ state: "visible" });
+      index = await cardIndexByCode(code);
+    }
+    return index;
+  };
+
+  stage = "b003-manager-opens-each-source-row";
+  const sourceDrafts = await db.hotelDraftAccommodation.findMany({
+    where: { organizationId, propertyId: property.id, temporaryCode: { in: fixture.sourceRows.map((row) => row.sourceCode) } },
+    select: { id: true, temporaryCode: true },
+  });
+  const sourceDraftIds = new Map(sourceDrafts.map((row) => [row.temporaryCode, row.id]));
+  for (const [index, row] of fixture.sourceRows.entries()) {
+    const draftId = sourceDraftIds.get(row.sourceCode);
+    if (!draftId) throw new Error(`B003 source row lookup failed at row ${index + 1}`);
+    const cardIndex = await cardIndexByCode(row.sourceCode);
+    if (cardIndex < 0) throw new Error(`B003 manager list omitted source row ${index + 1}`);
+    const card = cards.nth(cardIndex);
+    const cardText = await card.innerText();
+    requireFixtureValue(cardText.includes(row.category) && cardText.includes(`Floor: ${row.floor}`), index, "displayed category/floor");
+    await card.locator("details").locator("summary").click();
+    const codeInput = card.locator(`#unit-code-${draftId}`);
+    const categoryInput = card.locator(`#draft-category-${draftId}`);
+    const floorInput = card.locator(`#unit-floor-${draftId}`);
+    requireFixtureValue(await codeInput.inputValue() === row.sourceCode, index, "editable code");
+    requireFixtureValue(await categoryInput.inputValue() === row.category, index, "editable category");
+    requireFixtureValue(await floorInput.inputValue() === row.floor, index, "editable floor");
+    const saveButton = card.getByRole("button", { name: "Save changes", exact: true });
+    requireFixtureValue(await saveButton.isVisible() && await saveButton.isEnabled(), index, "manager editor usability");
+    await card.locator("details").locator("summary").click();
+  }
+  for (const [index, row] of fixture.legacyRows.entries()) {
+    const cardIndex = await cardIndexByCode(row.temporaryCode);
+    if (cardIndex < 0) throw new Error(`B003 manager list omitted legacy placeholder ${index + 1}`);
+    const card = cards.nth(cardIndex);
+    const legacyDraft = legacyRows.find((candidate) => candidate.temporaryCode === row.temporaryCode);
+    if (!legacyDraft) throw new Error(`B003 legacy row lookup failed at row ${index + 1}`);
+    await card.locator("details").locator("summary").click();
+    requireFixtureValue(await card.locator(`#unit-code-${legacyDraft.id}`).inputValue() === row.temporaryCode, fixture.sourceRows.length + index, "preserved legacy code");
+    requireFixtureValue(await card.locator(`#draft-category-${legacyDraft.id}`).inputValue() === row.category, fixture.sourceRows.length + index, "preserved legacy category");
+    requireFixtureValue(await card.locator(`#unit-floor-${legacyDraft.id}`).inputValue() === "", fixture.sourceRows.length + index, "preserved legacy floor");
+    await card.locator("details").locator("summary").click();
+  }
+
+  stage = "b003-reversible-source-row-edit";
+  const reversibleRow = fixture.sourceRows[0]!;
+  const reversibleDraftId = sourceDraftIds.get(reversibleRow.sourceCode)!;
+  const reversibleCardIndex = await cardIndexByCode(reversibleRow.sourceCode);
+  if (reversibleCardIndex < 0) throw new Error("B003 reversible source row disappeared from the manager list");
+  const reversibleCard = cards.nth(reversibleCardIndex);
+  await reversibleCard.locator("details").locator("summary").click();
+  const descriptionInput = reversibleCard.locator(`#unit-description-${reversibleDraftId}`);
+  await descriptionInput.fill("B003 reversible synthetic edit");
+  const syntheticEditResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/drafts/${reversibleDraftId}`) && response.request().method() === "PATCH");
+  await reversibleCard.getByRole("button", { name: "Save changes", exact: true }).click();
+  if ((await syntheticEditResponse).status() !== 200) throw new Error("B003 reversible synthetic edit did not save");
+  const editedDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: reversibleDraftId }, select: { description: true, version: true } });
+  if (editedDraft?.description !== "B003 reversible synthetic edit") throw new Error("B003 reversible synthetic edit was not persisted");
+  await reversibleCard.locator("details").locator("summary").click();
+  await reversibleCard.locator(`#unit-description-${reversibleDraftId}`).fill("");
+  const restoreResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/drafts/${reversibleDraftId}`) && response.request().method() === "PATCH");
+  await reversibleCard.getByRole("button", { name: "Save changes", exact: true }).click();
+  if ((await restoreResponse).status() !== 200) throw new Error("B003 source draft restoration did not save");
+  const restoredDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: reversibleDraftId }, select: { description: true, version: true } });
+  if (restoredDraft?.description !== null) throw new Error("B003 source draft synthetic edit did not restore its original description");
+  for (const [index, expected] of fixture.legacyRows.entries()) {
+    const actual = await db.hotelDraftAccommodation.findFirst({ where: { organizationId, propertyId: property.id, temporaryCode: expected.temporaryCode }, select: { category: true, floor: true, roomTypeId: true, sourceFieldReview: true, promotedRoomId: true } });
+    requireFixtureValue(Boolean(actual && actual.category === expected.category && actual.floor === null && actual.roomTypeId === null && actual.sourceFieldReview === null && actual.promotedRoomId === null), fixture.sourceRows.length + index, "preserved legacy record");
+  }
+
+  stage = "b003-independent-synthetic-finalization";
+  await cards.first().waitFor({ state: "visible" });
+  const readyCardIndex = await loadUntilCardVisible(readyDraftCode);
+  if (readyCardIndex < 0) throw new Error("B003 manager list omitted the separate synthetic-ready draft after refreshing");
+  const readyCard = cards.nth(readyCardIndex);
+  await readyCard.locator("details").locator("summary").click();
+  const finalizeForm = readyCard.locator("form").filter({ has: page.getByRole("heading", { name: "Finalize unit" }) });
+  await finalizeForm.waitFor({ state: "visible" });
+  const physicalUnitCode = `${prefix}-b003-finalized`;
+  await finalizeForm.locator("select").first().selectOption(readyType.id);
+  await finalizeForm.locator(`#physical-code-${readyDraft.id}`).fill(physicalUnitCode);
+  await finalizeForm.getByLabel("I confirm this physical unit code").check();
+  await finalizeForm.getByLabel("Floor").check();
+  await finalizeForm.getByLabel("Description").check();
+  const finalizeResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/drafts/${readyDraft.id}/finalize`) && response.request().method() === "POST");
+  const finalizedListRefresh = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+  await finalizeForm.getByRole("button", { name: "Finalize unit", exact: true }).click();
+  if ((await finalizeResponse).status() !== 200) throw new Error("B003 independent synthetic-ready draft did not finalize");
+  if ((await finalizedListRefresh).status() !== 200) throw new Error("B003 manager list did not refresh after independent finalization");
+  await page.getByRole("button", { name: "Load more", exact: true }).waitFor({ state: "visible" });
+  const finalizedUnit = await db.hotelRoom.findFirst({ where: { organizationId, propertyId: property.id, code: physicalUnitCode } });
+  if (!finalizedUnit || !finalizedUnit.isOutOfService || finalizedUnit.floor !== "9") throw new Error("B003 synthetic finalization did not create an out-of-service unit with the confirmed floor");
+  if (finalizedUnit.description !== "Synthetic finalization readiness case") throw new Error("B003 synthetic finalization did not preserve the synthetic description");
+  if (await db.hotelDraftAccommodation.count({ where: { organizationId, propertyId: property.id, temporaryCode: { in: fixture.sourceRows.map((row) => row.sourceCode) }, promotedRoomId: { not: null } } }) !== 0) throw new Error("B003 source-backed rows were unexpectedly finalized");
+  const finalizedCardIndex = await loadUntilCardVisible(physicalUnitCode);
+  if (finalizedCardIndex < 0) throw new Error("B003 paged manager list omitted the independently finalized unit");
+  const finalizedCard = cards.nth(finalizedCardIndex);
+  await finalizedCard.getByText("2 Adults · 1 Children · 3 total").waitFor({ state: "visible" });
+  await finalizedCard.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
+  await finalizedCard.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
+  await finalizedCard.locator("details").locator("summary").click();
+  const finalizedEditForm = finalizedCard.locator("form").first();
+  const areaInput = finalizedEditForm.getByLabel("Unit-specific area (m²)");
+  await areaInput.fill("35");
+  const areaEditResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/${finalizedUnit.id}`) && response.request().method() === "PATCH");
+  const areaEditRefresh = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+  await finalizedEditForm.getByRole("button", { name: "Save changes", exact: true }).click();
+  if ((await areaEditResponse).status() !== 200) throw new Error("B003 finalized synthetic unit edit did not save");
+  if ((await areaEditRefresh).status() !== 200) throw new Error("B003 manager list did not refresh after physical-unit edit");
+  if ((await db.hotelRoom.findUnique({ where: { id: finalizedUnit.id }, select: { sizeSqmOverride: true } }))?.sizeSqmOverride !== 35) throw new Error("B003 finalized synthetic unit override was not persisted");
+  await cards.first().waitFor({ state: "visible" });
+  const editedUnitCardIndex = await loadUntilCardVisible(physicalUnitCode);
+  if (editedUnitCardIndex < 0) throw new Error("B003 refreshed manager list omitted the edited synthetic unit");
+  const editedUnitCard = cards.nth(editedUnitCardIndex);
+  await editedUnitCard.locator("details").locator("summary").click();
+  const resetForm = editedUnitCard.locator("form").first();
+  await resetForm.getByRole("button", { name: "Reset to type value" }).click();
+  const resetResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/${finalizedUnit.id}`) && response.request().method() === "PATCH");
+  await resetForm.getByRole("button", { name: "Save changes", exact: true }).click();
+  if ((await resetResponse).status() !== 200) throw new Error("B003 inherited physical-unit attributes could not be restored");
+  if ((await db.hotelRoom.findUnique({ where: { id: finalizedUnit.id }, select: { sizeSqmOverride: true } }))?.sizeSqmOverride !== null) throw new Error("B003 physical-unit area did not return to its inherited type value");
+  assert.deepEqual(pageErrors, [], "B003 manager pages have no browser runtime errors");
+  await context.close();
+  browserPassed = true;
+  testPassed = true;
+  stage = "b003-acceptance-complete";
+  console.log("HOTEL_B003_BROWSER_ACCEPTANCE=PASSED sourceRows=31 legacyRows=9 reversibleSourceEdit=PASSED independentFinalizeAndInheritance=PASSED");
 });

@@ -51,6 +51,12 @@ function amount(value: unknown): string | null {
   return null;
 }
 
+function evidenceText(value: unknown, limit: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  return text && text.length <= limit ? text : undefined;
+}
+
 /** Defensive parser for the documented GET contract; values stay decimal strings to avoid rounding Toman. */
 export function parseHotelOfflinePaymentSummary(value: unknown): HotelOfflinePaymentSummary | null {
   if (!value || typeof value !== "object") return null;
@@ -64,10 +70,13 @@ export function parseHotelOfflinePaymentSummary(value: unknown): HotelOfflinePay
     const amountToman = amount(entry.amountToman);
     if (typeof entry.id !== "string" || !entry.id || (entry.method !== "CASH" && entry.method !== "BANK_TRANSFER" && entry.method !== "POS") || !["SUBMITTED", "VERIFIED", "REJECTED", "REVERSED"].includes(String(entry.status)) || amountToman === null) return null;
     const status = entry.status as HotelOfflinePaymentEntry["status"];
+    const bankReference = entry.method === "BANK_TRANSFER" ? evidenceText(entry.bankReference, 160) : undefined;
+    const terminalReference = entry.method === "POS" ? evidenceText(entry.terminalReference, 160) : undefined;
+    const rejectionReason = entry.method === "BANK_TRANSFER" && status === "REJECTED" ? evidenceText(entry.rejectionReason, 500) : undefined;
     entries.push({ id: entry.id, method: entry.method, status, amountToman,
-      ...(typeof entry.bankReference === "string" ? { bankReference: entry.bankReference } : {}),
-      ...(typeof entry.terminalReference === "string" ? { terminalReference: entry.terminalReference } : {}),
-      ...(typeof entry.rejectionReason === "string" ? { rejectionReason: entry.rejectionReason } : {}),
+      ...(bankReference ? { bankReference } : {}),
+      ...(terminalReference ? { terminalReference } : {}),
+      ...(rejectionReason ? { rejectionReason } : {}),
       ...(typeof entry.createdAt === "string" ? { createdAt: entry.createdAt } : {}),
       ...(typeof entry.hasReceipt === "boolean" ? { hasReceipt: entry.hasReceipt } : {}),
       ...(typeof entry.verifiedAt === "string" ? { verifiedAt: entry.verifiedAt } : entry.verifiedAt === null ? { verifiedAt: null } : {}) });

@@ -16,25 +16,7 @@ type GuestOfflinePaymentEntry = HotelOfflinePaymentSummary["entries"][number] & 
 
 export type HotelGuestOfflinePaymentSummary = Omit<HotelOfflinePaymentSummary, "entries"> & { entries: GuestOfflinePaymentEntry[] };
 
-export function parseHotelGuestOfflinePaymentSummary(value: unknown): HotelGuestOfflinePaymentSummary | null {
-  const parsed = parseHotelOfflinePaymentSummary(value);
-  if (!parsed || !value || typeof value !== "object") return null;
-  const rawEntries = (value as Record<string, unknown>).entries;
-  if (!Array.isArray(rawEntries)) return null;
-  return {
-    ...parsed,
-    entries: parsed.entries.map((entry, index) => {
-      const raw = rawEntries[index] as Record<string, unknown>;
-      const bankReference = typeof raw.bankReference === "string" ? raw.bankReference.trim() : "";
-      const rejectionReason = typeof raw.rejectionReason === "string" ? raw.rejectionReason.trim() : "";
-      return {
-        ...entry,
-        ...(bankReference && bankReference.length <= 160 ? { bankReference } : {}),
-        ...(rejectionReason && rejectionReason.length <= 500 ? { rejectionReason } : {}),
-      };
-    }),
-  };
-}
+export const parseHotelGuestOfflinePaymentSummary = parseHotelOfflinePaymentSummary;
 
 export function HotelGuestOfflinePaymentEntryDetails({ entry, locale }: { entry: GuestOfflinePaymentEntry; locale: string }) {
   const t = labels[locale === "fa" || locale === "ar" ? locale : "en"];

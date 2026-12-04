@@ -831,7 +831,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   const confirmResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
   await managerItem.getByRole("button", { name: "تأیید رزرو", exact: true }).click();
   assert.equal((await confirmResponse).status(), 200, "Manager confirms the sufficiently paid reservation through the UI");
-  await managerItem.getByText(/تأییدشده/).waitFor({ state: "visible", timeout: 30_000 });
+  await selectedDetails.getByText("وضعیت: تأییدشده", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const confirmedRow = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
   assert.equal(confirmedRow.status, "CONFIRMED");
   const prematureCheckOut = await runReceptionCommand({ action: "check-out", reservationId, retainBookedNights: true }, `life-early-checkout-${suffix}`);
@@ -846,7 +846,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   const checkInResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
   await managerItem.getByRole("button", { name: "ثبت ورود", exact: true }).click();
   assert.equal((await checkInResponse).status(), 200, "Manager records check-in through the UI");
-  await managerItem.getByText(/ورود ثبت‌شده/).waitFor({ state: "visible", timeout: 30_000 });
+  await selectedDetails.getByText("وضعیت: ورود ثبت‌شده", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const checkedIn = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
   assert.equal(checkedIn.status, "CHECKED_IN");
 
@@ -884,7 +884,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   const checkoutResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
   await managerItem.getByRole("button", { name: "ثبت خروج با حفظ تمام شب‌ها و مبلغ", exact: true }).click();
   assert.equal((await checkoutResponse).status(), 200, "Manager records checkout through the UI");
-  await managerItem.getByText(/خروج ثبت‌شده/).waitFor({ state: "visible", timeout: 30_000 });
+  await selectedDetails.getByText("وضعیت: خروج ثبت‌شده", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "CHECKED_OUT");
   const finalReservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId }, include: { nights: true } });
   assert.ok(finalReservation.checkedInAt);

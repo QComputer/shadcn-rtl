@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export type HotelOfflinePolicy = "DISABLED" | "CASH_ON_ARRIVAL" | "MINIMUM_VERIFIED_DEPOSIT";
 export type HotelOfflinePaymentMethod = "CASH" | "BANK_TRANSFER";
@@ -17,18 +17,28 @@ type Locale = "fa" | "en" | "ar";
 
 const copy = {
   fa: {
-    title: "سیاست تأیید و پرداخت رزرو", policy: "سیاست تأیید دستی", disabled: "غیرفعال", cashArrival: "پرداخت نقدی هنگام ورود", deposit: "حداقل پیش‌پرداختِ تأییدشده", methods: "روش‌های پرداخت خارج از درگاه", cash: "نقدی", transfer: "واریز بانکی", depositAmount: "حداقل مبلغ پیش‌پرداختِ تأییدشده (تومان)", pendingDeadline: "مهلت پرداخت رزرو در انتظار (دقیقه، ۵ تا ۱۰۰۸۰)", invalidDeadline: "مهلت پرداخت باید عدد صحیحی بین ۵ تا ۱۰۰۸۰ دقیقه باشد.", save: "ذخیره سیاست", saving: "در حال ذخیره…", saved: "سیاست ذخیره شد.", provisional: "سیاست رزرو هنوز پیکربندی نشده است؛ شرایط نمایش‌داده‌شده موقت‌اند و رزرو را تأیید نمی‌کنند.", configured: "این سیاست فقط شرایط پیشنهادی را مشخص می‌کند و به‌تنهایی رزرو را تأیید نمی‌کند.", role: "تغییر این تنظیمات به دسترسی مدیریتی مجاز برای همین هتل نیاز دارد.", requiredMethod: "برای فعال‌کردن سیاست، دست‌کم یک روش پرداخت خارج از درگاه انتخاب کنید.", invalidDeposit: "مبلغ پیش‌پرداخت باید یک عدد صحیح مثبت به تومان باشد.", loadError: "مقادیر سیاست معتبر نیستند.", saveError: "ذخیره سیاست انجام نشد. دوباره تلاش کنید.", access: "دسترسی برای تغییر سیاست مجاز نیست.", disabledMethods: "روش‌های خارج از درگاه هنگام غیرفعال بودن سیاست پاک می‌شوند.",
+    title: "سیاست تأیید و پرداخت رزرو", policy: "سیاست تأیید دستی", disabled: "غیرفعال", cashArrival: "پرداخت نقدی هنگام ورود", deposit: "حداقل پیش‌پرداختِ تأییدشده", methods: "روش‌های پرداخت خارج از درگاه", cash: "نقدی", transfer: "واریز بانکی", transferInstructions: "راهنمای واریز بانکی", transferInstructionsHelp: "این متن برای راهنمایی مهمان نمایش داده می‌شود و پرداخت را تأیید نمی‌کند (حداکثر ۱۵۰۰ نویسه).", saveInstructions: "ذخیره راهنمای واریز", instructionsSaved: "راهنمای واریز ذخیره شد.", instructionsError: "راهنمای واریز بارگیری یا ذخیره نشد.", depositAmount: "حداقل مبلغ پیش‌پرداختِ تأییدشده (تومان)", pendingDeadline: "مهلت پرداخت رزرو در انتظار (دقیقه، ۵ تا ۱۰۰۸۰)", invalidDeadline: "مهلت پرداخت باید عدد صحیحی بین ۵ تا ۱۰۰۸۰ دقیقه باشد.", save: "ذخیره سیاست", saving: "در حال ذخیره…", saved: "سیاست ذخیره شد.", provisional: "سیاست رزرو هنوز پیکربندی نشده است؛ شرایط نمایش‌داده‌شده موقت‌اند و رزرو را تأیید نمی‌کنند.", configured: "این سیاست فقط شرایط پیشنهادی را مشخص می‌کند و به‌تنهایی رزرو را تأیید نمی‌کند.", role: "تغییر این تنظیمات به دسترسی مدیریتی مجاز برای همین هتل نیاز دارد.", requiredMethod: "برای فعال‌کردن سیاست، دست‌کم یک روش پرداخت خارج از درگاه انتخاب کنید.", invalidDeposit: "مبلغ پیش‌پرداخت باید یک عدد صحیح مثبت به تومان باشد.", loadError: "مقادیر سیاست معتبر نیستند.", saveError: "ذخیره سیاست انجام نشد. دوباره تلاش کنید.", access: "دسترسی برای تغییر سیاست مجاز نیست.", disabledMethods: "روش‌های خارج از درگاه هنگام غیرفعال بودن سیاست پاک می‌شوند.",
   },
   en: {
-    title: "Reservation confirmation and payment policy", policy: "Manual confirmation policy", disabled: "Disabled", cashArrival: "Cash on arrival", deposit: "Minimum verified deposit", methods: "Offline payment methods", cash: "Cash", transfer: "Bank transfer", depositAmount: "Minimum verified deposit (Toman)", pendingDeadline: "Pending payment deadline (5–10,080 minutes)", invalidDeadline: "Enter a whole number from 5 to 10,080 minutes.", save: "Save policy", saving: "Saving…", saved: "Policy saved.", provisional: "The reservation policy is not configured yet. Displayed terms are provisional and do not confirm a reservation.", configured: "This policy describes proposed terms only; it does not confirm a reservation.", role: "Changing these settings requires authorized management access for this hotel.", requiredMethod: "Select at least one offline payment method to enable a policy.", invalidDeposit: "The deposit must be a positive whole Toman amount.", loadError: "The policy values are invalid.", saveError: "The policy could not be saved. Try again.", access: "You are not authorized to change this policy.", disabledMethods: "Offline methods are cleared while the policy is disabled.",
+    title: "Reservation confirmation and payment policy", policy: "Manual confirmation policy", disabled: "Disabled", cashArrival: "Cash on arrival", deposit: "Minimum verified deposit", methods: "Offline payment methods", cash: "Cash", transfer: "Bank transfer", transferInstructions: "Bank transfer instructions", transferInstructionsHelp: "Shown to guests as guidance; this text does not verify payment (up to 1,500 characters).", saveInstructions: "Save transfer instructions", instructionsSaved: "Transfer instructions saved.", instructionsError: "Transfer instructions could not be loaded or saved.", depositAmount: "Minimum verified deposit (Toman)", pendingDeadline: "Pending payment deadline (5–10,080 minutes)", invalidDeadline: "Enter a whole number from 5 to 10,080 minutes.", save: "Save policy", saving: "Saving…", saved: "Policy saved.", provisional: "The reservation policy is not configured yet. Displayed terms are provisional and do not confirm a reservation.", configured: "This policy describes proposed terms only; it does not confirm a reservation.", role: "Changing these settings requires authorized management access for this hotel.", requiredMethod: "Select at least one offline payment method to enable a policy.", invalidDeposit: "The deposit must be a positive whole Toman amount.", loadError: "The policy values are invalid.", saveError: "The policy could not be saved. Try again.", access: "You are not authorized to change this policy.", disabledMethods: "Offline methods are cleared while the policy is disabled.",
   },
   ar: {
-    title: "سياسة تأكيد الحجز والدفع", policy: "سياسة التأكيد اليدوي", disabled: "معطلة", cashArrival: "الدفع نقداً عند الوصول", deposit: "حد أدنى لعربون مؤكد", methods: "طرق الدفع غير الإلكترونية", cash: "نقداً", transfer: "تحويل مصرفي", depositAmount: "الحد الأدنى للعربون المؤكد (تومان)", pendingDeadline: "مهلة دفع الحجز المعلّق (من ٥ إلى ١٠٠٨٠ دقيقة)", invalidDeadline: "أدخل عدداً صحيحاً من ٥ إلى ١٠٠٨٠ دقيقة.", save: "حفظ السياسة", saving: "جارٍ الحفظ…", saved: "تم حفظ السياسة.", provisional: "لم تُضبط سياسة الحجز بعد. الشروط المعروضة مؤقتة ولا تؤكد الحجز.", configured: "تحدد هذه السياسة الشروط المقترحة فقط؛ ولا تؤكد الحجز.", role: "يتطلب تغيير هذه الإعدادات صلاحية إدارية مخولة لهذا الفندق.", requiredMethod: "اختر طريقة دفع غير إلكترونية واحدة على الأقل لتفعيل السياسة.", invalidDeposit: "يجب أن يكون مبلغ العربون عدداً صحيحاً موجباً بالتومان.", loadError: "قيم السياسة غير صالحة.", saveError: "تعذر حفظ السياسة. حاول مرة أخرى.", access: "غير مصرح لك بتغيير هذه السياسة.", disabledMethods: "تُمسح طرق الدفع غير الإلكترونية عند تعطيل السياسة.",
+    title: "سياسة تأكيد الحجز والدفع", policy: "سياسة التأكيد اليدوي", disabled: "معطلة", cashArrival: "الدفع نقداً عند الوصول", deposit: "حد أدنى لعربون مؤكد", methods: "طرق الدفع غير الإلكترونية", cash: "نقداً", transfer: "تحويل مصرفي", transferInstructions: "تعليمات التحويل المصرفي", transferInstructionsHelp: "تُعرض للضيف للإرشاد ولا تؤكد الدفع (بحد أقصى ١٥٠٠ حرف).", saveInstructions: "حفظ تعليمات التحويل", instructionsSaved: "تم حفظ تعليمات التحويل.", instructionsError: "تعذر تحميل تعليمات التحويل أو حفظها.", depositAmount: "الحد الأدنى للعربون المؤكد (تومان)", pendingDeadline: "مهلة دفع الحجز المعلّق (من ٥ إلى ١٠٠٨٠ دقيقة)", invalidDeadline: "أدخل عدداً صحيحاً من ٥ إلى ١٠٠٨٠ دقيقة.", save: "حفظ السياسة", saving: "جارٍ الحفظ…", saved: "تم حفظ السياسة.", provisional: "لم تُضبط سياسة الحجز بعد. الشروط المعروضة مؤقتة ولا تؤكد الحجز.", configured: "تحدد هذه السياسة الشروط المقترحة فقط؛ ولا تؤكد الحجز.", role: "يتطلب تغيير هذه الإعدادات صلاحية إدارية مخولة لهذا الفندق.", requiredMethod: "اختر طريقة دفع غير إلكترونية واحدة على الأقل لتفعيل السياسة.", invalidDeposit: "يجب أن يكون مبلغ العربون عدداً صحيحاً موجباً بالتومان.", loadError: "قيم السياسة غير صالحة.", saveError: "تعذر حفظ السياسة. حاول مرة أخرى.", access: "غير مصرح لك بتغيير هذه السياسة.", disabledMethods: "تُمسح طرق الدفع غير الإلكترونية عند تعطيل السياسة.",
   },
 } as const;
 
 export function hotelReservationPolicyEndpoint(organizationId: string, propertyId: string) {
   return `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/reservations`;
+}
+
+export function hotelOfflineTransferInstructionsEndpoint(organizationId: string, propertyId: string) {
+  return `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/offline-transfer-instructions`;
+}
+
+export function parseHotelOfflineTransferInstructions(value: unknown): string | null | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const instructions = (value as Record<string, unknown>).transferInstructions;
+  return instructions === null || (typeof instructions === "string" && instructions.length <= 1500) ? instructions : undefined;
 }
 
 export function buildHotelOfflinePolicySettings(value: Omit<HotelOfflinePolicySettingsValue, "mode" | "pendingPaymentMinutes"> & { pendingPaymentMinutes?: number }): HotelOfflinePolicySettingsValue | null {
@@ -59,14 +69,42 @@ export function HotelOfflinePolicySettings({ organizationId, propertyId, locale,
   const language: Locale = locale === "en" || locale === "ar" ? locale : "fa";
   const t = copy[language];
   const endpoint = useMemo(() => hotelReservationPolicyEndpoint(organizationId, propertyId), [organizationId, propertyId]);
+  const instructionsEndpoint = useMemo(() => hotelOfflineTransferInstructionsEndpoint(organizationId, propertyId), [organizationId, propertyId]);
   const [policy, setPolicy] = useState<HotelOfflinePolicy>(initialValues.manualConfirmationPolicy || "DISABLED");
   const [methods, setMethods] = useState<HotelOfflinePaymentMethod[]>(initialValues.allowedOfflinePaymentMethods || []);
   const [deposit, setDeposit] = useState(initialValues.minimumVerifiedDepositAmount || "");
   const [pendingPaymentMinutes, setPendingPaymentMinutes] = useState(String(initialValues.pendingPaymentMinutes ?? 15));
+  const [transferInstructions, setTransferInstructions] = useState("");
+  const [instructionsBusy, setInstructionsBusy] = useState(false);
+  const [instructionsMessage, setInstructionsMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const activeMethods = policy === "DISABLED" ? [] : methods;
   const provisional = policy === "DISABLED";
+
+  useEffect(() => {
+    if (!apiWired) return;
+    let active = true;
+    void fetch(instructionsEndpoint, { credentials: "same-origin", cache: "no-store" }).then(async (response) => {
+      const value = response.ok ? parseHotelOfflineTransferInstructions(await response.json().catch(() => null)) : undefined;
+      if (!active) return;
+      if (value === undefined) setInstructionsMessage(t.instructionsError);
+      else setTransferInstructions(value ?? "");
+    }).catch(() => { if (active) setInstructionsMessage(t.instructionsError); });
+    return () => { active = false; };
+  }, [apiWired, instructionsEndpoint, t.instructionsError]);
+
+  async function saveInstructions() {
+    if (!apiWired || transferInstructions.length > 1500) return;
+    setInstructionsBusy(true); setInstructionsMessage("");
+    try {
+      const response = await fetch(instructionsEndpoint, { method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ transferInstructions: transferInstructions || null }) });
+      const value = response.ok ? parseHotelOfflineTransferInstructions(await response.json().catch(() => null)) : undefined;
+      if (value === undefined || value !== (transferInstructions || null)) throw new Error(t.instructionsError);
+      setInstructionsMessage(t.instructionsSaved);
+    } catch { setInstructionsMessage(t.instructionsError); }
+    finally { setInstructionsBusy(false); }
+  }
 
   function toggleMethod(method: HotelOfflinePaymentMethod, checked: boolean) {
     setMethods((current) => checked ? [...new Set([...current, method])] : current.filter((item) => item !== method));
@@ -99,6 +137,9 @@ export function HotelOfflinePolicySettings({ organizationId, propertyId, locale,
       {policy === "DISABLED" && <p className="text-xs text-muted-foreground">{t.disabledMethods}</p>}
     </fieldset>
     {policy === "MINIMUM_VERIFIED_DEPOSIT" && <label className="grid gap-1 text-sm"><span className="font-medium">{t.depositAmount}</span><input className="min-h-10 rounded-md border bg-background px-3" inputMode="numeric" pattern="[0-9]*" value={deposit} disabled={busy} onChange={(event) => setDeposit(event.target.value)} /></label>}
+    <label className="grid gap-1 text-sm"><span className="font-medium">{t.transferInstructions}</span><span className="text-muted-foreground">{t.transferInstructionsHelp}</span><textarea className="min-h-24 rounded-md border bg-background p-3" maxLength={1500} value={transferInstructions} disabled={!apiWired || instructionsBusy} onChange={(event) => setTransferInstructions(event.target.value)} /></label>
+    {instructionsMessage && <p role="status" className="rounded-md border p-3 text-sm">{instructionsMessage}</p>}
+    <button type="button" className="min-h-10 rounded-md border px-4 disabled:opacity-50" disabled={!apiWired || instructionsBusy || transferInstructions.length > 1500} onClick={() => void saveInstructions()}>{instructionsBusy ? t.saving : t.saveInstructions}</button>
     <label className="grid gap-1 text-sm"><span className="font-medium">{t.pendingDeadline}</span><input className="min-h-10 rounded-md border bg-background px-3" type="number" inputMode="numeric" min={5} max={10080} step={1} value={pendingPaymentMinutes} disabled={busy} onChange={(event) => setPendingPaymentMinutes(event.target.value)} /></label>
     {message && <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm">{message}</p>}
     <button type="button" className="min-h-10 rounded-md bg-primary px-4 text-primary-foreground disabled:opacity-50" disabled={!apiWired || busy} onClick={() => void save()}>{busy ? t.saving : t.save}</button>

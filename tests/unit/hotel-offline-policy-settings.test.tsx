@@ -1,10 +1,26 @@
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
-import { buildHotelOfflinePolicySettings, HotelOfflinePolicySettings, hotelReservationPolicyEndpoint } from "../../components/hotel-operations/hotel-offline-policy-settings";
+import { buildHotelOfflinePolicySettings, HotelOfflinePolicySettings, hotelReservationPolicyEndpoint, hotelOfflineTransferInstructionsEndpoint, parseHotelOfflineTransferInstructions } from "../../components/hotel-operations/hotel-offline-policy-settings";
 
 test("reservation policy endpoint encodes organization and property identifiers", () => {
   assert.equal(hotelReservationPolicyEndpoint("org/one", "property one"), "/api/organizations/org%2Fone/hotels/property%20one/reservations");
+});
+
+test("transfer instructions endpoint is property scoped and parser enforces nullable 1500 character contract", () => {
+  assert.equal(hotelOfflineTransferInstructionsEndpoint("org/one", "property one"), "/api/organizations/org%2Fone/hotels/property%20one/offline-transfer-instructions");
+  assert.equal(parseHotelOfflineTransferInstructions({ transferInstructions: null }), null);
+  assert.equal(parseHotelOfflineTransferInstructions({ transferInstructions: "Bank note" }), "Bank note");
+  assert.equal(parseHotelOfflineTransferInstructions({ transferInstructions: "x".repeat(1501) }), undefined);
+  assert.equal(parseHotelOfflineTransferInstructions({ nope: "x" }), undefined);
+});
+
+test("manager settings show the localized bank instruction editor with the agreed limit", () => {
+  for (const locale of ["fa", "en", "ar"]) {
+    const markup = renderToStaticMarkup(<HotelOfflinePolicySettings organizationId="org" propertyId="property" locale={locale} initialValues={{ manualConfirmationPolicy: "DISABLED", allowedOfflinePaymentMethods: [], minimumVerifiedDepositAmount: null }} />);
+    assert.match(markup, /maxLength="1500"/);
+    assert.match(markup, locale === "en" ? /Bank transfer instructions/ : locale === "fa" ? /راهنمای واریز بانکی/ : /تعليمات التحويل المصرفي/);
+  }
 });
 
 test("disabled is the fail-closed payload and drops offline methods", () => {

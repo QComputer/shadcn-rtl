@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
 import {
   HotelGuestOfflinePaymentEntryDetails,
+  HotelGuestTransferInstructions,
   parseHotelGuestOfflinePaymentSummary,
 } from "../../components/hotel-operations/hotel-guest-offline-payment";
 
@@ -66,4 +67,21 @@ test("legacy and nullable guest payment fields remain valid and render no fabric
   assert.ok(legacy);
   assert.equal(legacy.entries[0].bankReference, undefined);
   assert.equal(legacy.entries[0].rejectionReason, undefined);
+});
+
+test("guest payment summary accepts optional transfer instructions and renders them as escaped preformatted text", () => {
+  const parsed = parseHotelGuestOfflinePaymentSummary({
+    ...summary,
+    transferInstructions: "Pay at Example Bank\nReference: <script>alert(1)</script>",
+    entries: [],
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.transferInstructions, "Pay at Example Bank\nReference: <script>alert(1)</script>");
+  for (const locale of ["fa", "en", "ar"] as const) {
+    const markup = renderToStaticMarkup(createElement(HotelGuestTransferInstructions, { instructions: parsed.transferInstructions, locale }));
+    assert.match(markup, /whitespace-pre-wrap/);
+    assert.match(markup, /&lt;script&gt;/);
+    assert.doesNotMatch(markup, /<script>/);
+  }
+  assert.equal(parseHotelGuestOfflinePaymentSummary({ ...summary, transferInstructions: "x".repeat(1501), entries: [] }), null);
 });

@@ -37,6 +37,8 @@ const port = "3034";
 const loopback = "127.0.0.1";
 const baseUrl = `http://${loopback}:${port}`;
 const productionSmoke = process.env.HOTEL_PRODUCTION_SMOKE === "1";
+const membershipOnly = process.env.HOTEL_BOOKING_MEMBERSHIP_HTTP_ONLY === "1";
+const posAcceptance = membershipOnly && process.env.HOTEL_POS_HTTP_ACCEPTANCE === "1";
 const b003FixturePath = process.env.HOTEL_B003_FIXTURE_PATH ?? "";
 const b003OptIn = b003FixturePath.length > 0;
 if (b003OptIn) {
@@ -429,7 +431,89 @@ after(async () => {
   if (cleanupError || !fixtureCleanupPassed || !serverStopped) throw new Error("Hotel operations HTTP fixture cleanup failed");
 });
 
-it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000, skip: b003OptIn ? "B003 fixture run selects its isolated browser case" : false }, async () => {
+it("enforces persisted Hotel membership on signed sessions", { skip: !membershipOnly, timeout: 5 * 60_000 }, async () => {
+  stage = "signed-hotel-membership";
+  const [organizationId, foreignOrganizationId] = ownedOrgIds;
+  assert.ok(organizationId && foreignOrganizationId);
+  const foreignOrganization = await db.organization.findUniqueOrThrow({ where: { id: foreignOrganizationId } });
+  const property = await db.hotelProperty.create({
+    data: { organizationId, organizationSlug: "damoon-hotel", slug: "membership-property", name: "Membership fixture" },
+  });
+  const foreignProperty = await db.hotelProperty.create({
+    data: { organizationId: foreignOrganizationId, organizationSlug: foreignOrganization.slug, slug: "membership-foreign", name: "Foreign fixture" },
+  });
+  const roomType = await db.hotelRoomType.create({
+    data: { organizationId, propertyId: property.id, slug: "membership-room", name: "Fixture room", maxAdults: 2, maxOccupancy: 2, beds: [{ kind: "double", count: 1 }] },
+  });
+  const rate = await db.hotelRatePlan.create({
+    data: { organizationId, propertyId: property.id, roomTypeId: roomType.id, code: "MEMBERSHIP", name: "Fixture rate", baseNightlyRate: 100n },
+  });
+  const reservation = await db.hotelReservation.create({
+    data: {
+      organizationId, propertyId: property.id, roomTypeId: roomType.id, ratePlanId: rate.id,
+      reference: prefix, idempotencyKey: prefix, checkIn: new Date("2099-01-01"), checkOut: new Date("2099-01-02"),
+      cancellationPolicyKey: "fixture", cancellationPolicySnapshot: {}, totalAmount: 100n,
+    },
+  });
+  const manager = await passwordLogin(managerUsername, managerPassword);
+  const staff = await passwordLogin(staffUsername, staffPassword);
+  assert.deepEqual(manager.session.user, { ...manager.session.user, id: managerUserId, role: "MANAGER", organizationId });
+  assert.deepEqual(staff.session.user, { ...staff.session.user, id: staffUserId, role: "STAFF", organizationId });
+  const managerCookie = cookieHeader(manager.cookies);
+  const staffCookie = cookieHeader(staff.cookies);
+  const reservationsPath = `/api/organizations/${organizationId}/hotels/${property.id}/reservations`;
+  const centerPath = `${reservationsPath}?view=center`;
+  const financePath = `${reservationsPath}/${reservation.id}/offline-payments`;
+  const targetMembership = { organizationId_userId: { organizationId, userId: managerUserId } };
+
+  assert.equal((await apiJson(centerPath, "")).response.status, 401);
+  assert.equal((await apiJson(centerPath, managerCookie)).response.status, 200);
+  const staffCenter = await apiJson<{ reservations: unknown[]; confirmationPolicy?: unknown }>(centerPath, staffCookie);
+  assert.equal(staffCenter.response.status, 200);
+  assert.deepEqual(staffCenter.data?.reservations, []);
+  assert.equal(staffCenter.data?.confirmationPolicy, undefined);
+  assert.equal((await apiJson(centerPath.replace(property.id, foreignProperty.id), managerCookie)).response.status, 403);
+  assert.equal((await apiJson(centerPath.replace(organizationId, foreignOrganizationId).replace(property.id, foreignProperty.id), managerCookie)).response.status, 403);
+
+  const verifyTransfer = { action: "VERIFY_BANK_TRANSFER", ledgerEntryId: "absent-fixture-ledger" };
+  const headers = { "idempotency-key": `verify-${suffix}` };
+  assert.equal((await apiJson(financePath, staffCookie, "POST", verifyTransfer, headers)).response.status, 403);
+  await db.organizationMember.update({ where: targetMembership, data: { role: "ADMIN" } });
+  const managerFinance = await apiJson<{ totalToman: string }>(financePath, managerCookie);
+  assert.equal(managerFinance.response.status, 200);
+  assert.equal(managerFinance.data?.totalToman, "100");
+  assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 404, "authorized management reaches the ledger lookup");
+
+  if (posAcceptance) {
+    const record = { action: "RECORD_POS", amountToman: "20", terminalReference: "synthetic-terminal" };
+    const posHeaders = { "idempotency-key": `pos-${suffix}` };
+    assert.equal((await apiJson(financePath, staffCookie, "POST", record, posHeaders)).response.status, 403);
+    const accepted = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(financePath, managerCookie, "POST", record, posHeaders);
+    assert.equal(accepted.response.status, 200);
+    assert.equal(accepted.data?.outcome, "APPLIED");
+    assert.equal(accepted.data?.entry.method, "POS");
+    assert.equal(accepted.data?.entry.status, "VERIFIED");
+    const retry = await apiJson<{ outcome: string }>(financePath, managerCookie, "POST", record, posHeaders);
+    assert.equal(retry.response.status, 200);
+    assert.equal(retry.data?.outcome, "REPLAY");
+    const balance = await apiJson<{ paidToman: string; outstandingToman: string; canRecordPos: boolean; entries: Array<{ terminalReference?: string }> }>(financePath, managerCookie);
+    assert.equal(balance.response.status, 200);
+    assert.equal(balance.data?.canRecordPos, true);
+    assert.deepEqual([balance.data?.paidToman, balance.data?.outstandingToman], ["20", "80"]);
+    assert.equal(balance.data?.entries[0]?.terminalReference, "synthetic-terminal");
+  }
+
+  await db.organizationMember.update({ where: targetMembership, data: { role: "STAFF" } });
+  const unchangedSession = await apiJson<{ user?: { role: string } }>("/api/auth/session", managerCookie);
+  assert.equal(unchangedSession.data?.user?.role, "MANAGER", "the original signed session still reflects global role");
+  assert.equal((await apiJson(centerPath, managerCookie)).response.status, 403);
+  assert.equal((await apiJson(financePath, managerCookie)).response.status, 403);
+  assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 403);
+  assert.equal(await db.hotelOfflinePayment.count({ where: { reservationId: reservation.id } }), posAcceptance ? 1 : 0);
+  testPassed = true;
+});
+
+it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000, skip: membershipOnly || b003OptIn ? "A focused fixture case is selected" : false }, async () => {
   stage = "admin-password-login";
   const login = await passwordLogin();
   assert.ok([200, 302].includes(login.callback.status));

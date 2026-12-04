@@ -151,8 +151,8 @@ jobs:
       - name: Run Hotel operations HTTP and browser acceptance
         id: hotel_operations_http
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-operations-http.local.test.ts
-      - name: Run offline payment authorization tests
-        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --experimental-test-module-mocks --test tests/unit/hotel-offline-payment-route.test.ts
+      - name: Run Hotel booking and offline payment authorization tests
+        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --experimental-test-module-mocks --test tests/unit/hotel-booking-context.test.ts tests/unit/hotel-offline-payment-route.test.ts
       - name: Run private receipt storage tests
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/unit/hotel-offline-receipt-storage.test.ts
       - name: Run private receipt authorization tests

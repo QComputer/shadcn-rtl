@@ -4,9 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export type HotelOfflinePaymentEntry = {
   id: string;
-  method: "CASH" | "BANK_TRANSFER";
+  method: "CASH" | "BANK_TRANSFER" | "POS";
   status: "SUBMITTED" | "VERIFIED" | "REJECTED" | "REVERSED";
   amountToman: string;
+  bankReference?: string;
+  terminalReference?: string;
+  rejectionReason?: string;
   createdAt?: string;
   verifiedAt?: string | null;
   hasReceipt?: boolean;
@@ -14,6 +17,7 @@ export type HotelOfflinePaymentEntry = {
 
 export type HotelOfflinePaymentSummary = {
   totalToman: string;
+  canRecordPos?: boolean;
   paidToman: string;
   outstandingToman: string;
   entries: HotelOfflinePaymentEntry[];
@@ -35,10 +39,22 @@ const labels: Record<PaymentLocale, PaymentLabels> = {
   ar: { title: "المدفوعات غير الإلكترونية", total: "المبلغ الإجمالي", paid: "المدفوع المؤكد", outstanding: "المتبقي", cashAmount: "المبلغ النقدي (تومان)", recordCash: "تسجيل استلام نقدي", verify: "تأكيد التحويل وتسجيله", refresh: "تحديث", loading: "جارٍ تحميل المدفوعات…", empty: "لا توجد مدفوعات مسجلة.", cash: "نقداً", transfer: "تحويل مصرفي", submitted: "مُرسل؛ غير مؤكد", verified: "مؤكد ومدفوع", rejected: "تم رفض التحويل", reversed: "تم عكس قيد النقد", rejectTransfer: "رفض التحويل المصرفي", reverseCash: "عكس قيد النقد", reason: "سبب الإجراء", rejectNote: "يغيّر رفض التحويل حالة هذا القيد فقط؛ ولا ينفذ استرداداً مصرفياً.", reverseNote: "يصحح عكس القيد سجل النقد؛ ولا ينفذ استرداداً مصرفياً.", reasonRequired: "أدخل سبباً قبل تنفيذ هذا الإجراء.", saved: "سجل الخادم العملية.", loadError: "تعذر تحميل معلومات الدفع.", saveError: "لم يؤكد الخادم العملية. حدّث الحالة.", invalidAmount: "أدخل مبلغاً صحيحاً بالتومان لا يتجاوز الرصيد المتبقي.", notWired: "لم يتم ربط هذا المكون بعد بمسار واجهة مدفوعات الفندق.", access: "غير مصرح لك بإدارة هذه المدفوعات.", busy: "جارٍ الحفظ…" },
 };
 
+const collectionLabels = {
+  fa: { amount: "مبلغ دریافتی (تومان)", pos: "کارت‌خوان", recordPos: "ثبت دریافت کارت‌خوان", terminalReference: "شماره پیگیری کارت‌خوان (اختیاری)", bankReference: "شماره پیگیری واریز" },
+  en: { amount: "Amount received (Toman)", pos: "In-person POS", recordPos: "Record POS payment received", terminalReference: "Terminal reference (optional)", bankReference: "Bank tracking code" },
+  ar: { amount: "المبلغ المستلم (تومان)", pos: "نقطة بيع حضورية", recordPos: "تسجيل استلام دفعة نقطة البيع", terminalReference: "مرجع جهاز الدفع (اختياري)", bankReference: "مرجع التحويل المصرفي" },
+};
+
 function amount(value: unknown): string | null {
   if (typeof value === "string" && /^\d+$/.test(value)) return value;
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
   return null;
+}
+
+function evidenceText(value: unknown, limit: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  return text && text.length <= limit ? text : undefined;
 }
 
 /** Defensive parser for the documented GET contract; values stay decimal strings to avoid rounding Toman. */
@@ -52,14 +68,20 @@ export function parseHotelOfflinePaymentSummary(value: unknown): HotelOfflinePay
     if (!raw || typeof raw !== "object") return null;
     const entry = raw as Record<string, unknown>;
     const amountToman = amount(entry.amountToman);
-    if (typeof entry.id !== "string" || !entry.id || (entry.method !== "CASH" && entry.method !== "BANK_TRANSFER") || !["SUBMITTED", "VERIFIED", "REJECTED", "REVERSED"].includes(String(entry.status)) || amountToman === null) return null;
+    if (typeof entry.id !== "string" || !entry.id || (entry.method !== "CASH" && entry.method !== "BANK_TRANSFER" && entry.method !== "POS") || !["SUBMITTED", "VERIFIED", "REJECTED", "REVERSED"].includes(String(entry.status)) || amountToman === null) return null;
     const status = entry.status as HotelOfflinePaymentEntry["status"];
+    const bankReference = entry.method === "BANK_TRANSFER" ? evidenceText(entry.bankReference, 160) : undefined;
+    const terminalReference = entry.method === "POS" ? evidenceText(entry.terminalReference, 160) : undefined;
+    const rejectionReason = entry.method === "BANK_TRANSFER" && status === "REJECTED" ? evidenceText(entry.rejectionReason, 500) : undefined;
     entries.push({ id: entry.id, method: entry.method, status, amountToman,
+      ...(bankReference ? { bankReference } : {}),
+      ...(terminalReference ? { terminalReference } : {}),
+      ...(rejectionReason ? { rejectionReason } : {}),
       ...(typeof entry.createdAt === "string" ? { createdAt: entry.createdAt } : {}),
       ...(typeof entry.hasReceipt === "boolean" ? { hasReceipt: entry.hasReceipt } : {}),
       ...(typeof entry.verifiedAt === "string" ? { verifiedAt: entry.verifiedAt } : entry.verifiedAt === null ? { verifiedAt: null } : {}) });
   }
-  return { totalToman, paidToman, outstandingToman, entries };
+  return { totalToman, paidToman, outstandingToman, entries, ...(typeof input.canRecordPos === "boolean" ? { canRecordPos: input.canRecordPos } : {}) };
 }
 
 export function hotelOfflinePaymentEndpoint(organizationId: string, propertyId: string, reservationId: string) {
@@ -76,7 +98,7 @@ function idempotencyKey() {
   return `hotel-offline-${crypto.randomUUID()}`;
 }
 
-export type HotelOfflinePaymentAction = "RECORD_CASH" | "VERIFY_BANK_TRANSFER" | "REJECT_BANK_TRANSFER" | "REVERSE_CASH";
+export type HotelOfflinePaymentAction = "RECORD_CASH" | "RECORD_POS" | "VERIFY_BANK_TRANSFER" | "REJECT_BANK_TRANSFER" | "REVERSE_CASH";
 
 export function buildReasonedHotelOfflinePaymentAction(entry: HotelOfflinePaymentEntry, action: "REJECT_BANK_TRANSFER" | "REVERSE_CASH", rawReason: string) {
   const reason = rawReason.trim();
@@ -91,6 +113,7 @@ export function confirmedHotelOfflinePaymentMutation(value: unknown, action: Hot
   const result = value as { outcome?: unknown; entry?: Record<string, unknown> };
   const expected = {
     RECORD_CASH: { method: "CASH", status: "VERIFIED" },
+    RECORD_POS: { method: "POS", status: "VERIFIED" },
     VERIFY_BANK_TRANSFER: { method: "BANK_TRANSFER", status: "VERIFIED" },
     REJECT_BANK_TRANSFER: { method: "BANK_TRANSFER", status: "REJECTED" },
     REVERSE_CASH: { method: "CASH", status: "REVERSED" },
@@ -108,14 +131,17 @@ export function HotelOfflinePayments({ organizationId, propertyId, reservationId
 }) {
   const language: PaymentLocale = locale === "en" || locale === "ar" ? locale : "fa";
   const text = labels[language];
+  const collection = collectionLabels[language];
   const endpoint = useMemo(() => hotelOfflinePaymentEndpoint(organizationId, propertyId, reservationId), [organizationId, propertyId, reservationId]);
   const [summary, setSummary] = useState<HotelOfflinePaymentSummary | null>(null);
   const [cashAmount, setCashAmount] = useState("");
+  const [terminalReference, setTerminalReference] = useState("");
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const pendingKeys = useRef(new Map<string, string>());
+  const inFlight = useRef(false);
 
   const load = useCallback(async () => {
     if (!apiWired) return;
@@ -136,9 +162,11 @@ export function HotelOfflinePayments({ organizationId, propertyId, reservationId
   useEffect(() => { void load(); }, [load]);
 
   const send = async (action: HotelOfflinePaymentAction, body: Record<string, string>, fingerprint: string) => {
+    if (inFlight.current) return;
     const existing = pendingKeys.current.get(fingerprint);
     const key = existing || idempotencyKey();
     pendingKeys.current.set(fingerprint, key);
+    inFlight.current = true;
     setBusy(true); setMessage("");
     try {
       const response = await fetch(endpoint, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ action, ...body }) });
@@ -148,15 +176,21 @@ export function HotelOfflinePayments({ organizationId, propertyId, reservationId
         throw new Error(typeof data?.error === "string" ? data.error : text.saveError);
       }
       pendingKeys.current.delete(fingerprint);
+      if (action === "RECORD_CASH" || action === "RECORD_POS") {
+        setCashAmount("");
+        setTerminalReference("");
+      }
       setMessage(text.saved);
       await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : text.saveError); }
-    finally { setBusy(false); }
+    finally { inFlight.current = false; setBusy(false); }
   };
 
-  const recordCash = () => {
+  const recordCollection = (action: "RECORD_CASH" | "RECORD_POS") => {
+    if (action === "RECORD_POS" && !summary?.canRecordPos) return;
     if (!summary || !/^[1-9]\d*$/.test(cashAmount) || BigInt(cashAmount) > BigInt(summary.outstandingToman)) { setMessage(text.invalidAmount); return; }
-    void send("RECORD_CASH", { amountToman: cashAmount }, `RECORD_CASH:${cashAmount}`);
+    const body: Record<string, string> = action === "RECORD_POS" ? { amountToman: cashAmount, terminalReference: terminalReference.trim() } : { amountToman: cashAmount };
+    void send(action, body, JSON.stringify([action, body]));
   };
   const verifyTransfer = (entry: HotelOfflinePaymentEntry) => {
     if (entry.method !== "BANK_TRANSFER" || entry.status !== "SUBMITTED") return;
@@ -181,13 +215,20 @@ export function HotelOfflinePayments({ organizationId, propertyId, reservationId
         {[ [text.total, summary.totalToman], [text.paid, summary.paidToman], [text.outstanding, summary.outstandingToman] ].map(([label, value]) => <div key={label} className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold">{formatHotelToman(value, language)}</dd></div>)}
       </dl>
       <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
-        <label className="grid gap-1 text-sm"><span>{text.cashAmount}</span><input inputMode="numeric" pattern="[0-9]*" value={cashAmount} onChange={(event) => setCashAmount(event.target.value)} className="min-h-10 rounded-md border bg-background px-3" /></label>
-        <button type="button" className="min-h-10 rounded-md bg-primary px-4 text-primary-foreground disabled:opacity-50" disabled={busy || loading || BigInt(summary.outstandingToman) <= BigInt(0)} onClick={recordCash}>{busy ? text.busy : text.recordCash}</button>
+        <label className="grid gap-1 text-sm"><span>{summary.canRecordPos ? collection.amount : text.cashAmount}</span><input inputMode="numeric" pattern="[0-9]*" value={cashAmount} onChange={(event) => setCashAmount(event.target.value)} className="min-h-10 rounded-md border bg-background px-3" /></label>
+        <button type="button" className="min-h-10 rounded-md bg-primary px-4 text-primary-foreground disabled:opacity-50" disabled={busy || loading || BigInt(summary.outstandingToman) <= BigInt(0)} onClick={() => recordCollection("RECORD_CASH")}>{busy ? text.busy : text.recordCash}</button>
+        {summary.canRecordPos && <>
+          <label className="grid gap-1 text-sm"><span>{collection.terminalReference}</span><input maxLength={160} value={terminalReference} onChange={(event) => setTerminalReference(event.target.value)} className="min-h-10 rounded-md border bg-background px-3" /></label>
+          <button type="button" className="min-h-10 rounded-md border px-4 disabled:opacity-50" disabled={busy || loading || BigInt(summary.outstandingToman) <= BigInt(0)} onClick={() => recordCollection("RECORD_POS")}>{collection.recordPos}</button>
+        </>}
       </div>
       {!summary.entries.length && <p className="rounded-lg border p-4 text-sm text-muted-foreground">{text.empty}</p>}
       <ul className="space-y-2">
         {summary.entries.map((entry) => <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-          <div><p className="font-medium">{entry.method === "CASH" ? text.cash : text.transfer} · {formatHotelToman(entry.amountToman, language)}</p><p className="text-sm text-muted-foreground">{entry.status === "VERIFIED" ? text.verified : entry.status === "REJECTED" ? text.rejected : entry.status === "REVERSED" ? text.reversed : text.submitted}</p></div>
+          <div><p className="font-medium">{entry.method === "CASH" ? text.cash : entry.method === "POS" ? collection.pos : text.transfer} · {formatHotelToman(entry.amountToman, language)}</p><p className="text-sm text-muted-foreground">{entry.status === "VERIFIED" ? text.verified : entry.status === "REJECTED" ? text.rejected : entry.status === "REVERSED" ? text.reversed : text.submitted}</p></div>
+          {entry.bankReference && <p className="text-sm">{collection.bankReference} <bdi>{entry.bankReference}</bdi></p>}
+          {entry.terminalReference && <p className="text-sm">{collection.terminalReference} <bdi>{entry.terminalReference}</bdi></p>}
+          {entry.rejectionReason && <p className="text-sm">{text.reason} <bdi>{entry.rejectionReason}</bdi></p>}
           {entry.hasReceipt && <a href={`${endpoint}/${encodeURIComponent(entry.id)}/receipt`} target="_blank" rel="noopener noreferrer">{language === "fa" ? "مشاهده رسید" : language === "ar" ? "عرض الإيصال" : "View receipt"}</a>}
           {entry.method === "BANK_TRANSFER" && entry.status === "SUBMITTED" && <div className="flex flex-wrap items-end gap-2">
             <button type="button" className="rounded-md border px-3 py-2 text-sm disabled:opacity-50" disabled={busy} onClick={() => verifyTransfer(entry)}>{busy ? text.busy : text.verify}</button>

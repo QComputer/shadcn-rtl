@@ -43,3 +43,13 @@ test("mutation confirmation requires matching method and final status", () => {
   assert.equal(confirmedHotelOfflinePaymentMutation({ outcome: "APPLIED", entry: { method: "BANK_TRANSFER", status: "VERIFIED" } }, "REJECT_BANK_TRANSFER"), false);
   assert.equal(confirmedHotelOfflinePaymentMutation({ outcome: "UNAUTHORIZED", entry: { method: "CASH", status: "REVERSED" } }, "REVERSE_CASH"), false);
 });
+
+test("POS summaries preserve the exact amount, reference and server permission", () => {
+  const entry = { id: "pos-1", method: "POS", status: "VERIFIED", amountToman: "200", terminalReference: "fixture-terminal" };
+  assert.deepEqual(parseHotelOfflinePaymentSummary({ ...base, canRecordPos: true, entries: [entry] }), {
+    ...base, canRecordPos: true, entries: [entry],
+  });
+  assert.equal(parseHotelOfflinePaymentSummary({ ...base, entries: [] })?.canRecordPos, undefined);
+  assert.equal(confirmedHotelOfflinePaymentMutation({ outcome: "REPLAY", entry }, "RECORD_POS"), true);
+  assert.equal(confirmedHotelOfflinePaymentMutation({ outcome: "APPLIED", entry: verifiedCash }, "RECORD_POS"), false);
+});

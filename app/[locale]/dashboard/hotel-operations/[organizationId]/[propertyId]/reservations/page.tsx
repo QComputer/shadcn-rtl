@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { HotelPropertyWorkspaceHeader, type HotelWorkspaceProperty } from "@/components/hotel-operations/hotel-property-workspace";
+import { HotelTransferInstructionsEditor } from "@/components/hotel-operations/hotel-offline-policy-settings";
 import { HotelOperationalReservations } from "@/components/hotel-operations/hotel-operational-reservations";
 import { HotelReservationOccupancyCalendar } from "@/components/hotel-operations/hotel-reservation-occupancy-calendar";
 import { auth } from "@/lib/auth";
@@ -59,6 +60,7 @@ export default async function HotelReservationCenterPage({ params }: { params: P
     <p className="text-sm text-muted-foreground">{translatedIntro}</p>
     {effectiveRole === "STAFF" ? <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">{translatedStaffScope}</p> : null}
     <HotelOperationalReservations key={`${organizationId}:${propertyId}:${session.user.id}`} organizationId={organizationId} propertyId={propertyId} locale={locale} mode="reception" canConfigure={effectiveRole === "ADMIN" || effectiveRole === "SUPER_ADMIN"} canOperate={effectiveRole !== "STAFF"} centerMode staffReceptionOnly={effectiveRole === "STAFF"} propertyTimezone={access.property.timezone} />
+    {effectiveRole === "ADMIN" || effectiveRole === "MANAGER" ? <HotelTransferInstructionsEditor key={`${organizationId}:${propertyId}:${session.user.id}`} organizationId={organizationId} propertyId={propertyId} locale={locale} apiWired /> : null}
     <HotelReservationOccupancyCalendar key={`${organizationId}:${propertyId}:${session.user.id}`} organizationId={organizationId} propertyId={propertyId} propertyTimezone={access.property.timezone} locale={locale} />
   </main>;
 }

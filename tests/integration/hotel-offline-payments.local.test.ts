@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { createHotelOfflinePaymentService, type OfflinePaymentActor } from "../../lib/hotel/offline-payments/service";
 import { createPrismaHotelOfflinePaymentRepository } from "../../lib/hotel/offline-payments/prisma-repository";
+import { readHotelTransferInstructions, saveHotelTransferInstructions } from "../../lib/hotel/offline-payments/transfer-instructions.server";
 
 const enabled = process.env.HOTEL_OFFLINE_PAYMENT_PG_ACCEPTANCE === "1";
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
@@ -55,7 +56,10 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
   try {
     const identity = await db.$queryRaw<Array<{ database: string; role: string; port: number }>>`
       SELECT current_database()::text AS database, current_user::text AS role, inet_server_port() AS port`;
-    assert.deepEqual(identity, [{ database: "retail_hero_test", role: "hero_test", port: 5432 }]);
+    assert.equal(identity.length, 1);
+    assert.equal(identity[0].database, "retail_hero_test");
+    assert.equal(identity[0].role, "hero_test");
+    assert.ok([5432, 55439].includes(identity[0].port), "expected mapped Docker or direct disposable fixture");
 
     const orgA = await db.organization.create({ data: { type: "SHOP", vertical: "HOTEL", name: `Offline Hotel A ${token}`, slug: `offline-hotel-a-${token}` } }); orgIds.push(orgA.id);
     const orgB = await db.organization.create({ data: { type: "SHOP", vertical: "HOTEL", name: `Offline Hotel B ${token}`, slug: `offline-hotel-b-${token}` } }); orgIds.push(orgB.id);
@@ -97,6 +101,37 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     const foreignCollector: OfflinePaymentActor = { organizationId: orgB.id, userId: staffB.id, permissions: ["hotel:offline-payment:record-cash"] };
     const foreignGuest: OfflinePaymentActor = { organizationId: orgA.id, userId: guestB.id, permissions: ["hotel:offline-payment:submit-transfer"] };
     const foreignReverser: OfflinePaymentActor = { organizationId: orgA.id, userId: staffB.id, permissions: ["hotel:offline-payment:reverse-cash"] };
+
+    const mixed = await createReservation({ organizationId: orgA.id, propertyId: propertyA.id, roomTypeId: roomA.id, ratePlanId: rateA.id, guestCustomerId: guestCustomerA.id, label: "mixed-offline" });
+    reservationIds.push(mixed.id);
+    const posCollector: OfflinePaymentActor = { organizationId: orgA.id, userId: staffA.id, permissions: ["hotel:offline-payment:record-pos"] };
+    const transfer = await service.submitBankTransfer({ actor: submitter, reservationId: mixed.id, amountToman: 250000n, idempotencyKey: `mixed-transfer-${token}`, bankReference: `mixed-bank-${token}` });
+    assert.equal(transfer.outcome, "APPLIED");
+    assert.equal(transfer.entry.status, "SUBMITTED");
+    assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: mixed.id } })).paidAmount, 0n);
+    const approval = { actor: verifier, reservationId: mixed.id, ledgerEntryId: transfer.entry.id, idempotencyKey: `mixed-approval-${token}` };
+    assert.equal((await service.verifyBankTransfer(approval)).outcome, "APPLIED");
+    assert.equal((await service.verifyBankTransfer(approval)).outcome, "REPLAY");
+    assert.equal((await service.recordCash({ actor: cashCollector, reservationId: mixed.id, amountToman: 150000n, idempotencyKey: `mixed-cash-${token}` })).outcome, "APPLIED");
+    const pos = { actor: posCollector, reservationId: mixed.id, amountToman: 300000n, terminalReference: `mixed-terminal-${token}`, idempotencyKey: `mixed-pos-${token}` };
+    assert.equal((await service.recordPos({ ...pos, actor: cashCollector })).outcome, "UNAUTHORIZED");
+    const recordedPos = await service.recordPos(pos);
+    assert.equal(recordedPos.outcome, "APPLIED");
+    assert.equal(recordedPos.entry.method, "POS");
+    assert.equal(recordedPos.entry.status, "VERIFIED");
+    assert.equal(recordedPos.entry.terminalReference, pos.terminalReference);
+    assert.equal((await service.recordPos(pos)).outcome, "REPLAY");
+    assert.equal((await service.recordPos({ ...pos, terminalReference: "different-reference" })).outcome, "IDEMPOTENCY_CONFLICT");
+    const partial = await db.hotelReservation.findUniqueOrThrow({ where: { id: mixed.id } });
+    assert.equal(partial.paidAmount, 700000n);
+    assert.equal(partial.totalAmount - partial.paidAmount, 300000n);
+    assert.equal((await service.recordPos({ ...pos, amountToman: 300001n, idempotencyKey: `mixed-overpayment-${token}` })).outcome, "OVERPAYMENT");
+    assert.equal((await service.recordPos({ ...pos, terminalReference: undefined, idempotencyKey: `mixed-final-${token}` })).outcome, "APPLIED");
+    const settled = await db.hotelReservation.findUniqueOrThrow({ where: { id: mixed.id } });
+    assert.equal(settled.paidAmount, settled.totalAmount);
+    assert.equal(settled.status, "PENDING_PAYMENT", "collection remains separate from authorized reservation confirmation");
+    assert.equal(await db.hotelOfflinePayment.count({ where: { reservationId: mixed.id, status: "VERIFIED" } }), 4);
+    assert.equal(await db.hotelOfflinePaymentAuditEvent.count({ where: { ledgerEntryId: recordedPos.entry.id, organizationId: orgA.id } }), 1);
 
     const cash = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountToman: BigInt(200000), idempotencyKey: `cash-${token}` });
     assert.equal(cash.outcome, "APPLIED");
@@ -175,6 +210,12 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     assert.equal((await service.verifyBankTransfer({ actor: verifier, reservationId: reservationA.id, ledgerEntryId: transferToReject.entry.id, idempotencyKey: `verify-rejected-${token}` })).outcome, "PAYMENT_NOT_PENDING");
     assert.equal((await service.rejectBankTransfer({ actor: rejector, reservationId: reservationA.id, ledgerEntryId: transferToReject.entry.id, idempotencyKey: `reject-${token}`, reason: "Receipt amount does not match" })).outcome, "REPLAY");
     assert.equal((await service.rejectBankTransfer({ actor: rejector, reservationId: reservationA.id, ledgerEntryId: transferToReject.entry.id, idempotencyKey: `reject-${token}`, reason: "Another reason" })).outcome, "IDEMPOTENCY_CONFLICT");
+    const beforeResubmission = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } });
+    const corrected = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: 10000n, idempotencyKey: `resubmit-transfer-${token}`, bankReference: `reject-${token}` });
+    assert.equal(corrected.outcome, "APPLIED");
+    assert.equal(corrected.entry.status, "SUBMITTED");
+    assert.notEqual(corrected.entry.id, transferToReject.entry.id);
+    assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } })).paidAmount, beforeResubmission.paidAmount);
 
     const cashToReverse = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountToman: BigInt(10000), idempotencyKey: `cash-reverse-source-${token}` });
     assert.equal(cashToReverse.outcome, "APPLIED");
@@ -246,6 +287,49 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
       await db.organization.deleteMany({ where: { id: { in: orgIds } } });
       await db.user.deleteMany({ where: { id: { in: userIds } } });
     }
+    await db.$disconnect();
+  }
+});
+
+test("Hotel transfer instructions lock persisted authority and audit private changes", { skip: !enabled }, async () => {
+  const connection = guardedConnection();
+  const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: connection.toString(), max: 3 }), log: [] });
+  const marker = randomUUID();
+  let organizationId: string | undefined;
+  let userId: string | undefined;
+  try {
+    const [target] = await db.$queryRaw<Array<{ database: string; role: string }>>`
+      SELECT current_database()::text AS database, current_user::text AS role`;
+    assert.deepEqual(target, { database: "retail_hero_test", role: "hero_test" });
+    const organization = await db.organization.create({ data: { type: "SHOP", vertical: "HOTEL", name: "Synthetic property", slug: `hotel-transfer-${marker}` } });
+    organizationId = organization.id;
+    const user = await db.user.create({ data: { name: `transfer-manager-${marker}`, password: "fixture-only", role: "MANAGER", isTeamMember: true } });
+    userId = user.id;
+    const member = await db.organizationMember.create({ data: { organizationId, organizationSlug: organization.slug, userId, role: "MANAGER", isActive: true } });
+    const property = await db.hotelProperty.create({ data: { organizationId, organizationSlug: organization.slug, slug: "primary", name: "Primary fixture" } });
+    const otherProperty = await db.hotelProperty.create({ data: { organizationId, organizationSlug: organization.slug, slug: "secondary", name: "Secondary fixture" } });
+    const scope = { organizationId, propertyId: property.id, organizationSlug: organization.slug, userId, role: "MANAGER" as const };
+    const instructions = "Synthetic payment reference for this property";
+    await saveHotelTransferInstructions(db, scope, instructions);
+    assert.equal(await readHotelTransferInstructions(db, scope), instructions);
+    assert.equal(await readHotelTransferInstructions(db, { organizationId, propertyId: otherProperty.id }), null);
+    await db.organizationMember.update({ where: { id: member.id }, data: { role: "STAFF" } });
+    await assert.rejects(saveHotelTransferInstructions(db, scope, "unauthorized change"), { status: 403 });
+    assert.equal(await readHotelTransferInstructions(db, scope), instructions);
+    await db.organizationMember.update({ where: { id: member.id }, data: { role: "MANAGER" } });
+    await saveHotelTransferInstructions(db, scope, null);
+    assert.equal(await readHotelTransferInstructions(db, scope), null);
+    const audit = await db.auditLog.findMany({ where: { organizationId, entityType: "HotelOfflineTransferInstructions", entityId: property.id }, select: { newValue: true, description: true } });
+    assert.deepEqual(audit.map(({ newValue }) => newValue).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))), [{ configured: false }, { configured: true }]);
+    assert.ok(!JSON.stringify(audit).includes(instructions));
+  } finally {
+    if (organizationId) {
+      await db.auditLog.deleteMany({ where: { organizationId } });
+      await db.organizationMember.deleteMany({ where: { organizationId } });
+      await db.hotelProperty.deleteMany({ where: { organizationId } });
+      await db.organization.delete({ where: { id: organizationId } });
+    }
+    if (userId) await db.user.delete({ where: { id: userId } });
     await db.$disconnect();
   }
 });

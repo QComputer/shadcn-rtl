@@ -154,18 +154,24 @@ export class HotelManagementService {
   private async authorize(principal: HotelManagementPrincipal, scope: HotelManagementScope) {
     if (!principal.userId || !scope.organizationId) throw new HotelManagementAuthorizationError("Organization management requires an authenticated organization scope");
     if (principal.role !== "SUPER_ADMIN" && principal.organizationId !== scope.organizationId) throw new HotelManagementAuthorizationError("Tenant context mismatch");
-    const user = await this.db.user.findFirst({
-      where: { id: principal.userId, role: principal.globalRole ?? principal.role, isActive: true, deletedAt: null },
-      select: { role: true },
-    });
-    if (!user || (principal.role === "SUPER_ADMIN" && user.role !== "SUPER_ADMIN")) {
-      throw new HotelManagementAuthorizationError("Active hotel management authority required");
-    }
-    if (principal.role !== "SUPER_ADMIN") {
+    if (principal.role === "SUPER_ADMIN") {
+      const admin = await this.db.user.findFirst({
+        where: { id: principal.userId, role: "SUPER_ADMIN", isActive: true, deletedAt: null },
+        select: { id: true },
+      });
+      if (!admin) throw new HotelManagementAuthorizationError("Active platform administrator required");
+    } else {
       if (principal.role !== "ADMIN" && principal.role !== "MANAGER") {
         throw new HotelManagementAuthorizationError("Hotel management requires organization owner or manager authority");
       }
-      const membership = await this.db.organizationMember.findFirst({ where: { userId: principal.userId, organizationId: scope.organizationId, isActive: true, role: { in: ["ADMIN", "MANAGER"] } }, select: { id: true } });
+      const membership = await this.db.organizationMember.findFirst({
+        where: {
+          userId: principal.userId, organizationId: scope.organizationId, isActive: true, role: { in: ["ADMIN", "MANAGER"] },
+          user: { role: principal.globalRole ?? principal.role, isActive: true, deletedAt: null },
+          organization: { isActive: true, deletedAt: null },
+        },
+        select: { id: true },
+      });
       if (!membership) throw new HotelManagementAuthorizationError("Hotel management requires an active organization owner or manager membership");
     }
     const capability = await this.db.organizationCapability.findFirst({ where: { organizationId: scope.organizationId, key: "HOTEL_BOOKING", status: "ACTIVE" }, select: { id: true } });

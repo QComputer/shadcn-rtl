@@ -203,7 +203,15 @@ test("Hotel operations read model and inventory initialization are tenant-scoped
     const serialized = JSON.stringify(operations);
     assert.doesNotMatch(serialized, /email|phone|guest|payment|password|token/i, "read model excludes PII and payment details");
 
-    const staffBoard = await service.getOccupancyBoard(principal(staffA.id, "STAFF", organizationA.id), { organizationId: organizationA.id }, property.id, days("2027-08-01", "2027-08-15"));
+    const staffMember = await db.organizationMember.findUniqueOrThrow({
+      where: { organizationId_userId: { organizationId: organizationA.id, userId: staffA.id } },
+    });
+    const readStaffBoard = () => service.getOccupancyBoard(principal(staffA.id, "STAFF", organizationA.id), { organizationId: organizationA.id }, property.id, days("2027-08-01", "2027-08-15"));
+    await assert.rejects(readStaffBoard, /forbidden/i);
+    await db.hotelStaffPropertyAssignment.create({
+      data: { organizationId: organizationA.id, propertyId: property.id, memberId: staffMember.id },
+    });
+    const staffBoard = await readStaffBoard();
     assert.deepEqual(Object.keys(staffBoard).sort(), ["demoProperty", "property", "range", "roomBoard"]);
     assert.equal(staffBoard.property.timezone, "Asia/Tehran");
     assert.deepEqual(staffBoard.roomBoard.rooms.find((room) => room.id === physicalRoom.id)?.nights.filter((night) => night.date >= "2027-08-08" && night.date < "2027-08-10").map((night) => night.status), ["MAINTENANCE", "MAINTENANCE"], "reception read model returns maintenance state");

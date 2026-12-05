@@ -135,6 +135,12 @@ export const dashboardRouteConfig: Record<string, RouteAccessConfig> = {
   "/dashboard/website-studio/[organizationId]": { allowedRoles: ORG_MANAGEMENT_ROLES, requiresOrgMembership: true },
   "/dashboard/website-studio/[organizationId]/preview/[revisionId]": { allowedRoles: ORG_MANAGEMENT_ROLES, requiresOrgMembership: true },
 
+  "/dashboard/hotel-staff": {
+    allowedRoles: ["STAFF"],
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
   "/dashboard/hotel-operations": {
     allowedRoles: ORG_MANAGEMENT_ROLES,
     requiresOrgMembership: true,

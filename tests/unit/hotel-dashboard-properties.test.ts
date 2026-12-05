@@ -51,7 +51,9 @@ test("staff property choices are current-membership scoped, read-only and label 
   const organizationQuery = calls.find(({ model }) => model === "organization")?.args as { where: Record<string, unknown>; select: Record<string, unknown> };
   assert.deepEqual(organizationQuery.where.capabilities, { some: { key: { in: ["HOTEL_BOOKING"] }, status: "ACTIVE", enabledAt: { not: null } } });
   assert.deepEqual(organizationQuery.select.hotelProperties, {
-    where: { isActive: true, deletedAt: null },
+    where: { isActive: true, deletedAt: null, staffAssignments: { some: {
+      organizationId: "org-damoon", member: { userId: "staff-1", isActive: true, role: "STAFF" },
+    } } },
     orderBy: { name: "asc" },
     select: { id: true, name: true, slug: true, timezone: true },
   });
@@ -127,7 +129,7 @@ test("manager selector returns only the active authorized organization and its a
 test("SUPER_ADMIN selector requires and returns only the explicitly requested organization", async () => {
   const calls: Array<{ model: string; args: Record<string, unknown> }> = [];
   const db = {
-    user: { findFirst: async (args: Record<string, unknown>) => { calls.push({ model: "user", args }); return { id: "root-1" }; } },
+    user: { findFirst: async (args: Record<string, unknown>) => { calls.push({ model: "user", args }); return { id: "root-1", role: "SUPER_ADMIN" }; } },
     organizationMember: { findFirst: async () => { throw new Error("SUPER_ADMIN must not borrow a tenant membership"); } },
     organization: { findFirst: async (args: Record<string, unknown>) => {
       calls.push({ model: "organization", args });

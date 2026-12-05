@@ -1,12 +1,12 @@
+import { managementPrincipal } from "@/lib/hotel/management/api-adapter";
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError, jsonError, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
 import { HotelOperationalReservationService } from "@/lib/hotel/services/hotel-operational-reservation.service";
 import { readBoundedJson } from "@/lib/security/bounded-json";
 
 async function actor(request: NextRequest) {
-  const session = await requireAuthSession(request);
-  return { userId: session.user.id, role: session.user.role, organizationId: session.user.organizationId,
-    customerContextVerified: session.user.role === "CUSTOMER" && session.customerContext?.organizationId === session.user.organizationId };
+  const session = await requireAuthSession(request, { allowTeam: true });
+  return managementPrincipal(session);
 }
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string; propertyId: string }> }) {
   try {

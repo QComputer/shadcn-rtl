@@ -87,14 +87,18 @@ function hasStatus(status: number) {
 
 test("requireAuthSession uses the persisted role and team flag for staff sessions", async () => {
   reset();
-  jwtSession = { user: { id: "actor", role: "CUSTOMER", name: "Actor", email: "actor@example.test", organizationId: "org-a" } };
+  jwtSession = { user: { id: "actor", role: "CUSTOMER", name: "Actor", email: "actor@example.test", isTeamMember: true, organizationId: "org-a" } };
   persistedRole = "MANAGER";
   persistedTeamMember = true;
+  membershipRole = "STAFF";
   const current = await guards.requireAuthSession();
   assert.equal(current.user.role, "MANAGER");
   assert.equal(current.user.isTeamMember, true);
+  assert.equal(current.user.organizationRole, "STAFF");
   assert.equal(current.user.organizationId, "org-a");
   assert.deepEqual(userQueries[0], { where: { id: "actor", isActive: true, deletedAt: null }, select: { role: true, isTeamMember: true } });
+  membershipActive = false;
+  await assert.rejects(guards.requireAuthSession(), hasStatus(401));
 });
 
 test("requireAuthSession rejects inactive persisted users", async () => {

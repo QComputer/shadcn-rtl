@@ -101,6 +101,8 @@ const db = {
       assert.deepEqual(where, {
         userId: admin.user.id, organizationId: scope.organizationId, isActive: true,
         role: { in: ["ADMIN", "MANAGER"] },
+        user: { role: admin.user.role, isActive: true, deletedAt: null },
+        organization: { isActive: true, deletedAt: null },
       });
       return memberActive ? { id: "membership" } : null;
     },

@@ -1,3 +1,4 @@
+import { managementPrincipal } from "@/lib/hotel/management/api-adapter";
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
 import { readBoundedJson } from "@/lib/security/bounded-json";
@@ -7,9 +8,9 @@ import { readReceptionDirectory } from "@/lib/hotel/services/reception-directory
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string; propertyId: string }> }) {
   try {
     requireSameOriginMutation(request);
-    const session = await requireAuthSession(request);
+    const session = await requireAuthSession(request, { allowTeam: true });
     const { id, propertyId } = await params;
-    const result = await readReceptionDirectory({ userId: session.user.id, role: session.user.role, organizationId: session.user.organizationId }, id, propertyId, await readBoundedJson(request, { maxBytes: 4096 }));
+    const result = await readReceptionDirectory(managementPrincipal(session), id, propertyId, await readBoundedJson(request, { maxBytes: 4096 }));
     return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const response = jsonError(error);

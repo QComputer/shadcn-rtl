@@ -49,7 +49,7 @@ export async function PUT(
       throw new ApiError(400, firstValidationMessage(validation.error));
     }
 
-    const order = await orderService.updateStatus(id, validation.data, session.user.role, session.user.id);
+    const order = await orderService.updateStatus(id, validation.data, (session.user.organizationRole ?? session.user.role), session.user.id);
 
     return NextResponse.json(order);
   } catch (error) {
@@ -78,16 +78,17 @@ export async function PATCH(
 
     await requireOrderAccess(session, id, ["ADMIN", "MANAGER", "DRIVER"]);
 
-    if (session.user.role === "DRIVER" && (type === "PREPARATION" || order.driverId !== session.user.id)) {
+    const role = session.user.organizationRole ?? session.user.role;
+    if (role === "DRIVER" && (type === "PREPARATION" || order.driverId !== session.user.id)) {
       throw new ApiError(403, "Forbidden");
     }
-    if ((session.user.role === "ADMIN" || session.user.role === "MANAGER") && (type === "PICK_UP" || type === "DELIVERY")) {
+    if ((role === "ADMIN" || role === "MANAGER") && (type === "PICK_UP" || type === "DELIVERY")) {
       throw new ApiError(403, "Forbidden");
     }
 
     const updated = await orderService.updateEstimatedEndTime(
       id,
-      session.user.role,
+      (session.user.organizationRole ?? session.user.role),
       type,
       new Date(estimatedEndTime),
       session.user.id,
@@ -109,7 +110,7 @@ export async function DELETE(
     const { id } = await params;
     await requireOrderAccess(session, id, ["ADMIN", "MANAGER"]);
 
-    await orderService.updateStatus(id, { status: "CANCELLED" }, session.user.role, session.user.id);
+    await orderService.updateStatus(id, { status: "CANCELLED" }, (session.user.organizationRole ?? session.user.role), session.user.id);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error cancelling order:", error);

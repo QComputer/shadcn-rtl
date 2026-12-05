@@ -1,3 +1,4 @@
+import { managementPrincipal } from "@/lib/hotel/management/api-adapter";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -25,10 +26,12 @@ async function authorize(request: NextRequest, params: Params) {
     throw new ApiError(503, "Offline hotel payments are not enabled");
   }
   const { id, propertyId, reservationId } = await params.params;
-  const session = await requireAuthSession(request);
-  if (!["ADMIN", "MANAGER", "STAFF", "CUSTOMER"].includes(session.user.role)) throw new ApiError(403, "Hotel access required");
-  await authorizeHotelBookingActor(prisma, { userId: session.user.id, role: session.user.role, organizationId: session.user.organizationId, customerContextVerified: session.user.role === "CUSTOMER" && session.customerContext?.organizationId === id }, id, propertyId);
-  return { organizationId: id, propertyId, reservationId, userId: session.user.id, role: session.user.role };
+  const session = await requireAuthSession(request, { allowTeam: true });
+  const actor = managementPrincipal(session);
+  if (!["ADMIN", "MANAGER", "STAFF", "CUSTOMER"].includes(actor.role)) throw new ApiError(403, "Hotel access required");
+  if (actor.role === "CUSTOMER" && !actor.customerContextVerified) throw new ApiError(403, "Customer context required");
+  await authorizeHotelBookingActor(prisma, actor, id, propertyId);
+  return { organizationId: id, propertyId, reservationId, userId: actor.userId, role: actor.role };
 }
 
 function isManagement(role: string) {

@@ -3,6 +3,7 @@ import { HotelPropertyWorkspaceHeader } from "@/components/hotel-operations/hote
 import { HotelOperationsOverview } from "@/components/hotel-operations/hotel-operations-overview";
 import { HotelDailyDashboard } from "@/components/hotel-operations/hotel-daily-dashboard";
 import { HotelSetupReadiness } from "@/components/hotel-operations/hotel-setup-readiness";
+import { HotelStaffPropertyAccess } from "@/components/hotel-operations/hotel-staff-property-access";
 
 export default async function HotelOperationsPropertyPage({ params }: { params: Promise<{ locale: string; organizationId: string; propertyId: string }> }) {
   const context = await getHotelWorkspacePageContext({ ...(await params), surface: "operations" });
@@ -16,5 +17,6 @@ export default async function HotelOperationsPropertyPage({ params }: { params: 
     <HotelOperationsOverview locale={context.locale} organizationId={context.organization.id} propertyId={context.property.id} propertyName={propertyLabel} />
     <HotelDailyDashboard key={`overview:${context.organization.id}:${context.property.id}`} organizationId={context.organization.id} propertyId={context.property.id} locale={dashboardLocale} canAccessRooms />
     <HotelSetupReadiness key={`setup:${context.organization.id}:${context.property.id}`} locale={context.locale} organizationId={context.organization.id} propertyId={context.property.id} />
+    <HotelStaffPropertyAccess key={`staff:${context.organization.id}:${context.property.id}`} locale={dashboardLocale} organizationId={context.organization.id} propertyId={context.property.id} />
   </main>;
 }

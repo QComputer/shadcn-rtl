@@ -15,6 +15,7 @@ import prisma from "@/lib/db"
 import type { Provider } from "next-auth/providers"
 import type { DefaultSession } from "next-auth"
 import bcrypt from "bcryptjs";
+import { credentialAccountMode } from "./security/credential-account-mode";
 import type { UserRole } from "./types";
 import { appCookiePath, appPath } from "./app-base-path";
 import { credentialBinding } from "./security/credential-binding";
@@ -173,22 +174,6 @@ const buildProviders = (): Provider[] => {
           );
         }
 
-        let phoneSessionId: string | undefined;
-        let customerOrganizationId: string | undefined;
-        let customerOrigin: string | undefined;
-        if (user.role === "CUSTOMER") {
-          const context = await resolveCustomerAuthContext(request);
-          if (!context || request.headers.get("origin") !== context.origin) return null;
-          // Login never creates or reactivates a club membership.
-          try {
-            phoneSessionId = await createCustomerPasswordSession(user.id, context.organizationId);
-            customerOrganizationId = context.organizationId;
-            customerOrigin = context.origin;
-          } catch {
-            return null;
-          }
-        }
-
         const organizationMember = user.isTeamMember
           ? await prisma.organizationMember.findFirst({
               where: {
@@ -207,6 +192,25 @@ const buildProviders = (): Provider[] => {
             })
           : null;
 
+        const accountMode = credentialAccountMode(user.role, user.isTeamMember, Boolean(organizationMember));
+        if (accountMode === "deny") return null;
+
+        let phoneSessionId: string | undefined;
+        let customerOrganizationId: string | undefined;
+        let customerOrigin: string | undefined;
+        if (accountMode === "customer") {
+          const context = await resolveCustomerAuthContext(request);
+          if (!context || request.headers.get("origin") !== context.origin) return null;
+          // Login never creates or reactivates a club membership.
+          try {
+            phoneSessionId = await createCustomerPasswordSession(user.id, context.organizationId);
+            customerOrganizationId = context.organizationId;
+            customerOrigin = context.origin;
+          } catch {
+            return null;
+          }
+        }
+
         await prisma.user.update({
           where: { id: user.id },
           data: {
@@ -223,7 +227,7 @@ const buildProviders = (): Provider[] => {
           role: user.role,
           locale: user.locale,
           theme: user.theme,
-          isTeamMember: user.isTeamMember || false,
+          isTeamMember: accountMode === "team",
           organizationId: customerOrganizationId ?? organizationMember?.organizationId ?? null,
           phoneSessionId,
           customerOrigin,
@@ -363,10 +367,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (!current) return null;
       token.credentialBinding = current.binding;
       token.role = current.user.role;
-      if (current.user.role === "CUSTOMER") {
+      if (current.user.role === "SUPER_ADMIN") {
+        if (token.phoneSessionId !== undefined || token.customerOrigin !== undefined) return null;
+        token.isTeamMember = false;
+        return token;
+      }
+      if (Boolean(token.isTeamMember) !== current.user.isTeamMember) return null;
+      if (current.user.isTeamMember) {
+        if (typeof token.organizationId !== "string" || token.phoneSessionId !== undefined || token.customerOrigin !== undefined) return null;
+        const member = await prisma.organizationMember.findFirst({
+          where: { userId: current.user.id, organizationId: token.organizationId, isActive: true,
+            role: { in: ["ADMIN", "MANAGER", "STAFF", "DRIVER"] }, organization: { isActive: true, deletedAt: null } },
+          select: { id: true },
+        });
+        if (!member) return null;
+        token.isTeamMember = true;
+      } else if (current.user.role === "CUSTOMER") {
         if (typeof token.phoneSessionId !== "string" || typeof token.customerOrigin !== "string" || typeof token.organizationId !== "string" ||
           !await validateCustomerPhoneSession({ sessionId: token.phoneSessionId, userId: token.id as string, organizationId: token.organizationId })) return null;
-        token.role = "CUSTOMER";
         token.isTeamMember = false;
       } else if (token.phoneSessionId !== undefined || token.customerOrigin !== undefined) {
         return null;
@@ -446,6 +464,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
 
       if (account?.provider === "credentials") {
+        if (user.isTeamMember) {
+          if (typeof user.organizationId !== "string") return false;
+          return Boolean(await prisma.organizationMember.findFirst({
+            where: { userId: user.id as string, organizationId: user.organizationId, isActive: true,
+              role: { in: ["ADMIN", "MANAGER", "STAFF", "DRIVER"] }, organization: { isActive: true, deletedAt: null } },
+            select: { id: true },
+          }));
+        }
         if (user.role !== "CUSTOMER") return true;
         return user.isTeamMember === false && typeof user.phoneSessionId === "string" &&
           typeof user.customerOrigin === "string" && typeof user.organizationId === "string" &&

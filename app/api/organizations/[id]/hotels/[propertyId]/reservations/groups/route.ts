@@ -1,11 +1,12 @@
+import { managementPrincipal } from "@/lib/hotel/management/api-adapter";
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
 import { readBoundedJson } from "@/lib/security/bounded-json";
 import { HotelOperationalReservationService } from "@/lib/hotel/services/hotel-operational-reservation.service";
 const headers = { "Cache-Control": "private, no-store" };
 async function actor(request: NextRequest) {
-  const session = await requireAuthSession(request);
-  return { userId: session.user.id, role: session.user.role, organizationId: session.user.organizationId };
+  const session = await requireAuthSession(request, { allowTeam: true });
+  return managementPrincipal(session);
 }
 function errorResponse(error: unknown) {
   const response = jsonError(error);

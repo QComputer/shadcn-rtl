@@ -15,7 +15,7 @@ async function rejected(userId: string) {
 export async function validateSessionCredential(token: JWT, secret: string) {
   if (typeof token.id !== "string") return null;
   const user = await prisma.user.findFirst({ where: { id: token.id, isActive: true, deletedAt: null },
-    select: { id: true, password: true, role: true } });
+    select: { id: true, password: true, role: true, isTeamMember: true } });
   if (!user) return null;
   const binding = credentialBinding(user.id, user.password, secret);
   if (token.credentialBinding !== undefined) {

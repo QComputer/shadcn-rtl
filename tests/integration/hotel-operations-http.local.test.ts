@@ -1,21 +1,23 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { createServer } from "node:net";
 import { request as httpRequest } from "node:http";
 import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { after, before, it } from "node:test";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { chromium } from "playwright";
 import { PrismaHotelRepositories } from "../../lib/hotel/persistence/prisma-hotel-repositories";
 import { searchPublicHotelAvailability } from "../../lib/hotel/services/public-availability.service";
 import { priceHotelStay } from "../../lib/hotel/services/booking-quote";
 import { propertyCalendarDate, offsetPropertyDate } from "../../lib/hotel/domain/property-calendar";
+import { CustomerPhoneAuthService } from "../../lib/customer-auth/core.server";
+import { customerAuthDigest, decryptCustomerAuthPayload } from "../../lib/customer-auth/crypto";
 
 // Real local HTTP acceptance for the Hotel operations APIs and their persisted view.
 // Only the guarded disposable PostgreSQL fixture is used; external providers are disabled.
@@ -37,6 +39,19 @@ const port = "3034";
 const loopback = "127.0.0.1";
 const baseUrl = `http://${loopback}:${port}`;
 const productionSmoke = process.env.HOTEL_PRODUCTION_SMOKE === "1";
+const membershipOnly = process.env.HOTEL_BOOKING_MEMBERSHIP_HTTP_ONLY === "1";
+const posAcceptance = membershipOnly && process.env.HOTEL_POS_HTTP_ACCEPTANCE === "1";
+const pmsLifecycleOptIn = process.env.HOTEL_PMS_LIFECYCLE_HTTP === "1";
+const fixtureAuthSecret = `fixture-${randomUUID()}-${randomUUID()}`;
+const b003FixturePath = process.env.HOTEL_B003_FIXTURE_PATH ?? "";
+const b003OptIn = b003FixturePath.length > 0;
+if (b003OptIn) {
+  assert.ok(isAbsolute(b003FixturePath), "B003 fixture path must be absolute");
+  assert.equal(productionSmoke, false, "B003 acceptance cannot run in production-smoke mode");
+  const fixtureRelativePath = relative(resolve(process.cwd()), resolve(b003FixturePath));
+  const fixtureIsInsideRepo = fixtureRelativePath === "" || (!isAbsolute(fixtureRelativePath) && fixtureRelativePath !== ".." && !fixtureRelativePath.startsWith(`..${sep}`));
+  assert.equal(fixtureIsInsideRepo, false, "B003 fixture must remain outside the repository");
+}
 const suffix = randomUUID().replaceAll("-", "");
 const prefix = `hotel-ops-${suffix}`;
 const hostA = `hotel-ops-a-${suffix}.localhost`;
@@ -56,6 +71,8 @@ let userId = "";
 let platformUserId = "";
 let managerUserId = "";
 let staffUserId = "";
+let lifecycleCustomerUserId = "";
+const lifecyclePhoneQuotaKeys = new Set<string>();
 let propertyAId = "";
 let demoPropertyId = "";
 let propertyBId = "";
@@ -110,7 +127,7 @@ function isolatedServerEnv(): NodeJS.ProcessEnv {
     NEXT_TELEMETRY_DISABLED: "1",
     NEXTAUTH_URL: baseUrl,
     NEXTAUTH_URL_INTERNAL: baseUrl,
-    NEXTAUTH_SECRET: `fixture-${randomUUID()}-${randomUUID()}`,
+    NEXTAUTH_SECRET: fixtureAuthSecret,
     CUSTOMER_SSO_SECRET: `fixture-${randomUUID()}-${randomUUID()}`,
     CUSTOMER_SSO_ENABLED: "1",
     HOTEL_INVENTORY_IDEMPOTENCY_ENABLED: "1",
@@ -138,8 +155,65 @@ function isolatedServerEnv(): NodeJS.ProcessEnv {
     STRIPE_SECRET_KEY: "",
     STRIPE_WEBHOOK_SECRET: "",
     NODE_OPTIONS: `--require=${join(process.cwd(), "scripts/dev/isolated-next-env.cjs").replaceAll("\\", "/")}`,
+    ...(membershipOnly || pmsLifecycleOptIn ? {
+      HOTEL_OPERATIONAL_RESERVATIONS_ENABLED: "1",
+      HOTEL_OFFLINE_PAYMENT_OPERATIONAL_ENABLED: "1",
+    } : {}),
+    ...(pmsLifecycleOptIn ? {
+      HOTEL_GUEST_PORTAL_ENABLED: "1",
+      CUSTOMER_PHONE_AUTH_ENABLED: "1",
+      CUSTOMER_PROGRESSIVE_ENROLLMENT_ENABLED: "1",
+      CUSTOMER_AUTH_SMS_WORKER_ENABLED: "0",
+      INOTI_ALLOW_LIVE_SMS: "false",
+      INOTI_RUNTIME_MUTATIONS_APPROVED: "false",
+      INOTI_PLATFORM_SMS_TOKEN: "",
+      INOTI_PLATFORM_SMS_LINE_NO: "",
+    } : {}),
   });
   return env;
+}
+
+type B003SourceRow = { sourceCode: string; category: string; floor: string; sourceSnapshot: Record<string, unknown> };
+type B003LegacyRow = { temporaryCode: string; category: string; floor: null };
+type B003Fixture = { sourceRows: B003SourceRow[]; legacyRows: B003LegacyRow[] };
+
+function readB003Fixture(): B003Fixture {
+  let parsed: unknown;
+  try { parsed = JSON.parse(readFileSync(b003FixturePath, "utf8")); }
+  catch { throw new Error("B003 fixture could not be read as JSON"); }
+  const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!isRecord(parsed) || Object.keys(parsed).sort().join(",") !== "legacyRows,sourceRows") throw new Error("B003 fixture top-level shape is invalid");
+  if (!Array.isArray(parsed.sourceRows) || parsed.sourceRows.length !== 31 || !Array.isArray(parsed.legacyRows) || parsed.legacyRows.length !== 9) throw new Error("B003 fixture must contain exactly 31 source rows and 9 legacy rows");
+
+  const sourceRows: B003SourceRow[] = [];
+  const legacyRows: B003LegacyRow[] = [];
+  const codes = new Set<string>();
+  const addCode = (value: unknown, rowIndex: number) => {
+    if (typeof value !== "string" || value.trim() !== value || value.length < 1 || value.length > 80) throw new Error(`B003 fixture code validation failed at row ${rowIndex + 1}`);
+    const key = value.toLocaleLowerCase("en-US");
+    if (codes.has(key)) throw new Error(`B003 fixture contains a duplicate code at row ${rowIndex + 1}`);
+    codes.add(key);
+    return value;
+  };
+  const categoryValue = (value: unknown, rowIndex: number) => {
+    if (typeof value !== "string" || value.trim() !== value || value.length < 1 || value.length > 100) throw new Error(`B003 fixture category validation failed at row ${rowIndex + 1}`);
+    return value;
+  };
+
+  parsed.sourceRows.forEach((value, rowIndex) => {
+    if (!isRecord(value) || Object.keys(value).sort().join(",") !== "category,floor,sourceCode,sourceSnapshot") throw new Error(`B003 source row shape is invalid at row ${rowIndex + 1}`);
+    if (typeof value.floor !== "string" || value.floor.length > 80 || !isRecord(value.sourceSnapshot)) throw new Error(`B003 source row fields are invalid at row ${rowIndex + 1}`);
+    sourceRows.push({ sourceCode: addCode(value.sourceCode, rowIndex), category: categoryValue(value.category, rowIndex), floor: value.floor, sourceSnapshot: value.sourceSnapshot });
+  });
+  parsed.legacyRows.forEach((value, rowIndex) => {
+    if (!isRecord(value) || Object.keys(value).sort().join(",") !== "category,floor,temporaryCode" || value.floor !== null) throw new Error(`B003 legacy row shape is invalid at row ${rowIndex + 1}`);
+    legacyRows.push({ temporaryCode: addCode(value.temporaryCode, sourceRows.length + rowIndex), category: categoryValue(value.category, rowIndex), floor: null });
+  });
+  return { sourceRows, legacyRows };
+}
+
+function requireFixtureValue(condition: unknown, rowIndex: number, field: string): asserts condition {
+  if (!condition) throw new Error(`B003 manager UI did not preserve ${field} for source row ${rowIndex + 1}`);
 }
 
 async function assertPortFree() {
@@ -317,6 +391,12 @@ after(async () => {
     serverStopped = !server || server.exitCode !== null || server.signalCode !== null;
     if (ownedOrgIds.length) {
       cleanupStep = "hotel-transactional-records";
+      await db.hotelReservationOwnership.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelOfflinePaymentAuditEvent.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelOfflinePaymentCommandIdempotency.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelOfflinePayment.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelPaymentAllocation.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+      await db.hotelReservationRoom.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelReservation.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelBookingHold.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.hotelStayQuote.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
@@ -342,6 +422,15 @@ after(async () => {
       await db.organizationCapability.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await db.auditLog.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       cleanupStep = "organization-and-user-removal";
+      if (lifecycleCustomerUserId) {
+        await db.customerAccessLink.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
+        await db.customerPhoneSession.deleteMany({ where: { userId: lifecycleCustomerUserId } });
+        await db.customerPhoneIdentity.deleteMany({ where: { userId: lifecycleCustomerUserId } });
+        await db.customerIdentity.deleteMany({ where: { organizationId: { in: ownedOrgIds }, userId: lifecycleCustomerUserId } });
+        await db.guestCustomer.deleteMany({ where: { sessionId: `hotel-operational:${ownedOrgIds[0]}:${lifecycleCustomerUserId}` } });
+        await db.user.deleteMany({ where: { id: lifecycleCustomerUserId } });
+      }
+      if (lifecyclePhoneQuotaKeys.size) await db.customerPhoneAuthQuota.deleteMany({ where: { key: { in: [...lifecyclePhoneQuotaKeys] } } });
       await db.organization.deleteMany({ where: { id: { in: ownedOrgIds } } });
       if (userId) await db.user.deleteMany({ where: { id: userId } });
       if (platformUserId) await db.user.deleteMany({ where: { id: platformUserId } });
@@ -377,7 +466,462 @@ after(async () => {
   if (cleanupError || !fixtureCleanupPassed || !serverStopped) throw new Error("Hotel operations HTTP fixture cleanup failed");
 });
 
-it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000 }, async () => {
+it("enforces persisted Hotel membership on signed sessions", { skip: !membershipOnly || pmsLifecycleOptIn, timeout: 5 * 60_000 }, async () => {
+  stage = "signed-hotel-membership";
+  const [organizationId, foreignOrganizationId] = ownedOrgIds;
+  assert.ok(organizationId && foreignOrganizationId);
+  const foreignOrganization = await db.organization.findUniqueOrThrow({ where: { id: foreignOrganizationId } });
+  const property = await db.hotelProperty.create({
+    data: { organizationId, organizationSlug: "damoon-hotel", slug: "membership-property", name: "Membership fixture" },
+  });
+  const foreignProperty = await db.hotelProperty.create({
+    data: { organizationId: foreignOrganizationId, organizationSlug: foreignOrganization.slug, slug: "membership-foreign", name: "Foreign fixture" },
+  });
+  const roomType = await db.hotelRoomType.create({
+    data: { organizationId, propertyId: property.id, slug: "membership-room", name: "Fixture room", maxAdults: 2, maxOccupancy: 2, beds: [{ kind: "double", count: 1 }] },
+  });
+  const rate = await db.hotelRatePlan.create({
+    data: { organizationId, propertyId: property.id, roomTypeId: roomType.id, code: "MEMBERSHIP", name: "Fixture rate", baseNightlyRate: BigInt(100) },
+  });
+  const reservation = await db.hotelReservation.create({
+    data: {
+      organizationId, propertyId: property.id, roomTypeId: roomType.id, ratePlanId: rate.id,
+      reference: prefix, idempotencyKey: prefix, checkIn: new Date("2099-01-01"), checkOut: new Date("2099-01-02"),
+      cancellationPolicyKey: "fixture", cancellationPolicySnapshot: {}, totalAmount: BigInt(100),
+    },
+  });
+  const manager = await passwordLogin(managerUsername, managerPassword);
+  const staff = await passwordLogin(staffUsername, staffPassword);
+  assert.deepEqual(manager.session.user, { ...manager.session.user, id: managerUserId, role: "MANAGER", organizationId });
+  assert.deepEqual(staff.session.user, { ...staff.session.user, id: staffUserId, role: "STAFF", organizationId });
+  const managerCookie = cookieHeader(manager.cookies);
+  const staffCookie = cookieHeader(staff.cookies);
+  const reservationsPath = `/api/organizations/${organizationId}/hotels/${property.id}/reservations`;
+  const centerPath = `${reservationsPath}?view=center`;
+  const financePath = `${reservationsPath}/${reservation.id}/offline-payments`;
+  const targetMembership = { organizationId_userId: { organizationId, userId: managerUserId } };
+
+  assert.equal((await apiJson(centerPath, "")).response.status, 401);
+  assert.equal((await apiJson(centerPath, managerCookie)).response.status, 200);
+  const staffCenter = await apiJson<{ reservations: unknown[]; confirmationPolicy?: unknown }>(centerPath, staffCookie);
+  assert.equal(staffCenter.response.status, 200);
+  assert.deepEqual(staffCenter.data?.reservations, []);
+  assert.equal(staffCenter.data?.confirmationPolicy, undefined);
+  assert.equal((await apiJson(centerPath.replace(property.id, foreignProperty.id), managerCookie)).response.status, 403);
+  assert.equal((await apiJson(centerPath.replace(organizationId, foreignOrganizationId).replace(property.id, foreignProperty.id), managerCookie)).response.status, 403);
+
+  const verifyTransfer = { action: "VERIFY_BANK_TRANSFER", ledgerEntryId: "absent-fixture-ledger" };
+  const headers = { "idempotency-key": `verify-${suffix}` };
+  assert.equal((await apiJson(financePath, staffCookie, "POST", verifyTransfer, headers)).response.status, 403);
+  await db.organizationMember.update({ where: targetMembership, data: { role: "ADMIN" } });
+  const managerFinance = await apiJson<{ totalToman: string }>(financePath, managerCookie);
+  assert.equal(managerFinance.response.status, 200);
+  assert.equal(managerFinance.data?.totalToman, "100");
+  assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 404, "authorized management reaches the ledger lookup");
+
+  if (posAcceptance) {
+    const record = { action: "RECORD_POS", amountToman: "20", terminalReference: "synthetic-terminal" };
+    const posHeaders = { "idempotency-key": `pos-${suffix}` };
+    assert.equal((await apiJson(financePath, staffCookie, "POST", record, posHeaders)).response.status, 403);
+    const accepted = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(financePath, managerCookie, "POST", record, posHeaders);
+    assert.equal(accepted.response.status, 200);
+    assert.equal(accepted.data?.outcome, "APPLIED");
+    assert.equal(accepted.data?.entry.method, "POS");
+    assert.equal(accepted.data?.entry.status, "VERIFIED");
+    const retry = await apiJson<{ outcome: string }>(financePath, managerCookie, "POST", record, posHeaders);
+    assert.equal(retry.response.status, 200);
+    assert.equal(retry.data?.outcome, "REPLAY");
+    const balance = await apiJson<{ paidToman: string; outstandingToman: string; canRecordPos: boolean; entries: Array<{ terminalReference?: string }> }>(financePath, managerCookie);
+    assert.equal(balance.response.status, 200);
+    assert.equal(balance.data?.canRecordPos, true);
+    assert.deepEqual([balance.data?.paidToman, balance.data?.outstandingToman], ["20", "80"]);
+    assert.equal(balance.data?.entries[0]?.terminalReference, "synthetic-terminal");
+  }
+
+  await db.organizationMember.update({ where: targetMembership, data: { role: "STAFF" } });
+  const unchangedSession = await apiJson<{ user?: { role: string } }>("/api/auth/session", managerCookie);
+  assert.equal(unchangedSession.data?.user?.role, "MANAGER", "the original signed session still reflects global role");
+  assert.equal((await apiJson(centerPath, managerCookie)).response.status, 403);
+  assert.equal((await apiJson(financePath, managerCookie)).response.status, 403);
+  assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 403);
+  assert.equal(await db.hotelOfflinePayment.count({ where: { reservationId: reservation.id } }), posAcceptance ? 1 : 0);
+  if (posAcceptance) console.log("HOTEL_POS_HTTP_ACCEPTANCE=PASSED staffDenied=PASSED managerRecordAndReplay=PASSED balance=PASSED");
+  testPassed = true;
+});
+
+it("completes one isolated guest-to-reception PMS lifecycle across inventory and offline ledger", { skip: !pmsLifecycleOptIn, timeout: 12 * 60_000 }, async () => {
+  stage = "lifecycle-manager-session";
+  const managerLogin = await passwordLogin(managerUsername, managerPassword);
+  const managerCookie = cookieHeader(managerLogin.cookies);
+  const organizationId = managerLogin.session.user?.organizationId;
+  assert.equal(managerLogin.session.user?.role, "MANAGER");
+  assert.equal(managerLogin.session.user?.id, managerUserId, "the reservation operations session is a persisted Manager membership");
+  assert.ok(organizationId);
+  const staffLogin = await passwordLogin(staffUsername, staffPassword);
+  assert.equal(staffLogin.session.user?.role, "STAFF");
+  assert.equal(staffLogin.session.user?.organizationId, organizationId, "the reception denial uses a separately persisted, same-tenant Staff membership");
+  assert.equal(staffLogin.session.user?.id, staffUserId);
+  const staffCookie = cookieHeader(staffLogin.cookies);
+  await db.organizationCapability.upsert({
+    where: { organizationId_key: { organizationId, key: "HOTEL_WEBSITE" } },
+    create: { organizationId, key: "HOTEL_WEBSITE", status: "ACTIVE", enabledAt: new Date() },
+    update: { status: "ACTIVE", enabledAt: new Date() },
+  });
+  const property = await db.hotelProperty.create({ data: {
+    organizationId, organizationSlug: "damoon-hotel", slug: `${prefix}-lifecycle`, name: `${prefix} Lifecycle property`,
+    timezone: "Asia/Tehran", checkInTime: "00:00", checkOutTime: "23:59", operationalMode: "RESERVATION",
+    manualConfirmationPolicy: "MINIMUM_VERIFIED_DEPOSIT", minimumVerifiedDepositAmount: BigInt(2500),
+    allowedOfflinePaymentMethods: ["BANK_TRANSFER", "CASH"], pendingPaymentMinutes: 60,
+  } });
+  propertyAId = property.id;
+  const propertyRoot = `/api/organizations/${organizationId}/hotels/${property.id}`;
+  const reservationPath = `${propertyRoot}/reservations`;
+  const offlinePath = (reservationId: string) => `${reservationPath}/${reservationId}/offline-payments`;
+  const requestOnlyProperty = await db.hotelProperty.create({ data: {
+    organizationId, organizationSlug: "damoon-hotel", slug: `${prefix}-request-only`, name: `${prefix} Request-only property`,
+    timezone: "Asia/Tehran", operationalMode: "REQUEST_ONLY",
+  } });
+
+  stage = "lifecycle-rate-policy-and-capacity";
+  const roomType = await db.hotelRoomType.create({ data: {
+    organizationId, propertyId: property.id, slug: `${prefix}-lifecycle-room`, name: "Synthetic lifecycle room",
+    maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [{ kind: "queen", count: 1 }], sizeSqm: 24, totalAllotment: 1,
+  } });
+  const requestOnlyRoomType = await db.hotelRoomType.create({ data: {
+    organizationId, propertyId: requestOnlyProperty.id, slug: `${prefix}-request-only-room`, name: "Synthetic request-only room",
+    maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [{ kind: "queen", count: 1 }],
+  } });
+  const wrongPropertyRoom = await db.hotelRoom.create({ data: {
+    organizationId, propertyId: requestOnlyProperty.id, roomTypeId: requestOnlyRoomType.id, code: `${suffix.slice(0, 6)}-wrong-property`,
+  } });
+  const policy = await db.hotelCancellationPolicy.create({ data: {
+    organizationId, propertyId: property.id, key: `${suffix}-shared-policy`, name: "Synthetic shared policy",
+    freeCancellationCutoffHours: 24, fullCancellationRetention: 0, isActive: true, version: 1,
+  } });
+  const rate = await db.hotelRatePlan.create({ data: {
+    organizationId, propertyId: property.id, roomTypeId: roomType.id, code: `${suffix}-LIFE`, name: "Synthetic lifecycle rate",
+    baseNightlyRate: BigInt(10000), cancellationPolicyId: policy.id, isActive: true,
+  } });
+  const today = propertyCalendarDate(property.timezone);
+  const checkOut = offsetPropertyDate(today, 1);
+  const inventoryDates = Array.from({ length: 14 }, (_, index) => offsetPropertyDate(today, index));
+  await db.hotelInventory.createMany({ data: inventoryDates.map((date) => ({
+    organizationId, propertyId: property.id, roomTypeId: roomType.id, date: new Date(`${date}T00:00:00.000Z`), allotment: 1,
+  })) });
+
+  stage = "lifecycle-draft-edit-and-finalize";
+  const draftCreate = await apiJson<{ item: { id: string; version: number } }>(`${propertyRoot}/units`, managerCookie, "POST", {
+    kind: "DRAFT",
+    draft: { temporaryCode: `${suffix.slice(0, 6)}-life`, roomTypeId: roomType.id, category: "ROOM", floor: "1", description: "Synthetic lifecycle draft", maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [{ type: "queen", count: 1 }] },
+  });
+  assert.equal(draftCreate.response.status, 201);
+  const draft = draftCreate.data?.item;
+  assert.ok(draft?.id);
+  const draftEdit = await apiJson<{ item: { id: string; version: number } }>(`${propertyRoot}/units/drafts/${draft.id}`, managerCookie, "PATCH", {
+    version: draft.version, floor: "2", description: "Edited synthetic lifecycle draft",
+  });
+  assert.equal(draftEdit.response.status, 200);
+  const finalized = await apiJson<{ unit: { id: string; code: string } }>(`${propertyRoot}/units/drafts/${draft.id}/finalize`, managerCookie, "POST", {
+    expectedVersion: draftEdit.data!.item.version, roomTypeId: roomType.id, physicalRoomCode: `${suffix.slice(0, 6)}-101`,
+    confirmPhysicalRoomCode: true, confirmFields: ["floor", "description", "maxAdults", "maxChildren", "maxOccupancy", "beds"],
+  });
+  assert.equal(finalized.response.status, 200);
+  const unitId = finalized.data?.unit.id;
+  assert.ok(unitId);
+  let unit = await db.hotelRoom.findUniqueOrThrow({ where: { id: unitId } });
+  assert.equal(unit.isOutOfService, true, "finalized inventory stays out of service until a separate reviewed action");
+  const activate = await apiJson(`${propertyRoot}/units/${unitId}/operational-status`, managerCookie, "PATCH", { expectedVersion: unit.version, status: "IN_SERVICE", confirmedOperationalReview: true });
+  assert.equal(activate.response.status, 200);
+  unit = await db.hotelRoom.findUniqueOrThrow({ where: { id: unitId } });
+  assert.equal(unit.isOutOfService, false);
+
+  stage = "lifecycle-private-transfer-instructions";
+  const instructionsText = `Synthetic bank instructions ${suffix.slice(0, 8)}`;
+  const instructionSave = await apiJson<{ transferInstructions: string }>(`${propertyRoot}/offline-transfer-instructions`, managerCookie, "PATCH", { transferInstructions: instructionsText });
+  assert.equal(instructionSave.response.status, 200);
+  assert.equal(instructionSave.data?.transferInstructions, instructionsText);
+
+  stage = "lifecycle-verified-customer-session";
+  const phone = `09${randomInt(100_000_000, 999_999_999)}`;
+  const ip = "2001:db8::44";
+  for (const key of [`phone:${customerAuthDigest(phone, fixtureAuthSecret)}`, `ip:${customerAuthDigest(ip, fixtureAuthSecret)}`, `org:${organizationId}`]) lifecyclePhoneQuotaKeys.add(key);
+  const issuer = new CustomerPhoneAuthService(db, { enabled: true, secret: fixtureAuthSecret, senderAvailable: () => true });
+  const issued = await issuer.requestVerification({ phone, organizationId, origin: originA, ip }, "ACCOUNT_ENROLL");
+  const challenge = await db.customerAccessLink.findUniqueOrThrow({ where: { id: issued.challengeId }, include: { smsOutbox: true } });
+  assert.ok(challenge.smsOutbox);
+  assert.equal(challenge.smsOutbox.status, "PENDING");
+  assert.equal(challenge.smsOutbox.attempts, 0, "the synthetic OTP remains in the encrypted local outbox; no SMS worker runs");
+  const otp = decryptCustomerAuthPayload(challenge.smsOutbox.encryptedPayload, fixtureAuthSecret, challenge.id).url.slice(4);
+  assert.match(otp, /^\d{4}$/);
+  const csrf = await request("/api/auth/csrf");
+  assert.equal(csrf.status, 200);
+  const csrfCookies = setCookies(csrf);
+  const csrfToken = (await csrf.json() as { csrfToken: string }).csrfToken;
+  const customerLogin = await request("/api/auth/callback/customer-phone", hostA, originA, {
+    method: "POST", redirect: "manual",
+    headers: { cookie: cookieHeader(csrfCookies), "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ csrfToken, callbackUrl: originA, otp, phone, organization: "damoon-hotel", purpose: "ACCOUNT_ENROLL", challengeId: issued.challengeId, enrollmentConfirmed: "true" }),
+  });
+  assert.ok([200, 302].includes(customerLogin.status), `synthetic OTP callback must complete; status=${customerLogin.status}`);
+  const customerCookies = mergeCookies(csrfCookies, customerLogin);
+  const customerCookie = cookieHeader(customerCookies);
+  const sessionResponse = await request("/api/auth/session", hostA, undefined, { headers: { cookie: customerCookie } });
+  assert.equal(sessionResponse.status, 200);
+  const customerSession = await sessionResponse.json() as { user?: { id?: string; role?: string; organizationId?: string } };
+  assert.equal(customerSession.user?.role, "CUSTOMER");
+  assert.equal(customerSession.user?.organizationId, organizationId);
+  assert.ok(customerSession.user?.id);
+  lifecycleCustomerUserId = customerSession.user.id;
+
+  browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-sandbox", "--no-proxy-server", `--host-resolver-rules=MAP ${hostA} 127.0.0.1`] });
+  browserStopped = false;
+  const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
+  await context.route("**/*", (route) => new URL(route.request().url()).origin === originA || new URL(route.request().url()).origin === baseUrl ? route.continue() : route.abort());
+  await context.addCookies(customerCookies.map((cookie) => {
+    const splitAt = cookie.indexOf("=");
+    return { name: cookie.slice(0, splitAt), value: cookie.slice(splitAt + 1), url: originA };
+  }));
+  const guestPage = await context.newPage();
+  guestPage.setDefaultTimeout(30_000);
+  guestPage.setDefaultNavigationTimeout(60_000);
+  const guestStart = await guestPage.goto(`${originA}/fa/hotel-reservations/start?property=${property.slug}&checkIn=${today}&checkOut=${checkOut}&adults=1&guests=1&children=0`, { waitUntil: "domcontentloaded" });
+  assert.equal(guestStart?.status(), 200);
+  const browserSession = await guestPage.evaluate(async () => (await fetch("/api/auth/session", { cache: "no-store" })).json()) as { user?: { id?: string; role?: string; organizationId?: string } };
+  assert.equal(browserSession.user?.id, lifecycleCustomerUserId);
+  assert.equal(browserSession.user?.organizationId, organizationId);
+
+  const guestCommand = async (command: Record<string, unknown>, idempotencyKey: string, propertySlug = property.slug) => {
+    const response = await request("/api/hotel/v1/guest-reservations", hostA, originA, {
+      method: "POST", headers: { cookie: customerCookie, "content-type": "application/json", "idempotency-key": idempotencyKey },
+      body: JSON.stringify({ property: propertySlug, command }),
+    });
+    return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() as Record<string, unknown> };
+  };
+
+  stage = "lifecycle-search-quote-and-owned-reservation";
+  const stayCommand = { roomTypeId: roomType.id, ratePlanId: rate.id, checkIn: today, checkOut, adults: 1, childAges: [] };
+  const requestOnlyQuoteCount = await db.hotelStayQuote.count({ where: { organizationId, propertyId: requestOnlyProperty.id, userId: lifecycleCustomerUserId } });
+  const requestOnlySearch = await guestCommand({ action: "search", ...stayCommand }, `life-request-only-search-${suffix}`, requestOnlyProperty.slug);
+  assert.equal(requestOnlySearch.status, 404, "the reservation engine hides a REQUEST_ONLY property even while global test gates are enabled");
+  assert.equal(await db.hotelStayQuote.count({ where: { organizationId, propertyId: requestOnlyProperty.id, userId: lifecycleCustomerUserId } }), requestOnlyQuoteCount, "a rejected REQUEST_ONLY search creates no quote");
+  const search = await guestCommand({ action: "search", ...stayCommand }, `life-search-${suffix}`);
+  assert.equal(search.status, 200, `server availability search: ${JSON.stringify(search.body)}`);
+  assert.equal(search.body.available, true);
+  const quote = await guestCommand({ action: "quote", ...stayCommand }, `life-quote-${suffix}`);
+  assert.equal(quote.status, 200, `server quote: ${JSON.stringify(quote.body)}`);
+  const quoteData = quote.body.quote as { id?: string; policy?: { id?: string }; totalAmount?: string } | undefined;
+  const quoteId = quoteData?.id;
+  assert.ok(quoteId);
+  assert.equal(quoteData?.policy?.id, policy.id, "the approved shared property policy is frozen in the quote terms");
+  assert.equal(quoteData?.totalAmount, "10000");
+  const hold = await guestCommand({ action: "hold", quoteId }, `life-hold-${suffix}`);
+  assert.equal(hold.status, 200, `inventory hold: ${JSON.stringify(hold.body)}`);
+  const holdId = (hold.body.hold as { id?: string } | undefined)?.id;
+  assert.ok(holdId);
+  const reserve = await guestCommand({ action: "reserve", quoteId, holdId, guests: [{ fullName: "Synthetic lifecycle guest", isPrimary: true }] }, `life-reserve-${suffix}`);
+  assert.equal(reserve.status, 200, `owned reservation: ${JSON.stringify(reserve.body)}`);
+  const reservationId = (reserve.body.reservation as { id?: string } | undefined)?.id;
+  assert.ok(reservationId);
+  const reservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(reservation.status, "PENDING_PAYMENT");
+  assert.equal(reservation.cancellationPolicyKey, policy.key);
+  assert.equal((reservation.cancellationPolicySnapshot as { id?: string }).id, policy.id);
+  assert.equal((await db.hotelReservationOwnership.findUniqueOrThrow({ where: { reservationId } })).userId, lifecycleCustomerUserId);
+  const selection = await guestCommand({ action: "select-payment-method", reservationId, method: "BANK_TRANSFER" }, `life-method-${suffix}`);
+  assert.equal(selection.status, 200);
+  const [guestReservationsResponse] = await Promise.all([
+    guestPage.waitForResponse((response) =>
+      response.url() === `${originA}${reservationPath}` && response.request().method() === "GET", { timeout: 60_000 }),
+    guestPage.goto(`${originA}/fa/hotel-reservations/${organizationId}/${property.id}`, { waitUntil: "domcontentloaded" }),
+  ]);
+  assert.equal(guestReservationsResponse.status(), 200, "the guest browser loads the owned reservation snapshot");
+  const guestReservations = guestPage.getByRole("region", { name: "رزروهای هتل" });
+  await guestReservations.waitFor({ state: "visible", timeout: 30_000 });
+  const guestReservationItem = guestReservations.getByRole("listitem").filter({ hasText: reservation.reference });
+  await guestReservationItem.waitFor({ state: "visible", timeout: 30_000 });
+  await guestReservationItem.getByRole("button", { name: /نقدی در هتل/ }).waitFor({ state: "visible" });
+  await guestReservationItem.getByRole("button", { name: /واریز بانکی/ }).waitFor({ state: "visible" });
+  assert.equal(await guestReservationItem.getByRole("button", { name: /کارت.?خوان|POS|نقطه بيع/ }).count(), 0, "guest payment choices exclude in-person POS while Manager settlement remains available");
+  const staffPosDenied = await apiJson(offlinePath(reservationId), staffCookie, "POST", { action: "RECORD_POS", amountToman: "1", terminalReference: `staff-denied-${suffix}` }, { "idempotency-key": `life-staff-pos-${suffix}` });
+  assert.equal(staffPosDenied.response.status, 403, "persisted STAFF may not record financial settlement");
+  assert.equal(await db.hotelOfflinePayment.count({ where: { organizationId, reservationId } }), 0, "STAFF denial creates no ledger entry");
+  const prematureStaffConfirm = await apiJson(reservationPath, staffCookie, "POST", { action: "confirm-reservation", reservationId }, { "idempotency-key": `life-staff-confirm-${suffix}` });
+  assert.equal(prematureStaffConfirm.response.status, 403, "persisted STAFF membership cannot confirm a quote-backed reservation");
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "PENDING_PAYMENT");
+  const prematureCheckIn = await apiJson(reservationPath, managerCookie, "POST", { action: "check-in", reservationId }, { "idempotency-key": `life-early-checkin-${suffix}` });
+  assert.equal(prematureCheckIn.response.status, 409, "a pending-payment reservation cannot be checked in");
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "PENDING_PAYMENT");
+
+  stage = "lifecycle-guest-transfer-submission";
+  const guestBalanceResponse = await request(offlinePath(reservationId), hostA, undefined, { headers: { cookie: customerCookie } });
+  const guestBalance = { status: guestBalanceResponse.status, cache: guestBalanceResponse.headers.get("cache-control"), body: await guestBalanceResponse.json() as Record<string, unknown> };
+  assert.equal(guestBalance.status, 200);
+  assert.match(guestBalance.cache ?? "", /private.*no-store|no-store.*private/);
+  assert.equal(guestBalance.body.transferInstructions, instructionsText);
+  const transferResponse = await request(offlinePath(reservationId), hostA, originA, {
+    method: "POST", headers: { cookie: customerCookie, "content-type": "application/json", "idempotency-key": `life-transfer-${suffix}` },
+    body: JSON.stringify({ action: "SUBMIT_BANK_TRANSFER", amountToman: "2500", bankReference: `synthetic-transfer-${suffix}` }),
+  });
+  const transfer = { status: transferResponse.status, body: await transferResponse.json() as Record<string, unknown> };
+  assert.equal(transfer.status, 200, `guest transfer submission: ${JSON.stringify(transfer.body)}`);
+  const transferEntry = transfer.body.entry as { id?: string; status?: string } | undefined;
+  const transferEntryId = transferEntry?.id;
+  assert.ok(transferEntryId);
+  assert.equal(transferEntry?.status, "SUBMITTED");
+  const pending = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(pending.paidAmount, BigInt(0), "a submitted bank transfer does not change paid balance");
+  assert.equal(pending.status, "PENDING_PAYMENT", "a submitted transfer does not confirm a reservation");
+
+  const managerContext = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+  await managerContext.route("**/*", (route) => new URL(route.request().url()).origin === originA || new URL(route.request().url()).origin === baseUrl ? route.continue() : route.abort());
+  await managerContext.addCookies(managerLogin.cookies.map((cookie) => {
+    const splitAt = cookie.indexOf("=");
+    return { name: cookie.slice(0, splitAt), value: cookie.slice(splitAt + 1), url: baseUrl };
+  }));
+  const managerPage = await managerContext.newPage();
+  managerPage.setDefaultTimeout(30_000);
+  managerPage.setDefaultNavigationTimeout(60_000);
+  stage = "lifecycle-manager-ui-open-reservation";
+  const managerCenterResponse = await managerPage.goto(`${baseUrl}/fa/dashboard/hotel-operations/${organizationId}/${property.id}/reservations`, { waitUntil: "domcontentloaded" });
+  assert.equal(managerCenterResponse?.status(), 200);
+  await managerPage.getByRole("heading", { name: "مرکز رزرواسیون", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  const managerCenter = managerPage.getByRole("region", { name: "مرکز رزرواسیون" });
+  const managerSearch = managerCenter.getByRole("searchbox", { name: "جست‌وجوی نام مهمان یا همراه، کد رزرو یا اتاق", exact: true });
+  await managerSearch.fill(reservation.reference);
+  const managerItem = managerCenter.getByRole("listitem").filter({
+    hasText: reservation.reference,
+    has: managerPage.getByRole("button", { name: "جزئیات", exact: true }),
+  });
+  await managerItem.waitFor({ state: "visible", timeout: 30_000 });
+  await managerItem.getByRole("button", { name: "جزئیات", exact: true }).click();
+  const selectedDetails = managerPage.getByRole("complementary", { name: "جزئیات رزرو انتخاب‌شده" });
+  await selectedDetails.getByText(reservation.reference, { exact: true }).waitFor({ state: "visible" });
+  const paymentWidget = managerItem.getByRole("region", { name: "پرداخت‌های خارج از درگاه" });
+  await paymentWidget.getByRole("button", { name: "تأیید و ثبت واریز", exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  const offlineUrl = `${baseUrl}${offlinePath(reservationId)}`;
+  const waitForOfflinePost = () => managerPage.waitForResponse((response) => response.url() === offlineUrl && response.request().method() === "POST");
+  const normalizeToman = (value: string) => value.replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit))).replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit))).replace(/\D/g, "");
+  const readPaymentTotals = async () => Object.fromEntries(await paymentWidget.locator("dl > div").evaluateAll((rows) => rows.map((row): [string, string] => [row.querySelector("dt")?.textContent?.trim() ?? "", row.querySelector("dd")?.textContent?.trim() ?? ""]))) as Record<string, string>;
+  const waitForTotals = async (paid: string, outstanding: string) => {
+    const deadline = Date.now() + 15_000;
+    let totals: Record<string, string> = {};
+    while (Date.now() < deadline) {
+      totals = await readPaymentTotals();
+      if (normalizeToman(totals["پرداخت تأییدشده"] ?? "") === paid && normalizeToman(totals["مانده"] ?? "") === outstanding) return;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    assert.deepEqual({ paid: normalizeToman(totals["پرداخت تأییدشده"] ?? ""), outstanding: normalizeToman(totals["مانده"] ?? "") }, { paid, outstanding }, "Manager payment widget refreshes to the authoritative server ledger");
+  };
+
+  stage = "lifecycle-manager-ui-transfer-verification-and-cash";
+  const verifyResponse = waitForOfflinePost();
+  await paymentWidget.getByRole("button", { name: "تأیید و ثبت واریز", exact: true }).click();
+  assert.equal((await verifyResponse).status(), 200, "Manager verifies the submitted transfer through the UI");
+  await waitForTotals("2500", "7500");
+  await paymentWidget.getByLabel("مبلغ دریافتی (تومان)").fill("2500");
+  const cashResponse = waitForOfflinePost();
+  await paymentWidget.getByRole("button", { name: "ثبت دریافت نقدی", exact: true }).click();
+  assert.equal((await cashResponse).status(), 200, "Manager records cash through the UI");
+  await waitForTotals("5000", "5000");
+
+  stage = "lifecycle-manager-ui-pos-deposit-and-confirm";
+  await paymentWidget.getByLabel("مبلغ دریافتی (تومان)").fill("2500");
+  await paymentWidget.getByLabel("شماره پیگیری کارت‌خوان (اختیاری)").fill(`synthetic-terminal-deposit-${suffix}`);
+  const depositPosResponse = waitForOfflinePost();
+  await paymentWidget.getByRole("button", { name: "ثبت دریافت کارت‌خوان", exact: true }).click();
+  assert.equal((await depositPosResponse).status(), 200, "Manager records a partial POS payment through the UI");
+  await waitForTotals("7500", "2500");
+  const beforeConfirmation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(beforeConfirmation.status, "PENDING_PAYMENT", "deposit collection remains separate from reservation confirmation");
+  assert.equal(beforeConfirmation.paidAmount, BigInt(7500));
+  console.log("HOTEL_POS_HTTP_ACCEPTANCE=PASSED managerUiVerifiedTransfer=PASSED cash=PASSED posDeposit=PASSED guestPosChoice=ABSENT outstanding=2500");
+
+  stage = "lifecycle-confirm-assign-check-in-check-out";
+  const runReceptionCommand = async (command: Record<string, unknown>, key: string) => apiJson<{ reservation?: { id: string; status: string }; lifecycle?: unknown }>(reservationPath, managerCookie, "POST", command, { "idempotency-key": key });
+  const confirmResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
+  await managerItem.getByRole("button", { name: "تأیید رزرو", exact: true }).click();
+  assert.equal((await confirmResponse).status(), 200, "Manager confirms the sufficiently paid reservation through the UI");
+  await selectedDetails.getByText("وضعیت: تأییدشده", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  const confirmedRow = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(confirmedRow.status, "CONFIRMED");
+  const prematureCheckOut = await runReceptionCommand({ action: "check-out", reservationId, retainBookedNights: true }, `life-early-checkout-${suffix}`);
+  assert.equal(prematureCheckOut.response.status, 409, "a confirmed, not checked-in reservation cannot be checked out");
+  const wrongPropertyAssignment = await runReceptionCommand({ action: "assign-room", reservationId, roomId: wrongPropertyRoom.id }, `life-wrong-property-room-${suffix}`);
+  assert.equal(wrongPropertyAssignment.response.status, 409, `a room from another property is rejected: ${JSON.stringify(wrongPropertyAssignment.data)}`);
+  assert.equal(await db.hotelReservationRoom.count({ where: { organizationId, reservationId, roomId: wrongPropertyRoom.id } }), 0);
+  await managerItem.getByLabel("اتاق فیزیکی").selectOption(unitId);
+  const assignResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
+  await managerItem.getByRole("button", { name: "تخصیص اتاق", exact: true }).click();
+  assert.equal((await assignResponse).status(), 200, "Manager assigns a scoped room through the UI");
+  const checkInResponse = managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST");
+  await managerItem.getByRole("button", { name: "ثبت ورود", exact: true }).click();
+  assert.equal((await checkInResponse).status(), 200, "Manager records check-in through the UI");
+  await selectedDetails.getByText("وضعیت: ورود ثبت‌شده", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  const checkedIn = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } });
+  assert.equal(checkedIn.status, "CHECKED_IN");
+
+  stage = "lifecycle-manager-ui-pos-remainder-after-check-in";
+  await paymentWidget.getByLabel("مبلغ دریافتی (تومان)").fill("2500");
+  await paymentWidget.getByLabel("شماره پیگیری کارت‌خوان (اختیاری)").fill(`synthetic-terminal-remainder-${suffix}`);
+  const finalPosResponse = waitForOfflinePost();
+  await paymentWidget.getByRole("button", { name: "ثبت دریافت کارت‌خوان", exact: true }).click();
+  assert.equal((await finalPosResponse).status(), 200, "Manager settles the remaining POS balance through the UI after check-in");
+  await waitForTotals("10000", "0");
+  const settledLedger = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string; entries: Array<{ method: string; status: string }> }>(offlinePath(reservationId), managerCookie);
+  assert.equal(settledLedger.response.status, 200);
+  assert.deepEqual([settledLedger.data?.totalToman, settledLedger.data?.paidToman, settledLedger.data?.outstandingToman], ["10000", "10000", "0"]);
+  assert.deepEqual(settledLedger.data?.entries.map((entry) => [entry.method, entry.status]).sort(), [["BANK_TRANSFER", "VERIFIED"], ["CASH", "VERIFIED"], ["POS", "VERIFIED"], ["POS", "VERIFIED"]]);
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "CHECKED_IN", "post-arrival settlement does not rewrite lifecycle status");
+
+  stage = "lifecycle-manual-amendment";
+  const manualStart = offsetPropertyDate(today, 4), manualEnd = offsetPropertyDate(today, 5), extendedEnd = offsetPropertyDate(today, 6);
+  const manual = await apiJson<{ reservationId: string; status: string }>(`${reservationPath}/manual`, managerCookie, "POST", {
+    roomId: unitId, roomTypeId: roomType.id, ratePlanId: rate.id, checkIn: manualStart, checkOut: manualEnd, adults: 1, childAges: [], source: "RECEPTION",
+    guests: [{ fullName: "Synthetic manual amendment guest", isPrimary: true, isChild: false }],
+  }, { "idempotency-key": `life-manual-${suffix}` });
+  assert.equal(manual.response.status, 200, `manual reservation for the supported amend-stay command: ${JSON.stringify(manual.data)}`);
+  const manualReservationId = manual.data?.reservationId;
+  assert.ok(manualReservationId);
+  const amendmentPreview = await runReceptionCommand({ action: "preview-amend-stay", reservationId: manualReservationId, checkIn: manualStart, checkOut: extendedEnd }, `life-amend-preview-${suffix}`);
+  assert.equal(amendmentPreview.response.status, 200);
+  const amendment = (amendmentPreview.data as unknown as { amendment?: { total: string; version: number } }).amendment;
+  assert.ok(amendment);
+  const amended = await runReceptionCommand({ action: "amend-stay", reservationId: manualReservationId, checkIn: manualStart, checkOut: extendedEnd, expectedVersion: amendment.version, expectedTotal: amendment.total }, `life-amend-${suffix}`);
+  assert.equal(amended.response.status, 200);
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: manualReservationId } })).checkOut.toISOString().slice(0, 10), extendedEnd);
+
+  stage = "lifecycle-manager-ui-check-out";
+  const checkoutButton = managerItem.getByRole("button", { name: "ثبت خروج", exact: true });
+  await checkoutButton.waitFor({ state: "visible", timeout: 30_000 });
+  const [checkoutResponse] = await Promise.all([
+    managerPage.waitForResponse((response) => response.url() === `${baseUrl}${reservationPath}` && response.request().method() === "POST"),
+    checkoutButton.click(),
+  ]);
+  assert.equal(checkoutResponse.status(), 200, "Manager records checkout through the UI");
+  await selectedDetails.getByText("وضعیت: خروج ثبت‌شده", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "CHECKED_OUT");
+  const finalReservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId }, include: { nights: true } });
+  assert.ok(finalReservation.checkedInAt);
+  assert.ok(finalReservation.checkedOutAt);
+  assert.equal(finalReservation.nights.length, 1, "checkout records the physical event while retaining the booked night");
+  assert.equal(await db.hotelOfflinePaymentAuditEvent.count({ where: { organizationId, ledgerEntryId: transferEntryId } }), 2, "submission and Manager approval are represented in the audit ledger");
+  assert.equal(await db.hotelOfflinePayment.count({ where: { organizationId, reservationId } }), 4);
+  assert.ok(await db.hotelReservationRoom.findFirst({ where: { organizationId, reservationId, roomId: unitId } }));
+  const firstNightInventory = await db.hotelInventory.findUniqueOrThrow({
+    where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${today}T00:00:00.000Z`) } },
+  });
+  assert.equal(firstNightInventory.booked, 1);
+  assert.equal(await db.hotelReservationOwnership.count({ where: { reservationId, organizationId, propertyId: property.id, userId: lifecycleCustomerUserId } }), 1);
+  testPassed = true;
+  browserPassed = true;
+  stage = "pms-lifecycle-acceptance-complete";
+  console.log("HOTEL_PMS_MANAGER_UI_ACCEPTANCE=PASSED transferReviewCashPosConfirmAssignCheckInSettleCheckout=PASSED guestPosChoice=ABSENT");
+  console.log("HOTEL_PMS_LIFECYCLE_HTTP=PASSED draftEditFinalize=PASSED availabilityQuoteHoldOwnedReservation=PASSED transferReviewCashPreCheckInAndPostCheckInPosLedger=PASSED confirmAssignCheckInAmendCheckOutInventory=PASSED sms=NOT_SENT policy=MINIMUM_VERIFIED_DEPOSIT");
+  await context.close();
+  await managerContext.close();
+});
+
+it("persists Hotel operations changes, reloads the scoped operations view, and denies another tenant", { timeout: 12 * 60_000, skip: membershipOnly || b003OptIn || pmsLifecycleOptIn ? "A focused fixture case is selected" : false }, async () => {
   stage = "admin-password-login";
   const login = await passwordLogin();
   assert.ok([200, 302].includes(login.callback.status));
@@ -2065,4 +2609,267 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
 
   stage = "complete";
   testPassed = true;
+});
+
+it("opens all B003 source-backed drafts in the manager UI and safely finalizes an independent synthetic draft", { timeout: 8 * 60_000, skip: !b003OptIn || pmsLifecycleOptIn ? "A focused fixture case is selected" : false }, async () => {
+  stage = "b003-fixture-validation";
+  const fixture = readB003Fixture();
+  const adminLogin = await passwordLogin();
+  const managerLogin = await passwordLogin(managerUsername, managerPassword);
+  const organizationId = adminLogin.session.user?.organizationId;
+  if (!organizationId || managerLogin.session.user?.role !== "MANAGER") throw new Error("B003 manager session did not resolve the synthetic Hotel organization");
+  const property = await db.hotelProperty.create({ data: {
+    organizationId,
+    organizationSlug: "damoon-hotel",
+    slug: `${prefix}-b003-${suffix.slice(0, 8)}`,
+    name: `${prefix} B003 browser fixture`,
+    timezone: "Asia/Tehran",
+  } });
+
+  stage = "b003-source-and-legacy-seed";
+  for (const [index, row] of fixture.sourceRows.entries()) {
+    const sourceDigest = createHash("sha256").update(JSON.stringify(row.sourceSnapshot)).digest("hex");
+    const sourceImportId = `b003-source-${randomUUID()}`;
+    await db.hotelDamoonPhysicalUnitImport.create({ data: {
+      id: sourceImportId, organizationId, propertyId: property.id, sourceCode: row.sourceCode,
+      sourceDigest, category: row.category, sourceSnapshot: row.sourceSnapshot as Prisma.InputJsonValue,
+      verificationState: "SOURCE_REVIEWED", publicationState: "NOT_PUBLISHED", bookable: false,
+    } });
+    await db.hotelDraftAccommodation.create({ data: {
+      organizationId, propertyId: property.id, temporaryCode: row.sourceCode, category: row.category, floor: row.floor,
+      sourceFieldReview: null, roomTypeId: null,
+    } });
+    if (index % 10 === 9) stage = `b003-source-seed-${index + 1}`;
+  }
+  for (const row of fixture.legacyRows) {
+    await db.hotelDraftAccommodation.create({ data: {
+      organizationId, propertyId: property.id, temporaryCode: row.temporaryCode, category: row.category, floor: row.floor,
+      sourceFieldReview: null, roomTypeId: null,
+    } });
+  }
+  const readyType = await db.hotelRoomType.create({ data: {
+    organizationId, propertyId: property.id, slug: `${prefix}-b003-ready`, name: `${prefix} Synthetic Ready Type`,
+    category: "Suite", maxAdults: 2, maxChildren: 1, maxOccupancy: 3,
+    beds: [{ kind: "queen", count: 1 }], sizeSqm: 30, totalAllotment: 0,
+  } });
+  const readyDraftCode = `${prefix}-b003-ready-draft`;
+  const readyDraft = await db.hotelDraftAccommodation.create({ data: {
+    organizationId, propertyId: property.id, temporaryCode: readyDraftCode, category: "Suite", floor: "9",
+    description: "Synthetic finalization readiness case", roomTypeId: readyType.id,
+  } });
+
+  const sourceIds = await db.hotelDraftAccommodation.findMany({
+    where: { organizationId, propertyId: property.id, temporaryCode: { in: fixture.sourceRows.map((row) => row.sourceCode) } },
+    select: { id: true, temporaryCode: true, roomTypeId: true, sourceFieldReview: true, promotedRoomId: true },
+  });
+  if (sourceIds.length !== 31 || sourceIds.some((row) => row.roomTypeId !== null || row.sourceFieldReview !== null || row.promotedRoomId !== null)) throw new Error("B003 source fixture did not seed as unassigned, unreviewed drafts");
+  if (await db.hotelDamoonPhysicalUnitImport.count({ where: { organizationId, propertyId: property.id } }) !== 31) throw new Error("B003 source fixture import count is invalid");
+  if (await db.hotelDraftAccommodation.count({ where: { organizationId, propertyId: property.id } }) !== 41) throw new Error("B003 synthetic property draft count is invalid");
+  if (await db.hotelRoom.count({ where: { organizationId, propertyId: property.id } }) !== 0) throw new Error("B003 property unexpectedly has physical inventory before finalization");
+  const legacyRows = await db.hotelDraftAccommodation.findMany({
+    where: { organizationId, propertyId: property.id, temporaryCode: { in: fixture.legacyRows.map((row) => row.temporaryCode) } },
+    select: { id: true, temporaryCode: true, category: true, floor: true, roomTypeId: true, sourceFieldReview: true, promotedRoomId: true },
+  });
+  if (legacyRows.length !== 9 || legacyRows.some((row) => row.roomTypeId !== null || row.sourceFieldReview !== null || row.promotedRoomId !== null)) throw new Error("B003 synthetic legacy placeholder count or state is invalid");
+
+  stage = "b003-manager-browser-login-and-unit-list";
+  browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-sandbox"] });
+  browserStopped = false;
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  await context.addCookies(managerLogin.cookies.map((value) => {
+    const separator = value.indexOf("=");
+    return { name: value.slice(0, separator), value: value.slice(separator + 1), url: baseUrl };
+  }).filter((entry) => entry.name && entry.value));
+  const browserSessionResponse = await context.request.get(`${baseUrl}/api/auth/session`);
+  const browserSession = await browserSessionResponse.json() as { user?: { id?: string; role?: string; organizationId?: string | null } };
+  if (browserSessionResponse.status() !== 200 || browserSession.user?.id !== managerUserId || browserSession.user.role !== "MANAGER" || browserSession.user.organizationId !== organizationId) throw new Error("B003 browser session did not retain the synthetic manager tenant context");
+  const browserMembershipResponse = await context.request.get(`${baseUrl}/api/users/me/membership`);
+  const browserMembership = await browserMembershipResponse.json() as { membership?: { organizationId?: string; role?: string; organizationCapabilities?: string[] } | null };
+  if (browserMembershipResponse.status() !== 200 || browserMembership.membership?.organizationId !== organizationId || browserMembership.membership.role !== "MANAGER" || !browserMembership.membership.organizationCapabilities?.includes("HOTEL_BOOKING")) throw new Error("B003 browser manager membership did not resolve Hotel operations authority");
+  const page = await context.newPage();
+  page.setDefaultTimeout(30_000);
+  page.setDefaultNavigationTimeout(30_000);
+  const pageErrors: string[] = [];
+  const documentStatuses: number[] = [];
+  const navigationCount = { value: 0 };
+  const navigationKinds = { target: 0, login: 0, other: 0 };
+  const consoleErrorKinds = { count: 0, hydration: false, fastRefresh: false };
+  page.on("pageerror", (error) => pageErrors.push(error.name));
+  page.on("framenavigated", (frame) => {
+    if (frame !== page.mainFrame()) return;
+    navigationCount.value++;
+    const pathname = new URL(frame.url()).pathname;
+    if (/^\/en\/dashboard\/hotel-operations\/[^/]+\/[^/]+\/accommodations\/units$/.test(pathname)) navigationKinds.target++;
+    else if (pathname.endsWith("/login")) navigationKinds.login++;
+    else navigationKinds.other++;
+  });
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    consoleErrorKinds.count++;
+    consoleErrorKinds.hydration ||= /hydration/i.test(message.text());
+    consoleErrorKinds.fastRefresh ||= /fast refresh/i.test(message.text());
+  });
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    if (response.request().resourceType() === "document" && /^\/en\/dashboard\/hotel-operations\/[^/]+\/[^/]+\/accommodations\/units$/.test(url.pathname)) documentStatuses.push(response.status());
+  });
+  const unitsPath = `/en/dashboard/hotel-operations/${encodeURIComponent(organizationId)}/${encodeURIComponent(property.id)}/accommodations/units`;
+  const initialUnitsList = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+  const unitsResponse = await page.goto(`${baseUrl}${unitsPath}`, { waitUntil: "domcontentloaded" });
+  if (unitsResponse?.status() !== 200) throw new Error("B003 manager accommodation page did not return HTTP 200");
+  try { await page.getByRole("heading", { name: "Accommodation Units", level: 1 }).waitFor({ state: "visible" }); }
+  catch {
+    const body = await page.locator("body").innerText().catch(() => "");
+    throw new Error(`B003 manager page diagnosis: ${JSON.stringify({ targetDocumentCount: documentStatuses.length, targetDocumentStatus: documentStatuses.at(-1) ?? null, finalTargetPath: page.url().endsWith(unitsPath), navigationCount: navigationCount.value, navigationKinds, pageErrorNames: pageErrors, consoleErrorKinds, notFoundText: /could not be found|page not found|not found/i.test(body), loginText: /sign in|log in/i.test(body), accessLimitedText: /not enabled for your current role|access limited/i.test(body), applicationErrorText: /application error|internal server error/i.test(body) })}`);
+  }
+  if ((await initialUnitsList).status() !== 200) throw new Error("B003 initial scoped manager unit list failed");
+  const cards = page.locator("main ul > li");
+  await cards.first().waitFor({ state: "visible" });
+  for (let pageIndex = 0; await cards.count() < 41 && pageIndex < 3; pageIndex++) {
+    const countBeforeLoad = await cards.count();
+    const loadMore = page.getByRole("button", { name: "Load more", exact: true });
+    if (await loadMore.count() !== 1) throw new Error("B003 manager list stopped before all fixture rows loaded");
+    const listResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+    await loadMore.click();
+    if ((await listResponse).status() !== 200) throw new Error("B003 manager list pagination failed");
+    await cards.nth(countBeforeLoad).waitFor({ state: "visible" });
+  }
+  if (await cards.count() !== 41) throw new Error("B003 manager list did not display the 31 source rows, 9 legacy placeholders and 1 synthetic-ready draft");
+  const cardIndexByCode = async (code: string) => cards.evaluateAll((elements, expectedCode) => elements.findIndex((element) => element.querySelector("h3")?.textContent?.trim() === expectedCode), code);
+  const loadUntilCardVisible = async (code: string) => {
+    let index = await cardIndexByCode(code);
+    for (let pageIndex = 0; index < 0 && pageIndex < 3; pageIndex++) {
+      const countBeforeLoad = await cards.count();
+      const loadMore = page.getByRole("button", { name: "Load more", exact: true });
+      if (await loadMore.count() !== 1) break;
+      const listResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+      await loadMore.click();
+      if ((await listResponse).status() !== 200) throw new Error("B003 manager list pagination failed while locating a fixture row");
+      await cards.nth(countBeforeLoad).waitFor({ state: "visible" });
+      index = await cardIndexByCode(code);
+    }
+    return index;
+  };
+
+  stage = "b003-manager-opens-each-source-row";
+  const sourceDrafts = await db.hotelDraftAccommodation.findMany({
+    where: { organizationId, propertyId: property.id, temporaryCode: { in: fixture.sourceRows.map((row) => row.sourceCode) } },
+    select: { id: true, temporaryCode: true },
+  });
+  const sourceDraftIds = new Map(sourceDrafts.map((row) => [row.temporaryCode, row.id]));
+  for (const [index, row] of fixture.sourceRows.entries()) {
+    const draftId = sourceDraftIds.get(row.sourceCode);
+    if (!draftId) throw new Error(`B003 source row lookup failed at row ${index + 1}`);
+    const cardIndex = await cardIndexByCode(row.sourceCode);
+    if (cardIndex < 0) throw new Error(`B003 manager list omitted source row ${index + 1}`);
+    const card = cards.nth(cardIndex);
+    const cardText = await card.innerText();
+    requireFixtureValue(cardText.includes(row.category) && cardText.includes(`Floor: ${row.floor}`), index, "displayed category/floor");
+    await card.locator("details").locator("summary").click();
+    const codeInput = card.locator(`#unit-code-${draftId}`);
+    const categoryInput = card.locator(`#draft-category-${draftId}`);
+    const floorInput = card.locator(`#unit-floor-${draftId}`);
+    requireFixtureValue(await codeInput.inputValue() === row.sourceCode, index, "editable code");
+    requireFixtureValue(await categoryInput.inputValue() === row.category, index, "editable category");
+    requireFixtureValue(await floorInput.inputValue() === row.floor, index, "editable floor");
+    const saveButton = card.getByRole("button", { name: "Save changes", exact: true });
+    requireFixtureValue(await saveButton.isVisible() && await saveButton.isEnabled(), index, "manager editor usability");
+    await card.locator("details").locator("summary").click();
+  }
+  for (const [index, row] of fixture.legacyRows.entries()) {
+    const cardIndex = await cardIndexByCode(row.temporaryCode);
+    if (cardIndex < 0) throw new Error(`B003 manager list omitted legacy placeholder ${index + 1}`);
+    const card = cards.nth(cardIndex);
+    const legacyDraft = legacyRows.find((candidate) => candidate.temporaryCode === row.temporaryCode);
+    if (!legacyDraft) throw new Error(`B003 legacy row lookup failed at row ${index + 1}`);
+    await card.locator("details").locator("summary").click();
+    requireFixtureValue(await card.locator(`#unit-code-${legacyDraft.id}`).inputValue() === row.temporaryCode, fixture.sourceRows.length + index, "preserved legacy code");
+    requireFixtureValue(await card.locator(`#draft-category-${legacyDraft.id}`).inputValue() === row.category, fixture.sourceRows.length + index, "preserved legacy category");
+    requireFixtureValue(await card.locator(`#unit-floor-${legacyDraft.id}`).inputValue() === "", fixture.sourceRows.length + index, "preserved legacy floor");
+    await card.locator("details").locator("summary").click();
+  }
+
+  stage = "b003-reversible-source-row-edit";
+  const reversibleRow = fixture.sourceRows[0]!;
+  const reversibleDraftId = sourceDraftIds.get(reversibleRow.sourceCode)!;
+  const reversibleCardIndex = await cardIndexByCode(reversibleRow.sourceCode);
+  if (reversibleCardIndex < 0) throw new Error("B003 reversible source row disappeared from the manager list");
+  const reversibleCard = cards.nth(reversibleCardIndex);
+  await reversibleCard.locator("details").locator("summary").click();
+  const descriptionInput = reversibleCard.locator(`#unit-description-${reversibleDraftId}`);
+  await descriptionInput.fill("B003 reversible synthetic edit");
+  const syntheticEditResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/drafts/${reversibleDraftId}`) && response.request().method() === "PATCH");
+  await reversibleCard.getByRole("button", { name: "Save changes", exact: true }).click();
+  if ((await syntheticEditResponse).status() !== 200) throw new Error("B003 reversible synthetic edit did not save");
+  const editedDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: reversibleDraftId }, select: { description: true, version: true } });
+  if (editedDraft?.description !== "B003 reversible synthetic edit") throw new Error("B003 reversible synthetic edit was not persisted");
+  await reversibleCard.locator("details").locator("summary").click();
+  await reversibleCard.locator(`#unit-description-${reversibleDraftId}`).fill("");
+  const restoreResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/drafts/${reversibleDraftId}`) && response.request().method() === "PATCH");
+  await reversibleCard.getByRole("button", { name: "Save changes", exact: true }).click();
+  if ((await restoreResponse).status() !== 200) throw new Error("B003 source draft restoration did not save");
+  const restoredDraft = await db.hotelDraftAccommodation.findUnique({ where: { id: reversibleDraftId }, select: { description: true, version: true } });
+  if (restoredDraft?.description !== null) throw new Error("B003 source draft synthetic edit did not restore its original description");
+  for (const [index, expected] of fixture.legacyRows.entries()) {
+    const actual = await db.hotelDraftAccommodation.findFirst({ where: { organizationId, propertyId: property.id, temporaryCode: expected.temporaryCode }, select: { category: true, floor: true, roomTypeId: true, sourceFieldReview: true, promotedRoomId: true } });
+    requireFixtureValue(Boolean(actual && actual.category === expected.category && actual.floor === null && actual.roomTypeId === null && actual.sourceFieldReview === null && actual.promotedRoomId === null), fixture.sourceRows.length + index, "preserved legacy record");
+  }
+
+  stage = "b003-independent-synthetic-finalization";
+  await cards.first().waitFor({ state: "visible" });
+  const readyCardIndex = await loadUntilCardVisible(readyDraftCode);
+  if (readyCardIndex < 0) throw new Error("B003 manager list omitted the separate synthetic-ready draft after refreshing");
+  const readyCard = cards.nth(readyCardIndex);
+  await readyCard.locator("details").locator("summary").click();
+  const finalizeForm = readyCard.locator("form").filter({ has: page.getByRole("heading", { name: "Finalize unit" }) });
+  await finalizeForm.waitFor({ state: "visible" });
+  const physicalUnitCode = `${prefix}-b003-finalized`;
+  await finalizeForm.locator("select").first().selectOption(readyType.id);
+  await finalizeForm.locator(`#physical-code-${readyDraft.id}`).fill(physicalUnitCode);
+  await finalizeForm.getByLabel("I confirm this physical unit code").check();
+  await finalizeForm.getByLabel("Floor").check();
+  await finalizeForm.getByLabel("Description").check();
+  const finalizeResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/drafts/${readyDraft.id}/finalize`) && response.request().method() === "POST");
+  const finalizedListRefresh = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+  await finalizeForm.getByRole("button", { name: "Finalize unit", exact: true }).click();
+  if ((await finalizeResponse).status() !== 200) throw new Error("B003 independent synthetic-ready draft did not finalize");
+  if ((await finalizedListRefresh).status() !== 200) throw new Error("B003 manager list did not refresh after independent finalization");
+  await page.getByRole("button", { name: "Load more", exact: true }).waitFor({ state: "visible" });
+  const finalizedUnit = await db.hotelRoom.findFirst({ where: { organizationId, propertyId: property.id, code: physicalUnitCode } });
+  if (!finalizedUnit || !finalizedUnit.isOutOfService || finalizedUnit.floor !== "9") throw new Error("B003 synthetic finalization did not create an out-of-service unit with the confirmed floor");
+  if (finalizedUnit.description !== "Synthetic finalization readiness case") throw new Error("B003 synthetic finalization did not preserve the synthetic description");
+  if (await db.hotelDraftAccommodation.count({ where: { organizationId, propertyId: property.id, temporaryCode: { in: fixture.sourceRows.map((row) => row.sourceCode) }, promotedRoomId: { not: null } } }) !== 0) throw new Error("B003 source-backed rows were unexpectedly finalized");
+  const finalizedCardIndex = await loadUntilCardVisible(physicalUnitCode);
+  if (finalizedCardIndex < 0) throw new Error("B003 paged manager list omitted the independently finalized unit");
+  const finalizedCard = cards.nth(finalizedCardIndex);
+  await finalizedCard.getByText("2 Adults · 1 Children · 3 total").waitFor({ state: "visible" });
+  await finalizedCard.getByText("30 m² · Inherited from type").waitFor({ state: "visible" });
+  await finalizedCard.getByText("Beds: 1 × queen", { exact: true }).waitFor({ state: "visible" });
+  await finalizedCard.locator("details").locator("summary").click();
+  const finalizedEditForm = finalizedCard.locator("form").first();
+  const areaInput = finalizedEditForm.getByLabel("Unit-specific area (m²)");
+  await areaInput.fill("35");
+  const areaEditResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/${finalizedUnit.id}`) && response.request().method() === "PATCH");
+  const areaEditRefresh = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/units") && response.request().method() === "GET");
+  await finalizedEditForm.getByRole("button", { name: "Save changes", exact: true }).click();
+  if ((await areaEditResponse).status() !== 200) throw new Error("B003 finalized synthetic unit edit did not save");
+  if ((await areaEditRefresh).status() !== 200) throw new Error("B003 manager list did not refresh after physical-unit edit");
+  if ((await db.hotelRoom.findUnique({ where: { id: finalizedUnit.id }, select: { sizeSqmOverride: true } }))?.sizeSqmOverride !== 35) throw new Error("B003 finalized synthetic unit override was not persisted");
+  await cards.first().waitFor({ state: "visible" });
+  const editedUnitCardIndex = await loadUntilCardVisible(physicalUnitCode);
+  if (editedUnitCardIndex < 0) throw new Error("B003 refreshed manager list omitted the edited synthetic unit");
+  const editedUnitCard = cards.nth(editedUnitCardIndex);
+  await editedUnitCard.locator("details").locator("summary").click();
+  const resetForm = editedUnitCard.locator("form").first();
+  await resetForm.getByRole("button", { name: "Reset to type value" }).click();
+  const resetResponse = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/units/${finalizedUnit.id}`) && response.request().method() === "PATCH");
+  await resetForm.getByRole("button", { name: "Save changes", exact: true }).click();
+  if ((await resetResponse).status() !== 200) throw new Error("B003 inherited physical-unit attributes could not be restored");
+  if ((await db.hotelRoom.findUnique({ where: { id: finalizedUnit.id }, select: { sizeSqmOverride: true } }))?.sizeSqmOverride !== null) throw new Error("B003 physical-unit area did not return to its inherited type value");
+  assert.deepEqual(pageErrors, [], "B003 manager pages have no browser runtime errors");
+  await context.close();
+  browserPassed = true;
+  testPassed = true;
+  stage = "b003-acceptance-complete";
+  console.log("HOTEL_B003_BROWSER_ACCEPTANCE=PASSED sourceRows=31 legacyRows=9 reversibleSourceEdit=PASSED independentFinalizeAndInheritance=PASSED");
 });

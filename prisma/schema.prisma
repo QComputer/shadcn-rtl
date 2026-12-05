@@ -95,6 +95,7 @@ enum HotelStayRequestStatus {
 enum HotelOfflinePaymentMethod {
   CASH
   BANK_TRANSFER
+  POS
 }
 
 enum HotelOfflinePaymentStatus {
@@ -106,18 +107,22 @@ enum HotelOfflinePaymentStatus {
 
 enum HotelOfflinePaymentCommandType {
   RECORD_CASH
+  RECORD_POS
   SUBMIT_BANK_TRANSFER
   VERIFY_BANK_TRANSFER
   REJECT_BANK_TRANSFER
   REVERSE_CASH
+  REVERSE_POS
 }
 
 enum HotelOfflinePaymentAuditEventType {
   CASH_RECORDED
+  POS_RECORDED
   BANK_TRANSFER_SUBMITTED
   BANK_TRANSFER_VERIFIED
   BANK_TRANSFER_REJECTED
   CASH_REVERSED
+  POS_REVERSED
 }
 
 enum HotelManualConfirmationPolicy {
@@ -5246,10 +5251,23 @@ model HotelProperty {
   websiteOperations    HotelWebsiteOperation[]
   guestProfiles        HotelGuestProfile[]
   receptionWaitlist    HotelReceptionWaitlist[]
+  offlineTransferInstructions HotelOfflineTransferInstructions?
 
   @@unique([organizationId, slug])
   @@unique([id, organizationId])
   @@index([organizationId, isActive])
+}
+
+/// Private instructions for eligible, owned Hotel reservation payments.
+model HotelOfflineTransferInstructions {
+  organizationId String
+  propertyId     String
+  instructions   String @db.VarChar(1500)
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade, map: "HotelOfflineTransferInstructions_property_fkey")
+
+  @@id([propertyId, organizationId])
 }
 
 /// Internal, non-published staging record. Amounts remain in their source IRR units.

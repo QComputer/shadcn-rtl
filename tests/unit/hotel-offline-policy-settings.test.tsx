@@ -1,10 +1,35 @@
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test } from "node:test";
-import { buildHotelOfflinePolicySettings, HotelOfflinePolicySettings, hotelReservationPolicyEndpoint } from "../../components/hotel-operations/hotel-offline-policy-settings";
+import { buildHotelOfflinePolicySettings, HotelOfflinePolicySettings, hotelReservationPolicyEndpoint, hotelOfflineTransferInstructionsEndpoint, normalizeHotelOfflineTransferInstructions, parseHotelOfflineTransferInstructions } from "../../components/hotel-operations/hotel-offline-policy-settings";
 
 test("reservation policy endpoint encodes organization and property identifiers", () => {
   assert.equal(hotelReservationPolicyEndpoint("org/one", "property one"), "/api/organizations/org%2Fone/hotels/property%20one/reservations");
+});
+
+test("transfer instructions endpoint is property scoped and parser enforces nullable 1500 character contract", () => {
+  assert.equal(hotelOfflineTransferInstructionsEndpoint("org/one", "property one"), "/api/organizations/org%2Fone/hotels/property%20one/offline-transfer-instructions");
+  assert.equal(parseHotelOfflineTransferInstructions({ transferInstructions: null }), null);
+  assert.equal(parseHotelOfflineTransferInstructions({ transferInstructions: "Bank note" }), "Bank note");
+  assert.equal(parseHotelOfflineTransferInstructions({ transferInstructions: "x".repeat(1501) }), undefined);
+  assert.equal(parseHotelOfflineTransferInstructions({ nope: "x" }), undefined);
+  assert.equal(normalizeHotelOfflineTransferInstructions("  Pay by transfer  \n "), "Pay by transfer");
+  assert.equal(normalizeHotelOfflineTransferInstructions(" \n "), null);
+});
+
+test("manager settings show the localized bank instruction editor with the agreed limit", () => {
+  for (const locale of ["fa", "en", "ar"]) {
+    const markup = renderToStaticMarkup(<HotelOfflinePolicySettings organizationId="org" propertyId="property" locale={locale} initialValues={{ manualConfirmationPolicy: "DISABLED", allowedOfflinePaymentMethods: [], minimumVerifiedDepositAmount: null }} />);
+    assert.match(markup, /maxLength="1500"/);
+    assert.match(markup, locale === "en" ? /Bank transfer instructions/ : locale === "fa" ? /راهنمای واریز بانکی/ : /تعليمات التحويل المصرفي/);
+  }
+});
+
+test("manager cannot edit or save transfer instructions before the current property GET succeeds", () => {
+  const markup = renderToStaticMarkup(<HotelOfflinePolicySettings organizationId="org" propertyId="property" locale="en" apiWired initialValues={{ manualConfirmationPolicy: "DISABLED", allowedOfflinePaymentMethods: [], minimumVerifiedDepositAmount: null }} />);
+  assert.match(markup, /<textarea[^>]*disabled=""/);
+  assert.match(markup, /<button[^>]*disabled=""[^>]*>Save transfer instructions/);
+  assert.doesNotMatch(markup, /value="(?:old|previous property)"/);
 });
 
 test("disabled is the fail-closed payload and drops offline methods", () => {
@@ -56,4 +81,15 @@ test("configured policy is described as not confirming a reservation and does no
   const markup = renderToStaticMarkup(<HotelOfflinePolicySettings organizationId="org" propertyId="property" locale="en" initialValues={{ manualConfirmationPolicy: "CASH_ON_ARRIVAL", allowedOfflinePaymentMethods: ["CASH", "BANK_TRANSFER"], minimumVerifiedDepositAmount: null }} />);
   assert.match(markup, /does not confirm a reservation/);
   assert.doesNotMatch(markup, /IBAN|account number|bank details/i);
+});
+
+test("policy edits preserve both guest choices and explain the separate POS ledger workflow", () => {
+  const guestChoices: Array<"CASH" | "BANK_TRANSFER"> = ["CASH", "BANK_TRANSFER"];
+  const initialValues = { manualConfirmationPolicy: "CASH_ON_ARRIVAL" as const, allowedOfflinePaymentMethods: guestChoices, minimumVerifiedDepositAmount: null };
+  const edited = buildHotelOfflinePolicySettings({ ...initialValues, pendingPaymentMinutes: 45 });
+  assert.deepEqual(edited?.allowedOfflinePaymentMethods, guestChoices);
+  assert.equal(edited?.pendingPaymentMinutes, 45);
+  const markup = renderToStaticMarkup(<HotelOfflinePolicySettings organizationId="org" propertyId="property" locale="en" initialValues={initialValues} />);
+  assert.match(markup, /Authorized managers record POS payments in the reservation ledger/);
+  assert.equal((markup.match(/type="checkbox" checked=""/g) ?? []).length, 2);
 });

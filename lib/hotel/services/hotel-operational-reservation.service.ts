@@ -88,6 +88,7 @@ export class HotelOperationalReservationService {
     const parsed = z.object({
       mode: z.enum(["DISABLED", "REQUEST_ONLY", "RESERVATION"]),
       manualConfirmationPolicy: z.enum(["DISABLED", "CASH_ON_ARRIVAL", "MINIMUM_VERIFIED_DEPOSIT"]).optional(),
+      // These methods can be selected by the guest. Reception POS only affects the offline ledger.
       allowedOfflinePaymentMethods: z.array(z.enum(["CASH", "BANK_TRANSFER"])).max(2).optional(),
       minimumVerifiedDepositAmount: confirmationAmount,
       pendingPaymentMinutes: z.number().int().min(5).max(10080).optional(),
@@ -469,7 +470,14 @@ export class HotelOperationalReservationService {
         const isManualReservation = manualCandidates.some(row => row.resultJson && typeof row.resultJson === "object" && !Array.isArray(row.resultJson) && row.resultJson.reservationId === command.reservationId);
         const isQuotedReservation = candidates.some(row => (row.snapshot as unknown as HotelPricedQuote).reservationId === command.reservationId);
         const isDemoReservation = demoManualLifecycle && Boolean(await tx.hotelReservation.findFirst({ where: { id: command.reservationId, organizationId, propertyId }, select: { id: true } }));
-        if (manualLifecycle ? !isManualReservation && !isDemoReservation : !isQuotedReservation) fail("Reservation not found", 404);
+        const quotedReceptionEnabled =
+          (command.action === "assign-room" || command.action === "check-in" || command.action === "check-out") &&
+          property?.operationalMode === "RESERVATION" &&
+          process.env.HOTEL_OPERATIONAL_RESERVATIONS_ENABLED === "1" &&
+          process.env.HOTEL_GUEST_PORTAL_ENABLED === "1";
+        const canUseManualReservation = manualLifecycle && (isManualReservation || isDemoReservation);
+        const canUseQuotedReservation = isQuotedReservation && (!manualLifecycle || quotedReceptionEnabled);
+        if (!canUseManualReservation && !canUseQuotedReservation) fail("Reservation not found", 404);
         await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "HotelReservation" WHERE "id"=${command.reservationId} AND "organizationId"=${organizationId} AND "propertyId"=${propertyId} FOR UPDATE`);
         let reservation = await tx.hotelReservation.findFirstOrThrow({ where: { id: command.reservationId, organizationId, propertyId }, include: { nights: true, hold: true } });
         let stayChangeResult: Record<string, unknown> = {};

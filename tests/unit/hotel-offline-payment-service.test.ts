@@ -70,10 +70,11 @@ class MemoryOfflinePaymentRepository implements HotelOfflinePaymentRepository {
         ? existing.id === command.ledgerEntryId && existing.status === "VERIFIED"
         : command.type === "REJECT_BANK_TRANSFER"
           ? existing.id === command.ledgerEntryId && existing.status === "REJECTED" && this.reasonByIdempotency.get(idemScope) === command.reason
-          : command.type === "REVERSE_CASH"
+          : command.type === "REVERSE_CASH" || command.type === "REVERSE_POS"
             ? existing.id === command.ledgerEntryId && existing.status === "REVERSED" && this.reasonByIdempotency.get(idemScope) === command.reason
-        : existing.reservationId === command.reservationId && existing.method === (command.type === "RECORD_CASH" ? "CASH" : "BANK_TRANSFER")
+        : existing.reservationId === command.reservationId && existing.method === (command.type === "RECORD_CASH" ? "CASH" : command.type === "RECORD_POS" ? "POS" : "BANK_TRANSFER")
           && existing.amountToman === command.amountToman && existing.bankReference === (command.type === "SUBMIT_BANK_TRANSFER" ? command.bankReference || undefined : undefined)
+          && (command.type !== "RECORD_POS" || existing.terminalReference === command.terminalReference)
           && (command.type !== "SUBMIT_BANK_TRANSFER" || this.receiptPendingByIdempotency.get(idemScope) === command.receiptPending);
       return same ? { outcome: "REPLAY", entry: existing } : { outcome: "IDEMPOTENCY_CONFLICT" };
     }
@@ -105,17 +106,17 @@ class MemoryOfflinePaymentRepository implements HotelOfflinePaymentRepository {
       return { outcome: "APPLIED", entry: rejected };
     }
 
-    if (command.type === "REVERSE_CASH") {
+    if (command.type === "REVERSE_CASH" || command.type === "REVERSE_POS") {
       const entry = this.entries.get(command.ledgerEntryId);
       if (!entry || entry.reservationId !== command.reservationId || entry.organizationId !== command.organizationId) return { outcome: "NOT_FOUND" };
-      if (entry.method !== "CASH" || entry.status !== "VERIFIED") return { outcome: "PAYMENT_NOT_PENDING" };
+      if (entry.method !== (command.type === "REVERSE_CASH" ? "CASH" : "POS") || entry.status !== "VERIFIED") return { outcome: "PAYMENT_NOT_PENDING" };
       if (reservation.paid < entry.amountToman) return { outcome: "BALANCE_MISMATCH" };
       const reversed = { ...entry, status: "REVERSED" as const };
       this.entries.set(entry.id, reversed);
       this.byIdempotency.set(idemScope, entry.id);
       this.reasonByIdempotency.set(idemScope, command.reason);
       reservation.paid -= entry.amountToman;
-      this.auditEvents.push({ eventType: "CASH_REVERSED", ledgerEntryId: entry.id, actorUserId: command.actorUserId, amountToman: entry.amountToman, reason: command.reason });
+      this.auditEvents.push({ eventType: command.type === "REVERSE_CASH" ? "CASH_REVERSED" : "POS_REVERSED", ledgerEntryId: entry.id, actorUserId: command.actorUserId, amountToman: entry.amountToman, reason: command.reason });
       return { outcome: "APPLIED", entry: reversed };
     }
 
@@ -125,21 +126,23 @@ class MemoryOfflinePaymentRepository implements HotelOfflinePaymentRepository {
       return { outcome: "PAYMENT_NOT_PENDING" };
     }
     if (command.type !== "SUBMIT_BANK_TRANSFER" && reservation.paid + command.amountToman > reservation.total) return { outcome: "OVERPAYMENT" };
+    const method = command.type === "RECORD_CASH" ? "CASH" : command.type === "RECORD_POS" ? "POS" : "BANK_TRANSFER";
     const entry: OfflinePaymentLedgerEntry = {
       id: `offline-${++this.nextId}`, organizationId: command.organizationId,
-      reservationId: command.reservationId, method: command.type === "RECORD_CASH" ? "CASH" : "BANK_TRANSFER",
-      status: command.type === "RECORD_CASH" ? "VERIFIED" : "SUBMITTED",
+      reservationId: command.reservationId, method,
+      status: command.type === "SUBMIT_BANK_TRANSFER" ? "SUBMITTED" : "VERIFIED",
       amountToman: command.amountToman, idempotencyKey: command.idempotencyKey,
       recordedByUserId: command.actorUserId,
       ...(command.type === "SUBMIT_BANK_TRANSFER" ? { bankReference: command.bankReference } : {}),
-      ...(command.type === "RECORD_CASH" ? { verifiedByUserId: command.actorUserId, verifiedAt: command.now } : {}),
+      ...(command.type === "RECORD_POS" ? { terminalReference: command.terminalReference } : {}),
+      ...(command.type !== "SUBMIT_BANK_TRANSFER" ? { verifiedByUserId: command.actorUserId, verifiedAt: command.now } : {}),
       createdAt: command.now,
     };
     this.entries.set(entry.id, entry);
     this.byIdempotency.set(idemScope, entry.id);
     if (command.type === "SUBMIT_BANK_TRANSFER") this.receiptPendingByIdempotency.set(idemScope, command.receiptPending);
     if (entry.status === "VERIFIED") reservation.paid += entry.amountToman;
-    this.auditEvents.push({ eventType: command.type === "RECORD_CASH" ? "CASH_RECORDED" : "BANK_TRANSFER_SUBMITTED", ledgerEntryId: entry.id, actorUserId: command.actorUserId, amountToman: entry.amountToman });
+    this.auditEvents.push({ eventType: method === "BANK_TRANSFER" ? "BANK_TRANSFER_SUBMITTED" : `${method}_RECORDED`, ledgerEntryId: entry.id, actorUserId: command.actorUserId, amountToman: entry.amountToman });
     return { outcome: "APPLIED", entry };
   }
 

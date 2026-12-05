@@ -1,0 +1,3 @@
+ALTER TYPE "HotelOfflinePaymentMethod" ADD VALUE IF NOT EXISTS 'POS';
+ALTER TYPE "HotelOfflinePaymentCommandType" ADD VALUE IF NOT EXISTS 'RECORD_POS';
+ALTER TYPE "HotelOfflinePaymentAuditEventType" ADD VALUE IF NOT EXISTS 'POS_RECORDED';

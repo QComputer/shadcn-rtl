@@ -151,8 +151,27 @@ jobs:
       - name: Run Hotel operations HTTP and browser acceptance
         id: hotel_operations_http
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-operations-http.local.test.ts
-      - name: Run offline payment authorization tests
-        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --experimental-test-module-mocks --test tests/unit/hotel-offline-payment-route.test.ts
+      - name: Run signed Hotel membership and POS acceptance
+        env:
+          HOTEL_BOOKING_MEMBERSHIP_HTTP_ONLY: "1"
+          HOTEL_POS_HTTP_ACCEPTANCE: "1"
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test --test-reporter=tap --test-name-pattern='^enforces persisted Hotel membership on signed sessions$' tests/integration/hotel-operations-http.local.test.ts | tee "$RUNNER_TEMP/hotel-membership-pos.tap"
+          grep -Eq '^ok [0-9]+ - enforces persisted Hotel membership on signed sessions$' "$RUNNER_TEMP/hotel-membership-pos.tap"
+          grep -Eq '^[[:space:]]*# HOTEL_POS_HTTP_ACCEPTANCE=PASSED([[:space:]]|$)' "$RUNNER_TEMP/hotel-membership-pos.tap"
+      - name: Run consolidated PMS lifecycle and Manager UI acceptance
+        env:
+          HOTEL_PMS_LIFECYCLE_HTTP: "1"
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test --test-reporter=tap --test-name-pattern='^completes one isolated guest-to-reception PMS lifecycle across inventory and offline ledger$' tests/integration/hotel-operations-http.local.test.ts | tee "$RUNNER_TEMP/hotel-pms-lifecycle.tap"
+          grep -Eq '^ok [0-9]+ - completes one isolated guest-to-reception PMS lifecycle across inventory and offline ledger$' "$RUNNER_TEMP/hotel-pms-lifecycle.tap"
+          grep -Eq '^[[:space:]]*# HOTEL_PMS_MANAGER_UI_ACCEPTANCE=PASSED([[:space:]]|$)' "$RUNNER_TEMP/hotel-pms-lifecycle.tap"
+      - name: Run Hotel booking and offline payment authorization tests
+        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --experimental-test-module-mocks --test tests/unit/hotel-booking-context.test.ts tests/unit/hotel-offline-payment-route.test.ts
       - name: Run private receipt storage tests
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/unit/hotel-offline-receipt-storage.test.ts
       - name: Run private receipt authorization tests

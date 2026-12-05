@@ -14,7 +14,7 @@ type SetupReadiness = {
   };
   businessDate: string;
   generatedAt: string;
-  sourceAccommodation: { importedRows: number; matchedDrafts: number; draftsWithoutSourceMatch: number };
+  sourceAccommodation: { importedRows: number; matchedDrafts: number; draftsWithoutSourceMatch: number; matchedArchivedDrafts?: number; matchedPromotedDrafts?: number; sourceRowsWithoutOpenDraftOrPromotion?: number };
   operationalSetup: {
     inventory: { activeRoomTypes: number; activePhysicalRooms: number; outOfServicePhysicalRooms: number; roomTypesWithInventoryForBusinessDate: number; state: InventoryState };
     rates: { activeRatePlans: number; sourceTariffs: number; sourceTariffsWithoutConfirmedUnit: number; transactionEligibleSourceTariffs: number };
@@ -63,6 +63,9 @@ export function parseHotelSetupReadiness(value: unknown, organizationId: string,
     rates.activeRatePlans, rates.sourceTariffs, rates.sourceTariffsWithoutConfirmedUnit, rates.transactionEligibleSourceTariffs,
     value.operationalSetup.amenities.activePropertyAmenities, value.operationalSetup.website.activePublishedPages)
     || !["NO_ACTIVE_ROOM_TYPES", "NO_PHYSICAL_ROOMS", "DAILY_INVENTORY_INCOMPLETE", "CONFIGURED"].includes(String(inventory.state))) return null;
+  for (const key of ["matchedArchivedDrafts", "matchedPromotedDrafts", "sourceRowsWithoutOpenDraftOrPromotion"] as const) {
+    if (key in value.sourceAccommodation && !isCount(value.sourceAccommodation[key])) return null;
+  }
 
   return value as unknown as SetupReadiness;
 }
@@ -78,7 +81,7 @@ const copy = {
     notice: "این اطلاعات تکمیل تنظیمات را نشان می‌دهد و به‌تنهایی به معنی امکان رزرو، فروش یا پرداخت نیست.",
     generated: "آخرین دریافت", businessDate: "تاریخ کاری ملک", retry: "تلاش دوباره", refreshing: "در حال تازه‌سازی",
     loading: "در حال دریافت وضعیت تنظیمات هتل…", unavailable: "وضعیت تنظیمات در دسترس نیست. دوباره تلاش کنید.", forbidden: "دسترسی به وضعیت تنظیمات این ملک مجاز نیست.",
-    source: "منبع و تطبیق پیش‌نویس‌ها", imported: "ردیف‌های واردشده", matched: "پیش‌نویس‌های دارای تطبیق کد دقیق", unmatched: "پیش‌نویس‌های بدون تطبیق منبع", reviewNeeded: "موارد نیازمند بررسی", noUnmatched: "در این شمارش، پیش‌نویس بدون تطبیق منبع وجود ندارد.", sourceNote: "این داده‌های منبع، مشخصات عملیاتی تأییدشده نیستند.", draftsLink: "بازبینی پیش‌نویس واحدها",
+    source: "منبع و تطبیق پیش‌نویس‌ها", imported: "ردیف‌های واردشده", matched: "پیش‌نویس‌های دارای تطبیق کد دقیق", unmatched: "پیش‌نویس‌های بدون تطبیق منبع", archived: "پیش‌نویس‌های بایگانی‌شدهٔ منطبق", promoted: "واحدهای ارتقایافتهٔ منطبق", resolvedRows: "ردیف‌های بدون پیش‌نویس باز یا ارتقا", reviewNeeded: "موارد نیازمند بررسی", noUnmatched: "در این شمارش، پیش‌نویس بدون تطبیق منبع وجود ندارد.", sourceNote: "این داده‌های منبع، مشخصات عملیاتی تأییدشده نیستند.", draftsLink: "بازبینی پیش‌نویس واحدها",
     inventory: "واحدها و پوشش موجودی روز", roomTypes: "نوع اتاق فعال", physicalRooms: "اتاق فیزیکی فعال", outOfService: "اتاق خارج از سرویس", coverage: "نوع اتاق دارای ردیف موجودی", inventoryComplete: "پوشش روزانه ثبت شده", noTypes: "نوع اتاق فعالی ثبت نشده", noRooms: "اتاق فیزیکی فعالی ثبت نشده", inventoryGap: "پوشش موجودی این روز کامل نیست", roomsLink: "مدیریت واحدهای اقامتی",
     rates: "نرخ‌ها و تعرفه‌های منبع", activePlans: "برنامهٔ نرخ فعال", sourceTariffs: "تعرفهٔ منبع", missingUnit: "تعرفه بدون واحد قیمت‌گذاری تأییدشده", eligible: "تعرفهٔ منبع دارای نشان صلاحیت تراکنش", noPlans: "برنامهٔ نرخ فعالی ثبت نشده", plansExist: "برنامهٔ نرخ فعال ثبت شده", tariffNote: "نشان تعرفهٔ منبع، قیمت فعال یا امکان رزرو را ثابت نمی‌کند.", ratesLink: "مدیریت نرخ‌ها و تعرفه‌ها",
     amenities: "امکانات ملک", activeAmenities: "امکان فعال ملک", noAmenities: "امکان فعالی ثبت نشده", amenitiesLink: "مدیریت انواع واحدهای اقامتی",
@@ -90,7 +93,7 @@ const copy = {
     notice: "These setup indicators do not by themselves enable reservations, sales, or payments.",
     generated: "Last received", businessDate: "Property business date", retry: "Retry", refreshing: "Refreshing",
     loading: "Loading hotel setup status…", unavailable: "Setup status is unavailable. Try again.", forbidden: "You are not authorized to view setup status for this property.",
-    source: "Source and draft reconciliation", imported: "Imported rows", matched: "Drafts matched by exact code", unmatched: "Drafts without a source match", reviewNeeded: "Review needed", noUnmatched: "No unmatched drafts in this count.", sourceNote: "Source observations are not operationally verified facts.", draftsLink: "Review accommodation drafts",
+    source: "Source and draft reconciliation", imported: "Imported rows", matched: "Drafts matched by exact code", unmatched: "Drafts without a source match", archived: "Matched archived drafts", promoted: "Matched promoted units", resolvedRows: "Rows without an open draft or promotion", reviewNeeded: "Review needed", noUnmatched: "No unmatched drafts in this count.", sourceNote: "Source observations are not operationally verified facts.", draftsLink: "Review accommodation drafts",
     inventory: "Units and daily inventory coverage", roomTypes: "Active room types", physicalRooms: "Active physical rooms", outOfService: "Out of service", coverage: "Room types with inventory rows", inventoryComplete: "Daily coverage is recorded", noTypes: "No active room types are recorded", noRooms: "No active physical rooms are recorded", inventoryGap: "Daily inventory coverage is incomplete", roomsLink: "Manage accommodation units",
     rates: "Rates and source tariffs", activePlans: "Active rate plans", sourceTariffs: "Source tariffs", missingUnit: "Source tariffs without a confirmed pricing unit", eligible: "Source tariffs marked transaction-eligible", noPlans: "No active rate plans are recorded", plansExist: "Active rate plans are recorded", tariffNote: "A source-tariff flag does not establish an active price or booking availability.", ratesLink: "Manage rates and tariffs",
     amenities: "Property amenities", activeAmenities: "Active property amenities", noAmenities: "No active property amenities are recorded", amenitiesLink: "Manage accommodation unit types",
@@ -102,7 +105,7 @@ const copy = {
     notice: "مؤشرات الإعداد هذه لا تتيح الحجز أو البيع أو الدفع بحد ذاتها.",
     generated: "آخر استلام", businessDate: "تاريخ العمل للعقار", retry: "إعادة المحاولة", refreshing: "جارٍ التحديث",
     loading: "جارٍ تحميل حالة إعداد الفندق…", unavailable: "حالة الإعداد غير متاحة. حاول مرة أخرى.", forbidden: "غير مصرح لك بعرض حالة إعداد هذا العقار.",
-    source: "المصدر ومطابقة المسودات", imported: "السجلات المستوردة", matched: "مسودات مطابقة للرمز الدقيق", unmatched: "مسودات بلا تطابق مصدر", reviewNeeded: "تحتاج إلى مراجعة", noUnmatched: "لا توجد مسودات غير مطابقة ضمن هذا العدد.", sourceNote: "ملاحظات المصدر ليست حقائق تشغيلية مؤكدة.", draftsLink: "مراجعة مسودات أماكن الإقامة",
+    source: "المصدر ومطابقة المسودات", imported: "السجلات المستوردة", matched: "مسودات مطابقة للرمز الدقيق", unmatched: "مسودات بلا تطابق مصدر", archived: "مسودات مؤرشفة مطابقة", promoted: "وحدات مطورة مطابقة", resolvedRows: "سجلات بلا مسودة مفتوحة أو ترقية", reviewNeeded: "تحتاج إلى مراجعة", noUnmatched: "لا توجد مسودات غير مطابقة ضمن هذا العدد.", sourceNote: "ملاحظات المصدر ليست حقائق تشغيلية مؤكدة.", draftsLink: "مراجعة مسودات أماكن الإقامة",
     inventory: "الوحدات وتغطية مخزون اليوم", roomTypes: "أنواع الغرف النشطة", physicalRooms: "الغرف الفعلية النشطة", outOfService: "خارج الخدمة", coverage: "أنواع الغرف ذات سجلات مخزون", inventoryComplete: "تغطية اليوم مسجلة", noTypes: "لا توجد أنواع غرف نشطة مسجلة", noRooms: "لا توجد غرف فعلية نشطة مسجلة", inventoryGap: "تغطية مخزون اليوم غير مكتملة", roomsLink: "إدارة وحدات الإقامة",
     rates: "الأسعار وتعريفات المصدر", activePlans: "خطط الأسعار النشطة", sourceTariffs: "تعريفات المصدر", missingUnit: "تعريفات بلا وحدة تسعير مؤكدة", eligible: "تعريفات مصدر موسومة بأنها مؤهلة للمعاملات", noPlans: "لا توجد خطط أسعار نشطة مسجلة", plansExist: "خطط أسعار نشطة مسجلة", tariffNote: "وسم تعريفة المصدر لا يثبت سعراً نشطاً أو توفر الحجز.", ratesLink: "إدارة الأسعار والتعريفات",
     amenities: "مرافق العقار", activeAmenities: "مرافق العقار النشطة", noAmenities: "لا توجد مرافق نشطة مسجلة", amenitiesLink: "إدارة أنواع وحدات الإقامة",
@@ -216,6 +219,9 @@ export function HotelSetupReadiness({ organizationId, propertyId, locale }: { or
             {readiness.sourceAccommodation.draftsWithoutSourceMatch > 0 && <AlertCircle className="h-4 w-4 text-amber-600" aria-hidden="true" />}
             {number(readiness.sourceAccommodation.draftsWithoutSourceMatch)} <span className="font-normal text-muted-foreground">{readiness.sourceAccommodation.draftsWithoutSourceMatch > 0 ? t.reviewNeeded : t.noUnmatched}</span>
           </dd></div>
+          {readiness.sourceAccommodation.matchedArchivedDrafts !== undefined && <div><dt className="text-muted-foreground">{t.archived}</dt><dd className="mt-1 font-semibold tabular-nums">{number(readiness.sourceAccommodation.matchedArchivedDrafts)}</dd></div>}
+          {readiness.sourceAccommodation.matchedPromotedDrafts !== undefined && <div><dt className="text-muted-foreground">{t.promoted}</dt><dd className="mt-1 font-semibold tabular-nums">{number(readiness.sourceAccommodation.matchedPromotedDrafts)}</dd></div>}
+          {readiness.sourceAccommodation.sourceRowsWithoutOpenDraftOrPromotion !== undefined && <div className="col-span-2"><dt className="text-muted-foreground">{t.resolvedRows}</dt><dd className="mt-1 font-semibold tabular-nums">{number(readiness.sourceAccommodation.sourceRowsWithoutOpenDraftOrPromotion)}</dd></div>}
         </dl>
         <div className="mt-auto">{workspaceLink("accommodationUnits", t.draftsLink)}</div>
       </article>

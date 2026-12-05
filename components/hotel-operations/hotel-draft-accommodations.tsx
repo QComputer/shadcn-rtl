@@ -237,7 +237,7 @@ const sourceReviewCopy = {
     verification: "Source review state", reviewed: "Source reviewed", identifiersVerified: "Source identifiers verified", transcribed: "Transcribed from source", notOperational: "Not operationally verified", publication: "Publication state", bookable: "Currently marked bookable",
     unknown: "Unknown", yes: "Yes", no: "No", none: "None recorded", unmatched: "Unmatched drafts", noSourceMatch: "No source import match",
     tariffs: "Printed tariff sources", amount: "Source amount", currency: "Currency", tariffReview: "Source review state", pricingUnit: "Pricing unit", transactions: "Transaction eligibility",
-    informational: "Informational source only", notPublished: "Not published", published: "Published", unconfirmed: "Unconfirmed", eligible: "Eligible", notEligible: "Not eligible",
+    informational: "Informational source only", notPublished: "Not published", published: "Published", unconfirmed: "Unconfirmed", pricingUnitConfirmed: "Pricing unit confirmed", eligible: "Eligible", notEligible: "Not eligible",
     stateUnknown: "State unknown", match: "Match", conflict: "Conflict", sourceUnavailable: "Source value unavailable", active: "Active", archived: "Archived", promoted: "Promoted",
     sourceExceptions: "Source review priorities", categoryConflicts: "Category mapping conflicts", floorConflicts: "Floor mapping conflicts",
     readyAdults: "Adult values ready to copy", readyChildren: "Child values ready to copy", readyToPrefill: "Ready to copy", bedsReview: "Bed configurations needing manual review",
@@ -267,7 +267,7 @@ const sourceReviewCopy = {
     verification: "وضعیت بازبینی منبع", reviewed: "منبع بازبینی‌شده", identifiersVerified: "شناسه‌های منبع تأییدشده", transcribed: "رونویسی‌شده از منبع", notOperational: "از نظر عملیاتی تأیید نشده", publication: "وضعیت انتشار", bookable: "وضعیت فعلی رزروپذیری",
     unknown: "نامشخص", yes: "بله", no: "خیر", none: "موردی ثبت نشده", unmatched: "پیش‌نویس‌های بدون تطبیق", noSourceMatch: "تطبیقی با واردات منبع ندارد",
     tariffs: "منابع نرخ چاپ‌شده", amount: "مبلغ منبع", currency: "ارز", tariffReview: "وضعیت بازبینی منبع", pricingUnit: "واحد قیمت‌گذاری", transactions: "پذیرش تراکنش",
-    informational: "صرفاً اطلاعات منبع", notPublished: "منتشرنشده", published: "منتشرشده", unconfirmed: "تأییدنشده", eligible: "مجاز", notEligible: "غیرمجاز",
+    informational: "صرفاً اطلاعات منبع", notPublished: "منتشرنشده", published: "منتشرشده", unconfirmed: "تأییدنشده", pricingUnitConfirmed: "واحد قیمت‌گذاری تأییدشده", eligible: "مجاز", notEligible: "غیرمجاز",
     stateUnknown: "وضعیت نامشخص", match: "منطبق", conflict: "ناسازگار", sourceUnavailable: "مقدار منبع موجود نیست", active: "فعال", archived: "بایگانی‌شده", promoted: "ارتقایافته",
     sourceExceptions: "موارد نیازمند بررسی منبع", categoryConflicts: "ناسازگاری دسته‌بندی", floorConflicts: "ناسازگاری طبقه",
     readyAdults: "مقدار بزرگسال آمادهٔ انتقال", readyChildren: "مقدار کودک آمادهٔ انتقال", readyToPrefill: "آمادهٔ انتقال", bedsReview: "ترکیب تخت نیازمند بررسی دستی",
@@ -297,7 +297,7 @@ const sourceReviewCopy = {
     verification: "حالة مراجعة المصدر", reviewed: "تمت مراجعة المصدر", identifiersVerified: "تم التحقق من معرّفات المصدر", transcribed: "منقول من المصدر", notOperational: "لم يتم التحقق تشغيلياً", publication: "حالة النشر", bookable: "مؤشر قابلية الحجز الحالي",
     unknown: "غير معروف", yes: "نعم", no: "لا", none: "لا توجد بيانات مسجلة", unmatched: "المسودات غير المطابقة", noSourceMatch: "لا يوجد تطابق مع استيراد المصدر",
     tariffs: "مصادر الأسعار المطبوعة", amount: "مبلغ المصدر", currency: "العملة", tariffReview: "حالة مراجعة المصدر", pricingUnit: "وحدة التسعير", transactions: "أهلية المعاملات",
-    informational: "معلومات المصدر فقط", notPublished: "غير منشور", published: "منشور", unconfirmed: "غير مؤكد", eligible: "مؤهل", notEligible: "غير مؤهل",
+    informational: "معلومات المصدر فقط", notPublished: "غير منشور", published: "منشور", unconfirmed: "غير مؤكد", pricingUnitConfirmed: "وحدة التسعير مؤكدة", eligible: "مؤهل", notEligible: "غير مؤهل",
     stateUnknown: "الحالة غير معروفة", match: "مطابق", conflict: "تعارض", sourceUnavailable: "قيمة المصدر غير متاحة", active: "نشط", archived: "مؤرشف", promoted: "تمت ترقيته",
     sourceExceptions: "أولويات مراجعة المصدر", categoryConflicts: "تعارضات مطابقة الفئات", floorConflicts: "تعارضات مطابقة الطوابق",
     readyAdults: "قيم البالغين الجاهزة للنسخ", readyChildren: "قيم الأطفال الجاهزة للنسخ", readyToPrefill: "جاهز للنسخ", bedsReview: "ترتيبات الأسرّة التي تتطلب مراجعة يدوية",
@@ -334,6 +334,7 @@ function sourceReviewState(value: string, text: ReturnType<typeof sourceReviewLa
   if (value === "NOT_PUBLISHED") return text.notPublished;
   if (value === "PUBLISHED") return text.published;
   if (value === "UNCONFIRMED") return text.unconfirmed;
+  if (value === "CONFIRMED") return text.pricingUnitConfirmed;
   if (value === "UNKNOWN") return text.stateUnknown;
   if (value === "READY_TO_PREFILL") return text.readyToPrefill;
   if (value === "SOURCE_CANDIDATE") return text.sourceCandidate;

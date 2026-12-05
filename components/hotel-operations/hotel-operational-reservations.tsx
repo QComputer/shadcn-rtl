@@ -245,7 +245,7 @@ export function HotelOperationalReservations({ organizationId, propertyId, local
       onAssignRoom={(reservationId, roomId) => void run(() => post({ action: "assign-room", reservationId, roomId }), true)}
       onMoveRoom={(reservationId, roomId, expectedRoomId) => void run(() => post({ action: "move-room", reservationId, roomId, expectedRoomId }), true)}
     /> : null}
-    {mode === "reception" && canConfigure && !centerMode && snapshot?.mode !== "MANUAL" && snapshot?.confirmationPolicy ? <HotelOfflinePolicySettings key={JSON.stringify(snapshot.confirmationPolicy)} organizationId={organizationId} propertyId={propertyId} locale={locale} initialValues={snapshot.confirmationPolicy} apiWired onSaved={() => void run(load)} /> : null}
+    {mode === "reception" && canConfigure && !centerMode && snapshot?.mode !== "MANUAL" && snapshot?.confirmationPolicy ? <HotelOfflinePolicySettings key={JSON.stringify([organizationId, propertyId, snapshot.confirmationPolicy])} organizationId={organizationId} propertyId={propertyId} locale={locale} initialValues={snapshot.confirmationPolicy} apiWired onSaved={() => void run(load)} /> : null}
     {showReservationInputs ? <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {mode === "reception" ? <>
         <HotelJalaliDateField label={t.dates} value={checkInDate} today={today} locale={locale} min={centerReception ? today : undefined} onChange={value => { setCheckInDate(value); if (centerReception && isPropertyDate(value) && (!isPropertyDate(checkOutDate) || checkOutDate <= value)) setCheckOutDate(offsetPropertyDate(value, 1)); invalidateQuote(); }} />
@@ -327,7 +327,7 @@ export function HotelOperationalReservations({ organizationId, propertyId, local
           onApply={(dates, preview, done) => void run(() => post({ action: "amend-stay", reservationId: item.id, ...dates, expectedVersion: preview.version, expectedTotal: preview.total }).then(() => done()), true)}
           onMove={(roomId, expectedRoomId) => void run(() => post({ action: "move-room", reservationId: item.id, roomId, expectedRoomId }), true)}
         /> : null}
-        {mode === "reception" && (!centerReception || canManageReservations) && !item.source ? <HotelOfflinePayments organizationId={organizationId} propertyId={propertyId} reservationId={item.id} locale={locale} apiWired /> : mode !== "reception" && !item.source && item.paymentMethod === "BANK_TRANSFER" ? <HotelGuestOfflinePayment organizationId={organizationId} propertyId={propertyId} reservationId={item.id} locale={locale} /> : null}</li>;
+        {mode === "reception" && (!centerReception || canManageReservations) && !item.source ? <HotelOfflinePayments organizationId={organizationId} propertyId={propertyId} reservationId={item.id} locale={locale} apiWired /> : mode !== "reception" && !item.source && item.paymentMethod === "BANK_TRANSFER" ? <HotelGuestOfflinePayment key={JSON.stringify([organizationId, propertyId, item.id])} organizationId={organizationId} propertyId={propertyId} reservationId={item.id} locale={locale} /> : null}</li>;
     })}</ul>}{centerMode && selectedReservation ? <aside className="space-y-2 rounded-lg border bg-background p-4" aria-label={t.selectedDetails}>
       <h3 className="font-semibold">{t.selectedDetails}</h3>
       <p>{t.reference}: <bdi dir="ltr">{selectedReservation.reference}</bdi></p>

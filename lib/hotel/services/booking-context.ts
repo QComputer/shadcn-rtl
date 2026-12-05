@@ -85,8 +85,18 @@ export async function authorizeHotelBookingActor(
     if (!actor.customerContextVerified || await db.customerClubMembership.findFirst({ where: { organizationId, customerId: actor.userId, status: { not: "ACTIVE" } } })) {
       deny("Customer context required");
     }
-  } else if (actor.role !== "SUPER_ADMIN" && !await db.organizationMember.findFirst({ where: { organizationId, userId: actor.userId, isActive: true, role: { in: ["ADMIN", "MANAGER", "STAFF"] } } })) {
-    deny();
+  } else if (actor.role !== "SUPER_ADMIN") {
+    // Callers use the actor role to select privileged commands and response
+    // fields. Do not retain those privileges after a tenant membership downgrade.
+    const membershipRoles: UserRole[] = actor.role === "ADMIN"
+      ? ["ADMIN"]
+      : actor.role === "MANAGER"
+        ? ["ADMIN", "MANAGER"]
+        : ["ADMIN", "MANAGER", "STAFF"];
+    if (!await db.organizationMember.findFirst({
+      where: { organizationId, userId: actor.userId, isActive: true, role: { in: membershipRoles } },
+      select: { id: true },
+    })) deny();
   }
   return property as HotelBookingBaseProperty;
 }

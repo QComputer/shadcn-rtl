@@ -239,8 +239,13 @@ export function quoteCancellation(input: {
 
   const hoursBeforeCheckIn = (checkInAt.getTime() - cancelledAt.getTime()) / 3_600_000;
 
-  const tier = policy.cancellationTiers?.find((candidate) => hoursBeforeCheckIn < candidate.cutoffHours);
+  // Tiers are stored in descending cutoff order; the narrowest applicable
+  // window must win when several thresholds match.
+  const tier = policy.cancellationTiers?.slice().reverse().find((candidate) => hoursBeforeCheckIn < candidate.cutoffHours);
   if (tier) {
+    if (tier.penaltyBasis === "FIRST_NIGHT" && (input.firstNightAmount === undefined || !Number.isFinite(input.firstNightAmount) || input.firstNightAmount < 0)) {
+      return { policyKey: policy.key, isFreeCancellation: false, refundableAmount: 0, retainedAmount: total, reason: "INVALID_POLICY" };
+    }
     const basis = tier.penaltyBasis === "FIRST_NIGHT" ? Math.max(0, Math.round(input.firstNightAmount ?? 0)) : total;
     const retainedAmount = Math.min(total, Math.max(0, Math.round(basis * tier.retentionBasisPoints / 10000)));
     return { policyKey: policy.key, isFreeCancellation: retainedAmount === 0, refundableAmount: total - retainedAmount, retainedAmount, reason: retainedAmount === 0 ? "FREE_CANCELLATION" : retainedAmount === total ? "NON_REFUNDABLE" : "PARTIAL_RETENTION" };

@@ -4,6 +4,8 @@
 
 At the owner's request, the operational Damoon property was cleared of 41 accommodation drafts, 31 imported physical-unit source rows, and eight imported source tariffs. Scoped Production database readback returned zero drafts, physical units, reservations, physical-unit sources, source tariffs and source-import packages; ten unit types and seven categories remained. Training and other properties were outside the operation. Unit-creation inheritance and guarded permanent deletion are implemented in the accompanying change; deployment and live acceptance are not yet established. Next: complete focused validation and release through the authorized Main Agent.
 
+The accompanying change also exposes multiple time-based cancellation deductions for a unit-type rate plan and corrects selection of the closest applicable threshold. Existing reservation policy snapshots remain authoritative. The new interface uses percentages of the total reservation; exact-cutoff behavior remains unchanged. This work does not activate booking or real payments.
+
 ## 2026-12-05 Damoon PMS V1 operationally accepted
 
 The owner activated Agent 15 as sole Bazarbaaz Main Agent and retired Agents 13 and 14. All Bazarbaaz tenants are pre-launch. PR314 supplied the deployed PMS baseline described below. [PR315](https://github.com/QComputer/shadcn-rtl/pull/315) is the priority release for STAFF sign-in and reception. Agent 9 is available for scoped frontend or browser work. Agents 11 and 12 remain available for infrastructure and payment integration respectively.

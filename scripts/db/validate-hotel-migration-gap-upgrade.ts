@@ -256,7 +256,7 @@ async function main(): Promise<void> {
     for (const name of POST_PR192_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     for (const name of PMS_OFFLINE_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     assert.equal(completed.size, temporary.migrationNames.length, "Every source migration must be completed exactly once in the fresh rehearsal ledger");
-    assert.deepEqual(temporary.pendingNames.slice(-(7 + PMS_OFFLINE_MIGRATIONS.length)), [
+    assert.deepEqual(temporary.pendingNames.slice(-(8 + PMS_OFFLINE_MIGRATIONS.length)), [
       "20261128120000_hotel_guest_recovery",
       "20261128130000_hotel_damoon_data_import",
       "20261129120000_hotel_damoon_production_import_records",
@@ -265,7 +265,9 @@ async function main(): Promise<void> {
       "20261201150000_hotel_accommodation_management_contract",
       "20261202100000_hotel_accommodation_categories",
       ...PMS_OFFLINE_MIGRATIONS,
+      STAFF_PROPERTY_ASSIGNMENT,
     ]);
+    assert.equal(await db.hotelStaffPropertyAssignment.count(), 0, "staff assignment migration must not grant access implicitly");
     assert.equal(await db.hotelGuestRecoveryCredential.count(), 0, "recovery migration must not backfill existing reservations");
     assert.equal(await db.hotelDamoonDataImport.count(), 0, "real-data migration must not import or backfill source rows");
     assert.equal(await db.hotelDamoonPhysicalUnitImport.count(), 0, "physical source migration must not import or backfill source rows");

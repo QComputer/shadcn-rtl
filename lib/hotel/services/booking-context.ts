@@ -1,8 +1,8 @@
 import "server-only";
-import type { PrismaClient, UserRole } from "@prisma/client";
+import type { Prisma, PrismaClient, UserRole } from "@prisma/client";
 import { ApiError } from "@/lib/api-guards";
 
-export type HotelBookingActor = { userId: string; role: string; organizationId?: string | null; customerContextVerified?: boolean };
+export type HotelBookingActor = { userId: string; role: string; globalRole?: UserRole; organizationId?: string | null; customerContextVerified?: boolean };
 export const HOTEL_BOOKING_BASE_PROPERTY_SELECT = {
   id: true,
   organizationId: true,
@@ -52,7 +52,7 @@ export type HotelBookingBaseProperty = {
 
 /** Runtime gates belong to each caller; persisted tenant authority is shared. */
 export async function authorizeHotelBookingActor(
-  db: PrismaClient,
+  db: PrismaClient | Prisma.TransactionClient,
   actor: HotelBookingActor,
   organizationId: string,
   propertyId: string,
@@ -61,8 +61,8 @@ export async function authorizeHotelBookingActor(
     throw new ApiError(403, message);
   };
   const user = await db.user.findFirst({
-    where: { id: actor.userId, role: actor.role as UserRole, isActive: true, deletedAt: null },
-    select: { id: true },
+    where: { id: actor.userId, role: actor.globalRole ?? actor.role as UserRole, isActive: true, deletedAt: null },
+    select: { id: true, role: true, isTeamMember: true },
   });
   const property = await db.hotelProperty.findFirst({
     where: {
@@ -80,9 +80,10 @@ export async function authorizeHotelBookingActor(
     select: HOTEL_BOOKING_BASE_PROPERTY_SELECT,
   });
   if (!user || !property || !["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF", "CUSTOMER"].includes(actor.role)) deny();
+  if (actor.role === "SUPER_ADMIN" && user?.role !== "SUPER_ADMIN") deny();
   if (actor.role !== "SUPER_ADMIN" && actor.organizationId !== organizationId) deny();
   if (actor.role === "CUSTOMER") {
-    if (!actor.customerContextVerified || await db.customerClubMembership.findFirst({ where: { organizationId, customerId: actor.userId, status: { not: "ACTIVE" } } })) {
+    if (user?.isTeamMember || !actor.customerContextVerified || await db.customerClubMembership.findFirst({ where: { organizationId, customerId: actor.userId, status: { not: "ACTIVE" } } })) {
       deny("Customer context required");
     }
   } else if (actor.role !== "SUPER_ADMIN") {
@@ -92,9 +93,12 @@ export async function authorizeHotelBookingActor(
       ? ["ADMIN"]
       : actor.role === "MANAGER"
         ? ["ADMIN", "MANAGER"]
-        : ["ADMIN", "MANAGER", "STAFF"];
+        : ["STAFF"];
     if (!await db.organizationMember.findFirst({
-      where: { organizationId, userId: actor.userId, isActive: true, role: { in: membershipRoles } },
+      where: {
+        organizationId, userId: actor.userId, isActive: true, role: { in: membershipRoles },
+        ...(actor.role === "STAFF" ? { hotelPropertyAssignments: { some: { organizationId, propertyId } } } : {}),
+      },
       select: { id: true },
     })) deny();
   }

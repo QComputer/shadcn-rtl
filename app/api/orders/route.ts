@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { orderService } from "@/lib/services/order.service";
 import { createOrderSchema, orderFilterSchema } from "@/lib/validators";
+import { ApiError, requireAuthSession } from "@/lib/api-guards";
 import { prisma } from "@/lib/db";
 import { randomUUID } from "crypto";
 import { ZodError } from "zod";
@@ -16,6 +17,7 @@ function getSessionId(request: NextRequest): string {
 }
 
 function statusForError(error: unknown) {
+  if (error instanceof ApiError) return error.status;
   if (error instanceof ZodError) return 400;
   if (!(error instanceof Error)) return 500;
   if (error.message === "Unauthorized") return 401;
@@ -42,42 +44,28 @@ function setGuestSessionCookie(request: NextRequest, sessionId: string, response
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth();
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const searchParams = Object.fromEntries(request.nextUrl.searchParams);
-    const params = orderFilterSchema.parse(searchParams);
-
-    if (
-      session.user?.role &&
-      !["SUPER_ADMIN", "CUSTOMER", "DRIVER"].includes(session.user.role) &&
-      !params.organizationId
-    ) {
-      const membership = await prisma.organizationMember.findFirst({
-        where: { userId: session.user.id },
-        select: { organizationId: true },
-      });
-
-      if (membership) {
-        params.organizationId = membership.organizationId;
-      }
-    }
-
+    const session = await requireAuthSession();
+    const params = orderFilterSchema.parse(Object.fromEntries(request.nextUrl.searchParams));
+    const role = session.user.organizationRole ?? session.user.role;
     let orders;
-    if (session.user?.role === "CUSTOMER") {
-      orders = await orderService.listAll({
-        ...params,
-        customerId: session.user.id,
-      });
-    } else if (session.user.role === "DRIVER") {
-      orders = await orderService.listForDriver(params, session.user.id);
-    } else if (session.user.role === "SUPER_ADMIN") {
+    if (session.user.role === "SUPER_ADMIN") {
       orders = await orderService.listAll(params);
-    } else if (session.user.organizationId) {
-      orders = await orderService.list(params, session.user.organizationId);
+    } else if (role === "CUSTOMER") {
+      orders = await orderService.listAll({ ...params, customerId: session.user.id });
+    } else if (session.user.organizationRole && session.user.organizationId) {
+      const organizationId = session.user.organizationId;
+      if (params.organizationId && params.organizationId !== organizationId) throw new ApiError(403, "Forbidden");
+      if (role === "DRIVER") {
+        const organization = await prisma.organization.findFirst({
+          where: { id: organizationId, isActive: true, deletedAt: null }, select: { slug: true },
+        });
+        if (!organization) throw new ApiError(403, "Forbidden");
+        orders = await orderService.listForDriver({ ...params, organizationSlug: organization.slug }, session.user.id);
+      } else {
+        orders = await orderService.list(params, organizationId);
+      }
+    } else if (role === "DRIVER") {
+      orders = await orderService.listForDriver(params, session.user.id);
     }
 
     return NextResponse.json(orders ?? { data: [], total: 0, page: 1, pageSize: 20, totalPages: 0 });

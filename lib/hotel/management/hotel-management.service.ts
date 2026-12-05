@@ -1,4 +1,4 @@
-import { Prisma, type PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient, type UserRole } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { prisma as defaultPrisma } from "@/lib/db-runtime";
@@ -17,6 +17,7 @@ import { deriveAccommodationReviewState } from "./accommodation-review";
 
 export type HotelManagementPrincipal = {
   readonly userId: string;
+  readonly globalRole?: UserRole;
   readonly role: "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "STAFF" | "CUSTOMER" | "GUEST";
   readonly organizationId?: string | null;
 };
@@ -153,7 +154,17 @@ export class HotelManagementService {
   private async authorize(principal: HotelManagementPrincipal, scope: HotelManagementScope) {
     if (!principal.userId || !scope.organizationId) throw new HotelManagementAuthorizationError("Organization management requires an authenticated organization scope");
     if (principal.role !== "SUPER_ADMIN" && principal.organizationId !== scope.organizationId) throw new HotelManagementAuthorizationError("Tenant context mismatch");
+    const user = await this.db.user.findFirst({
+      where: { id: principal.userId, role: principal.globalRole ?? principal.role, isActive: true, deletedAt: null },
+      select: { role: true },
+    });
+    if (!user || (principal.role === "SUPER_ADMIN" && user.role !== "SUPER_ADMIN")) {
+      throw new HotelManagementAuthorizationError("Active hotel management authority required");
+    }
     if (principal.role !== "SUPER_ADMIN") {
+      if (principal.role !== "ADMIN" && principal.role !== "MANAGER") {
+        throw new HotelManagementAuthorizationError("Hotel management requires organization owner or manager authority");
+      }
       const membership = await this.db.organizationMember.findFirst({ where: { userId: principal.userId, organizationId: scope.organizationId, isActive: true, role: { in: ["ADMIN", "MANAGER"] } }, select: { id: true } });
       if (!membership) throw new HotelManagementAuthorizationError("Hotel management requires an active organization owner or manager membership");
     }
@@ -163,23 +174,20 @@ export class HotelManagementService {
 
   protected async authorizeOperations(principal: HotelManagementPrincipal, scope: HotelManagementScope) {
     await this.authorize(principal, scope);
-    const [user, organization] = await Promise.all([
-      this.db.user.findFirst({ where: { id: principal.userId, role: principal.role, isActive: true, deletedAt: null }, select: { id: true } }),
-      this.db.organization.findFirst({ where: { id: scope.organizationId, isActive: true, deletedAt: null, capabilities: { some: { key: "HOTEL_BOOKING", status: "ACTIVE", enabledAt: { not: null } } } }, select: { id: true } }),
-    ]);
-    if (!user || !organization || !["SUPER_ADMIN", "ADMIN", "MANAGER"].includes(principal.role)) throw new HotelManagementAuthorizationError("Active hotel management authority required");
+    const organization = await this.db.organization.findFirst({ where: { id: scope.organizationId, isActive: true, deletedAt: null, capabilities: { some: { key: "HOTEL_BOOKING", status: "ACTIVE", enabledAt: { not: null } } } }, select: { id: true } });
+    if (!organization) throw new HotelManagementAuthorizationError("Active hotel management authority required");
   }
 
   private async authorizeOwnerPreview(principal: HotelManagementPrincipal, scope: HotelManagementScope) {
     if (!principal.userId || !scope.organizationId) throw new HotelManagementAuthorizationError("Hotel owner preview requires an authenticated organization scope");
     if (principal.role !== "SUPER_ADMIN" && principal.organizationId !== scope.organizationId) throw new HotelManagementAuthorizationError("Tenant context mismatch");
     const [user, organization] = await Promise.all([
-      this.db.user.findFirst({ where: { id: principal.userId, role: principal.role, isActive: true, deletedAt: null }, select: { id: true } }),
+      this.db.user.findFirst({ where: { id: principal.userId, role: principal.globalRole ?? principal.role, isActive: true, deletedAt: null }, select: { role: true } }),
       this.db.organization.findFirst({ where: { id: scope.organizationId, isActive: true, deletedAt: null, capabilities: { some: { key: "HOTEL_BOOKING", status: "ACTIVE", enabledAt: { not: null } } } }, select: { id: true } }),
     ]);
     if (!user || !organization) throw new HotelManagementAuthorizationError("Active hotel owner authority required");
-    if (principal.role === "SUPER_ADMIN") return;
-    if (principal.role !== "ADMIN") throw new HotelManagementAuthorizationError("Hotel availability preview is limited to organization owners");
+    if (principal.role === "SUPER_ADMIN" && user.role === "SUPER_ADMIN") return;
+    if (principal.role !== "ADMIN") throw new HotelManagementAuthorizationError("Hotel availability preview requires organization owner authority");
     const membership = await this.db.organizationMember.findFirst({ where: { userId: principal.userId, organizationId: scope.organizationId, isActive: true, role: "ADMIN" }, select: { id: true } });
     if (!membership) throw new HotelManagementAuthorizationError("An active owner membership is required for Hotel availability preview");
   }

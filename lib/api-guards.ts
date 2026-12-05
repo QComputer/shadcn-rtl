@@ -14,6 +14,7 @@ export type SessionWithUser = {
     isTeamMember?: boolean | null;
     theme?: string | null;
     organizationId?: string | null;
+    organizationRole?: "ADMIN" | "MANAGER" | "STAFF" | "DRIVER";
     phoneSessionId?: string;
     customerOrigin?: string;
   };
@@ -100,7 +101,7 @@ export function requireSameOriginMutation(request: Request) {
   }
 }
 
-export async function requireAuthSession(request?: Request): Promise<SessionWithUser> {
+export async function requireAuthSession(request?: Request, { allowTeam = false } = {}): Promise<SessionWithUser> {
   const session = await auth();
   const user = session?.user;
 
@@ -110,6 +111,18 @@ export async function requireAuthSession(request?: Request): Promise<SessionWith
 
   const current = await prisma.user.findFirst({ where: { id: user.id, isActive: true, deletedAt: null }, select: { role: true, isTeamMember: true } });
   if (!current) throw new ApiError(401, "Unauthorized");
+  let organizationRole: SessionWithUser["user"]["organizationRole"];
+  if (current.isTeamMember && current.role !== "SUPER_ADMIN") {
+    if (!user.isTeamMember || !user.organizationId) throw new ApiError(401, "Unauthorized");
+    const membership = await prisma.organizationMember.findFirst({
+      where: { userId: user.id, organizationId: user.organizationId, isActive: true,
+        role: { in: ["ADMIN", "MANAGER", "STAFF", "DRIVER"] },
+        organization: { isActive: true, deletedAt: null } },
+      select: { role: true },
+    });
+    if (!membership) throw new ApiError(401, "Unauthorized");
+    organizationRole = membership.role as SessionWithUser["user"]["organizationRole"];
+  }
   const result: SessionWithUser = {
     user: {
       id: user.id,
@@ -120,6 +133,7 @@ export async function requireAuthSession(request?: Request): Promise<SessionWith
       isTeamMember: current.isTeamMember,
       theme: user.theme ?? null,
       organizationId: user.organizationId ?? null,
+      organizationRole,
       phoneSessionId: typeof user.phoneSessionId === "string" ? user.phoneSessionId : undefined,
       customerOrigin: typeof user.customerOrigin === "string" ? user.customerOrigin : undefined,
     },
@@ -127,7 +141,7 @@ export async function requireAuthSession(request?: Request): Promise<SessionWith
   if (result.user.role === "CUSTOMER") {
     // Preserve existing non-domain customer flows. Routes that access tenant-owned
     // customer data must pass their Request and bind it through this check.
-    if (request) await requireCustomerRequestContext(request, result);
+    if (request && !(allowTeam && organizationRole)) await requireCustomerRequestContext(request, result);
   }
   return result;
 }
@@ -558,7 +572,8 @@ export async function requireOrderAccess(
 
   if (!order) throw new ApiError(404, "Order not found");
 
-  if (session?.user?.role === "CUSTOMER") {
+  const role = session.user.organizationRole ?? session.user.role;
+  if (role === "CUSTOMER") {
     if (!allowedRoles.includes("CUSTOMER") || order.customerId !== session.user.id ||
       (session.customerContext !== undefined && order.organizationSlug !== session.customerContext.slug))
       throw new ApiError(403, "Forbidden");
@@ -566,7 +581,7 @@ export async function requireOrderAccess(
   }
 
   if (
-    session?.user?.role === "DRIVER" &&
+    role === "DRIVER" &&
     order.driverId &&
     order.driverId !== session.user.id
   ) {
@@ -597,24 +612,17 @@ export async function requireAppointmentAccess(
 
   if (!appointment) throw new ApiError(404, "Appointment not found");
 
-  if (session?.user?.role === "CUSTOMER") {
+  if (session.user.role === "CUSTOMER" && !session.user.organizationRole) {
     if (!allowedRoles.includes("CUSTOMER") || appointment.customerId !== session.user.id ||
       (session.customerContext !== undefined && appointment.service.organizationId !== session.customerContext.organizationId))
       throw new ApiError(403, "Forbidden");
     return appointment;
   }
 
-  if (
-    session?.user?.role === "STAFF" &&
-    appointment.service.serviceProviderId !== session.user.id
-  ) {
+  const membership = await requireOrgAccess(session, appointment.service.organizationId, allowedRoles);
+  if (membership?.role === "STAFF" && appointment.service.serviceProviderId !== session.user.id) {
     throw new ApiError(403, "Forbidden");
   }
 
-  await requireOrgAccess(
-    session,
-    appointment.service.organizationId,
-    allowedRoles,
-  );
   return appointment;
 }

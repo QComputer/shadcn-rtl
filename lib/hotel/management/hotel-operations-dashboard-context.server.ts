@@ -23,7 +23,7 @@ export async function listHotelOperationsOrganizations(input: {
     where: { id: input.userId, isActive: true, deletedAt: null },
     select: { id: true, role: true },
   });
-  if (!user || user.role !== input.sessionRole || !["ADMIN", "MANAGER", "SUPER_ADMIN"].includes(user.role)) return [];
+  if (!user || user.role !== input.sessionRole) return [];
 
   const platformAdmin = user.role === "SUPER_ADMIN";
   if (input.sessionRole === "SUPER_ADMIN" && !platformAdmin) return [];
@@ -117,8 +117,6 @@ export async function getHotelReservationCenterContext(input: {
   organizationId: string;
   propertyId: string;
 }) {
-  const allowedRoles = ["ADMIN", "MANAGER", "STAFF", "SUPER_ADMIN"] as const;
-  if (!allowedRoles.includes(input.sessionRole as (typeof allowedRoles)[number])) return null;
   if (input.sessionRole !== "SUPER_ADMIN" && input.sessionOrganizationId !== input.organizationId) return null;
   const user = await prisma.user.findFirst({ where: { id: input.userId, role: input.sessionRole, isActive: true, deletedAt: null }, select: { id: true } });
   if (!user) return null;
@@ -129,8 +127,17 @@ export async function getHotelReservationCenterContext(input: {
   if (!membership) return null;
   const [organization, property] = await Promise.all([
     prisma.organization.findFirst({ where: { id: input.organizationId, vertical: "HOTEL", isActive: true, deletedAt: null, capabilities: { some: { key: "HOTEL_BOOKING", status: "ACTIVE", enabledAt: { not: null } } }, ...(input.sessionRole === "SUPER_ADMIN" ? {} : { members: { some: { userId: input.userId, isActive: true, role: { in: ["ADMIN", "MANAGER", "STAFF"] } } } }) }, select: { id: true, name: true } }),
-    prisma.hotelProperty.findFirst({ where: { id: input.propertyId, organizationId: input.organizationId, isActive: true, deletedAt: null }, select: { id: true, name: true, timezone: true } }),
+    prisma.hotelProperty.findFirst({
+      where: {
+        id: input.propertyId, organizationId: input.organizationId, isActive: true, deletedAt: null,
+        ...(membership !== true && membership.role === "STAFF" ? { staffAssignments: { some: {
+          memberId: membership.id, organizationId: input.organizationId,
+          member: { isActive: true, role: "STAFF" },
+        } } } : {}),
+      },
+      select: { id: true, name: true, timezone: true },
+    }),
   ]);
   if (!organization || !property) return null;
-  return { organization, property };
+  return { organization, property, role: membership === true ? "SUPER_ADMIN" : membership.role };
 }

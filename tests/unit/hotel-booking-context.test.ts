@@ -17,21 +17,23 @@ before(async () => {
 const ids = { organization: "org-one", property: "property-one", user: "user-one" };
 
 function fixture(globalRole: UserRole, membershipRole: UserRole) {
-  const member = { role: membershipRole, active: true };
+  const member = { role: membershipRole, active: true, assigned: true };
   const property = { id: ids.property };
   const db = {
     user: {
       findFirst: async ({ where }: { where: { id: string; role: UserRole } }) =>
-        where.id === ids.user && where.role === globalRole ? { id: ids.user } : null,
+        where.id === ids.user && where.role === globalRole ? { id: ids.user, role: globalRole } : null,
     },
     hotelProperty: {
       findFirst: async ({ where }: { where: { id: string; organizationId: string } }) =>
         where.id === ids.property && where.organizationId === ids.organization ? property : null,
     },
     organizationMember: {
-      findFirst: async ({ where }: { where: { organizationId: string; userId: string; isActive: boolean; role: { in: UserRole[] } } }) =>
+      findFirst: async ({ where }: { where: { organizationId: string; userId: string; isActive: boolean; role: { in: UserRole[] }; hotelPropertyAssignments?: { some: { organizationId: string; propertyId: string } } } }) =>
         where.organizationId === ids.organization && where.userId === ids.user &&
-        where.isActive === member.active && where.role.in.includes(member.role) ? { id: "membership-one" } : null,
+        where.isActive === member.active && where.role.in.includes(member.role) &&
+        (member.role !== "STAFF" || (member.assigned && where.hotelPropertyAssignments?.some.organizationId === ids.organization &&
+          where.hotelPropertyAssignments.some.propertyId === ids.property)) ? { id: "membership-one" } : null,
     },
   } as unknown as PrismaClient;
   const actor = { userId: ids.user, role: globalRole, organizationId: ids.organization };
@@ -48,9 +50,14 @@ test("stale privileged Hotel actors lose access when their membership is downgra
 });
 
 test("Hotel booking accepts authorized Staff and denies inactive members and other tenants", async () => {
-  const { db, actor, member, property } = fixture("STAFF", "STAFF");
-  assert.equal(await authorizeHotelBookingActor(db, actor, ids.organization, ids.property), property);
-  await assert.rejects(authorizeHotelBookingActor(db, actor, "org-two", ids.property), { status: 403 });
+  const { db, actor, member, property } = fixture("CUSTOMER", "STAFF");
+  const staffActor = { ...actor, globalRole: actor.role, role: "STAFF" };
+  assert.equal(await authorizeHotelBookingActor(db, staffActor, ids.organization, ids.property), property);
+  await assert.rejects(authorizeHotelBookingActor(db, staffActor, "org-two", ids.property), { status: 403 });
+  await assert.rejects(authorizeHotelBookingActor(db, { ...staffActor, role: "SUPER_ADMIN" }, ids.organization, ids.property), { status: 403 });
+  member.assigned = false;
+  await assert.rejects(authorizeHotelBookingActor(db, staffActor, ids.organization, ids.property), { status: 403 });
+  member.assigned = true;
   member.active = false;
-  await assert.rejects(authorizeHotelBookingActor(db, actor, ids.organization, ids.property), { status: 403 });
+  await assert.rejects(authorizeHotelBookingActor(db, staffActor, ids.organization, ids.property), { status: 403 });
 });

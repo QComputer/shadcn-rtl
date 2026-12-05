@@ -31,9 +31,9 @@ export default async function HotelReservationCenterPage({ params }: { params: P
   let property: HotelWorkspaceProperty;
   let properties: HotelWorkspaceProperty[];
   let effectiveRole: "ADMIN" | "MANAGER" | "STAFF" | "SUPER_ADMIN";
-  if (session.user.role === "STAFF") {
+  if (access.role === "STAFF") {
     const selector = await new HotelDashboardPropertiesService().listForStaff({
-      actor: { userId: session.user.id, role: session.user.role, organizationId: session.user.organizationId },
+      actor: { userId: session.user.id, role: access.role, globalRole: session.user.role, organizationId: session.user.organizationId },
       organizationId,
     });
     organization = selector.scope.organization;

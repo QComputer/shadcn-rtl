@@ -2071,8 +2071,10 @@ model OrganizationMember {
 
   user         User                @relation(fields: [userId], references: [id])
   availability StaffAvailability[]
+  hotelPropertyAssignments HotelStaffPropertyAssignment[]
 
   @@unique([organizationId, userId])
+  @@unique([id, organizationId])
   //@@index([organizationSlug, userId])
   @@index([organizationSlug])
   @@index([organizationId])
@@ -5252,10 +5254,24 @@ model HotelProperty {
   guestProfiles        HotelGuestProfile[]
   receptionWaitlist    HotelReceptionWaitlist[]
   offlineTransferInstructions HotelOfflineTransferInstructions?
+  staffAssignments HotelStaffPropertyAssignment[]
 
   @@unique([organizationId, slug])
   @@unique([id, organizationId])
   @@index([organizationId, isActive])
+}
+
+/// Explicit property access for STAFF memberships; managers retain organization access.
+model HotelStaffPropertyAssignment {
+  organizationId String
+  propertyId String
+  memberId String
+  createdAt DateTime @default(now())
+  member OrganizationMember @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade, map: "HotelStaffPropertyAssignment_member_fkey")
+  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade, map: "HotelStaffPropertyAssignment_property_fkey")
+
+  @@id([organizationId, propertyId, memberId])
+  @@index([memberId, organizationId])
 }
 
 /// Private instructions for eligible, owned Hotel reservation payments.

@@ -49,10 +49,10 @@ export class HotelDashboardPropertiesService {
       : ["HOTEL_BOOKING", "HOTEL_WEBSITE"];
 
     const user = await this.db.user.findFirst({
-      where: { id: input.actor.userId, role: role as "ADMIN" | "MANAGER" | "STAFF" | "SUPER_ADMIN", isActive: true, deletedAt: null },
-      select: { id: true },
+      where: { id: input.actor.userId, role: input.actor.globalRole ?? role as "ADMIN" | "MANAGER" | "STAFF" | "SUPER_ADMIN", isActive: true, deletedAt: null },
+      select: { id: true, role: true },
     });
-    if (!user) deny();
+    if (!user || (role === "SUPER_ADMIN" && user.role !== "SUPER_ADMIN")) deny();
 
     let effectiveRole: "ADMIN" | "MANAGER" | "STAFF" | "SUPER_ADMIN";
     if (role === "SUPER_ADMIN") {
@@ -92,7 +92,13 @@ export class HotelDashboardPropertiesService {
         slug: true,
         capabilities: { where: { status: "ACTIVE", enabledAt: { not: null } }, select: { key: true } },
         hotelProperties: {
-          where: { isActive: true, deletedAt: null },
+          where: {
+            isActive: true, deletedAt: null,
+            ...(effectiveRole === "STAFF" ? { staffAssignments: { some: {
+              organizationId: input.organizationId,
+              member: { userId: input.actor.userId, isActive: true, role: "STAFF" },
+            } } } : {}),
+          },
           orderBy: { name: "asc" },
           select: { id: true, name: true, slug: true, timezone: true },
         },

@@ -227,7 +227,7 @@ const buildProviders = (): Provider[] => {
           role: user.role,
           locale: user.locale,
           theme: user.theme,
-          isTeamMember: user.isTeamMember || false,
+          isTeamMember: accountMode === "team",
           organizationId: customerOrganizationId ?? organizationMember?.organizationId ?? null,
           phoneSessionId,
           customerOrigin,
@@ -367,6 +367,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (!current) return null;
       token.credentialBinding = current.binding;
       token.role = current.user.role;
+      if (current.user.role === "SUPER_ADMIN") {
+        if (token.phoneSessionId !== undefined || token.customerOrigin !== undefined) return null;
+        token.isTeamMember = false;
+        return token;
+      }
+      if (Boolean(token.isTeamMember) !== current.user.isTeamMember) return null;
       if (current.user.isTeamMember) {
         if (typeof token.organizationId !== "string" || token.phoneSessionId !== undefined || token.customerOrigin !== undefined) return null;
         const member = await prisma.organizationMember.findFirst({

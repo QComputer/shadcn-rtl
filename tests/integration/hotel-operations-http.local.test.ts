@@ -290,7 +290,8 @@ async function passwordLogin(loginUsername = username, loginPassword = password)
   const cookies = mergeCookies(initialCookies, callback);
   const sessionResponse = await request("/api/auth/session", hostA, undefined, { headers: { cookie: cookieHeader(cookies) } });
   assert.equal(sessionResponse.status, 200);
-  return { callback, cookies, session: await sessionResponse.json() as { user?: { id?: string; role?: string; organizationId?: string | null } } };
+  const session = await sessionResponse.json() as { user?: { id?: string; role?: string; organizationId?: string | null } } | null;
+  return { callback, cookies, session: session ?? {} };
 }
 
 async function apiJson<T>(path: string, cookie: string, method = "GET", body?: unknown, extraHeaders: Record<string, string> = {}) {
@@ -357,7 +358,7 @@ before(async () => {
   const manager = await db.user.create({ data: { name: managerUsername, password: await bcrypt.hash(managerPassword, 10), role: "MANAGER", isTeamMember: true } });
   managerUserId = manager.id;
   await db.organizationMember.create({ data: { organizationId: orgA.id, organizationSlug: orgA.slug, userId: managerUserId, role: "MANAGER", isActive: true } });
-  const staff = await db.user.create({ data: { name: staffUsername, password: await bcrypt.hash(staffPassword, 10), role: "STAFF", isTeamMember: true } });
+  const staff = await db.user.create({ data: { name: staffUsername, password: await bcrypt.hash(staffPassword, 10), role: membershipOnly ? "CUSTOMER" : "STAFF", isTeamMember: true } });
   staffUserId = staff.id;
   await db.organizationMember.create({ data: { organizationId: orgA.id, organizationSlug: orgA.slug, userId: staffUserId, role: "STAFF", isActive: true } });
 
@@ -493,13 +494,50 @@ it("enforces persisted Hotel membership on signed sessions", { skip: !membership
   const manager = await passwordLogin(managerUsername, managerPassword);
   const staff = await passwordLogin(staffUsername, staffPassword);
   assert.deepEqual(manager.session.user, { ...manager.session.user, id: managerUserId, role: "MANAGER", organizationId });
-  assert.deepEqual(staff.session.user, { ...staff.session.user, id: staffUserId, role: "STAFF", organizationId });
+  assert.deepEqual(staff.session.user, { ...staff.session.user, id: staffUserId, role: "CUSTOMER", organizationId });
   const managerCookie = cookieHeader(manager.cookies);
   const staffCookie = cookieHeader(staff.cookies);
   const reservationsPath = `/api/organizations/${organizationId}/hotels/${property.id}/reservations`;
   const centerPath = `${reservationsPath}?view=center`;
   const financePath = `${reservationsPath}/${reservation.id}/offline-payments`;
   const targetMembership = { organizationId_userId: { organizationId, userId: managerUserId } };
+
+  const member = await db.organizationMember.findUniqueOrThrow({ where: { organizationId_userId: { organizationId, userId: staffUserId } } });
+  const unassignedProperty = await db.hotelProperty.create({
+    data: { organizationId, organizationSlug: "damoon-hotel", slug: "membership-unassigned", name: "Unassigned fixture" },
+  });
+  const assignmentPath = `/api/organizations/${organizationId}/hotels/${property.id}/staff-assignments`;
+  const selectorPath = `/api/organizations/${organizationId}/hotels/dashboard-properties`;
+  type Selector = { scope: { properties: Array<{ id: string }> } };
+  const grant = { memberId: member.id, assigned: true };
+  const dashboard = await apiJson<{ userContext: { role: string; platformRole: string | null; organizationId: string } }>("/api/dashboard", staffCookie);
+  assert.equal(dashboard.response.status, 200);
+  assert.deepEqual(
+    [dashboard.data?.userContext.role, dashboard.data?.userContext.platformRole, dashboard.data?.userContext.organizationId],
+    ["STAFF", null, organizationId],
+  );
+  assert.equal((await apiJson(centerPath, staffCookie)).response.status, 403);
+  assert.deepEqual((await apiJson<Selector>(selectorPath, staffCookie)).data?.scope.properties, []);
+  assert.equal((await apiJson(assignmentPath, staffCookie, "PATCH", grant)).response.status, 403);
+  assert.equal((await apiJson(assignmentPath.replace(property.id, foreignProperty.id), managerCookie, "PATCH", grant)).response.status, 403);
+  assert.equal((await apiJson(assignmentPath, managerCookie, "PATCH", grant)).response.status, 200);
+  assert.deepEqual((await apiJson<Selector>(selectorPath, staffCookie)).data?.scope.properties.map(({ id }) => id), [property.id]);
+  assert.equal((await apiJson(centerPath.replace(property.id, unassignedProperty.id), staffCookie)).response.status, 403);
+  assert.equal((await apiJson(centerPath.replace(organizationId, foreignOrganizationId).replace(property.id, foreignProperty.id), staffCookie)).response.status, 403);
+  assert.equal((await request(`/fa/dashboard/hotel-operations/${organizationId}/${property.id}/reservations`, hostA, undefined, { headers: { cookie: staffCookie } })).status, 200);
+
+  const ordinaryCustomer = await db.user.create({
+    data: { name: `customer-${suffix}`, role: "CUSTOMER", password: await bcrypt.hash(password, 10) },
+  });
+  lifecycleCustomerUserId = ordinaryCustomer.id;
+  const customerLogin = await passwordLogin(ordinaryCustomer.name!, password);
+  assert.equal(customerLogin.session.user?.id, ordinaryCustomer.id);
+  assert.equal(customerLogin.session.user?.role, "CUSTOMER");
+  const customerCookie = cookieHeader(customerLogin.cookies);
+  assert.equal((await apiJson(assignmentPath, customerCookie)).response.status, 403);
+  assert.equal((await apiJson<Selector>(selectorPath, customerCookie)).response.status, 403);
+  const platformLogin = await passwordLogin(platformUsername, platformPassword);
+  assert.equal(platformLogin.session.user?.role, "SUPER_ADMIN");
 
   assert.equal((await apiJson(centerPath, "")).response.status, 401);
   assert.equal((await apiJson(centerPath, managerCookie)).response.status, 200);
@@ -545,6 +583,17 @@ it("enforces persisted Hotel membership on signed sessions", { skip: !membership
   assert.equal((await apiJson(financePath, managerCookie)).response.status, 403);
   assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 403);
   assert.equal(await db.hotelOfflinePayment.count({ where: { reservationId: reservation.id } }), posAcceptance ? 1 : 0);
+  assert.equal((await apiJson(assignmentPath, staffCookie)).response.status, 403);
+  await db.organizationMember.update({ where: targetMembership, data: { role: "MANAGER" } });
+  assert.equal((await apiJson(assignmentPath, managerCookie, "PATCH", { ...grant, assigned: false })).response.status, 200);
+  assert.equal((await apiJson(centerPath, staffCookie)).response.status, 403);
+  assert.equal((await apiJson(assignmentPath, managerCookie, "PATCH", grant)).response.status, 200);
+  await db.organizationMember.update({ where: { id: member.id }, data: { isActive: false } });
+  assert.equal((await apiJson(centerPath, staffCookie)).response.status, 401);
+  assert.equal((await passwordLogin(staffUsername, staffPassword)).session.user?.id, undefined);
+  await db.organizationMember.delete({ where: { id: member.id } });
+  assert.equal((await apiJson("/api/dashboard", staffCookie)).response.status, 401);
+  assert.equal(await db.hotelStaffPropertyAssignment.count({ where: { memberId: member.id } }), 0);
   if (posAcceptance) console.log("HOTEL_POS_HTTP_ACCEPTANCE=PASSED staffDenied=PASSED managerRecordAndReplay=PASSED balance=PASSED");
   testPassed = true;
 });
@@ -558,7 +607,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal(managerLogin.session.user?.id, managerUserId, "the reservation operations session is a persisted Manager membership");
   assert.ok(organizationId);
   const staffLogin = await passwordLogin(staffUsername, staffPassword);
-  assert.equal(staffLogin.session.user?.role, "STAFF");
+  assert.equal(staffLogin.session.user?.role, membershipOnly ? "CUSTOMER" : "STAFF");
   assert.equal(staffLogin.session.user?.organizationId, organizationId, "the reception denial uses a separately persisted, same-tenant Staff membership");
   assert.equal(staffLogin.session.user?.id, staffUserId);
   const staffCookie = cookieHeader(staffLogin.cookies);
@@ -574,6 +623,8 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
     allowedOfflinePaymentMethods: ["BANK_TRANSFER", "CASH"], pendingPaymentMinutes: 60,
   } });
   propertyAId = property.id;
+  const lifecycleStaff = await db.organizationMember.findUniqueOrThrow({ where: { organizationId_userId: { organizationId, userId: staffUserId } } });
+  await db.hotelStaffPropertyAssignment.create({ data: { organizationId, propertyId: property.id, memberId: lifecycleStaff.id } });
   const propertyRoot = `/api/organizations/${organizationId}/hotels/${property.id}`;
   const reservationPath = `${propertyRoot}/reservations`;
   const offlinePath = (reservationId: string) => `${reservationPath}/${reservationId}/offline-payments`;
@@ -939,6 +990,10 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const propertyAName = propertyResult.data!.property.name;
   const demoProperty = await db.hotelProperty.create({ data: { organizationId: orgAId, organizationSlug: "damoon-hotel", slug: "damoon-demo", name: `${prefix} Demo property`, timezone: "Asia/Tehran" } });
   demoPropertyId = demoProperty.id;
+  const operationsStaff = await db.organizationMember.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: orgAId, userId: staffUserId } } });
+  await db.hotelStaffPropertyAssignment.createMany({ data: [propertyAId, demoPropertyId].map((propertyId) => ({
+    organizationId: orgAId, propertyId, memberId: operationsStaff.id,
+  })) });
   if (productionSmoke) {
     stage = "production-training-types-smoke";
     const authProbe = await apiJson<{ user?: { id?: string; role?: string } }>("/api/auth/session", cookie);
@@ -1162,7 +1217,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const managerPreview = await apiJson(previewPath, managerCookie);
   assert.equal(managerPreview.response.status, 403, "a manager may use operations but cannot access owner-only preview");
   const staffLogin = await passwordLogin(staffUsername, staffPassword);
-  assert.equal(staffLogin.session.user?.role, "STAFF");
+  assert.equal(staffLogin.session.user?.role, membershipOnly ? "CUSTOMER" : "STAFF");
   const staffPreview = await apiJson(previewPath, cookieHeader(staffLogin.cookies));
   assert.equal(staffPreview.response.status, 403, "staff membership cannot access owner-only preview");
   const ownerPreview = await apiJson<{ inventoryReserved: false; nights: string[]; options: Array<{ roomType: { id: string }; ratePlan: { id: string }; nightlyRates: string[]; totalRate: string; availableRoomCount: number; isAvailable: boolean }> }>(previewPath, cookie);

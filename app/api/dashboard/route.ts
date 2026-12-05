@@ -76,10 +76,10 @@ export async function GET(_request: NextRequest) {
   try {
     const session = await requireAuthSession();
     const userRole = session.user.role;
-    const membership = await getActiveMembershipForSession(
+    const membership = session.user.organizationRole ? await getActiveMembershipForSession(
       session.user.id,
       session.user.organizationId,
-    );
+    ) : null;
     const organization = membership?.organization ?? null;
     const organizationCapabilities: DashboardOrganizationCapability[] = organization
       ? dashboardOrganizationCapabilities({
@@ -89,7 +89,7 @@ export async function GET(_request: NextRequest) {
           capabilities: organization.capabilities,
         })
       : [];
-    const effectiveRole = userRole === "SUPER_ADMIN" ? "SUPER_ADMIN" : (membership?.role ?? userRole);
+    const effectiveRole = userRole === "SUPER_ADMIN" ? "SUPER_ADMIN" : (membership?.role ?? "CUSTOMER");
 
     let dashboardData;
 

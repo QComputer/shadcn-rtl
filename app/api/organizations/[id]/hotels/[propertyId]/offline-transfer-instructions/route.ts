@@ -1,3 +1,4 @@
+import { managementPrincipal } from "@/lib/hotel/management/api-adapter";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { ApiError, jsonError, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
@@ -12,10 +13,10 @@ const privateHeaders = { "Cache-Control": "private, no-store" };
 
 async function authorize(request: NextRequest, { params }: Params) {
   const { id: organizationId, propertyId } = await params;
-  const { user } = await requireAuthSession(request);
-  if (user.role !== "ADMIN" && user.role !== "MANAGER") throw new ApiError(403, "Hotel management access required");
-  const property = await authorizeHotelBookingActor(prisma, { userId: user.id, role: user.role, organizationId: user.organizationId }, organizationId, propertyId);
-  return { organizationId, propertyId, organizationSlug: property.organizationSlug, userId: user.id, role: user.role };
+  const actor = managementPrincipal(await requireAuthSession(request, { allowTeam: true }));
+  if (actor.role !== "ADMIN" && actor.role !== "MANAGER") throw new ApiError(403, "Hotel management access required");
+  const property = await authorizeHotelBookingActor(prisma, actor, organizationId, propertyId);
+  return { organizationId, propertyId, organizationSlug: property.organizationSlug, userId: actor.userId, role: actor.role };
 }
 
 export async function GET(request: NextRequest, params: Params) {

@@ -5,6 +5,7 @@ import {
   jsonError,
   requireAppointmentAccess,
   requireAuthSession,
+  requireSameOriginMutation,
 } from "@/lib/api-guards";
 
 export async function GET(
@@ -29,13 +30,14 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    requireSameOriginMutation(request);
     const session = await requireAuthSession();
     const { id } = await params;
     await requireAppointmentAccess(session, id, ["ADMIN", "MANAGER", "STAFF"]);
 
     const body = await request.json();
     const data = updateAppointmentSchema.parse(body);
-    const appointment = await appointmentService.update(id, data, session.user.role, session.user.id);
+    const appointment = await appointmentService.update(id, data, session.user.organizationRole ?? session.user.role, session.user.id);
 
     return NextResponse.json(appointment);
   } catch (error) {
@@ -49,14 +51,16 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    requireSameOriginMutation(request);
     const session = await requireAuthSession();
     const { id } = await params;
     const resource = await requireAppointmentAccess(session, id, ["ADMIN", "MANAGER", "STAFF", "CUSTOMER"]);
 
-    if (session.user.role === "CUSTOMER") {
+    const role = session.user.organizationRole ?? session.user.role;
+    if (role === "CUSTOMER") {
       await appointmentService.cancel(id, session.user.id);
     } else {
-      await appointmentService.update(id, { status: "CANCELLED" }, session.user.role, session.user.id);
+      await appointmentService.update(id, { status: "CANCELLED" }, role, session.user.id);
     }
 
     return NextResponse.json({ success: true, id: resource.id });

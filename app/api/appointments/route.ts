@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { appointmentService } from "@/lib/services/appointment.service";
 import { createAppointmentSchema } from "@/lib/validators";
 import { prisma } from "@/lib/db";
-import { ApiError, jsonError, getActiveMembership, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
+import { ApiError, jsonError, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
 import { readBoundedJson } from "@/lib/security/bounded-json";
 import { resolveTenantPwaRequestContext } from "@/lib/tenant-pwa-context.server";
 import { requireActiveOrganizationCapability } from "@/lib/organization-capabilities.server";
@@ -13,11 +13,8 @@ import { appCookiePath } from "@/lib/app-base-path";
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth();
-
-    if (!session?.user) {
-      throw new ApiError(401, "Unauthorized");
-    }
+    const session = await requireAuthSession(request, { allowTeam: true });
+    const role = session.user.organizationRole ?? session.user.role;
 
     const searchParams = Object.fromEntries(request.nextUrl.searchParams);
 
@@ -45,40 +42,21 @@ export async function GET(request: NextRequest) {
     if (searchParams.organizationId) params.organizationId = searchParams.organizationId;
 
     let appointments;
-    if (session.user.role === "CUSTOMER") {
-      const bound = await requireAuthSession(request);
-      const organizationId = bound.customerContext?.organizationId;
+    if (role === "CUSTOMER") {
+      const organizationId = session.customerContext?.organizationId;
       if (!organizationId || (params.organizationId && params.organizationId !== organizationId)) throw new ApiError(403, "Forbidden");
-      appointments = await appointmentService.list({
-        ...params,
-        organizationId,
-        customerId: bound.user.id,
-        guestCustomerId: undefined,
-      });
-    } else if (session.user.role === "STAFF") {
-      const membership = await getActiveMembership(session.user.id);
-      if (!membership) {
-        throw new ApiError(403, "Forbidden");
-      }
-
-      appointments = await appointmentService.list({
-        ...params,
-        organizationId: membership.organizationId,
-        serviceProviderId: session.user.id,
-      });
+      appointments = await appointmentService.list({ ...params, organizationId, customerId: session.user.id, guestCustomerId: undefined });
     } else if (session.user.role === "SUPER_ADMIN") {
       appointments = await appointmentService.list(params);
     } else {
-      const membership = await getActiveMembership(session.user.id);
-      if (!membership) {
+      const organizationId = session.user.organizationId;
+      if (!session.user.organizationRole || !["ADMIN", "MANAGER", "STAFF"].includes(role) ||
+        !organizationId || (params.organizationId && params.organizationId !== organizationId)) {
         throw new ApiError(403, "Forbidden");
       }
-      if (params.organizationId && params.organizationId !== membership.organizationId) {
-        throw new ApiError(403, "Forbidden");
-      }
+      await requireActiveOrganizationCapability({ organizationId, capability: "APPOINTMENT" });
       appointments = await appointmentService.list({
-        ...params,
-        organizationId: membership.organizationId,
+        ...params, organizationId, ...(role === "STAFF" ? { serviceProviderId: session.user.id } : {}),
       });
     }
 
@@ -107,10 +85,10 @@ export async function POST(request: NextRequest) {
     }, { status: 201, headers: privateAppointmentHeaders });
     const existingAuth = await auth();
     if (existingAuth?.user?.id) {
-      const session = await requireAuthSession(request);
-      if (session.user.role === "CUSTOMER") {
+      const session = await requireAuthSession(request, { allowTeam: true });
+      if (session.user.role === "CUSTOMER" && !session.user.organizationRole) {
         if (session.customerContext?.organizationId !== service.organizationId) throw new ApiError(403, "Appointment unavailable");
-      } else if (session.user.role !== "SUPER_ADMIN" && !await getActiveMembership(session.user.id, service.organizationId)) {
+      } else if (session.user.role !== "SUPER_ADMIN" && (!session.user.organizationRole || session.user.organizationId !== service.organizationId)) {
         throw new ApiError(403, "Appointment unavailable");
       }
       return respond(await appointmentService.create(session.user.id, data, service.organizationId));

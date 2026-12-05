@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { ApiError, jsonError } from "@/lib/api-guards";
+import type { SessionWithUser } from "@/lib/api-guards";
 import { ZodError } from "zod";
 import {
   HotelManagementAuthorizationError,
@@ -8,11 +9,14 @@ import {
   HotelManagementValidationError,
 } from "@/lib/hotel/management/hotel-management.service";
 
-export function managementPrincipal(session: { user: { id: string; role: string; organizationId?: string | null } }) {
+export function managementPrincipal(session: SessionWithUser) {
+  const { user, customerContext } = session;
   return {
-    userId: session.user.id,
-    role: session.user.role as "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "STAFF" | "CUSTOMER" | "GUEST",
-    organizationId: session.user.organizationId,
+    userId: user.id,
+    globalRole: user.role,
+    role: (user.organizationRole ?? user.role) as "SUPER_ADMIN" | "ADMIN" | "MANAGER" | "STAFF" | "CUSTOMER" | "GUEST",
+    organizationId: user.organizationId,
+    customerContextVerified: Boolean(customerContext && customerContext.organizationId === user.organizationId),
   } as const;
 }
 

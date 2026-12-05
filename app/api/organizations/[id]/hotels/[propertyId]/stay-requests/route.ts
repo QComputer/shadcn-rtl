@@ -1,3 +1,4 @@
+import { managementPrincipal } from "@/lib/hotel/management/api-adapter";
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
 import { HotelStayRequestService } from "@/lib/hotel/services/hotel-stay-request.service";
@@ -6,9 +7,8 @@ import { readBoundedJson } from "@/lib/security/bounded-json";
 const PRIVATE_NO_STORE = { "Cache-Control": "private, no-store" } as const;
 
 async function actor(request: NextRequest) {
-  const session = await requireAuthSession(request);
-  return { userId: session.user.id, role: session.user.role, organizationId: session.user.organizationId,
-    customerContextVerified: session.user.role === "CUSTOMER" && session.customerContext?.organizationId === session.user.organizationId };
+  const session = await requireAuthSession(request, { allowTeam: true });
+  return managementPrincipal(session);
 }
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string; propertyId: string }> }) {
   try {

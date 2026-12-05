@@ -19,7 +19,7 @@ export async function PUT(
       throw new ApiError(400, "driverId is required");
     }
 
-    const order = await orderService.assignDriver(id, driverId, session.user.role);
+    const order = await orderService.assignDriver(id, driverId, session.user.organizationRole ?? session.user.role);
     return NextResponse.json(order);
   } catch (error) {
     console.error("Error assigning driver:", error);

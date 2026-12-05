@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { jsonError, requireAppointmentAccess, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/types";
 import { revalidatePath } from "next/cache";
@@ -9,7 +9,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth();
+    requireSameOriginMutation(request);
+    const session = await requireAuthSession();
     const { id } = await params;
 
     if (!session?.user?.id || !session.user.role) {
@@ -17,9 +18,10 @@ export async function POST(
     }
 
     // Check permission - only staff/admin can confirm
-    if (!hasPermission(session.user.role, "appointment:update")) {
+    if (!hasPermission(session.user.organizationRole ?? session.user.role, "appointment:update")) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+    await requireAppointmentAccess(session, id);
 
     // Get the appointment
     const appointment = await prisma.appointment.findUnique({
@@ -105,9 +107,6 @@ export async function POST(
     return NextResponse.json(updated);
   } catch (error) {
     console.error("Error confirming appointment:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Internal server error" },
-      { status: 500 }
-    );
+    return jsonError(error);
   }
 }

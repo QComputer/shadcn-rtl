@@ -1895,7 +1895,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await draftPanel.locator("summary").click();
   const draftForm = draftPanel.locator("form");
   await draftForm.getByLabel("Temporary code").fill(manualDraftCode);
-  await draftForm.getByLabel("Category").fill("Suite");
+  assert.equal(await draftForm.getByLabel("Category").count(), 0, "draft category is inherited from the unit type");
   await draftForm.getByLabel("Unit type").selectOption(persistedUiType.id);
   await draftForm.getByLabel("Floor").fill("1");
   await draftForm.getByLabel("Supplementary description").fill("Initial draft description");
@@ -1904,6 +1904,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal((await draftCreateResponse).status(), 201, "manual unit draft is created through the unified UI");
   let manualDraft = await db.hotelDraftAccommodation.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, temporaryCode: manualDraftCode } });
   assert.ok(manualDraft, "manual draft persists in the selected property");
+  assert.equal(manualDraft.category, persistedUiType.name, "draft category is derived from the selected type when no legacy category is set");
   let manualDraftCard = page.getByRole("listitem").filter({ hasText: manualDraftCode });
   await manualDraftCard.locator("details").locator("summary").click();
   const draftEditForm = manualDraftCard.locator("form").first();

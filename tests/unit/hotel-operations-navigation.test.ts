@@ -111,6 +111,9 @@ test("reservation center dashboard route admits authorized reception roles while
 });
 
 test("legacy dashboard access guard recognizes every new property workspace without widening staff access", () => {
+  const staff = { userId: "staff", userRole: "STAFF" as const, organizationId: "org" };
+  assert.equal(checkRouteAccess("/fa/dashboard/hotel-staff", { ...staff, organizationCapabilities: ["HOTEL_BOOKING"] }).hasAccess, true);
+  assert.equal(checkRouteAccess("/fa/dashboard/hotel-staff", { ...staff, organizationCapabilities: [] }).hasAccess, false);
   const operationsPaths = [
     "/dashboard/hotel-operations/org/property/today",
     "/dashboard/hotel-operations/org/property/guest-requests",

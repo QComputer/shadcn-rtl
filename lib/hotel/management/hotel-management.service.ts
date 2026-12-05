@@ -613,6 +613,26 @@ export class HotelManagementService {
     }, { maxWait: 5000, timeout: 10000 });
   }
 
+  async deletePhysicalRoom(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, roomId: string, expectedVersion: number) {
+    await this.authorizeOperations(principal, scope);
+    return this.db.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoom" WHERE "id"=${roomId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${propertyId} FOR UPDATE`);
+      if (!rows.length) throw new HotelManagementAuthorizationError("Room is outside the property scope");
+      const room = await tx.hotelRoom.findFirstOrThrow({ where: { id: roomId, organizationId: scope.organizationId, propertyId } });
+      if (room.version !== expectedVersion) throw new HotelManagementConflictError("Physical unit version changed; reload and retry");
+      if (room.isActive || !room.isOutOfService) throw new HotelManagementValidationError("Only inactive, out-of-service units can be deleted");
+      const [assignment, maintenance, draft] = await Promise.all([
+        tx.hotelReservationRoom.findFirst({ where: { organizationId: scope.organizationId, roomId }, select: { id: true } }),
+        tx.hotelRoomMaintenanceBlock.findFirst({ where: { organizationId: scope.organizationId, propertyId, roomId }, select: { id: true } }),
+        tx.hotelDraftAccommodation.findFirst({ where: { organizationId: scope.organizationId, propertyId, promotedRoomId: roomId }, select: { id: true } }),
+      ]);
+      if (assignment || maintenance || draft) throw new HotelManagementConflictError("Unit has linked reservations, maintenance or source drafts");
+      await tx.hotelRoom.delete({ where: { id: roomId } });
+      await tx.auditLog.create({ data: { action: "DELETE", entityType: "HotelRoom", entityId: roomId, userId: principal.userId, organizationId: scope.organizationId, description: "Deleted inactive accommodation unit", previousValue: { propertyId, roomTypeId: room.roomTypeId, code: room.code, version: room.version } } });
+      return { count: 1 };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5000, timeout: 10000 });
+  }
+
   async archivePhysicalRoom(principal: HotelManagementPrincipal, scope: HotelManagementScope, roomId: string, expectedVersion?: number) {
     await this.authorizeOperations(principal, scope);
     return this.db.$transaction(async (tx) => {

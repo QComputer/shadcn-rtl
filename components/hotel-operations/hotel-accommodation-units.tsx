@@ -134,7 +134,6 @@ export function HotelAccommodationUnits({ organizationId, propertyId, locale, ca
   const [actionError, setActionError] = useState("");
   const [creating, setCreating] = useState(false);
   const [draftCode, setDraftCode] = useState("");
-  const [draftCategory, setDraftCategory] = useState("");
   const [draftTypeId, setDraftTypeId] = useState("");
   const [draftFloor, setDraftFloor] = useState("");
   const [draftDescription, setDraftDescription] = useState("");
@@ -142,7 +141,6 @@ export function HotelAccommodationUnits({ organizationId, propertyId, locale, ca
   const [unitTypeIdInput, setUnitTypeIdInput] = useState("");
   const [unitFloor, setUnitFloor] = useState("");
   const [unitDescription, setUnitDescription] = useState("");
-  const [unitSizeOverride, setUnitSizeOverride] = useState("");
   const typeNames = useMemo(() => new Map(types.map((item) => [item.id, item.name])), [types]);
   const selectedUnitType = types.find((item) => item.id === unitTypeIdInput);
   const selectedDraftType = types.find((item) => item.id === draftTypeId);
@@ -215,8 +213,8 @@ export function HotelAccommodationUnits({ organizationId, propertyId, locale, ca
       if (!response.ok) { setActionError(text.createFailed); return; }
       await response.json();
       await load(null, true);
-      setDraftCode(""); setDraftCategory(""); setDraftFloor(""); setDraftDescription("");
-      setUnitCode(""); setUnitFloor(""); setUnitDescription(""); setUnitSizeOverride("");
+      setDraftCode(""); setDraftFloor(""); setDraftDescription("");
+      setUnitCode(""); setUnitFloor(""); setUnitDescription("");
     } catch { setActionError(text.unavailable); }
     finally { setCreating(false); }
   }
@@ -224,23 +222,21 @@ export function HotelAccommodationUnits({ organizationId, propertyId, locale, ca
   return <section className="space-y-4 rounded-xl border bg-card p-4" dir={locale === "fa" || locale === "ar" ? "rtl" : "ltr"}>
     <header className="space-y-1"><h2 className="text-xl font-semibold">{text.title}</h2><p className="text-sm text-muted-foreground">{text.intro}</p></header>
     {canManage ? <div className="grid gap-3 md:grid-cols-2">
-      <details className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">{text.createDraft}</summary><form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void create({ kind: "DRAFT", draft: { temporaryCode: draftCode.trim(), category: draftCategory.trim(), roomTypeId: draftTypeId || null, floor: draftFloor.trim() || null, description: draftDescription.trim() || null } }); }}>
+      <details className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">{text.createDraft}</summary><form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void create({ kind: "DRAFT", draft: { temporaryCode: draftCode.trim(), roomTypeId: draftTypeId, floor: draftFloor.trim() || null, description: draftDescription.trim() || null } }); }}>
         <div className="space-y-1"><Label htmlFor="new-draft-code">{text.draftCode}</Label><Input id="new-draft-code" value={draftCode} onChange={(event) => setDraftCode(event.target.value)} required /></div>
-        <div className="space-y-1"><Label htmlFor="new-draft-category">{text.category}</Label><Input id="new-draft-category" value={draftCategory} onChange={(event) => setDraftCategory(event.target.value)} required /></div>
         <div className="space-y-1"><Label htmlFor="new-draft-type">{text.type}</Label><select id="new-draft-type" className="h-10 w-full rounded-md border bg-background px-3" value={draftTypeId} onChange={(event) => setDraftTypeId(event.target.value)}><option value="">{text.anyType}</option>{types.filter((item) => item.isActive && !item.deletedAt).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><a className="text-xs underline underline-offset-2" href={typesHref} target="_blank" rel="noreferrer">{text.createType}</a></div>
         {typesUnavailable ? <p role="alert" className="text-xs text-destructive sm:col-span-2">{text.typesUnavailable}</p> : null}
         <div className="space-y-1"><Label htmlFor="new-draft-floor">{text.floor}</Label><Input id="new-draft-floor" value={draftFloor} onChange={(event) => setDraftFloor(event.target.value)} /></div>
         {selectedDraftType ? <div className="rounded-md bg-muted/50 p-3 text-xs sm:col-span-2"><b>{text.typePreview}:</b> {selectedDraftType.maxAdults} {text.adults} · {selectedDraftType.maxChildren} {text.children} · {selectedDraftType.maxOccupancy} {text.total}; {text.size}: {selectedDraftType.sizeSqm ?? text.unknown}; {text.beds}: {displayDraftBeds(selectedDraftType.beds, text.unknown)}; {text.amenities}: {selectedDraftType.amenities.filter((amenity) => amenity.isActive).map((amenity) => amenity.label).join(", ") || text.unknown}</div> : null}
         <div className="space-y-1 sm:col-span-2"><Label htmlFor="new-draft-description">{text.physicalDescription}</Label><Input id="new-draft-description" value={draftDescription} onChange={(event) => setDraftDescription(event.target.value)} /></div>
-        <Button type="submit" disabled={creating || !draftCode.trim() || !draftCategory.trim()}>{creating ? text.loading : text.save}</Button>
+        <Button type="submit" disabled={creating || typesUnavailable || !draftCode.trim() || !draftTypeId}>{creating ? text.loading : text.save}</Button>
       </form></details>
-      <details className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">{text.createUnit}</summary><form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void create({ kind: "UNIT", unit: { roomTypeId: unitTypeIdInput, code: unitCode.trim(), floor: unitFloor.trim() || undefined, description: unitDescription.trim() || undefined, ...(unitSizeOverride.trim() ? { sizeSqmOverride: Number(unitSizeOverride) } : {}) } }); }}>
+      <details className="rounded-lg border p-3"><summary className="cursor-pointer font-medium">{text.createUnit}</summary><form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void create({ kind: "UNIT", unit: { roomTypeId: unitTypeIdInput, code: unitCode.trim(), floor: unitFloor.trim() || undefined, description: unitDescription.trim() || undefined } }); }}>
         <div className="space-y-1"><Label htmlFor="new-unit-code">{text.unitCode}</Label><Input id="new-unit-code" value={unitCode} onChange={(event) => setUnitCode(event.target.value)} required /></div>
         <div className="space-y-1"><Label htmlFor="new-unit-type">{text.type}</Label><select id="new-unit-type" className="h-10 w-full rounded-md border bg-background px-3" value={unitTypeIdInput} onChange={(event) => setUnitTypeIdInput(event.target.value)} required><option value="">{text.anyType}</option>{types.filter((item) => item.isActive && !item.deletedAt).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><a className="text-xs underline underline-offset-2" href={typesHref} target="_blank" rel="noreferrer">{text.createType}</a></div>
         {typesUnavailable ? <p role="alert" className="text-xs text-destructive sm:col-span-2">{text.typesUnavailable}</p> : null}
         {selectedUnitType ? <div className="space-y-1 rounded-md bg-muted/50 p-3 text-xs sm:col-span-2"><p className="font-medium">{text.typePreview}: {selectedUnitType.name}</p><p>{text.guests}: {selectedUnitType.maxAdults} {text.adults} · {selectedUnitType.maxChildren} {text.children} · {selectedUnitType.maxOccupancy} {text.total}</p><p>{text.size}: {selectedUnitType.sizeSqm ?? text.unknown}{selectedUnitType.sizeSqm ? " m²" : ""} · {text.beds}: {Array.isArray(selectedUnitType.beds) && selectedUnitType.beds.length ? selectedUnitType.beds.map((bed) => { const entry = bed as { kind?: unknown; count?: unknown }; return `${String(entry.count ?? "?")} × ${String(entry.kind ?? "?")}`; }).join(", ") : text.unknown}</p><p>{text.amenities}: {selectedUnitType.amenities.length ? selectedUnitType.amenities.filter((amenity) => amenity.isActive).map((amenity) => amenity.label).join(", ") || text.unknown : text.unknown}</p></div> : null}
         <div className="space-y-1"><Label htmlFor="new-unit-floor">{text.floor}</Label><Input id="new-unit-floor" value={unitFloor} onChange={(event) => setUnitFloor(event.target.value)} /></div>
-        <div className="space-y-1"><Label htmlFor="new-unit-area">{text.size}</Label><Input id="new-unit-area" type="number" min="1" step="1" value={unitSizeOverride} onChange={(event) => setUnitSizeOverride(event.target.value)} /></div>
         <div className="space-y-1 sm:col-span-2"><Label htmlFor="new-unit-description">{text.physicalDescription}</Label><Input id="new-unit-description" value={unitDescription} onChange={(event) => setUnitDescription(event.target.value)} /></div>
         {!types.some((item) => item.isActive && !item.deletedAt) ? <p role={typesUnavailable ? "alert" : "status"} className="text-sm text-amber-800 sm:col-span-2">{typesUnavailable ? text.typesUnavailable : text.noTypes}</p> : null}
         <p className="text-xs text-muted-foreground sm:col-span-2">{text.newUnitNote}</p>

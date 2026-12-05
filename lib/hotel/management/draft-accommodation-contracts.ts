@@ -7,7 +7,7 @@ const nullableText = (max: number) => z.string().trim().min(1).max(max).nullable
 const createSchema = z.strictObject({
   temporaryCode: z.string().trim().min(1).max(80),
   roomTypeId: z.string().trim().min(1).max(128).nullable().optional(),
-  category: z.string().trim().min(1).max(100),
+  category: z.string().trim().min(1).max(100).optional(),
   floor: nullableText(80),
   layout: nullableText(500),
   description: nullableText(4000),

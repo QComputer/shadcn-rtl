@@ -33,12 +33,13 @@ export async function GET(_request: NextRequest, params: Params) {
       orderBy: { id: "asc" },
       select: {
         id: true,
-        user: { select: { name: true, username: true } },
+        user: { select: { name: true, firstName: true, lastName: true } },
         hotelPropertyAssignments: { where: { organizationId, propertyId }, select: { memberId: true } },
       },
     });
     return Response.json({ members: members.map(({ id, user, hotelPropertyAssignments }) => ({
-      id, label: user.name || user.username || id, assigned: hotelPropertyAssignments.length > 0,
+      id, label: user.name || [user.firstName, user.lastName].filter(Boolean).join(" ") || id,
+      assigned: hotelPropertyAssignments.length > 0,
     })) }, { headers: privateHeaders });
   } catch (error) {
     return managementError(error);

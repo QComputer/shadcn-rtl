@@ -521,6 +521,9 @@ it("enforces persisted Hotel membership on signed sessions", { skip: !membership
   assert.equal((await apiJson(assignmentPath, staffCookie, "PATCH", grant)).response.status, 403);
   assert.equal((await apiJson(assignmentPath.replace(property.id, foreignProperty.id), managerCookie, "PATCH", grant)).response.status, 403);
   assert.equal((await apiJson(assignmentPath, managerCookie, "PATCH", grant)).response.status, 200);
+  const assignments = await apiJson<{ members: Array<{ id: string; assigned: boolean }> }>(assignmentPath, managerCookie);
+  assert.equal(assignments.response.status, 200);
+  assert.equal(assignments.data?.members.find(({ id }) => id === member.id)?.assigned, true);
   assert.deepEqual((await apiJson<Selector>(selectorPath, staffCookie)).data?.scope.properties.map(({ id }) => id), [property.id]);
   assert.equal((await apiJson(centerPath.replace(property.id, unassignedProperty.id), staffCookie)).response.status, 403);
   assert.equal((await apiJson(centerPath.replace(organizationId, foreignOrganizationId).replace(property.id, foreignProperty.id), staffCookie)).response.status, 403);

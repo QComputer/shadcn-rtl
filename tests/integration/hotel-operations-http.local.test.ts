@@ -1993,13 +1993,14 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const sourceDraftForm = sourceDraftPanel.locator("form");
   await sourceDraftForm.getByLabel("Temporary code").waitFor({ state: "visible" });
   await sourceDraftForm.getByLabel("Temporary code").fill(sourceDraftCode);
-  await sourceDraftForm.getByLabel("Category").fill("Suite");
+  assert.equal(await sourceDraftForm.getByLabel("Category").count(), 0, "source-backed draft category is inherited from the unit type");
   await sourceDraftForm.getByLabel("Unit type").selectOption(persistedUiType.id);
   const sourceDraftResponse = page.waitForResponse((response) => response.url().endsWith("/units") && response.request().method() === "POST");
   await sourceDraftForm.getByRole("button", { name: "Save", exact: true }).click();
   assert.equal((await sourceDraftResponse).status(), 201, "eligible source-backed draft can be created through the UI");
   const sourceDraft = await db.hotelDraftAccommodation.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, temporaryCode: sourceDraftCode } });
   assert.ok(sourceDraft, "source-backed draft is persisted");
+  assert.equal(sourceDraft.category, persistedUiType.name, "source-backed draft inherits the selected type category");
   const sourcePrefill = await apiJson<{ draft?: { version?: number } }>(
     `/api/organizations/${orgAId}/hotels/${propertyAId}/draft-accommodations/${sourceDraft.id}/source-prefill`,
     cookie,

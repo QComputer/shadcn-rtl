@@ -367,10 +367,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (!current) return null;
       token.credentialBinding = current.binding;
       token.role = current.user.role;
-      if (current.user.role === "CUSTOMER") {
+      if (current.user.isTeamMember) {
+        if (typeof token.organizationId !== "string" || token.phoneSessionId !== undefined || token.customerOrigin !== undefined) return null;
+        const member = await prisma.organizationMember.findFirst({
+          where: { userId: current.user.id, organizationId: token.organizationId, isActive: true,
+            role: { in: ["ADMIN", "MANAGER", "STAFF", "DRIVER"] }, organization: { isActive: true, deletedAt: null } },
+          select: { id: true },
+        });
+        if (!member) return null;
+        token.isTeamMember = true;
+      } else if (current.user.role === "CUSTOMER") {
         if (typeof token.phoneSessionId !== "string" || typeof token.customerOrigin !== "string" || typeof token.organizationId !== "string" ||
           !await validateCustomerPhoneSession({ sessionId: token.phoneSessionId, userId: token.id as string, organizationId: token.organizationId })) return null;
-        token.role = "CUSTOMER";
         token.isTeamMember = false;
       } else if (token.phoneSessionId !== undefined || token.customerOrigin !== undefined) {
         return null;
@@ -450,6 +458,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
 
       if (account?.provider === "credentials") {
+        if (user.isTeamMember) {
+          if (typeof user.organizationId !== "string") return false;
+          return Boolean(await prisma.organizationMember.findFirst({
+            where: { userId: user.id as string, organizationId: user.organizationId, isActive: true,
+              role: { in: ["ADMIN", "MANAGER", "STAFF", "DRIVER"] }, organization: { isActive: true, deletedAt: null } },
+            select: { id: true },
+          }));
+        }
         if (user.role !== "CUSTOMER") return true;
         return user.isTeamMember === false && typeof user.phoneSessionId === "string" &&
           typeof user.customerOrigin === "string" && typeof user.organizationId === "string" &&

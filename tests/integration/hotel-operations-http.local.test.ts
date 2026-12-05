@@ -966,6 +966,69 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   });
   assert.equal(firstNightInventory.booked, 1);
   assert.equal(await db.hotelReservationOwnership.count({ where: { reservationId, organizationId, propertyId: property.id, userId: lifecycleCustomerUserId } }), 1);
+
+  stage = "training-operational-ledger";
+  const training = await db.hotelProperty.create({ data: {
+    organizationId, organizationSlug: "damoon-hotel", slug: "damoon-demo", name: "Synthetic Training hotel",
+    operationalMode: "DISABLED", timezone: property.timezone,
+  } });
+  const trainingScope = { organizationId, propertyId: training.id };
+  const trainingType = await db.hotelRoomType.create({ data: {
+    ...trainingScope, slug: "training-single", name: "Synthetic Training room",
+    maxAdults: 1, maxChildren: 0, maxOccupancy: 1, totalAllotment: 1, beds: [{ kind: "single", count: 1 }],
+  } });
+  const trainingRoom = await db.hotelRoom.create({ data: {
+    ...trainingScope, roomTypeId: trainingType.id, code: "TRAINING-PMS-TEST", isOutOfService: false,
+  } });
+  const trainingPolicy = await db.hotelCancellationPolicy.create({ data: {
+    ...trainingScope, key: "training-fixture", name: "Synthetic Training policy",
+    freeCancellationCutoffHours: 24, fullCancellationRetention: 0,
+  } });
+  const trainingRate = await db.hotelRatePlan.create({ data: {
+    ...trainingScope, roomTypeId: trainingType.id, code: "TRAINING-FIXTURE", name: "Synthetic Training rate",
+    baseNightlyRate: BigInt(10000), cancellationPolicyId: trainingPolicy.id,
+  } });
+  await db.hotelInventory.create({ data: {
+    ...trainingScope, roomTypeId: trainingType.id, date: new Date(`${today}T00:00:00.000Z`), allotment: 1,
+  } });
+  const trainingPath = `/api/organizations/${organizationId}/hotels/${training.id}/reservations`;
+  const trainingManual = await apiJson<{ reservationId: string; reference: string }>(`${trainingPath}/manual`, managerCookie, "POST", {
+    roomId: trainingRoom.id, roomTypeId: trainingType.id, ratePlanId: trainingRate.id,
+    checkIn: today, checkOut, adults: 1, childAges: [], source: "RECEPTION",
+    guests: [{ fullName: "Synthetic operational Training guest", isPrimary: true }],
+  }, { "idempotency-key": `training-manual-${suffix}` });
+  assert.equal(trainingManual.response.status, 200);
+  assert.ok(trainingManual.data?.reservationId);
+  const trainingLedger = `${trainingPath}/${trainingManual.data.reservationId}/offline-payments`;
+  const paid = await apiJson<{ entry: { id: string } }>(trainingLedger, managerCookie, "POST", {
+    action: "RECORD_CASH", amountToman: "3000",
+  }, { "idempotency-key": `training-cash-${suffix}` });
+  assert.equal(paid.response.status, 200);
+  assert.ok(paid.data?.entry.id);
+  const demo = await db.hotelReservation.create({ data: {
+    ...trainingScope, roomTypeId: trainingType.id, ratePlanId: trainingRate.id, reference: "SYNTHETIC-DEMO-CONTROL",
+    idempotencyKey: `training-demo-${suffix}`, checkIn: new Date(`${today}T00:00:00.000Z`), checkOut: new Date(`${checkOut}T00:00:00.000Z`),
+    cancellationPolicyKey: trainingPolicy.key, cancellationPolicySnapshot: {}, totalAmount: BigInt(10000),
+  } });
+  const trainingSnapshot = await apiJson<{ reservations: Array<{ id: string; source: string; outstandingAmount: string }> }>(`${trainingPath}?view=center`, managerCookie);
+  assert.equal(trainingSnapshot.response.status, 200);
+  assert.equal(trainingSnapshot.data?.reservations.find(({ id }) => id === trainingManual.data?.reservationId)?.outstandingAmount, "7000");
+  assert.equal(trainingSnapshot.data?.reservations.find(({ id }) => id === demo.id)?.source, "DEMO_BOOKING");
+  await managerPage.goto(`${baseUrl}/en/dashboard/hotel-operations/${organizationId}/${training.id}/reservations`, { waitUntil: "domcontentloaded" });
+  const trainingCard = managerPage.getByRole("listitem").filter({ hasText: trainingManual.data.reference });
+  const demoCard = managerPage.getByRole("listitem").filter({ hasText: demo.reference });
+  await trainingCard.getByRole("region", { name: "Offline payments", exact: true }).waitFor({ state: "visible" });
+  await demoCard.waitFor({ state: "visible" });
+  assert.equal(await demoCard.getByRole("region", { name: "Offline payments", exact: true }).count(), 0);
+  const reversed = await apiJson(trainingLedger, managerCookie, "POST", {
+    action: "REVERSE_CASH", ledgerEntryId: paid.data?.entry.id, reason: "Synthetic Training correction",
+  }, { "idempotency-key": `training-cash-reversal-${suffix}` });
+  assert.equal(reversed.response.status, 200);
+  const corrected = await apiJson<{ outstandingToman: string }>(trainingLedger, managerCookie);
+  assert.equal(corrected.data?.outstandingToman, "10000");
+  assert.equal(await db.hotelOfflinePaymentAuditEvent.count({ where: { organizationId, ledgerEntryId: paid.data?.entry.id } }), 2);
+  assert.equal((await db.hotelProperty.findUniqueOrThrow({ where: { id: training.id } })).operationalMode, "DISABLED");
+
   testPassed = true;
   browserPassed = true;
   stage = "pms-lifecycle-acceptance-complete";

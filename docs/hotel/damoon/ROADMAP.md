@@ -1,3 +1,7 @@
+## Owner priority — Damoon Operational PMS V1 (2026-12-05)
+
+Agent 15 owns the operational milestone. [PR315](https://github.com/QComputer/shadcn-rtl/pull/315) shipped the staff sign-in and property authorization changes to Runflare v102. Hotel Damoon access was assigned to the existing STAFF account. Verify its live credentials and property boundary, then complete the synthetic operational Training payment and reception lifecycle. Keep public booking inactive. Preserve all 31 source-backed Damoon drafts and leave unresolved rooms non-bookable until the manager confirms the missing inputs.
+
 <!-- BB-HOTEL-FIRST-20261130:START -->
 > **Current focus — 2026-12-02 (Hotel First).** Accommodation Management remains code-complete; its Production migrations and manager review remain pending as recorded in [canonical status](../../AI_HANDOFF_CURRENT_STATE.md). Guest Dashboard V1 runtime acceptance merged as PR281 at `87d0c36ba29ae3a138b12d6633101a75f098423f`; isolated PostgreSQL/browser acceptance and applicable hosted engineering checks passed, with only the known suspended Vercel Preview exception. Coordinate the next bounded milestone for integrated accommodation discovery, explainable recommendations and the guest-first reservation journey with Agent 9. Reuse the existing availability, quote, hold, reservation and recommendation engines. No Housekeeping work is authorized.
 <!-- BB-HOTEL-FIRST-20261130:END -->

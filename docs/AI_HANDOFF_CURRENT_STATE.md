@@ -1,5 +1,19 @@
 # AI Handoff — Current Project State
 
+## 2026-12-05 Owner activation and Damoon acceptance
+
+The owner activated Agent 15 as sole Bazarbaaz Main Agent and retired Agents 13 and 14. All Bazarbaaz tenants are pre-launch. PR314 supplied the deployed PMS baseline described below. [PR315](https://github.com/QComputer/shadcn-rtl/pull/315) is the priority release for STAFF sign-in and reception. Agent 9 is available for scoped frontend or browser work. Agents 11 and 12 remain available for infrastructure and payment integration respectively.
+
+PR315 head `77c0a89b4b0d17884d18d5159e50a6521ab1ed1a` merged as `0c0d06e45b151b2f5e0caa950e32c00dbc2653b3`. It keeps global roles in the session, resolves organization roles on the server, and requires explicit Hotel STAFF property assignments. Manager grants and revocations are audited. Runflare TypeScript, Docker runtime, Retail PostgreSQL/browser, focused regressions, Hotel guest ownership, Hotel Phase 1 PostgreSQL/browser, request-to-reception and migration-gap checks passed. The Vercel Preview deployment was blocked.
+
+The migration rehearsal applied 25 ordered migrations and preserved both tenants' property settings. Production completed the reviewed additive assignment migration before merge. The ledger contains 145 completed active migrations and zero unfinished entries, including the reviewed migration checksum, and both composite tenant foreign keys are validated. Runflare v102 is current and successful. Damoon deep health returned HTTP 200, and the new assignment API returned HTTP 401 JSON without a session. The authorized Manager UI granted the existing STAFF account access to Hotel Damoon only and confirmed the assignment after reload. The account's sign-in and live synthetic financial acceptance remain pending.
+
+Signed-session HTTP acceptance covered STAFF with a global CUSTOMER role, Manager and customer sign-in, assignment changes, existing sessions after membership changes, and POS permissions. Isolated operational HTTP and Manager browser acceptance exercised transfer evidence, verification, cash and POS, an outstanding balance, check-in, settlement and checkout.
+
+Production reconciliation matched 31 B003 source rows to 31 active drafts, all with descriptions. None had been promoted or marked bookable. Preserve the 10 additional active drafts. Manager-dependent occupancy, tariffs, policies and media remain open, and unresolved records stay non-bookable. Preserve operational Hotel gates and keep public booking off. Off-volume recovery, historical build attribution and legacy-domain reachability are deferred. The owner handles SMS token rotation separately.
+
+The dated release and handoff entries below describe prior checkpoints. Use this owner activation entry for current authority and sequencing.
+
 ## 2026-12-03 owner-confirmed succession and Damoon launch
 
 Agent 13 now holds Main Agent authority. Agent 9 owns Hotel frontend, localization, UX and browser acceptance. Agents 11 and 12 are on standby. The [Agent 10 retirement PR](https://github.com/QComputer/shadcn-rtl/pull/311) merged at `208800cfdbaba14440c05b94cb0da85681ba0bb7` from `a0348f210e07b53a0628d4e95eae6b8d0e48cc2b`. The merged tree matches the reviewed eight-path documentation tree. Runflare's portal shows GitHub App Auto Pull enabled for `main`, v99 active with one ready instance, and a completed Git deployment report for the PR #311 merge. The public health endpoint responds OK with `revision: null`, so the process revision has no independent runtime attestation.

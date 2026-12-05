@@ -15,6 +15,7 @@ import prisma from "@/lib/db"
 import type { Provider } from "next-auth/providers"
 import type { DefaultSession } from "next-auth"
 import bcrypt from "bcryptjs";
+import { credentialAccountMode } from "./security/credential-account-mode";
 import type { UserRole } from "./types";
 import { appCookiePath, appPath } from "./app-base-path";
 import { credentialBinding } from "./security/credential-binding";
@@ -173,22 +174,6 @@ const buildProviders = (): Provider[] => {
           );
         }
 
-        let phoneSessionId: string | undefined;
-        let customerOrganizationId: string | undefined;
-        let customerOrigin: string | undefined;
-        if (user.role === "CUSTOMER") {
-          const context = await resolveCustomerAuthContext(request);
-          if (!context || request.headers.get("origin") !== context.origin) return null;
-          // Login never creates or reactivates a club membership.
-          try {
-            phoneSessionId = await createCustomerPasswordSession(user.id, context.organizationId);
-            customerOrganizationId = context.organizationId;
-            customerOrigin = context.origin;
-          } catch {
-            return null;
-          }
-        }
-
         const organizationMember = user.isTeamMember
           ? await prisma.organizationMember.findFirst({
               where: {
@@ -206,6 +191,25 @@ const buildProviders = (): Provider[] => {
               select: { organizationId: true },
             })
           : null;
+
+        const accountMode = credentialAccountMode(user.role, user.isTeamMember, Boolean(organizationMember));
+        if (accountMode === "deny") return null;
+
+        let phoneSessionId: string | undefined;
+        let customerOrganizationId: string | undefined;
+        let customerOrigin: string | undefined;
+        if (accountMode === "customer") {
+          const context = await resolveCustomerAuthContext(request);
+          if (!context || request.headers.get("origin") !== context.origin) return null;
+          // Login never creates or reactivates a club membership.
+          try {
+            phoneSessionId = await createCustomerPasswordSession(user.id, context.organizationId);
+            customerOrganizationId = context.organizationId;
+            customerOrigin = context.origin;
+          } catch {
+            return null;
+          }
+        }
 
         await prisma.user.update({
           where: { id: user.id },

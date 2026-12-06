@@ -145,3 +145,11 @@ test('FAQ requires both a question and answer but preserves translations', async
   assert.equal(checkDraftMinimum(draft),null);
   assert.equal(draft.content.sections[0].items[0].question.en,'Check-in time?');
 });
+
+
+test("legacy Persian VIP label becomes the owner-approved special suite label", () => {
+  const site = { organizationSlug: "damoon-hotel", propertySlug: "damoon" };
+  const content = blankDraft(site).content;
+  content.accommodationCatalog.categories.find((category) => category.slug === "vip").title.fa = "سوئیت یک‌خوابه VIP";
+  assert.equal(withSiteDefaults(content, site).accommodationCatalog.categories.find((category) => category.slug === "vip").title.fa, "سوئیت یک‌خوابه ویژه");
+});

@@ -59,7 +59,7 @@ export function withSiteDefaults(content: EditorContent, siteScope?: { organizat
       ...defaults,
       categories: defaults.categories.map((category) => {
         const prior = previous.get(category.slug);
-        return prior ? { ...category, order: prior.order, visible: prior.visible, title: prior.title, description: prior.description, virtualTourUrl: prior.virtualTourUrl, operationalRoomTypeId: prior.operationalRoomTypeId } : category;
+        return prior ? { ...category, order: prior.order, visible: prior.visible, title: category.slug === "vip" && prior.title.fa === "سوئیت یک‌خوابه VIP" ? { ...prior.title, fa: "سوئیت یک‌خوابه ویژه" } : prior.title, description: prior.description, virtualTourUrl: prior.virtualTourUrl, operationalRoomTypeId: prior.operationalRoomTypeId } : category;
       }),
     },
   };

@@ -29,11 +29,11 @@ export const site = {
 };
 
 export const accommodationCategories = [
-  { slug: "single", title: "اتاق یک‌نفره", count: 3, description: "اتاق‌های یک‌نفره؛ برای اطلاع از ظرفیت و چیدمان هر واحد با پذیرش هماهنگ کنید.", image: "/assets/room-concept-1.webp" },
-  { slug: "double", title: "اتاق دونفره", count: 17, description: "اتاق‌های دونفره؛ برای اطلاع از ظرفیت و چیدمان هر واحد با پذیرش هماهنگ کنید.", image: "/assets/room-concept-2.webp" },
-  { slug: "suite-3-person", title: "سوئیت سه‌نفره", count: 6, description: "سوئیت‌های سه‌نفره؛ جزئیات ظرفیت و امکانات را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },
-  { slug: "suite-4-person", title: "سوئیت چهارنفره", count: 3, description: "سوئیت‌های چهارنفره؛ جزئیات ظرفیت و امکانات را از پذیرش بپرسید.", image: "/assets/room-concept-2.webp" },
-  { slug: "suite-5-person", title: "سوئیت پنج‌نفره", count: 2, description: "سوئیت‌های پنج‌نفره؛ جزئیات ظرفیت و امکانات را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },
+  { slug: "single", title: "اتاق یک‌نفره", count: 3, description: "گروه اتاق یک‌نفره برای هماهنگی درخواست؛ عنوان گروه به‌تنهایی ظرفیت یا چیدمان واحد را تأیید نمی‌کند.", image: "/assets/room-concept-1.webp" },
+  { slug: "double", title: "اتاق دونفره", count: 17, description: "گروه اتاق دونفره برای هماهنگی درخواست؛ عنوان گروه به‌تنهایی ظرفیت یا چیدمان واحد را تأیید نمی‌کند.", image: "/assets/room-concept-2.webp" },
+  { slug: "suite-3-person", title: "سوئیت سه‌نفره", count: 6, description: "گروه سوئیت سه‌نفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },
+  { slug: "suite-4-person", title: "سوئیت چهارنفره", count: 3, description: "گروه سوئیت چهارنفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", image: "/assets/room-concept-2.webp" },
+  { slug: "suite-5-person", title: "سوئیت پنج‌نفره", count: 2, description: "گروه سوئیت پنج‌نفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },
 ];
 
 export const rooms = [

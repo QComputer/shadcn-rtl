@@ -448,7 +448,11 @@ async function refreshPublishedAccommodationCatalog(activeLocale) {
       if (payload?.mode !== "PUBLISHED" || payload.locale !== activeLocale || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !payload.content) return;
     applyPublishedPropertyMedia(payload.propertyGallery);
     const accommodationPage = document.querySelector(".accommodation-listing, .accommodation-detail, .home-room-list");
-    if (accommodationPage && locale === activeLocale && payload.content.accommodationCatalog) applyPublishedAccommodationCatalog(accommodationPage, payload.content.accommodationCatalog, activeLocale, payload.roomGalleries);
+    if (accommodationPage && locale === activeLocale && payload.content.accommodationCatalog) {
+      document.documentElement.dataset.damoonRoomTypeLinks = JSON.stringify(payload.content.accommodationCatalog.categories.filter((item) => item.visible !== false && typeof item.operationalRoomTypeId === "string" && typeof item.slug === "string").map(({ operationalRoomTypeId, slug }) => [operationalRoomTypeId, slug]));
+      applyPublishedAccommodationCatalog(accommodationPage, payload.content.accommodationCatalog, activeLocale, payload.roomGalleries);
+      accommodationPage.querySelectorAll(".vtour-viewer").forEach((viewer) => wireVtourViewer(viewer, DAMOON_VTOUR_COPY[activeLocale] || DAMOON_VTOUR_COPY.en));
+    }
   } catch {
     // Keep the bundled, owner-approved baseline visible when CMS reads are unavailable.
   }

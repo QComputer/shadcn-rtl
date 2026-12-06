@@ -38,9 +38,9 @@ export const accommodationCategories = [
 
 export const rooms = [
   ...accommodationCategories,
-  { slug: "twin", title: "اتاق دوتخته توئین", count: 8, description: "گروه اتاق دوتخته توئین برای هماهنگی درخواست؛ چیدمان واحد را پذیرش تأیید می‌کند.", image: "/damoon-front/assets/room-concept-2.webp" },
-  { slug: "royal-apartment", title: "آپارتمان رویال", description: "گروه آپارتمان رویال برای هماهنگی درخواست؛ جزئیات واحد، ظرفیت و امکانات را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-2.webp" },
-  { slug: "vip-suite", title: "سوئیت یک‌خوابه VIP", description: "گروه سوئیت یک‌خوابه VIP برای هماهنگی درخواست؛ جزئیات واحد، ظرفیت و امکانات را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-2.webp" },
+  { slug: "twin", title: "اتاق دوتخته توئین", count: 8, description: "برای اطلاع از چیدمان و امکانات هر واحد با پذیرش هماهنگ کنید.", image: "/damoon-front/assets/room-concept-2.webp" },
+  { slug: "royal-apartment", title: "آپارتمان رویال", description: "برای اطلاع از جزئیات، ظرفیت و امکانات با پذیرش هماهنگ کنید.", image: "/damoon-front/assets/room-concept-2.webp" },
+  { slug: "vip-suite", title: "سوئیت یک‌خوابه ویژه", description: "سوئیت یک‌خوابه ویژه؛ جزئیات واحد، ظرفیت و امکانات را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-2.webp" },
   { slug: "standard-room", title: "گروه اتاق استاندارد", description: "پیوند قدیمی گروه اتاق استاندارد برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-1.webp" },
   { slug: "studio-suite", title: "گروه سوئیت استودیو", description: "پیوند قدیمی گروه سوئیت استودیو برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-3.webp" },
   { slug: "suite", title: "گروه سوئیت", description: "پیوند قدیمی گروه سوئیت برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-3.webp" },
@@ -75,17 +75,17 @@ export const pages = {
     image: "/damoon-front/assets/architecture-concept.webp",
     actions: [["/rooms", "دیدن اتاق‌ها"], ["/contact", "تماس و هماهنگی"]],
     sections: [
-      { heading: "فضای اقامت شما", text: "گروه‌های اتاق و سوئیت را ببینید. اطلاعات دقیق هر واحد پس از تأیید هتل تکمیل می‌شود.", link: "/rooms", label: "آشنایی با اتاق‌ها", image: "/damoon-front/assets/room-concept-2.webp", note: "تصویر مفهومی؛ عکس واقعی نیست." },
+      { heading: "فضای اقامت شما", text: "انواع اتاق و سوئیت را ببینید و برای جزئیات هر واحد با پذیرش هماهنگ کنید.", link: "/rooms", label: "آشنایی با اتاق‌ها", image: "/damoon-front/assets/room-concept-2.webp", note: "تصویر مفهومی؛ عکس واقعی نیست." },
       { heading: "آسایش مهمانان", text: "برای آگاهی از خدمات قابل استفاده در طول اقامت، با پذیرش هماهنگ کنید.", link: "/facilities", label: "اطلاعات خدمات مهمانان" },
       { heading: "زمان برنامه‌ریزی اقامت", text: "پذیرش از ساعت ۱۴:۰۰ و خروج تا ساعت ۱۲:۰۰ است. برای هماهنگی سفر با پذیرش در تماس باشید.", link: "/policies", label: "اطلاعات اقامت" },
-      { heading: "تورهای تعاملی", text: "تورهای تعاملی ارائه‌شده از سوی هتل برای لابی، سوئیت VIP و واحد مشخص‌شده به‌عنوان اتاق ۳۰۳ را ببینید.", link: "/virtual-tour", label: "تورهای تعاملی دامون", image: "/damoon-front/assets/lobby-concept.webp", note: "تصویر مفهومی؛ نمای تور نیست." },
+      { heading: "تورهای تعاملی", text: "تورهای تعاملی لابی، سوئیت یک‌خوابه ویژه و واحد معرفی‌شده به‌عنوان اتاق ۳۰۳ را ببینید.", link: "/virtual-tour", label: "تورهای تعاملی دامون", image: "/damoon-front/assets/lobby-concept.webp", note: "تصویر مفهومی؛ نمای تور نیست." },
     ],
   },
   "/rooms": {
     title: "اتاق‌ها و سوئیت‌ها",
     intro: "فضاهای اقامت",
     sections: accommodationSections("fa"),
-    text: "هتل دامون ۳۱ واحد اقامتی دارد: ۲۰ اتاق و ۱۱ سوئیت. تعداد گروه‌های اقامتی در این صفحه مبنای انتخاب‌شده برای ارائهٔ عمومی است؛ موجودی شبانه، ظرفیت دقیق، تخت‌ها و امکانات واحدها را پذیرش تأیید می‌کند. نرخ نمایش داده نمی‌شود و این صفحه رزرو انجام نمی‌دهد.",
+    text: "هتل دامون ۳۱ واحد اقامتی دارد: ۲۰ اتاق و ۱۱ سوئیت. برای اطلاع از موجودی تاریخ سفر، ظرفیت، تخت‌ها و امکانات هر واحد با پذیرش هماهنگ کنید. نرخ‌ها در این صفحه نمایش داده نمی‌شوند و رزرو از طریق سایت انجام نمی‌شود.",
   },
   "/attractions": {
     title: damoonAttractionsData.labels.fa.headline,
@@ -124,7 +124,7 @@ export const pages = {
   "/gallery": {
     title: "گالری هتل دامون",
     intro: "گالری تصاویر",
-    text: "تصاویر زیر صرفاً تصاویر مفهومی طراحی هستند و وضعیت یا ظاهر واقعی هتل را نشان نمی‌دهند. تصاویر قابل انتشار پس از تأیید جایگزین می‌شوند.",
+    text: "این گالری با تصاویر مفهومی نمایش داده می‌شود؛ عکس واقعی هتل نیستند.",
     gallery: true,
   },
   "/about": {
@@ -161,7 +161,7 @@ export const pages = {
   "/virtual-tour": {
     title: "تور مجازی هتل دامون",
     intro: "تور مجازی",
-    text: "تورهای تعاملی ارائه‌شده از سوی هتل را برای لابی، سوئیت VIP و واحد مشخص‌شده به‌عنوان اتاق ۳۰۳ ببینید. ظرفیت و امکانات را از پذیرش تأیید کنید.",
+    text: "تورهای تعاملی لابی، سوئیت یک‌خوابه ویژه و واحد معرفی‌شده به‌عنوان اتاق ۳۰۳ را ببینید. برای اطلاع از ظرفیت و امکانات با پذیرش هماهنگ کنید.",
     badge: "تورهای آندراما",
     image: "/damoon-front/assets/lobby-concept.webp",
     actions: [["/rooms", "مرور گروه‌های اقامتی"]],

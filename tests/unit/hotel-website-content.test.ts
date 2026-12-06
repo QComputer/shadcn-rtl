@@ -93,6 +93,12 @@ test("strict localized content schema accepts fa/en/ar and rejects markup, unkno
 test("owner-selected accommodation catalog validates and persists as revision JSON", async () => {
   const valid = { ...content, accommodationCatalog: ownerAccommodationCatalog };
   assert.equal(hotelWebsiteContentSchema.safeParse(valid).success, true);
+  const withTour = structuredClone(ownerAccommodationCatalog) as typeof ownerAccommodationCatalog & { categories: Array<(typeof ownerAccommodationCatalog.categories)[number] & { virtualTourUrl?: string }> };
+  withTour.categories[0].virtualTourUrl = "https://andarama.bazarbaaz.ir/t/single";
+  assert.equal(hotelWebsiteContentSchema.safeParse({ ...content, accommodationCatalog: withTour }).success, true);
+  withTour.categories[0].virtualTourUrl = "https://evil.example/t/single";
+  assert.equal(hotelWebsiteContentSchema.safeParse({ ...content, accommodationCatalog: withTour }).success, false);
+
   const mismatched = { ...valid, accommodationCatalog: { ...ownerAccommodationCatalog, totalRooms: 21 } };
   assert.equal(hotelWebsiteContentSchema.safeParse(mismatched).success, false);
   const incompleteLocale = structuredClone(ownerAccommodationCatalog);
@@ -184,6 +190,13 @@ test("Damoon category media is tenant-bound to a stable category in the same imm
   const created = await createHotelWebsiteDraftRevision(createInput({ content: { ...content, accommodationCatalog: damoon }, media: sourceMedia }), valid.db);
   assert.equal(created.mediaCount, 1);
   assert.equal(valid.state.associations[0]?.categorySlug, "single");
+  const linked = { ...damoon, categories: damoon.categories.map((category) => category.slug === "single" ? { ...category, operationalRoomTypeId: "room-a" } : category) };
+  await createHotelWebsiteDraftRevision(createInput({ content: { ...content, accommodationCatalog: linked }, media: [] }), valid.db);
+  const foreign = { ...damoon, categories: damoon.categories.map((category) => category.slug === "single" ? { ...category, operationalRoomTypeId: "foreign-room" } : category) };
+  await assert.rejects(() => createHotelWebsiteDraftRevision(createInput({ content: { ...content, accommodationCatalog: foreign }, media: [] }), valid.db), /active/);
+  const duplicate = { ...damoon, categories: damoon.categories.map((category) => ["single", "double"].includes(category.slug) ? { ...category, operationalRoomTypeId: "room-a" } : category) };
+  assert.equal(hotelWebsiteContentSchema.safeParse({ ...content, accommodationCatalog: duplicate }).success, false);
+
   const forged = { ...damoon, totalRooms: 21, categories: damoon.categories.map((category) => category.slug === "single" ? { ...category, count: 4 } : category) };
   await assert.rejects(() => createHotelWebsiteDraftRevision(createInput({ content: { ...content, accommodationCatalog: forged }, media: [] }), valid.db), /kind and counts are fixed/);
   await assert.rejects(() => createHotelWebsiteDraftRevision(createInput({ content: { ...content, accommodationCatalog: damoon }, media: [{ ...sourceMedia[0], categorySlug: "unknown" }] }), harness({ organizationSlug: "damoon-hotel", propertySlug: "damoon" }).db));

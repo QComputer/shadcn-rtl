@@ -79,6 +79,12 @@ export async function createHotelWebsiteDraftRevisionInTransaction(tx: Prisma.Tr
     if (sourceProperty && !isValidDamoonSourceCatalog(catalog)) {
       throw new HotelWebsiteContentValidationError("Damoon source category identity, kind and counts are fixed. Manage operational facts in PMS.");
     }
+    const linkedRoomTypes = catalog?.categories.flatMap((category) => category.operationalRoomTypeId ? [category.operationalRoomTypeId] : []) ?? [];
+    if (linkedRoomTypes.length) {
+      if (!sourceProperty) throw new HotelWebsiteContentAuthorizationError("Unit type links are limited to the Damoon website");
+      const linked = await tx.hotelRoomType.findMany({ where: { id: { in: linkedRoomTypes }, organizationId: input.organizationId, propertyId: input.propertyId, isActive: true, deletedAt: null }, select: { id: true } });
+      if (linked.length !== linkedRoomTypes.length) throw new HotelWebsiteContentAuthorizationError("Linked unit types must belong to this property and be active");
+    }
     const categorySlugs = [...new Set(parsed.data.media.flatMap((media) => media.categorySlug ? [media.categorySlug] : []))];
     if (categorySlugs.length > 0) {
       if (!sourceProperty) throw new HotelWebsiteContentAuthorizationError("Source-category media is supported only by the Damoon website");

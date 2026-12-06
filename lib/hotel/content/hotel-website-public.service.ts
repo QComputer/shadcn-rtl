@@ -133,7 +133,9 @@ function publishedAccommodationCatalog(catalog: EditorialCatalog, locale: HotelP
         ...fact,
         order: draft?.order ?? fact.order,
         visible,
-        ...(visible && draft ? { title: localizedScalar(draft.title, locale), description: localizedScalar(draft.description ?? null, locale) } : {}),
+        ...(visible && draft?.virtualTourUrl !== undefined ? { virtualTourUrl: draft.virtualTourUrl } : {}),
+        ...(visible && draft?.operationalRoomTypeId ? { operationalRoomTypeId: draft.operationalRoomTypeId } : {}),
+        ...(visible && draft ? { title: fact.slug === "vip" && locale === "fa" && draft.title.fa === "سوئیت یک‌خوابه VIP" ? "سوئیت یک‌خوابه ویژه" : localizedScalar(draft.title, locale), description: localizedScalar(draft.description ?? null, locale) } : {}),
       };
     }).sort((left, right) => left.order - right.order);
     return { ...damoonSourceCategoryTotals, categories };

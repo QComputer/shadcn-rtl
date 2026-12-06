@@ -1,3 +1,7 @@
+## Damoon website media and unit links — proposed
+
+The owner confirmed that the eight public categories correspond to Damoon's operational unit types and that the Persian display name for VIP is ویژه. The website CMS draft provides explicit active-property unit-type links, category hero image upload/selection and an allowlisted Andarama tour URL. Publication remains under the existing review workflow; unit-type selections must be configured by an authorized manager. Tours appear beside the category gallery and legacy URLs remain supported. Local tests and CI do not establish Production publication or live media acceptance. Concept-image and actual booking/payment state remain honestly identified.
+
 <!-- BB-HOTEL-FIRST-20261130:START -->
 > **Current acceptance — 2026-12-02 (Hotel First).** Guest Dashboard V1 runtime acceptance merged as PR281 at `87d0c36ba29ae3a138b12d6633101a75f098423f` (reviewed head `67a18bff18915b690f441bac59522d733364f93e`); isolated PostgreSQL/browser acceptance and all applicable hosted engineering checks passed. Vercel Preview remains the known suspended exception. Full evidence is in [canonical status](../../AI_HANDOFF_CURRENT_STATE.md). The Accommodation Management Production migrations and manager review remain pending and independent. No Production SQL/migration/write occurred; no booking, payment, rate, inventory or publication activation. No Housekeeping work is authorized.
 <!-- BB-HOTEL-FIRST-20261130:END -->

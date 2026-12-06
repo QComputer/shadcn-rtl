@@ -7,7 +7,7 @@ export type EditorMedia = HotelCmsMedia;
 export const locales: readonly HotelCmsLocale[] = ["fa", "en", "ar"];
 
 export function isDamoonWebsiteScope(siteScope?: { organizationSlug: string; propertySlug: string }): boolean {
-  return Boolean(siteScope && ["damoon", "damoon-hotel"].includes(siteScope.organizationSlug) && siteScope.propertySlug === "damoon");
+  return Boolean(siteScope && ["damoon", "damoon-hotel"].includes(siteScope.organizationSlug) && ["damoon", "damoon-hotel"].includes(siteScope.propertySlug));
 }
 
 const damoonSourceFacts = [
@@ -18,7 +18,7 @@ const damoonSourceFacts = [
   { slug: "quad_suite", kind: "SUITE" as const, count: 2, title: { fa: "سوئیت چهارتخته", en: "Quad suite", ar: "جناح رباعي" } },
   { slug: "quint_suite", kind: "SUITE" as const, count: 1, title: { fa: "سوئیت پنج‌تخته", en: "Quint suite", ar: "جناح خماسي" } },
   { slug: "royal", kind: "SUITE" as const, count: 1, title: { fa: "آپارتمان رویال", en: "Royal apartment", ar: "شقة رويال" } },
-  { slug: "vip", kind: "SUITE" as const, count: 1, title: { fa: "سوئیت یک‌خوابه VIP", en: "One-bedroom VIP suite", ar: "جناح VIP بغرفة نوم واحدة" } },
+  { slug: "vip", kind: "SUITE" as const, count: 1, title: { fa: "سوئیت یک‌خوابه ویژه", en: "One-bedroom VIP suite", ar: "جناح VIP بغرفة نوم واحدة" } },
 ];
 const legacyDamoonEditorialSlug: Record<string, string> = {
   "suite-3-person": "triple_suite", "suite-4-person": "quad_suite", "suite-5-person": "quint_suite",
@@ -59,7 +59,7 @@ export function withSiteDefaults(content: EditorContent, siteScope?: { organizat
       ...defaults,
       categories: defaults.categories.map((category) => {
         const prior = previous.get(category.slug);
-        return prior ? { ...category, order: prior.order, visible: prior.visible, title: prior.title, description: prior.description } : category;
+        return prior ? { ...category, order: prior.order, visible: prior.visible, title: category.slug === "vip" && prior.title.fa === "سوئیت یک‌خوابه VIP" ? { ...prior.title, fa: "سوئیت یک‌خوابه ویژه" } : prior.title, description: prior.description, virtualTourUrl: prior.virtualTourUrl, operationalRoomTypeId: prior.operationalRoomTypeId } : category;
       }),
     },
   };
@@ -75,6 +75,14 @@ export function setLocalized<T extends Partial<Record<HotelCmsLocale, string>>>(
 }
 export function checkDraftMinimum(draft: HotelCmsDraft, siteScope?: { organizationSlug: string; propertySlug: string }): string | null {
   const hasText = (obj: Partial<Record<HotelCmsLocale, string>>) => locales.some((language) => Boolean(obj?.[language]?.trim()));
+  for (const category of draft.content.accommodationCatalog?.categories ?? []) {
+    if (!category.virtualTourUrl) continue;
+    try {
+      const url = new URL(category.virtualTourUrl);
+      if (url.protocol !== "https:" || url.origin !== "https://andarama.bazarbaaz.ir" || url.username || url.password) return "لینک تور باید یک نشانی امن Andarama باشد.";
+    } catch { return "لینک تور معتبر نیست."; }
+  }
+
   if (!hasText(draft.content.title)) return "عنوان صفحه را در دست‌کم یک زبان وارد کنید.";
   if (!hasText(draft.content.hero.heading)) return "عنوان اصلی را وارد کنید.";
   if (!hasText(draft.content.introduction.body)) return "توضیح معرفی هتل را وارد کنید.";

@@ -100,3 +100,13 @@ test("missing editorial category fields preserve static fallback and explicit hi
   assert.equal(single.fields.get("[data-accommodation-title]").textContent, "bundle value");
   assert.equal(twin.hidden, true, "an explicit publication-level visibility decision is applied");
 });
+
+
+test("published tour appears in the matching room gallery and rejects other origins", () => {
+  const tour = { innerHTML: "" };
+  const root = { dataset: { accommodationCategory: "single", accommodationEditorialSlug: "single" }, hidden: false, matches: (selector) => selector.startsWith("[data-damoon-source-category]"), querySelector: (selector) => selector === "[data-category-tour]" ? tour : null, querySelectorAll: () => [], parentElement: null };
+  applyPublishedAccommodationCatalog(root, { categories: [{ slug: "single", title: "Single", virtualTourUrl: "https://andarama.bazarbaaz.ir/t/single" }] });
+  assert.match(tour.innerHTML, /https:\/\/andarama\.bazarbaaz\.ir\/t\/single/);
+  applyPublishedAccommodationCatalog(root, { categories: [{ slug: "single", title: "Single", virtualTourUrl: "https://evil.example/t/single" }] });
+  assert.equal(tour.innerHTML, "");
+});

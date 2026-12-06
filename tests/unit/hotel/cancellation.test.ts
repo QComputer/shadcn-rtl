@@ -111,6 +111,15 @@ describe("cancellation quoting — full refund", () => {
 });
 
 describe("cancellation quoting — multi-tier policies", () => {
+  it("fails closed for tiers that contradict the free cutoff or ordering", () => {
+    for (const tiers of [
+      [{ cutoffHours: 48, retentionBasisPoints: 2500, penaltyBasis: "RESERVATION_TOTAL" as const }],
+      [{ cutoffHours: 12, retentionBasisPoints: 6000, penaltyBasis: "RESERVATION_TOTAL" as const }, { cutoffHours: 24, retentionBasisPoints: 2500, penaltyBasis: "RESERVATION_TOTAL" as const }],
+    ]) {
+      const quote = quoteCancellation({ totalAmount: 1000, cancelledAt: hoursBeforeCheckIn(18), checkInAt, policy: policySet({ freeCancellationCutoffHours: 24, cancellationTiers: tiers }) });
+      assert.equal(quote.reason, "INVALID_POLICY");
+    }
+  });
   it("fails closed if a first-night penalty has no first-night amount", () => {
     const policy = policySet({ cancellationTiers: [{ cutoffHours: 24, retentionBasisPoints: 5000, penaltyBasis: "FIRST_NIGHT" }] });
     const quote = quoteCancellation({ totalAmount: 1000, cancelledAt: hoursBeforeCheckIn(6), checkInAt, policy });

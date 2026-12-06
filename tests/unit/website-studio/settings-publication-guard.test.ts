@@ -43,7 +43,8 @@ mock.module("@/lib/db", { namedExports: {
         if (values.includes("retailHeroPublication")) {
           const incoming = JSON.parse(String(values[0])) as Record<string, unknown>;
           const publication = row.settings?.retailHeroPublication;
-          row = { ...row, settings: { ...incoming, ...(publication === undefined ? {} : { retailHeroPublication: publication }) } };
+          const beds = row.settings?.hotelBedTypesByProperty;
+          row = { ...row, settings: { ...incoming, ...(publication === undefined ? {} : { retailHeroPublication: publication }), ...(beds === undefined ? {} : { hotelBedTypesByProperty: beds }) } };
         } else if (sql.includes("defaultPublicCapability")) {
           row = { ...row, settings: { ...(row.settings ?? {}), defaultPublicCapability: values[0] } };
         }
@@ -95,22 +96,25 @@ test("generic settings PUT replaces caller-owned keys, ignores a supplied reserv
     settings: {
       theme: "dark",
       oldNonReserved: { removeOnReplacement: true },
+      hotelBedTypesByProperty: { property: [{ id: "existing", name: "Custom", kind: "double" }] },
       retailHeroPublication: { revisionId: "revision-live", previousRevisionId: null, publishedAt: "2026-11-02T00:00:00.000Z" },
     },
   };
   rawCalls.length = 0;
   upserts.length = 0;
   auditCalls.length = 0;
-  const incoming = { theme: "light", added: "new", retailHeroPublication: { revisionId: "attacker-selected" } };
+  const incoming = { theme: "light", added: "new", retailHeroPublication: { revisionId: "attacker-selected" }, hotelBedTypesByProperty: { property: [] } };
   const response = await PUT(request("PUT", { settings: incoming }), { params: Promise.resolve({ id: "org-1" }) });
   assert.equal(response.status, 200);
   assert.deepEqual(row.settings, {
     theme: "light", added: "new",
+    hotelBedTypesByProperty: { property: [{ id: "existing", name: "Custom", kind: "double" }] },
     retailHeroPublication: { revisionId: "revision-live", previousRevisionId: null, publishedAt: "2026-11-02T00:00:00.000Z" },
   });
   assert.equal("oldNonReserved" in (row.settings ?? {}), false, "PUT retains replacement semantics for nonreserved settings");
   assert.deepEqual(upserts[0]?.update, {}, "settings are written separately from scalar upsert fields");
   assert.doesNotMatch(String(rawCalls[0]?.values[0]), /retailHeroPublication/, "caller cannot overwrite the reserved key");
+  assert.doesNotMatch(String(rawCalls[0]?.values[0]), /hotelBedTypesByProperty/, "generic settings cannot overwrite the bed catalog");
   assert.match(rawCalls[0]?.sql ?? "", /\|\| \(CASE WHEN jsonb_typeof/);
 });
 

@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BED_CAPACITY, type BedConfiguration } from "@/lib/hotel/domain/types";
-import { buildUnitTypeUpdatePayload } from "./hotel-accommodation-unit-type-payload";
+import { buildUnitTypeUpdatePayload, type UnitTypeEditValues } from "./hotel-accommodation-unit-type-payload";
+import { makeHotelBedPayload, hotelBedsEqual, type HotelBedDraft } from "./hotel-bed-type-helpers";
+import { HotelAccommodationUnitBedTypeSelect, HotelAccommodationUnitTypes as BedTypeManager, useHotelBedTypeCatalog } from "./hotel-bed-type-manager";
 import { parseHotelAccommodationCategories, suggestUniqueUnitTypeSlug, unitTypeSafeError, type HotelAccommodationCategory, type UnitTypeAction } from "./hotel-accommodation-unit-type-catalog";
 
 type Amenity = { id: string; key: string; label: string; isActive: boolean };
@@ -14,9 +16,10 @@ type UnitType = {
   localizedContent: unknown; maxAdults: number; maxChildren: number; maxOccupancy: number; beds: unknown;
   sizeSqm: number | null; amenities: Amenity[]; isActive: boolean; deletedAt: string | null;
 };
-type BedRow = { id: number; kind: string; count: string; supported: boolean };
+type BedRow = { id: number; kind: string; count: string; supported: boolean; bedTypeId?: string; bedTypeName?: string };
 
 const bedKinds = Object.keys(BED_CAPACITY) as BedConfiguration["kind"][];
+const bedTypesUnavailableText = { fa: "فهرست نوع تخت در دسترس نیست؛ فقط تغییر تخت سفارشی مسدود است.", en: "The bed type catalog is unavailable. Changes to custom beds are blocked.", ar: "قائمة أنواع الأسرّة غير متاحة؛ تغييرات الأسرّة المخصصة متوقفة." };
 const legacyCategoryChoice = "__hotel_legacy_category__";
 const localeKeys = ["fa", "en", "ar"] as const;
 const catalogCopy = {
@@ -41,23 +44,18 @@ function parseBeds(value: unknown): BedRow[] {
     const record = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
     const kind = typeof record.kind === "string" ? record.kind : "";
     const count = typeof record.count === "number" && Number.isSafeInteger(record.count) ? String(record.count) : "";
-    return { id, kind, count, supported: bedKinds.includes(kind as BedConfiguration["kind"]) && Boolean(count) };
+    const bedTypeId = typeof record.bedTypeId === "string" && record.bedTypeId ? record.bedTypeId : undefined;
+    const bedTypeName = typeof record.bedTypeName === "string" && record.bedTypeName ? record.bedTypeName : undefined;
+    return { id, kind, count, supported: bedKinds.includes(kind as BedConfiguration["kind"]) && Boolean(count), ...(bedTypeId ? { bedTypeId } : {}), ...(bedTypeName ? { bedTypeName } : {}) };
   });
 }
-function canonicalBeds(value: unknown) {
-  if (!Array.isArray(value)) return [];
-  return value.map((entry) => {
-    const record = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
-    return { kind: typeof record.kind === "string" ? record.kind : "", count: typeof record.count === "number" ? record.count : null };
-  });
-}
-
 export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale, canManage }: {
   organizationId: string; propertyId: string; locale: string; canManage: boolean;
 }) {
   const currentLocale = locale === "en" || locale === "ar" ? locale : "fa";
   const text = useMemo(() => ({ ...copy[currentLocale], ...catalogCopy[currentLocale] }), [currentLocale]);
   const baseUrl = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}`;
+  const bedTypeCatalog = useHotelBedTypeCatalog(baseUrl, organizationId, propertyId);
   const [types, setTypes] = useState<UnitType[]>([]);
   const [categoryCatalog, setCategoryCatalog] = useState<{ organizationId: string; propertyId: string; options: HotelAccommodationCategory[]; available: boolean } | null>(null);
   const categoryCatalogMatchesScope = categoryCatalog?.organizationId === organizationId && categoryCatalog?.propertyId === propertyId;
@@ -89,7 +87,6 @@ export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale
   const [total, setTotal] = useState("");
   const [size, setSize] = useState("");
   const [bedRows, setBedRows] = useState<BedRow[]>([]);
-  const [originalBeds, setOriginalBeds] = useState("");
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [active, setActive] = useState(true);
   const [reload, setReload] = useState(0);
@@ -171,12 +168,12 @@ export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale
 
   function startCreate() {
     setEditorId(null); setEditorOpen(true); setSlug(""); setSlugEdited(false); setCategorySelection(""); setName(""); setDescription(""); setLocalized({ fa: "", en: "", ar: "" });
-    setAdults(""); setChildren(""); setTotal(""); setSize(""); setBedRows([]); setOriginalBeds(""); setSelectedAmenities([]); setActive(true); setError("");
+    setAdults(""); setChildren(""); setTotal(""); setSize(""); setBedRows([]); setSelectedAmenities([]); setActive(true); setError("");
   }
   function startEdit(item: UnitType) {
     setEditorId(item.id); setEditorOpen(true); setSlug(item.slug); setSlugEdited(true); setCategorySelection(item.categoryId ?? (item.legacyCategoryValue ? legacyCategoryChoice : "")); setName(item.name); setDescription(item.description ?? "");
     setLocalized(parseLocalized(item.localizedContent)); setAdults(String(item.maxAdults)); setChildren(String(item.maxChildren)); setTotal(String(item.maxOccupancy));
-    setSize(item.sizeSqm === null ? "" : String(item.sizeSqm)); setBedRows(parseBeds(item.beds)); setOriginalBeds(JSON.stringify(canonicalBeds(item.beds)));
+    setSize(item.sizeSqm === null ? "" : String(item.sizeSqm)); setBedRows(parseBeds(item.beds));
     setSelectedAmenities(item.amenities.map((amenity) => amenity.id)); setActive(item.isActive); setError("");
   }
 
@@ -242,22 +239,44 @@ export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale
     if (!name.trim() || !adults || !children || !total || (!editorId && !slug.trim())) { setError(text.failed); return; }
     const existing = editorId ? types.find((item) => item.id === editorId) : undefined;
     if (editorId && !existing) { setError(text.conflict); return; }
-    const currentBeds = bedRows.map(({ kind, count }) => ({ kind, count: Number(count) }));
-    const bedsChanged = !editorId || JSON.stringify(canonicalBeds(currentBeds)) !== originalBeds;
+    const currentBeds: HotelBedDraft[] = bedRows.map(({ kind, count, bedTypeId, bedTypeName }) => ({
+      kind: kind as HotelBedDraft["kind"], count: Number(count),
+      ...(bedTypeId ? { bedTypeId } : {}), ...(bedTypeName ? { bedTypeName } : {}),
+    }));
+    const originalBedDrafts = editorId ? parseBeds(types.find((item) => item.id === editorId)?.beds).map(({ kind, count, bedTypeId, bedTypeName }) => ({
+      kind: kind as HotelBedDraft["kind"], count: Number(count),
+      ...(bedTypeId ? { bedTypeId } : {}), ...(bedTypeName ? { bedTypeName } : {}),
+    })) : [];
+    const bedsChanged = !editorId || !hotelBedsEqual(originalBedDrafts, currentBeds);
     if (bedsChanged && (!currentBeds.length || currentBeds.length > 20 || currentBeds.some((row) => !bedKinds.includes(row.kind as BedConfiguration["kind"]) || !Number.isSafeInteger(row.count) || row.count < 1))) { setError(text.failed); return; }
+    if (bedsChanged && currentBeds.some((row) => row.bedTypeId) && !bedTypeCatalog.available) { setError(bedTypesUnavailableText[currentLocale]); return; }
+    let bedPayload: UnitTypeEditValues["beds"];
+    try {
+      bedPayload = !bedsChanged && Array.isArray(existing?.beds) ? existing.beds as UnitTypeEditValues["beds"] : currentBeds.map((row, index) => {
+        const original = editorId && Array.isArray(existing?.beds) ? existing.beds[bedRows[index].id] : null;
+        const previous = original && typeof original === "object" && !Array.isArray(original) ? original as Record<string, unknown> : null;
+        const widthCm = previous?.kind === row.kind && previous?.bedTypeId === row.bedTypeId && typeof previous?.widthCm === "number" ? previous.widthCm : undefined;
+        if (row.bedTypeId) {
+          const payload = makeHotelBedPayload(row, bedTypeCatalog.available);
+          if ("kind" in payload) return { ...payload, ...(widthCm === undefined ? {} : { widthCm }) };
+          throw new Error("Custom bed type is unavailable");
+        }
+        return { kind: row.kind, count: row.count, ...(widthCm === undefined ? {} : { widthCm }) };
+      });
+    } catch { setError(bedTypesUnavailableText[currentLocale]); return; }
     const amenityIds = selectedAmenities.slice().sort();
     const amenitiesChanged = !editorId || JSON.stringify(amenityIds) !== JSON.stringify(existing!.amenities.map((amenity) => amenity.id).sort());
     const payload = editorId
       ? buildUnitTypeUpdatePayload(existing!.version, existing!, {
         categoryId: categorySelection === legacyCategoryChoice ? null : categorySelection || null, name, description, localizedContent: localized,
         maxAdults: adults, maxChildren: children, maxOccupancy: total, sizeSqm: size,
-        beds: currentBeds, isActive: active,
+        beds: bedPayload, isActive: active,
       })
       : {
         slug: slug.trim(), categoryId: categorySelection === legacyCategoryChoice ? null : categorySelection || null, name: name.trim(), description: description.trim(),
         localizedContent: { fa: localized.fa, en: localized.en, ar: localized.ar },
         maxAdults: Number(adults), maxChildren: Number(children), maxOccupancy: Number(total),
-        sizeSqm: size.trim() ? Number(size) : null, beds: currentBeds,
+        sizeSqm: size.trim() ? Number(size) : null, beds: bedPayload,
       };
     const typeFieldsChanged = !editorId || Object.keys(payload).length > 1;
     if (editorId && !typeFieldsChanged && !amenitiesChanged) { setError(text.noChanges); return; }
@@ -292,6 +311,7 @@ export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale
 
   return <section className="space-y-4 rounded-xl border bg-card p-4" dir={locale === "fa" || locale === "ar" ? "rtl" : "ltr"}>
     <header className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-semibold">{text.title}</h2><p className="mt-1 text-sm text-muted-foreground">{text.intro}</p><p className="mt-2 text-xs text-muted-foreground" role="status">{text.unsupported}</p></div>{canManage ? <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={!categoryCatalogAvailable || categoryBusy} onClick={() => setCategoryManagerOpen((open) => !open)}>{text.categoryManagement}</Button><Button type="button" onClick={startCreate}>{text.create}</Button></div> : null}</header>
+    {canManage ? <BedTypeManager baseUrl={baseUrl} locale={locale} items={bedTypeCatalog.items} available={bedTypeCatalog.available} loading={bedTypeCatalog.loading} refresh={bedTypeCatalog.refresh} /> : null}
     {error ? <p role="alert" className={`rounded-md border p-3 text-sm ${scopeError ? "border-destructive text-destructive" : "border-amber-500/40 text-amber-800"}`}>{error}</p> : null}
     {!categoryCatalogAvailable ? <p role="status" className="rounded-md border border-amber-500/40 p-3 text-sm">{text.categoryCatalogUnavailable}</p> : null}
     {categoryManagerOpen && canManage && categoryCatalogAvailable ? <section className="space-y-3 rounded-lg border p-4" aria-label={text.categoryManagement}>
@@ -317,7 +337,7 @@ export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale
       {item.description ? <p className="text-sm text-muted-foreground">{item.description}</p> : null}
       {parseLocalized(item.localizedContent)[locale === "en" || locale === "ar" ? locale : "fa"] ? <p className="text-sm text-muted-foreground">{parseLocalized(item.localizedContent)[locale === "en" || locale === "ar" ? locale : "fa"]}</p> : null}
       <p className="text-sm text-muted-foreground">{text.size}: {item.sizeSqm ?? text.unknown}{item.sizeSqm ? " m²" : ""}</p>
-      <p className="text-sm text-muted-foreground">{text.beds}: {Array.isArray(item.beds) && item.beds.length ? item.beds.map((bed) => { const entry = bed as { kind?: unknown; count?: unknown }; return `${String(entry.count ?? "?")} × ${bedLabel(String(entry.kind ?? "?"))}`; }).join(", ") : text.unknown}</p>
+      <p className="text-sm text-muted-foreground">{text.beds}: {Array.isArray(item.beds) && item.beds.length ? item.beds.map((bed) => { const entry = bed as { kind?: unknown; count?: unknown; bedTypeName?: unknown }; return `${String(entry.count ?? "?")} × ${typeof entry.bedTypeName === "string" ? entry.bedTypeName : bedLabel(String(entry.kind ?? "?"))}`; }).join(", ") : text.unknown}</p>
       {item.amenities.length ? <p className="text-sm text-muted-foreground">{text.amenities}: {item.amenities.map((amenity) => amenity.label).join(", ")}</p> : null}
     </li>)}</ul>
     {editorOpen ? <form onSubmit={save} className="grid gap-4 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
@@ -331,7 +351,7 @@ export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale
       <div className="space-y-1"><Label htmlFor="unit-type-children">{text.children}</Label><Input id="unit-type-children" type="number" min="0" step="1" value={children} onChange={(event) => setChildren(event.target.value)} required /></div>
       <div className="space-y-1"><Label htmlFor="unit-type-total">{text.total}</Label><Input id="unit-type-total" type="number" min="1" step="1" value={total} onChange={(event) => setTotal(event.target.value)} required /></div>
       <div className="space-y-1"><Label htmlFor="unit-type-size">{text.size}</Label><Input id="unit-type-size" type="number" min="1" step="1" value={size} onChange={(event) => setSize(event.target.value)} /></div>
-      <fieldset className="space-y-2 rounded-md border p-3 sm:col-span-2"><legend className="px-1 text-sm font-medium">{text.beds}</legend>{bedRows.map((row) => <div key={row.id} className="grid grid-cols-[1fr_7rem_auto] items-end gap-2"><label className="space-y-1 text-sm"><span>{text.bedType}</span><select className="h-10 w-full rounded-md border bg-background px-2" value={row.kind} onChange={(event) => setBedRows((current) => current.map((entry) => entry.id === row.id ? { ...entry, kind: event.target.value, supported: true } : entry))}><option value="">{text.unknown}</option>{row.kind && !bedKinds.includes(row.kind as BedConfiguration["kind"]) ? <option value={row.kind}>{bedLabel(row.kind)}</option> : null}{bedKinds.map((kind) => <option key={kind} value={kind}>{bedLabel(kind)}</option>)}</select></label><div className="space-y-1"><Label htmlFor={`bed-count-${row.id}`}>{text.count}</Label><Input id={`bed-count-${row.id}`} type="number" min="1" step="1" value={row.count} onChange={(event) => setBedRows((current) => current.map((entry) => entry.id === row.id ? { ...entry, count: event.target.value } : entry))} /></div><Button type="button" variant="outline" onClick={() => setBedRows((current) => current.filter((entry) => entry.id !== row.id))}>×</Button></div>)}{bedRows.some((row) => !row.supported) ? <p role="status" className="text-xs text-amber-800">{text.unsupportedBed}</p> : null}<Button type="button" variant="outline" onClick={() => setBedRows((rows) => [...rows, { id: (rows.at(-1)?.id ?? -1) + 1, kind: "", count: "1", supported: true }])}>{text.addBed}</Button></fieldset>
+      <fieldset className="space-y-2 rounded-md border p-3 sm:col-span-2"><legend className="px-1 text-sm font-medium">{text.beds}</legend>{bedRows.map((row) => <div key={row.id} className="grid grid-cols-[1fr_7rem_auto] items-end gap-2"><HotelAccommodationUnitBedTypeSelect locale={locale} items={bedTypeCatalog.items} available={bedTypeCatalog.available} value={row.bedTypeId ?? row.kind} legacyType={row.bedTypeName ?? (!row.supported ? row.kind : undefined)} onChange={(selection) => setBedRows((current) => current.map((entry) => entry.id === row.id ? { ...entry, kind: selection.kind, bedTypeId: selection.bedTypeId, bedTypeName: selection.bedTypeName, supported: true } : entry))} /><div className="space-y-1"><Label htmlFor={`bed-count-${row.id}`}>{text.count}</Label><Input id={`bed-count-${row.id}`} type="number" min="1" step="1" value={row.count} onChange={(event) => setBedRows((current) => current.map((entry) => entry.id === row.id ? { ...entry, count: event.target.value } : entry))} /></div><Button type="button" variant="outline" onClick={() => setBedRows((current) => current.filter((entry) => entry.id !== row.id))}>×</Button></div>)}{bedRows.some((row) => !row.supported) ? <p role="status" className="text-xs text-amber-800">{text.unsupportedBed}</p> : null}<Button type="button" variant="outline" onClick={() => setBedRows((rows) => [...rows, { id: (rows.at(-1)?.id ?? -1) + 1, kind: "", count: "1", supported: true }])}>{text.addBed}</Button></fieldset>
       <fieldset className="space-y-2 rounded-md border p-3 sm:col-span-2"><legend className="px-1 text-sm font-medium">{text.amenities}</legend>{amenityAvailable ? <div className="grid gap-2 sm:grid-cols-2">{amenities.map((amenity) => <label key={amenity.id} className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" checked={selectedAmenities.includes(amenity.id)} onChange={(event) => setSelectedAmenities((ids) => event.target.checked ? [...ids, amenity.id] : ids.filter((id) => id !== amenity.id))} />{amenity.label}{amenity.isActive ? "" : ` · ${text.inactiveBadge}`}</label>)}</div> : <p className="text-xs text-muted-foreground">{text.amenityUnavailable}</p>}</fieldset>
       {editorId ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />{text.active}</label> : null}
       <p className="text-xs text-muted-foreground sm:col-span-2">{text.inherit}</p>

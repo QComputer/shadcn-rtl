@@ -138,8 +138,8 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
           </figure>
           <div class="accommodation-card__body">
             <h2 data-accommodation-title>${escapeHtml(title)}</h2>
-            <p data-accommodation-description>${escapeHtml(sourceListing ? ui.sourceUnknown : item.description)}</p>
-            <p class="accommodation-card__count" data-accommodation-count>${escapeHtml(sourceListing ? ui.sourceCount(item.count) : ui.categoryCount(item.count))}</p>
+            <p data-accommodation-description>${escapeHtml(sourceListing ? "" : item.description)}</p>
+
             <div class="accommodation-card__actions"><a class="accommodation-link" href="${escapeHtml(href)}" aria-label="${escapeHtml(`${ui.detail}: ${title}`)}">${escapeHtml(ui.detail)} <span aria-hidden="true">↗</span></a><a class="button button--primary accommodation-card__coordinate" href="${escapeHtml(coordinateHref)}" aria-label="${escapeHtml(`${ui.coordinateCategory}: ${title}`)}">${escapeHtml(ui.coordinateCategory)}</a><p>${escapeHtml(ui.requestOnly)}</p></div>
           </div>
         </article>`;
@@ -158,22 +158,22 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
     ? [...new Set(damoonPhysicalCategorySummary.map((item) => item.detailSlug))].map((detailSlug) => roomForLocale(detailSlug, locale)).filter(Boolean)
     : localizedRooms;
   const coordinationCategory = sourceCategories[0]?.code || slug;
-  const sourceCategoryDetails = sourceCategories.length ? `<div class="accommodation-card__count" data-accommodation-count><ul>${sourceCategories.map((item) => `<li>${escapeHtml(sourceCategoryTitle(item, locale))}: ${escapeHtml(ui.sourceCount(item.count))}</li>`).join("")}</ul><p>${escapeHtml(ui.sourceUnknown)}</p></div>` : "";
+
   const roomTours = publishedDamoonTours().filter((tour) =>
     tour.representation !== "CONCEPTUAL_PREVIEW" && tour.roomSlugs.includes(slug));
   const generalAmenities = ui.generalText;
   const editorialCategorySlug = sourceCategories.length ? editorialSlugBySourceCode[sourceCategories[0].code] : null;
   return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(sourceCategories[0]?.code || category.slug)}"` : sourceCategories.length ? `data-accommodation-category="${escapeHtml(sourceCategories[0].code)}"` : ""} ${sourceCategories.length ? `data-damoon-source-category data-accommodation-editorial-slug="${escapeHtml(editorialCategorySlug)}"` : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
-    <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true, stayHref)}<button class="accommodation-return" type="button" data-return-availability hidden>${escapeHtml(ui.returnToAvailability)}</button><h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${sourceCategoryDetails}${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
+    <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true, stayHref)}<button class="accommodation-return" type="button" data-return-availability hidden>${escapeHtml(ui.returnToAvailability)}</button><h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
     <section class="accommodation-detail__layout" aria-label="${escapeHtml(room.title)}">
       <div class="accommodation-gallery" data-accommodation-gallery>
         <button class="accommodation-gallery__main" type="button" data-accommodation-image="0" aria-label="${escapeHtml(`${ui.imageOpen}: ${room.title}`)}"><img src="${escapeHtml(heroImage)}" alt=""><span>${escapeHtml(ui.concept)}</span></button>
         <div class="accommodation-gallery__thumbs" data-accommodation-thumbs><button type="button" data-accommodation-image="1" aria-label="${escapeHtml(`${ui.imageOpen}: ${ui.lobbyLabel}`)}"><img src="/damoon-front/assets/lobby-concept.webp" alt="" loading="lazy"><span>${escapeHtml(ui.lobbyLabel)}</span></button></div>
-        <a class="accommodation-link" href="${escapeHtml(stayHref(`/virtual-tour?room=${encodeURIComponent(slug)}`))}">${escapeHtml(ui.generalTour)}</a>
+        <section class="accommodation-tour" data-category-tour aria-label="${escapeHtml(locale === "fa" ? "تور مجازی" : locale === "ar" ? "الجولة الافتراضية" : "Virtual tour")}">${roomTours.map((tour) => tourViewerMarkup(tour, `${room.title} · ${tour.id}`, undefined, locale)).join("")}</section>
       </div>
       <aside class="accommodation-coordination"><h2>${escapeHtml(ui.coordination)}</h2><p>${escapeHtml(ui.coordinationText)}</p><div class="accommodation-coordination__actions"><a class="button button--primary" href="tel:${escapeHtml(site.phone)}">${escapeHtml(ui.call)} <bdi>${escapeHtml(site.phoneDisplay)}</bdi></a><a class="accommodation-link" href="${escapeHtml(stayHref(`/contact?room=${encodeURIComponent(coordinationCategory)}`))}">${escapeHtml(ui.contact)}</a></div><p class="accommodation-coordination__note">${escapeHtml(ui.requestOnly)}</p><div class="accommodation-times"><h3>${escapeHtml(ui.timings)}</h3><p>${escapeHtml(ui.checkIn)} <span aria-hidden="true">·</span> ${escapeHtml(ui.checkOut)}</p></div></aside>
     </section>
-    <div class="accommodation-detail__after">${bookingSlot()}${roomTours.length ? `<section class="accommodation-tour"><h2>${escapeHtml(locale === "fa" ? "تور این گروه اقامتی" : locale === "ar" ? "جولة فئة الإقامة" : "Tour this room category")}</h2>${roomTours.map((tour) => tourViewerMarkup(tour, `${room.title} · ${tour.id}`, undefined, locale)).join("")}</section>` : ""}<section class="accommodation-general"><div><h2>${escapeHtml(ui.general)}</h2></div><div><p>${escapeHtml(generalAmenities)}</p><p class="accommodation-muted">${escapeHtml(ui.askRoom)}</p><a class="accommodation-link" href="${escapeHtml(stayHref("/facilities"))}">${escapeHtml(locale === "fa" ? "آشنایی با امکانات هتل" : locale === "ar" ? "تعرّف على مرافق الفندق" : "Explore hotel facilities")}</a></div></section></div>
+    <div class="accommodation-detail__after">${bookingSlot()}<section class="accommodation-general"><div><h2>${escapeHtml(ui.general)}</h2></div><div><p>${escapeHtml(generalAmenities)}</p><p class="accommodation-muted">${escapeHtml(ui.askRoom)}</p><a class="accommodation-link" href="${escapeHtml(stayHref("/facilities"))}">${escapeHtml(locale === "fa" ? "آشنایی با امکانات هتل" : locale === "ar" ? "تعرّف على مرافق الفندق" : "Explore hotel facilities")}</a></div></section></div>
     <section class="accommodation-related"><h2>${escapeHtml(ui.related)}</h2><div>${relatedRooms.filter((other) => other.slug !== slug).map((other) => { const href = stayHref(`/rooms/${other.slug}`); return `<a href="${escapeHtml(href)}">${escapeHtml(other.title)} <span aria-hidden="true">↗</span></a>`; }).join("")}</div><a class="accommodation-back" href="${escapeHtml(stayHref("/rooms"))}">← ${escapeHtml(ui.allRooms)}</a></section>
     <dialog class="accommodation-lightbox" data-accommodation-dialog aria-label="${escapeHtml(ui.concept)}"><button type="button" class="accommodation-lightbox__close" data-accommodation-close>${escapeHtml(ui.close)}</button><img data-accommodation-dialog-image src="${escapeHtml(heroImage)}" alt=""><p data-accommodation-dialog-caption>${escapeHtml(ui.concept)}</p></dialog>
   </div>`;
@@ -211,6 +211,10 @@ export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa",
     }
     const description = card.querySelector("[data-accommodation-description]");
     if (description && typeof category.description === "string" && category.description.trim()) description.textContent = category.description;
+    const tourContainer = card.querySelector("[data-category-tour]");
+    if (tourContainer && typeof category.virtualTourUrl === "string") {
+      tourContainer.innerHTML = tourViewerMarkup({ url: category.virtualTourUrl }, typeof category.title === "string" ? category.title : "Virtual tour", undefined, locale);
+    }
     const media = galleryByCategory.get(editorialSlug) ?? [];
     const mainButton = card.querySelector("[data-accommodation-image='0']");
     const mainImage = mainButton?.querySelector("img") || (card.matches(".home-source-room") ? card.querySelector("img") : card.querySelector(".accommodation-card__image img"));

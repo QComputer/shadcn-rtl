@@ -112,7 +112,7 @@ test("published property gallery uses opaque association routes and never return
 
 test("published source-category media follows its same-revision visible category and exposes no inventory facts", async () => {
   const categories = [
-    { slug: "single", kind: "ROOM" as const, order: 0, visible: true, count: 4, title: { fa: "یک‌تخته", en: "Single", ar: "مفردة" }, amenities: [{ en: "Unverified amenity" }], capacitySpecification: { en: "Unverified capacity" } },
+    { slug: "single", kind: "ROOM" as const, order: 0, visible: true, count: 4, virtualTourUrl: "https://andarama.bazarbaaz.ir/t/single", title: { fa: "یک‌تخته", en: "Single", ar: "مفردة" }, amenities: [{ en: "Unverified amenity" }], capacitySpecification: { en: "Unverified capacity" } },
     { slug: "double", kind: "ROOM" as const, order: 1, visible: false, count: 9, title: { fa: "دوتخته", en: "Double", ar: "مزدوجة" } },
   ];
   const sourceContent = { ...content, accommodationCatalog: { totalRooms: 13, totalSuites: 0, categories } };
@@ -131,7 +131,7 @@ test("published source-category media follows its same-revision visible category
   assert.equal(catalog?.totalRooms, 20);
   assert.equal(catalog?.totalSuites, 11);
   assert.equal(catalog?.categories.length, 8);
-  assert.deepEqual(catalog?.categories[0], { slug: "single", kind: "ROOM", count: 3, order: 0, visible: true, title: "Single", description: null });
+  assert.deepEqual(catalog?.categories[0], { slug: "single", kind: "ROOM", count: 3, order: 0, visible: true, virtualTourUrl: "https://andarama.bazarbaaz.ir/t/single", title: "Single", description: null });
   assert.deepEqual(catalog?.categories[1], { slug: "double", kind: "ROOM", count: 9, order: 1, visible: false });
   assert.equal(JSON.stringify(result).includes("Unverified"), false);
   assert.equal(JSON.stringify(result).includes("totalAllotment"), false);

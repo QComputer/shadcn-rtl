@@ -39,6 +39,11 @@ export const hotelWebsiteAccommodationCategorySchema = z.object({
   description: hotelWebsiteLocalizedTextSchema.optional(),
   amenities: z.array(localizedRequired).max(30).optional(),
   capacitySpecification: hotelWebsiteLocalizedTextSchema.optional(),
+  operationalRoomTypeId: z.string().trim().min(1).max(128).optional(),
+  virtualTourUrl: z.string().max(2048).refine((value) => {
+    if (!value) return true;
+    try { const url = new URL(value); return url.protocol === "https:" && url.origin === "https://andarama.bazarbaaz.ir" && !url.username && !url.password; } catch { return false; }
+  }, "Invalid tour URL").optional(),
 }).strict();
 
 export const hotelWebsiteAccommodationCatalogSchema = z.object({
@@ -47,12 +52,15 @@ export const hotelWebsiteAccommodationCatalogSchema = z.object({
   categories: z.array(hotelWebsiteAccommodationCategorySchema).max(30),
 }).strict().superRefine(({ totalRooms, totalSuites, categories }, context) => {
   const slugs = new Set<string>();
+  const roomTypes = new Set<string>();
   const orders = new Set<number>();
   let rooms = 0;
   let suites = 0;
   for (const category of categories) {
     if (slugs.has(category.slug)) context.addIssue({ code: "custom", path: ["categories"], message: "Accommodation category slugs must be unique" });
     if (orders.has(category.order)) context.addIssue({ code: "custom", path: ["categories"], message: "Accommodation category order must be unique" });
+    if (category.operationalRoomTypeId && roomTypes.has(category.operationalRoomTypeId)) context.addIssue({ code: "custom", path: ["categories"], message: "A unit type can only be linked once" });
+    if (category.operationalRoomTypeId) roomTypes.add(category.operationalRoomTypeId);
     slugs.add(category.slug);
     orders.add(category.order);
     if (category.kind === "ROOM") rooms += category.count;

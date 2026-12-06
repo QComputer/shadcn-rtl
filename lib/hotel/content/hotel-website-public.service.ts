@@ -133,6 +133,8 @@ function publishedAccommodationCatalog(catalog: EditorialCatalog, locale: HotelP
         ...fact,
         order: draft?.order ?? fact.order,
         visible,
+        ...(visible && draft?.virtualTourUrl !== undefined ? { virtualTourUrl: draft.virtualTourUrl } : {}),
+        ...(visible && draft?.operationalRoomTypeId ? { operationalRoomTypeId: draft.operationalRoomTypeId } : {}),
         ...(visible && draft ? { title: localizedScalar(draft.title, locale), description: localizedScalar(draft.description ?? null, locale) } : {}),
       };
     }).sort((left, right) => left.order - right.order);

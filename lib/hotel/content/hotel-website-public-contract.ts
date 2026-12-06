@@ -12,7 +12,7 @@ const publicAccommodationCatalog = z.object({
   categories: z.array(z.object({
     slug: z.string(), kind: z.enum(["ROOM", "SUITE"]), order: z.number().int().nonnegative(), count: z.number().int().nonnegative(), visible: z.boolean().optional(),
     title: z.string().nullable().optional(), description: publicLocalizedText.optional(), amenities: z.array(publicLocalizedText).optional(),
-    capacitySpecification: publicLocalizedText.optional(),
+    capacitySpecification: publicLocalizedText.optional(), virtualTourUrl: z.string().optional(), operationalRoomTypeId: z.string().optional(),
   }).strict()),
 }).strict();
 

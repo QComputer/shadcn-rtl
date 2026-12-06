@@ -45,3 +45,22 @@ test("website studio media picker is scoped to the authorized organization and p
   assert.deepEqual(imageQuery, { organizationId: "org-a", access: "PUBLIC" });
   assert.deepEqual(result.map((image) => image.imageId), ["img-a"]);
 });
+
+
+test("hotel image registration requires matching organization and audits the property-scoped editor", async () => {
+  let created = 0; let audited = 0;
+  const tx = {
+    user: { findFirst: async () => ({ id: "manager", role: "MANAGER" }) },
+    organization: { findFirst: async () => ({ id: "org-a" }) },
+    hotelProperty: { findFirst: async () => ({ id: "property-a" }) },
+    organizationMember: { findFirst: async () => ({ role: "MANAGER" }) },
+    image: { create: async () => { created++; return { id: "image-a", filename: "a.jpg", url: "/uploads/a.jpg", mimeType: "image/jpeg", createdAt: new Date("2026-01-01") }; } },
+    auditLog: { create: async () => { audited++; } },
+  };
+  const service = new HotelWebsiteManagementService({ ...tx, $transaction: (callback: (value: typeof tx) => unknown) => callback(tx) } as never);
+  const image = { filename: "a.jpg", url: "/uploads/a.jpg", mimeType: "image/jpeg", sizeBytes: 123 };
+  await assert.rejects(() => service.registerUploadedMedia({ userId: "manager", role: "MANAGER", organizationId: "org-b" }, { organizationId: "org-a", propertyId: "property-a" }, image), HotelWebsiteContentAuthorizationError);
+  assert.equal(created, 0);
+  const result = await service.registerUploadedMedia({ userId: "manager", role: "MANAGER", organizationId: "org-a" }, { organizationId: "org-a", propertyId: "property-a" }, image);
+  assert.equal(result.imageId, "image-a"); assert.equal(created, 1); assert.equal(audited, 1);
+});

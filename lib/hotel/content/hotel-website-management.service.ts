@@ -200,6 +200,15 @@ export class HotelWebsiteManagementService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
+  async registerUploadedMedia(principal: Principal, scope: Scope, image: { url: string; filename: string; mimeType: string; sizeBytes: number }) {
+    return this.db.$transaction(async (tx) => {
+      await this.authorize(principal, scope, tx);
+      const created = await tx.image.create({ data: { ...image, purpose: "hotel-website", access: "PUBLIC", uploadedByUserId: principal.userId, organizationId: scope.organizationId }, select: { id: true, filename: true, url: true, mimeType: true, createdAt: true } });
+      await tx.auditLog.create({ data: { action: "CREATE", entityType: "Image", entityId: created.id, description: "Uploaded hotel website image.", userId: principal.userId, organizationId: scope.organizationId, newValue: { mimeType: image.mimeType, sizeBytes: image.sizeBytes, purpose: "hotel-website", access: "PUBLIC" } } });
+      return { imageId: created.id, filename: created.filename, src: created.url, mimeType: created.mimeType, createdAt: created.createdAt.toISOString() };
+    });
+  }
+
   async listRevisions(principal: Principal, scope: Scope) {
     return this.db.$transaction(async (tx) => {
       await this.authorize(principal, scope, tx);

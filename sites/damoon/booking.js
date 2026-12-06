@@ -478,7 +478,11 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     const summary = policySummary(policy, locale);
     const recommendation = recommendationForOption(flow.recommendations, option);
     const facts = optionComparisonFacts(option, locale);
-    const mappedRoom = typeof option.roomType?.slug === "string" ? roomForPath(`/rooms/${option.roomType.slug}`, locale) : null;
+    const categoryPaths = { single: "single", double: "double", twin: "twin", triple_suite: "suite-3-person", quad_suite: "suite-4-person", quint_suite: "suite-5-person", royal: "royal-apartment", vip: "vip-suite" };
+    let linkedCategory;
+    try { linkedCategory = JSON.parse(document.documentElement.dataset.damoonRoomTypeLinks || "[]").find(([id]) => id === option.roomType?.id)?.[1]; } catch { /* Missing publication keeps existing fallback. */ }
+    const linkedPath = categoryPaths[linkedCategory];
+    const mappedRoom = linkedPath ? roomForPath(`/rooms/${linkedPath}`, locale) : typeof option.roomType?.slug === "string" ? roomForPath(`/rooms/${option.roomType.slug}`, locale) : null;
     const roomDetails = mappedRoom
       ? `<a class="booking-option__details" data-availability-room-details href="${escapeHtml(routeHref(`/rooms/${mappedRoom.slug}`))}" aria-label="${escapeHtml(`${ui.roomDetails}: ${mappedRoom.title}`)}">${escapeHtml(ui.roomDetails)}</a>`
       : "";

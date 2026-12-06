@@ -51,6 +51,8 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
   const [tab, setTab] = useState<"editor" | "accommodation" | "preview" | "brand" | "history">("editor");
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof api.preview>> | null>(null);
   const [availableMedia, setAvailableMedia] = useState<HotelCmsAvailableMedia[]>([]);
+  const [unitTypes, setUnitTypes] = useState<Array<{ id: string; name: string }>>([]);
+  const [unitTypesError, setUnitTypesError] = useState(false);
   const [mediaLoading, setMediaLoading] = useState(true);
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
   const [previewRefresh, setPreviewRefresh] = useState(0);
@@ -104,6 +106,18 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
     return () => controller.abort();
   }, [api, scopeKey, siteScope]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setUnitTypes([]); setUnitTypesError(false);
+    void fetch(`/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/unit-types?active=ACTIVE`, { credentials: "same-origin", cache: "no-store", signal: controller.signal }).then(async (response) => {
+      if (!response.ok) throw new Error("Unit types unavailable");
+      const data: unknown = await response.json();
+      if (!data || typeof data !== "object" || !("items" in data) || !Array.isArray(data.items)) throw new Error("Invalid unit types");
+      if (!controller.signal.aborted) setUnitTypes(data.items.filter((item): item is { id: string; name: string } => typeof item?.id === "string" && typeof item?.name === "string"));
+    }).catch(() => { if (!controller.signal.aborted) setUnitTypesError(true); });
+    return () => controller.abort();
+  }, [organizationId, propertyId]);
+
   const update = (transform: (content: HotelWebsiteContent) => HotelWebsiteContent) => {
     setDraft((current) => ({ ...current, content: transform(current.content) }));
     setHasUnsavedChanges(true);
@@ -112,6 +126,19 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
     setDraft((current) => ({ ...current, media: transform(current.media) }));
     setHasUnsavedChanges(true);
   };
+  async function uploadCategoryImage(file: File, category: NonNullable<HotelWebsiteContent["accommodationCatalog"]>["categories"][number]) {
+    setBusy(true); setError("");
+    try {
+      const form = new FormData(); form.set("file", file);
+      const response = await fetch(`/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/website/media`, { method: "POST", credentials: "same-origin", body: form });
+      if (!response.ok) throw new Error("بارگذاری تصویر انجام نشد.");
+      const image = await response.json() as HotelCmsAvailableMedia;
+      if (!image.imageId || !image.src || !image.filename || !image.mimeType || !image.createdAt) throw new Error("پاسخ بارگذاری معتبر نیست.");
+      setAvailableMedia((current) => [image, ...current]);
+      updateMedia((media) => [...media.filter((item) => !(item.categorySlug === category.slug && item.scope === "ROOM_CATEGORY" && item.slot === "HERO_DESKTOP")), { imageId: image.imageId, scope: "ROOM_CATEGORY", roomTypeId: null, categorySlug: category.slug, slot: "HERO_DESKTOP", sortOrder: 0, altText: category.title }]);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "بارگذاری تصویر انجام نشد."); }
+    finally { setBusy(false); }
+  }
   const onBrandingChange = useCallback((values: BrandingValues) => {
     setBranding(values);
   }, []);
@@ -289,6 +316,14 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
             <div className={styles.formGrid}>
               <p className={styles.muted}>دادهٔ منبع فقط‌خواندنی · {category.kind === "ROOM" ? "اتاق" : "سوئیت"} · {category.count} واحد شناسه‌شده</p>
               <label className={styles.field}><span>ترتیب نمایش</span><input type="number" min={0} max={1000} value={category.order} onChange={(event) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, order: Number(event.target.value) } : item) } }))} /></label>
+              <label className={styles.field}><span>نوع واحد در مدیریت هتل</span><select disabled={busy || unitTypesError} value={category.operationalRoomTypeId ?? ""} onChange={(event) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, operationalRoomTypeId: event.target.value || undefined } : item) } }))}><option value="">انتخاب نوع واحد</option>{category.operationalRoomTypeId && !unitTypes.some((item) => item.id === category.operationalRoomTypeId) && <option value={category.operationalRoomTypeId}>نوع انتخاب‌شده در دسترس نیست</option>}{unitTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              {unitTypesError && <p role="alert">دریافت نوع‌های واحد ممکن نشد؛ اتصال موجود حفظ شده است.</p>}
+              <label className={styles.field}><span>تصویر اصلی این نوع اقامت</span><select disabled={busy || mediaLoading} value={draft.media.find((item) => item.categorySlug === category.slug && item.scope === "ROOM_CATEGORY" && item.slot === "HERO_DESKTOP")?.imageId ?? ""} onChange={(event) => {
+                const imageId = event.target.value;
+                updateMedia((media) => [...media.filter((item) => !(item.categorySlug === category.slug && item.scope === "ROOM_CATEGORY" && item.slot === "HERO_DESKTOP")), ...(imageId ? [{ imageId, scope: "ROOM_CATEGORY" as const, roomTypeId: null, categorySlug: category.slug, slot: "HERO_DESKTOP" as const, sortOrder: 0, altText: category.title }] : [])]);
+              }}><option value="">بدون تصویر انتخاب‌شده</option>{availableMedia.map((image) => <option key={image.imageId} value={image.imageId}>{image.filename}</option>)}</select></label>
+              <label className={styles.field}><span>بارگذاری تصویر جدید</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={busy} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; if (file) void uploadCategoryImage(file, category); }} /></label>
+              <InlineField label="لینک تور مجازی Andarama" value={category.virtualTourUrl ?? ""} placeholder="https://andarama.bazarbaaz.ir/t/..." onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, virtualTourUrl: value } : item) } }))} />
               <InlineField label={`عنوان (${localeNames[locale]})`} value={localized(category.title, locale)} onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, title: setLocalized(item.title, locale, value) } : item) } }))} />
               <InlineField label={`توضیح (${localeNames[locale]})`} multiline value={localized(category.description, locale)} onChange={(value) => update((content) => ({ ...content, accommodationCatalog: { ...accommodationCatalog, categories: accommodationCatalog.categories.map((item) => item.slug === category.slug ? { ...item, description: setLocalized(item.description, locale, value) } : item) } }))} />
             </div>

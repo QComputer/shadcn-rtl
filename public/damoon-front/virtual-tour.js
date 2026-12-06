@@ -14,11 +14,11 @@ export const DAMOON_VTOUR_CATALOG = Object.freeze([
     id: "vip-01",
     tenantId: "damoon",
     url: "https://andarama.bazarbaaz.ir/t/vip-01",
-    title: { fa: "سوئیت VIP · تور ۱", en: "VIP Suite · Tour 01", ar: "جناح VIP · الجولة ٠١" },
+    title: { fa: "سوئیت یک‌خوابه ویژه · تور ۱", en: "One-bedroom VIP suite · Tour 01", ar: "جناح مميز بغرفة نوم واحدة · الجولة ٠١" },
     description: {
-      fa: "نمای تعاملی شناسایی‌شده به‌عنوان سوئیت VIP؛ ظرفیت و امکانات واحد را از پذیرش بپرسید.",
+      fa: "نمای تعاملی سوئیت یک‌خوابه ویژه؛ برای اطلاع از ظرفیت و امکانات با پذیرش هماهنگ کنید.",
       en: "Interactive panorama identified as a VIP suite. Ask reception to confirm unit capacity and amenities.",
-      ar: "مشهد بانورامي تفاعلي تم تحديده كجناح VIP. اسألوا الاستقبال عن سعة الوحدة ومرافقها.",
+      ar: "مشهد تفاعلي لجناح مميز بغرفة نوم واحدة. اسألوا الاستقبال عن السعة والمرافق.",
     },
     roomSlugs: ["vip-suite", "vip"],
     approved: true,
@@ -27,11 +27,11 @@ export const DAMOON_VTOUR_CATALOG = Object.freeze([
     id: "vip-3",
     tenantId: "damoon",
     url: "https://andarama.bazarbaaz.ir/t/vip-3",
-    title: { fa: "سوئیت VIP · تور ۳", en: "VIP Suite · Tour 03", ar: "جناح VIP · الجولة ٠٣" },
+    title: { fa: "سوئیت یک‌خوابه ویژه · تور ۳", en: "One-bedroom VIP suite · Tour 03", ar: "جناح مميز بغرفة نوم واحدة · الجولة ٠٣" },
     description: {
-      fa: "نمای تعاملی شناسایی‌شده به‌عنوان سوئیت VIP؛ ظرفیت و امکانات واحد را از پذیرش بپرسید.",
+      fa: "نمای تعاملی سوئیت یک‌خوابه ویژه؛ برای اطلاع از ظرفیت و امکانات با پذیرش هماهنگ کنید.",
       en: "Interactive panorama identified as a VIP suite. Ask reception to confirm unit capacity and amenities.",
-      ar: "مشهد بانورامي تفاعلي تم تحديده كجناح VIP. اسألوا الاستقبال عن سعة الوحدة ومرافقها.",
+      ar: "مشهد تفاعلي لجناح مميز بغرفة نوم واحدة. اسألوا الاستقبال عن السعة والمرافق.",
     },
     roomSlugs: ["vip-suite", "vip"],
     approved: true,
@@ -78,7 +78,7 @@ export const DAMOON_VTOUR_COPY = Object.freeze({
     slow: "بارگذاری طول کشیده است. اتصال را بررسی کنید یا تور را مستقیم باز کنید.",
     fullscreenFailed: "تمام‌صفحه در این مرورگر در دسترس نیست؛ از کنترل‌های خود تور استفاده کنید.",
     lobbyLink: "مشاهدهٔ تور لابی",
-    roomLink: "دیدن گروه سوئیت‌های VIP",
+    roomLink: "دیدن سوئیت یک‌خوابه ویژه",
   },
   en: {
     galleryTitle: "Verified interactive tours",
@@ -108,7 +108,7 @@ export const DAMOON_VTOUR_COPY = Object.freeze({
     slow: "يستغرق التحميل وقتاً أطول من المتوقع. تحققوا من الاتصال أو افتحوا الجولة مباشرةً.",
     fullscreenFailed: "ملء الشاشة غير متاح في هذا المتصفح. استخدموا أدوات الجولة نفسها.",
     lobbyLink: "استعراض جولة الردهة",
-    roomLink: "استعراض فئات أجنحة VIP",
+    roomLink: "استعراض الأجنحة المميزة بغرفة نوم واحدة",
   },
 });
 

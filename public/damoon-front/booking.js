@@ -398,7 +398,6 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       <div class="booking-flow" data-booking-flow aria-live="polite"></div>
       <p class="booking-message" role="status" aria-live="polite"></p>
     </form>
-    ${!demoModeActive && !reservationEntry && !coordinationOnly ? `<p class="booking-demo-entry"><a class="booking-link" href="${escapeHtml(routeHref("/hotel-reservations/start?mode=DEMO_BOOKING"))}">${escapeHtml(locale === "fa" ? "اجرای نمایش رزرو نمایشی" : locale === "ar" ? "جرّب حجزاً تجريبياً" : "Try the booking demo")}</a></p>` : ""}
     ${requestOnly ? `<details class="booking-tracking"><summary class="booking-tracking__summary"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><span class="booking-tracking__chevron" aria-hidden="true">⌄</span></summary><form class="booking-tracking__form" data-track-request novalidate><label class="booking-field booking-field--text"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><input data-track-reference type="text" inputmode="text" autocomplete="off" minlength="40" maxlength="64" dir="ltr" /></label><button class="booking-link" type="submit">${escapeHtml(requestCopy[locale]?.trackButton || requestCopy.en.trackButton)}</button><p data-track-result role="status" aria-live="polite"></p></form></details>` : ""}
     <dialog id="booking-calendar" class="booking-calendar" aria-labelledby="booking-calendar-title">
       <div class="booking-calendar__panel">

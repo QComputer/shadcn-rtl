@@ -77,17 +77,8 @@ function languageSwitcher() {
 }
 
 function header(path) {
-  const attractionsLabel = locale === "fa" ? "دیدنی‌های نزدیک" : locale === "ar" ? "معالم قريبة" : "Nearby attractions";
   const myStayLabel = locale === "fa" ? "اقامت من" : locale === "ar" ? "إقامتي" : "My stay";
-  const homeNavigation = [
-    ["/", locale === "fa" ? "صفحه اصلی" : locale === "ar" ? "الرئيسية" : "Home"],
-    ["/rooms", locale === "fa" ? "اقامت" : locale === "ar" ? "الإقامة" : "Stay"],
-    ["/attractions", attractionsLabel],
-    ["/policies", ui.policies],
-    ["/gallery", ui.gallery], ["/facilities", ui.facilities], ["/about", ui.aboutDamoon], ["/contact", ui.contact],
-  ];
-  const navigation = normalizePath(window.location.pathname) === "/" ? homeNavigation : site.nav;
-  const navItems = [...navigation.filter(([href]) => href !== "/hotel-reservations/guest"), ["/hotel-reservations/guest", myStayLabel]];
+  const navItems = [...site.nav.filter(([href]) => href !== "/hotel-reservations/guest"), ["/hotel-reservations/guest", myStayLabel]];
   const nav = navItems.map(([href, label]) => {
     const active = href === path || (href === "/rooms" && path.startsWith("/rooms/")) || (href === "/attractions" && path.startsWith("/attractions/"));
     const target = href === "/hotel-reservations/guest" ? guestDashboardHref() : stayHref(href);

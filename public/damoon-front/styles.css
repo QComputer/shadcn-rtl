@@ -239,10 +239,6 @@ button { color: inherit; }
 .language-switcher__options a { display: flex; align-items: center; min-height: 32px; padding: 4px 8px; color: var(--ink); text-decoration: none; font-size: 11px; }
 .language-switcher__options a:hover, .language-switcher__options a[aria-current="page"] { color: var(--accent); background: var(--surface-soft); }
 .language-switcher:not([open]) .language-switcher__options { display: none; }
-@media (max-width: 760px) {
-  .site-header:has(+ .home-main) .brand { top: 6px; }
-  .site-header:has(+ .home-main) .language-switcher { left: -32px; }
-}
 @media (max-width: 480px) {
   .brand__mark { width: 40px; height: 40px; font-size: 22px; }
   .brand__text strong { font-size: 15px; }
@@ -463,8 +459,6 @@ html[dir="ltr"] .home-shortcut__arrow, html[dir="ltr"] .home-service__arrow { tr
 
 /* Approved Damoon landing composition */
 :root { --paper: #f6f0e6; }
-.site-header:has(+ .home-main) { position: relative; z-index: 30; background: var(--paper); border: 0; }
-.site-header:has(+ .home-main) .site-header__inner { width: min(1540px, calc(100% - 64px)); min-height: 98px; }
 .home-main { background: var(--paper); }
 .home-top { position: relative; height: 552px; }
 .home-top .page-hero--home { height: 100%; min-height: 0; }
@@ -522,13 +516,10 @@ html[dir="ltr"] .home-shortcut__arrow, html[dir="ltr"] .home-service__arrow { tr
 .home-gallery-list a[data-published-gallery-item] img { position: static; width: 100%; height: 100%; object-fit: cover; opacity: 1; }
 .home-features { display: none; }
 @media (min-width: 761px) {
-  .site-header:has(+ .home-main) .site-header__inner { width: min(1540px, calc(100% - 13.3vw)); }
   .home-top [data-booking-slot] { position: relative; z-index: 5; width: min(1240px, calc(100% - 64px)); margin: 18px auto 0; }
   .home-top .booking-strip { width: 100%; margin: 0; padding: 16px 20px; }
 }
 @media (max-width: 760px) {
-  .site-header:has(+ .home-main) { position: relative; background: var(--paper); }
-  .site-header:has(+ .home-main) .site-header__inner { min-height: 95px; }
   .home-top { height: auto; }
   .home-top .page-hero--home { display: flex; flex-direction: column-reverse; overflow: visible; }
   .home-top .page-hero__visual { position: relative; inset: auto; height: auto; aspect-ratio: 674 / 410; overflow: hidden; background: var(--paper); }
@@ -572,9 +563,7 @@ html[dir="ltr"] .home-shortcut__arrow, html[dir="ltr"] .home-service__arrow { tr
   .language-switcher__options { position: absolute; top: 100%; left: 0; display: grid; min-width: 100px; padding: 6px; background: var(--surface); box-shadow: var(--shadow); }
   .language-switcher__options a { min-height: 34px; }
   .theme-controls { left: auto; right: 56px; }
-  .site-header:has(+ .home-main) .site-header__actions { inset-block-end: 0; }
   .palette-switcher { display: none; }
-  .site-header:has(+ .home-main) .brand { position: absolute; left: 50%; right: auto; inset-inline-start: auto; transform: translateX(-50%); }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
   .site-nav { display: none; }
@@ -584,9 +573,6 @@ html[dir="ltr"] .home-shortcut__arrow, html[dir="ltr"] .home-service__arrow { tr
 /* Final reference alignment: live controls over isolated photographic crops. */
 @font-face { font-family: DamoonTitle; src: url('/damoon-front/assets/Lalezar-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
 html[lang="fa"] .home-top h1 { font-family: DamoonTitle, Vazirmatn, serif; font-weight: 700; font-size: clamp(64px, 4.9vw, 87px); }
-.site-header:has(+ .home-main) .site-header__actions > .button { display: none; }
-.site-header:has(+ .home-main) .site-nav { gap: clamp(12px, 1.2vw, 22px); }
-.site-header:has(+ .home-main) .site-nav__link { font-size: 13px; }
 .home-top .page-hero__copy .eyebrow::before { margin-inline-start: 0; }
 .home-top .page-hero__actions .button { font-size: 16px; font-weight: 600; padding-inline: 22px; }
 .home-lobby > button { top: auto; bottom: 22px; transform: none; }
@@ -605,7 +591,6 @@ html[lang="fa"] .home-top h1 { font-family: DamoonTitle, Vazirmatn, serif; font-
  .home-top .page-hero__actions { margin-top: 18px; }
 }
 @media (max-width: 1200px) and (min-width: 761px) {
- .site-header:has(+ .home-main) .site-nav { display: none; }
  .home-top .page-hero__copy { width: 26%; }
  .home-top .page-hero__copy .eyebrow { font-size: 17px; }
  .home-top .page-hero__lead { font-size: 14px; }
@@ -613,15 +598,6 @@ html[lang="fa"] .home-top h1 { font-family: DamoonTitle, Vazirmatn, serif; font-
  .home-top .page-hero__actions .button { min-width: 0; width: 100%; }
 }
 @media (max-width: 760px) {
- .site-header:has(+ .home-main) .site-header__inner { min-height: 92px; padding: 0; width: calc(100% - 32px); }
- .site-header:has(+ .home-main) .brand { top: 14px; width: 145px; height: 68px; }
- .site-header:has(+ .home-main) .brand::after { background-size: 1243px auto; background-position: -77px 0; }
- .site-header:has(+ .home-main) .site-header__actions { inset: 0; margin: 0; }
- .site-header:has(+ .home-main) .language-switcher { left: 0; right: auto; pointer-events: auto; }
- .site-header:has(+ .home-main) .menu-toggle { right: 0; width: 32px; }
- .site-header:has(+ .home-main) .theme-controls { right: 38px; }
- .site-header:has(+ .home-main) .theme-toggle { width: 31px; height: 31px; font-size: 19px; }
-  .site-header:has(+ .home-main) .theme-toggle svg { width: 17px; height: 17px; }
  .home-top .page-hero--home .page-hero__visual::before { mask-image: none; }
  .home-top .page-hero__copy { padding: 6px 22px 8px; }
  html[lang="fa"] .home-top h1 { font-size: 56px; line-height: 1.25; }
@@ -652,8 +628,6 @@ html[lang="fa"] .home-top h1 { font-size: clamp(58px, 4.28vw, 76px); line-height
  .home-top .page-hero__actions { margin-top: 16px; }
 }
 @media (max-width: 760px) {
- .site-header:has(+ .home-main) .site-header__inner { min-height: 80px; }
- .site-header:has(+ .home-main) .brand { top: 6px; }
  html[lang="fa"] .home-top h1 { font-size: 54px; line-height: 1.05; }
  .home-top .page-hero__copy { padding: 4px 22px 8px; }
  .home-top .page-hero__lead { font-size: 12px; line-height: 1.45; margin-top: 6px; }
@@ -715,19 +689,19 @@ html[lang="fa"] .home-top h1 { font-weight: 400; font-size: clamp(58px, 4.51vw, 
 @media (max-width: 760px) { html[lang="fa"] .home-top h1 { font-size: 56px; } }
 /* Shared brand treatment on the new interior pages. */
 @media (min-width: 761px) and (max-width: 1200px) {
- .site-header:not(:has(+ .home-main)) .site-nav { display: none; }
- .site-header:not(:has(+ .home-main)) .menu-toggle { display: grid; }
+ .site-header .site-nav { display: none; }
+ .site-header .menu-toggle { display: grid; }
  .mobile-menu:not([hidden]) { position: absolute; inset-inline: 0; inset-block-start: 100%; display: grid; gap: 0; padding: 8px 20px 18px; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); }
 }
 @media (max-width: 760px) {
- .site-header:not(:has(+ .home-main)) .site-header__inner { min-height: 80px; padding: 0; width: calc(100% - 32px); }
- .site-header:not(:has(+ .home-main)) .brand { position: absolute; left: 50%; top: 6px; width: auto; height: auto; transform: translateX(-50%); }
- .site-header:not(:has(+ .home-main)) .site-header__actions { inset: 0; margin: 0; }
- .site-header:not(:has(+ .home-main)) .language-switcher { left: 0; right: auto; pointer-events: auto; }
- .site-header:not(:has(+ .home-main)) .menu-toggle { right: 0; width: 32px; }
- .site-header:not(:has(+ .home-main)) .theme-controls { right: 38px; }
- .site-header:not(:has(+ .home-main)) .theme-toggle { width: 31px; height: 31px; font-size: 19px; }
-  .site-header:not(:has(+ .home-main)) .theme-toggle svg { width: 17px; height: 17px; }
+ .site-header .site-header__inner { min-height: 80px; padding: 0; width: calc(100% - 32px); }
+ .site-header .brand { position: absolute; left: 50%; top: 6px; width: auto; height: auto; transform: translateX(-50%); }
+ .site-header .site-header__actions { inset: 0; margin: 0; }
+ .site-header .language-switcher { left: 0; right: auto; pointer-events: auto; }
+ .site-header .menu-toggle { right: 0; width: 32px; }
+ .site-header .theme-controls { right: 38px; }
+ .site-header .theme-toggle { width: 31px; height: 31px; font-size: 19px; }
+  .site-header .theme-toggle svg { width: 17px; height: 17px; }
 }
 
 /* Landing page desktop composition: independent hero image, text wordmark, and natural booking flow. */
@@ -737,7 +711,6 @@ html[lang="fa"] .home-top h1 { font-weight: 400; font-size: clamp(58px, 4.51vw, 
 .site-header .brand__text { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 .site-header .brand__text strong { font-size: clamp(15px, 1.2vw, 18px); }
 .site-header .brand__text small { white-space: nowrap; }
-.site-header:has(+ .home-main) .site-header__actions > .button { display: inline-flex; }
 .home-top .page-hero__visual img { opacity: 1; }
 .home-top .page-hero__visual figcaption { display: block; }
 .home-top .page-hero--home .page-hero__visual::before { display: none !important; content: none !important; }
@@ -808,32 +781,11 @@ html[lang="fa"] .home-top h1 { font-weight: 400; font-size: clamp(58px, 4.51vw, 
   .home-top .booking-strip__heading > p:last-child { grid-column: 1 / -1; margin: 0; font-size: 10px; }
   .home-top .booking-form__fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(130px, .8fr) minmax(180px, 1.2fr); gap: 8px; }
   .home-top .booking-field { min-width: 0; min-height: 60px; border: 1px solid var(--line); background: var(--surface); }
-  .site-header:has(+ .home-main) .site-header__actions > .button { display: inline-flex; }
-}
-@media (min-width: 1201px) {
-  .site-header:has(+ .home-main) .site-nav { display: flex; }
-  .site-header:has(+ .home-main) .menu-toggle { display: none; }
-}
-@media (min-width: 761px) and (max-width: 1200px) {
-  .site-header:has(+ .home-main) .site-nav { display: none; }
-  .site-header:has(+ .home-main) .menu-toggle { display: grid; }
-  .site-header:has(+ .home-main) .mobile-menu:not([hidden]) {
-    position: absolute;
-    inset-inline: 0;
-    inset-block-start: 100%;
-    display: grid;
-    gap: 0;
-    padding: 8px 20px 18px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--line);
-    box-shadow: var(--shadow);
-  }
 }
 @media (max-width: 760px) {
   .site-header .brand { max-width: min(50vw, 220px); }
   .site-header .brand__text strong { font-size: 15px; }
   .site-header .brand__text small { font-size: 9px; }
-  .site-header:has(+ .home-main) .site-header__actions > .button { display: none; }
   .home-top .page-hero__visual img { object-position: center 57%; }
 }
 

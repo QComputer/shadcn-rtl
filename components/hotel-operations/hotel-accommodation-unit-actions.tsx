@@ -155,6 +155,13 @@ export function HotelAccommodationUnitActions({ item, types, baseUrl, typesHref,
     else await request(`${baseUrl}/units/${encodeURIComponent(item.id)}`, "DELETE", { expectedVersion: item.version });
   }
 
+  async function deleteUnit() {
+    if (item.kind !== "UNIT" || item.isActive || !item.isOutOfService) return;
+    const confirmation = locale === "en" ? "Permanently delete this unit?" : locale === "ar" ? "حذف هذه الوحدة نهائياً؟" : "این واحد برای همیشه حذف شود؟";
+    if (!window.confirm(confirmation)) return;
+    await request(`${baseUrl}/units/${encodeURIComponent(item.id)}/permanent-delete`, "POST", { expectedVersion: item.version });
+  }
+
   async function changeOperationalStatus() {
     if (item.kind !== "UNIT" || !reviewConfirmed) return;
     await request(`${baseUrl}/units/${encodeURIComponent(item.id)}/operational-status`, "PATCH", {
@@ -194,7 +201,7 @@ export function HotelAccommodationUnitActions({ item, types, baseUrl, typesHref,
         {item.kind === "UNIT" ? <div className="space-y-1"><Label htmlFor={`unit-size-${item.id}`}>{text.sizeOverride}</Label><Input id={`unit-size-${item.id}`} type="number" min="1" step="1" value={sizeOverride} onChange={(event) => setSizeOverride(event.target.value)} /><button type="button" className="text-xs underline underline-offset-2" onClick={() => setSizeOverride("")}>{text.reset}</button></div> : null}
         {item.kind === "UNIT" ? <p className="text-xs text-muted-foreground sm:col-span-2">{text.typeInherited}</p> : null}
         {error ? <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p> : null}
-        <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={busy || !code.trim()}>{busy ? text.working : text.save}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => void archive()}>{text.archive}</Button></div>
+        <div className="flex gap-2 sm:col-span-2"><Button type="submit" disabled={busy || !code.trim()}>{busy ? text.working : text.save}</Button><Button type="button" variant="outline" disabled={busy} onClick={() => void archive()}>{text.archive}</Button>{item.kind === "UNIT" && !item.isActive && item.isOutOfService ? <Button type="button" variant="destructive" disabled={busy} onClick={() => void deleteUnit()}>{locale === "en" ? "Delete permanently" : locale === "ar" ? "حذف نهائي" : "حذف دائمی"}</Button> : null}</div>
       </form>
       {item.kind === "DRAFT" && item.source?.reviewState === "REQUIRED" ? <form onSubmit={saveSourceReview} className="space-y-3 rounded-md border border-amber-500/40 bg-muted/30 p-3">
         <h4 className="font-medium">{text.reviewSource}</h4>

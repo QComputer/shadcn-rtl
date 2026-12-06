@@ -427,7 +427,7 @@ describe("payment settlement consistency", () => {
 });
 
 describe("cancellation, refunds and inventory release", () => {
-  async function confirmedReservation() {
+  async function confirmedReservation(policy = policySnapshot) {
     const harness = build({ allotment: 1 });
     await createBookingHold(harness.deps, holdCommand("REF-J", "hold_j"));
     await confirmBookingHold(harness.deps, {
@@ -436,7 +436,7 @@ describe("cancellation, refunds and inventory release", () => {
       reservationId: "res_j",
       ratePlanId: RATE_PLAN_ID,
       guests: [{ fullName: "Ali Rezaei", isPrimary: true }],
-      policySnapshot,
+      policySnapshot: policy,
       nightlyRates: [2_000_000, 2_000_000, 2_000_000],
       totalAmount: 6_000_000,
     });
@@ -456,6 +456,14 @@ describe("cancellation, refunds and inventory release", () => {
     });
     return harness;
   }
+
+  it("calculates a first-night penalty from the reservation's stored nightly rate", async () => {
+    const { deps, setNow } = await confirmedReservation({ ...policySnapshot, cancellationTiers: [{ cutoffHours: 24, retentionBasisPoints: 5000, penaltyBasis: "FIRST_NIGHT" }] });
+    setNow(new Date("2026-04-09T22:30:00.000Z"));
+    const result = await cancelReservation(deps, { scope: { organizationId: ORG }, reservationId: "res_j", checkInAt: new Date("2026-04-10T10:30:00.000Z") });
+    assert.equal(result.isCancelled, true);
+    if (result.isCancelled) assert.equal(result.quote.retainedAmount, 1_000_000);
+  });
 
   it("refunds in full and releases inventory when cancelled outside the cutoff", async () => {
     const { repos, deps } = await confirmedReservation();

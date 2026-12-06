@@ -290,8 +290,10 @@ export async function cancelReservation(
     totalAmount: reservation.totalAmount,
     cancelledAt: now,
     checkInAt: input.checkInAt,
+    firstNightAmount: reservation.nightlyRates[0],
     policy: reservation.cancellationPolicySnapshot,
   });
+  if (quote.reason === "INVALID_POLICY" || quote.reason === "CANCELLATION_NOT_PERMITTED") return { isCancelled: false, reason: quote.reason };
 
   const updated = await deps.booking.updateReservationStatus({
     scope: input.scope,

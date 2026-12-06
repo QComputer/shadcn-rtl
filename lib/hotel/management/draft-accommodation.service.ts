@@ -626,11 +626,13 @@ export class DraftAccommodationService extends HotelManagementService {
   async create(principal: HotelManagementPrincipal, scope: DraftScope, input: DraftAccommodationInput) {
     await this.authorizeDraftProperty(principal, scope);
     assertDraftAccommodationOccupancy(input);
-    if (input.roomTypeId && !await this.draftsDb.hotelRoomType.findFirst({ where: { id: input.roomTypeId, organizationId: scope.organizationId, propertyId: scope.propertyId }, select: { id: true } })) throw new HotelManagementAuthorizationError("Unit type is outside the property scope");
+    const type = input.roomTypeId ? await this.draftsDb.hotelRoomType.findFirst({ where: { id: input.roomTypeId, organizationId: scope.organizationId, propertyId: scope.propertyId, isActive: true, deletedAt: null }, select: { id: true, category: true, name: true } }) : null;
+    if (input.roomTypeId && !type) throw new HotelManagementAuthorizationError("Unit type is outside the property scope");
+    if (!type && !input.category) throw new HotelManagementValidationError("A unit type or category is required");
     const { beds, ...fields } = input;
     return this.draftsDb.$transaction(async (tx) => {
       const draft = await tx.hotelDraftAccommodation.create({
-        data: { ...scope, ...fields, beds: beds ?? Prisma.DbNull },
+        data: { ...scope, ...fields, category: type ? (type.category || type.name) : input.category!, beds: beds ?? Prisma.DbNull },
         select: draftWithoutSourceReviewSelect,
       });
       await tx.auditLog.create({ data: {

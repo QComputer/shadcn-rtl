@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BED_CAPACITY, type BedConfiguration } from "@/lib/hotel/domain/types";
+import { parseCancellationTiers, type CancellationTierDraft } from "./cancellation-tier-editor";
 
 type Room = { id: string; code: string; floor: string | null; isOutOfService: boolean; isActive: boolean };
 type Amenity = { id: string; key: string; label: string; isActive?: boolean };
@@ -21,7 +22,7 @@ type RatePlan = {
   isRefundable: boolean; validFrom: string | null; validTo: string | null; cancellationPolicyId: string | null;
   nightlyRates: Array<{ id: string; from: string; to: string; nightlyRate: string | null; minNights: number | null; maxNights: number | null }>;
 };
-type CancellationPolicy = { id: string; key: string; name: string; freeCancellationCutoffHours: number; fullCancellationRetention: number; isActive: boolean; version: number };
+type CancellationPolicy = { id: string; key: string; name: string; freeCancellationCutoffHours: number; fullCancellationRetention: number; cancellationTiers?: Array<{ cutoffHours: number; retentionBasisPoints: number; penaltyBasis: string }> | null; isActive: boolean; version: number };
 type InventoryNight = {
   id: string; roomTypeId: string; date: string; allotment: number; booked: number;
   held: number; outOfService: number; available: number | null; closedToArrival: boolean; closedToDeparture: boolean;
@@ -131,6 +132,7 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
   workspaceSection?: "types" | "units" | "rates" | "inventory";
 }) {
   const text = labels[locale as keyof typeof labels] ?? labels.fa;
+  const tierText = locale === "en" ? { title: "Time-based deductions", add: "Add deduction", remove: "Remove deduction", hours: "Hours before check-in", percent: "Deduction percentage", help: "Each deduction applies when less than the specified hours remain. The closest applicable threshold wins; at the exact threshold the preceding window applies.", invalid: "Use distinct positive whole hours no greater than the free cancellation cutoff, and percentages from 0 to 100 with at most two decimals.", total: "of the total reservation", firstNight: "of the first night" } : locale === "ar" ? { title: "الاقتطاعات حسب الوقت", add: "إضافة اقتطاع", remove: "إزالة الاقتطاع", hours: "الساعات قبل الوصول", percent: "نسبة الاقتطاع", help: "يطبق الاقتطاع عند بقاء أقل من الساعات المحددة، وتطبق أقرب مهلة مطابقة.", invalid: "أدخل ساعات صحيحة ومختلفة لا تتجاوز مهلة الإلغاء المجاني ونسباً بين ٠ و١٠٠.", total: "من إجمالي الحجز", firstNight: "من الليلة الأولى" } : { title: "کسر بر اساس زمان لغو", add: "افزودن میزان کسر", remove: "حذف میزان کسر", hours: "ساعت مانده تا ورود", percent: "درصد کسر", help: "هر کسر وقتی اعمال می‌شود که کمتر از ساعت تعیین‌شده تا ورود مانده باشد؛ نزدیک‌ترین بازه ملاک است و در ساعت دقیق، بازه قبلی اعمال می‌شود.", invalid: "ساعت‌ها باید صحیح، مثبت، یکتا و حداکثر برابر مهلت لغو رایگان باشند؛ درصد بین ۰ تا ۱۰۰ و حداکثر دو رقم اعشار باشد.", total: "از مبلغ کل رزرو", firstNight: "از مبلغ شب اول" };
   const baseUrl = useMemo(() => `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}`, [organizationId, propertyId]);
   const initialFrom = useMemo(() => dateInTimezone(propertyTimezone), [propertyTimezone]);
   const [from, setFrom] = useState(initialFrom);
@@ -177,6 +179,9 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
   const [policyName, setPolicyName] = useState("");
   const [policyCutoff, setPolicyCutoff] = useState("48");
   const [policyRetention, setPolicyRetention] = useState("0");
+  const [policyTiers, setPolicyTiers] = useState<CancellationTierDraft[]>([]);
+  const [tierError, setTierError] = useState(false);
+  const tierId = useRef(0);
   const [ratePlanId, setRatePlanId] = useState("");
   const [rateFrom, setRateFrom] = useState(initialFrom);
   const [rateTo, setRateTo] = useState(() => addDays(initialFrom, 1));
@@ -399,8 +404,11 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
     event.preventDefault();
     const retention = Number(policyRetention);
     if (!Number.isFinite(retention) || retention < 0 || retention > 1) { setError(text.saveError); return; }
-    const result = await mutate("/cancellation-policies", "POST", { key: policyKey, name: policyName, freeCancellationCutoffHours: Number(policyCutoff), fullCancellationRetention: retention });
-    if (result?.policy?.id) setRatePolicyId(result.policy.id);
+    const tiers = parseCancellationTiers(policyTiers, policyCutoff);
+    if (!tiers) { setTierError(true); return; }
+    setTierError(false);
+    const result = await mutate("/cancellation-policies", "POST", { key: policyKey, name: policyName, freeCancellationCutoffHours: Number(policyCutoff), fullCancellationRetention: retention, ...(tiers.length ? { cancellationTiers: tiers } : {}) });
+    if (result?.policy?.id) { setRatePolicyId(result.policy.id); setPolicyTiers([]); }
   }
   async function saveNightlyRate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -541,15 +549,17 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
 
     {(!workspaceSection || workspaceSection === "rates") ? <section className="space-y-4 rounded-xl border bg-card p-4">
       <h2 className="text-lg font-semibold">{text.rates}</h2>
-      <ul className="space-y-2 text-sm">{(activeData?.ratePlans ?? []).map((plan) => <li key={plan.id} className="rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-medium">{plan.name} · {plan.baseNightlyRate} {plan.currency}</h3><Button type="button" size="sm" variant="outline" aria-label={`${text.editPlan}: ${plan.name}`} onClick={() => startRatePlanEdit(plan)}>{text.editPlan}</Button></div>{plan.validFrom || plan.validTo ? <p className="mt-1 text-xs text-muted-foreground">{text.planValidity}: {plan.validFrom ?? "—"} – {plan.validTo ?? "—"}</p> : null}{!plan.cancellationPolicyId ? <p className="mt-1 text-xs text-amber-700">{text.noPolicy}</p> : null}<ul className="mt-2 text-xs text-muted-foreground">{plan.nightlyRates.map((rate) => <li key={rate.id}>{rate.from} – {rate.to}: {rate.nightlyRate ?? "—"}</li>)}</ul></li>)}</ul>
+      <p className="text-sm text-muted-foreground">{locale === "en" ? "Rate plans belong to a unit type and apply to its physical units." : locale === "ar" ? "ترتبط خطط الأسعار بنوع الوحدة وتطبق على وحداته الفعلية." : "هر طرح نرخ به یک نوع واحد تعلق دارد و برای واحدهای فیزیکی همان نوع اعمال می‌شود."}</p>
+      <ul className="space-y-2 text-sm">{(activeData?.ratePlans ?? []).map((plan) => <li key={plan.id} className="rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-medium">{plan.name} · {activeData?.roomTypes.find((type) => type.id === plan.roomTypeId)?.name ?? text.roomType} · {plan.baseNightlyRate} {plan.currency}</h3><Button type="button" size="sm" variant="outline" aria-label={`${text.editPlan}: ${plan.name}`} onClick={() => startRatePlanEdit(plan)}>{text.editPlan}</Button></div>{plan.validFrom || plan.validTo ? <p className="mt-1 text-xs text-muted-foreground">{text.planValidity}: {plan.validFrom ?? "—"} – {plan.validTo ?? "—"}</p> : null}{!plan.cancellationPolicyId ? <p className="mt-1 text-xs text-amber-700">{text.noPolicy}</p> : null}<ul className="mt-2 text-xs text-muted-foreground">{plan.nightlyRates.map((rate) => <li key={rate.id}>{rate.from} – {rate.to}: {rate.nightlyRate ?? "—"}</li>)}</ul></li>)}</ul>
       <div className="rounded-lg border p-3">
         <h3 className="font-medium">{text.policies}</h3>
-        <ul className="my-2 space-y-1 text-sm">{(activeData?.cancellationPolicies ?? []).map((policy) => <li key={policy.id}>{policy.name} · {policy.freeCancellationCutoffHours}h · {policy.fullCancellationRetention}{policy.isActive ? "" : ` · ${text.inactivePolicy}`}</li>)}</ul>
+        <ul className="my-2 space-y-1 text-sm">{(activeData?.cancellationPolicies ?? []).map((policy) => <li key={policy.id}>{policy.name} · {policy.freeCancellationCutoffHours}h · {policy.fullCancellationRetention}{policy.isActive ? "" : ` · ${text.inactivePolicy}`}{Array.isArray(policy.cancellationTiers) && policy.cancellationTiers.length ? <ul>{policy.cancellationTiers.map((tier) => <li key={tier.cutoffHours}>{tier.cutoffHours}h · {tier.retentionBasisPoints / 100}%{tier.penaltyBasis === "RESERVATION_TOTAL" ? ` ${tierText.total}` : tier.penaltyBasis === "FIRST_NIGHT" ? ` ${tierText.firstNight}` : ""}</li>)}</ul> : null}</li>)}</ul>
         <form onSubmit={createCancellationPolicy} className="grid gap-3 sm:grid-cols-2">
           <Field label={text.policyKey} value={policyKey} setValue={setPolicyKey} required />
           <Field label={text.policyName} value={policyName} setValue={setPolicyName} required />
           <Field label={text.cutoff} value={policyCutoff} setValue={setPolicyCutoff} type="number" required />
-          <Field label={text.retention} value={policyRetention} setValue={setPolicyRetention} type="number" required />
+          <Field label={text.retention} value={policyRetention} setValue={setPolicyRetention} type="number" step="0.0001" required />
+          <fieldset className="space-y-2 rounded-md border p-3 sm:col-span-2"><legend className="px-1 text-sm font-medium">{tierText.title}</legend><p className="text-xs text-muted-foreground">{tierText.help}</p>{policyTiers.map((tier, index) => <div key={tier.id} className="grid gap-2 sm:grid-cols-3"><Field label={`${tierText.hours} ${index + 1}`} type="number" value={tier.hours} setValue={(hours) => setPolicyTiers((rows) => rows.map((row) => row.id === tier.id ? { ...row, hours } : row))} required /><Field label={`${tierText.percent} ${index + 1}`} type="number" step="0.01" value={tier.percent} setValue={(percent) => setPolicyTiers((rows) => rows.map((row) => row.id === tier.id ? { ...row, percent } : row))} required /><Button type="button" variant="outline" onClick={() => setPolicyTiers((rows) => rows.filter((row) => row.id !== tier.id))}>{tierText.remove} {index + 1}</Button></div>)}<Button type="button" variant="outline" onClick={() => setPolicyTiers((rows) => [...rows, { id: ++tierId.current, hours: "", percent: "" }])}>{tierText.add}</Button>{tierError ? <p role="alert" className="text-sm text-destructive">{tierText.invalid}</p> : null}</fieldset>
           <Button type="submit" disabled={busy || !policyKey || !policyName}>{text.createPolicy}</Button>
         </form>
       </div>
@@ -585,9 +595,9 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
   </div>;
 }
 
-function Field({ label, value, setValue, type = "text", required = false }: {
-  label: string; value: string; setValue: (value: string) => void; type?: string; required?: boolean;
+function Field({ label, value, setValue, type = "text", required = false, step }: {
+  label: string; value: string; setValue: (value: string) => void; type?: string; required?: boolean; step?: string;
 }) {
   const id = useId();
-  return <div className="space-y-1"><Label htmlFor={id}>{label}</Label><Input id={id} type={type} step={type === "number" ? "1" : undefined} value={value} onChange={(event) => setValue(event.target.value)} required={required} /></div>;
+  return <div className="space-y-1"><Label htmlFor={id}>{label}</Label><Input id={id} type={type} step={type === "number" ? (step ?? "1") : undefined} value={value} onChange={(event) => setValue(event.target.value)} required={required} /></div>;
 }

@@ -211,7 +211,7 @@ function isUsableCancellationPolicy(
   const retention = policy.fullCancellationRetention;
   if (typeof cutoff !== "number" || !Number.isFinite(cutoff) || cutoff < 0) return false;
   if (typeof retention !== "number" || !Number.isFinite(retention) || retention < 0 || retention > 1) return false;
-  if (policy.cancellationTiers !== undefined && policy.cancellationTiers.some((tier) => !Number.isSafeInteger(tier.cutoffHours) || tier.cutoffHours < 0 || !Number.isSafeInteger(tier.retentionBasisPoints) || tier.retentionBasisPoints < 0 || tier.retentionBasisPoints > 10000 || !["RESERVATION_TOTAL", "FIRST_NIGHT"].includes(tier.penaltyBasis))) return false;
+  if (policy.cancellationTiers !== undefined && (!Array.isArray(policy.cancellationTiers) || policy.cancellationTiers.some((tier, index, tiers) => !tier || !Number.isSafeInteger(tier.cutoffHours) || tier.cutoffHours < 0 || tier.cutoffHours > cutoff || (index > 0 && tier.cutoffHours >= tiers[index - 1].cutoffHours) || !Number.isSafeInteger(tier.retentionBasisPoints) || tier.retentionBasisPoints < 0 || tier.retentionBasisPoints > 10000 || !["RESERVATION_TOTAL", "FIRST_NIGHT"].includes(tier.penaltyBasis)))) return false;
   return true;
 }
 
@@ -239,8 +239,13 @@ export function quoteCancellation(input: {
 
   const hoursBeforeCheckIn = (checkInAt.getTime() - cancelledAt.getTime()) / 3_600_000;
 
-  const tier = policy.cancellationTiers?.find((candidate) => hoursBeforeCheckIn < candidate.cutoffHours);
+  // Tiers are stored in descending cutoff order; the narrowest applicable
+  // window must win when several thresholds match.
+  const tier = policy.cancellationTiers?.slice().reverse().find((candidate) => hoursBeforeCheckIn < candidate.cutoffHours);
   if (tier) {
+    if (tier.penaltyBasis === "FIRST_NIGHT" && (input.firstNightAmount === undefined || !Number.isFinite(input.firstNightAmount) || input.firstNightAmount < 0)) {
+      return { policyKey: policy.key, isFreeCancellation: false, refundableAmount: 0, retainedAmount: total, reason: "INVALID_POLICY" };
+    }
     const basis = tier.penaltyBasis === "FIRST_NIGHT" ? Math.max(0, Math.round(input.firstNightAmount ?? 0)) : total;
     const retainedAmount = Math.min(total, Math.max(0, Math.round(basis * tier.retentionBasisPoints / 10000)));
     return { policyKey: policy.key, isFreeCancellation: retainedAmount === 0, refundableAmount: total - retainedAmount, retainedAmount, reason: retainedAmount === 0 ? "FREE_CANCELLATION" : retainedAmount === total ? "NON_REFUNDABLE" : "PARTIAL_RETENTION" };

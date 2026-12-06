@@ -1895,7 +1895,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await draftPanel.locator("summary").click();
   const draftForm = draftPanel.locator("form");
   await draftForm.getByLabel("Temporary code").fill(manualDraftCode);
-  await draftForm.getByLabel("Category").fill("Suite");
+  assert.equal(await draftForm.getByLabel("Category").count(), 0, "draft category is inherited from the unit type");
   await draftForm.getByLabel("Unit type").selectOption(persistedUiType.id);
   await draftForm.getByLabel("Floor").fill("1");
   await draftForm.getByLabel("Supplementary description").fill("Initial draft description");
@@ -1904,6 +1904,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal((await draftCreateResponse).status(), 201, "manual unit draft is created through the unified UI");
   let manualDraft = await db.hotelDraftAccommodation.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, temporaryCode: manualDraftCode } });
   assert.ok(manualDraft, "manual draft persists in the selected property");
+  assert.equal(manualDraft.category, persistedUiType.name, "draft category is derived from the selected type when no legacy category is set");
   let manualDraftCard = page.getByRole("listitem").filter({ hasText: manualDraftCode });
   await manualDraftCard.locator("details").locator("summary").click();
   const draftEditForm = manualDraftCard.locator("form").first();
@@ -1992,13 +1993,14 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   const sourceDraftForm = sourceDraftPanel.locator("form");
   await sourceDraftForm.getByLabel("Temporary code").waitFor({ state: "visible" });
   await sourceDraftForm.getByLabel("Temporary code").fill(sourceDraftCode);
-  await sourceDraftForm.getByLabel("Category").fill("Suite");
+  assert.equal(await sourceDraftForm.getByLabel("Category").count(), 0, "source-backed draft category is inherited from the unit type");
   await sourceDraftForm.getByLabel("Unit type").selectOption(persistedUiType.id);
   const sourceDraftResponse = page.waitForResponse((response) => response.url().endsWith("/units") && response.request().method() === "POST");
   await sourceDraftForm.getByRole("button", { name: "Save", exact: true }).click();
   assert.equal((await sourceDraftResponse).status(), 201, "eligible source-backed draft can be created through the UI");
   const sourceDraft = await db.hotelDraftAccommodation.findFirst({ where: { organizationId: orgAId, propertyId: propertyAId, temporaryCode: sourceDraftCode } });
   assert.ok(sourceDraft, "source-backed draft is persisted");
+  assert.equal(sourceDraft.category, persistedUiType.name, "source-backed draft inherits the selected type category");
   const sourcePrefill = await apiJson<{ draft?: { version?: number } }>(
     `/api/organizations/${orgAId}/hotels/${propertyAId}/draft-accommodations/${sourceDraft.id}/source-prefill`,
     cookie,

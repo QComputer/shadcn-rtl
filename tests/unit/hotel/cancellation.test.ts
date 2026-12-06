@@ -111,6 +111,31 @@ describe("cancellation quoting — full refund", () => {
 });
 
 describe("cancellation quoting — multi-tier policies", () => {
+  it("fails closed for tiers that contradict the free cutoff or ordering", () => {
+    for (const tiers of [
+      [{ cutoffHours: 48, retentionBasisPoints: 2500, penaltyBasis: "RESERVATION_TOTAL" as const }],
+      [{ cutoffHours: 12, retentionBasisPoints: 6000, penaltyBasis: "RESERVATION_TOTAL" as const }, { cutoffHours: 24, retentionBasisPoints: 2500, penaltyBasis: "RESERVATION_TOTAL" as const }],
+    ]) {
+      const quote = quoteCancellation({ totalAmount: 1000, cancelledAt: hoursBeforeCheckIn(18), checkInAt, policy: policySet({ freeCancellationCutoffHours: 24, cancellationTiers: tiers }) });
+      assert.equal(quote.reason, "INVALID_POLICY");
+    }
+  });
+  it("fails closed if a first-night penalty has no first-night amount", () => {
+    const policy = policySet({ cancellationTiers: [{ cutoffHours: 24, retentionBasisPoints: 5000, penaltyBasis: "FIRST_NIGHT" }] });
+    const quote = quoteCancellation({ totalAmount: 1000, cancelledAt: hoursBeforeCheckIn(6), checkInAt, policy });
+    assert.equal(quote.reason, "INVALID_POLICY");
+    assert.equal(quote.refundableAmount, 0);
+  });
+  it("uses the closest applicable threshold without changing boundary semantics", () => {
+    const policy = policySet({ freeCancellationCutoffHours: 24, cancellationTiers: [
+      { cutoffHours: 24, retentionBasisPoints: 2500, penaltyBasis: "RESERVATION_TOTAL" },
+      { cutoffHours: 12, retentionBasisPoints: 6000, penaltyBasis: "RESERVATION_TOTAL" },
+    ] });
+    for (const [hours, expected] of [[25, 0], [24, 0], [18, 250], [12, 250], [11, 600], [0, 600]] as const) {
+      const quote = quoteCancellation({ totalAmount: 1000, cancelledAt: hoursBeforeCheckIn(hours), checkInAt, policy });
+      assert.equal(quote.retainedAmount, expected, `hours before check-in: ${hours}`);
+    }
+  });
   it("selects an ordered first-night penalty tier", () => {
     const quote = quoteCancellation({
       totalAmount: 3_000_000,

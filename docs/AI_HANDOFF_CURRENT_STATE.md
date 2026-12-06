@@ -2,9 +2,13 @@
 
 ## 2026-12-06 Damoon unit cleanup
 
-At the owner's request, the operational Damoon property was cleared of 41 accommodation drafts, 31 imported physical-unit source rows, and eight imported source tariffs. Scoped Production database readback returned zero drafts, physical units, reservations, physical-unit sources, source tariffs and source-import packages; ten unit types and seven categories remained. Training and other properties were outside the operation. Unit-creation inheritance and guarded permanent deletion are implemented in the accompanying change; deployment and live acceptance are not yet established. Next: complete focused validation and release through the authorized Main Agent.
+PR318 merged as `aa3d7008a4fb83d7e26617852bdedf7e50fdf45b`; its six hosted functional checks passed. Runflare reported v105 current and successful and associated its build attempt with that commit; embedded runtime revision remained unknown. The owner will perform live functional acceptance.
 
-The accompanying change also exposes multiple time-based cancellation deductions for a unit-type rate plan and corrects selection of the closest applicable threshold. Existing reservation policy snapshots remain authoritative. The new interface uses percentages of the total reservation; exact-cutoff behavior remains unchanged. This work does not activate booking or real payments.
+This change adds a property-scoped custom bed type catalog using the existing protected organization settings JSON. Each custom name is attached to a standard bed kind so existing occupancy calculations remain unchanged; existing bed configurations are preserved. No migration or Production data seed is required. Next: merge through normal checks; the owner will inspect deployment and test live.
+
+At the owner's request, the operational Damoon property was cleared of 41 accommodation drafts, 31 imported physical-unit source rows, and eight imported source tariffs. Scoped Production database readback returned zero drafts, physical units, reservations, physical-unit sources, source tariffs and source-import packages; ten unit types and seven categories remained. Training and other properties were outside the operation. PR318 provides unit-creation inheritance and guarded permanent deletion; live functional acceptance remains owner-directed.
+
+PR318 also exposes multiple time-based cancellation deductions for a unit-type rate plan and corrects selection of the closest applicable threshold. Existing reservation policy snapshots remain authoritative. The new interface uses percentages of the total reservation; exact-cutoff behavior remains unchanged. This work does not activate booking or real payments.
 
 ## 2026-12-05 Damoon PMS V1 operationally accepted
 

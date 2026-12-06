@@ -5,7 +5,7 @@ import { prisma as defaultPrisma } from "@/lib/db-runtime";
 import { canTransitionHotelGuestBookingRequest, HOTEL_GUEST_REQUEST_STATUSES, type HotelGuestBookingRequestStatus } from "@/lib/hotel/domain/guest-booking-request";
 import { PrismaHotelRepositories } from "@/lib/hotel/persistence/prisma-hotel-repositories";
 import { searchPublicHotelAvailability, serializePublicAvailability } from "@/lib/hotel/services/public-availability.service";
-import type { AvailabilityQuery } from "@/lib/hotel/domain/types";
+import { BED_CAPACITY, type AvailabilityQuery } from "@/lib/hotel/domain/types";
 import { enumerateStayNights } from "@/lib/hotel/domain/stay-dates";
 import { buildHotelRoomBoard } from "@/lib/hotel/management/room-board";
 import { authorizeHotelBookingActor } from "@/lib/hotel/services/booking-context";
@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api-guards";
 import { HOTEL_MAINTENANCE_SCHEMA_NOT_READY, isMissingHotelMaintenanceTableError } from "@/lib/hotel/services/hotel-maintenance-schema";
 import { operationalRoomBedsSchema } from "@/lib/hotel/validation/management-contracts";
 import { deriveAccommodationReviewState } from "./accommodation-review";
+import { HOTEL_BED_TYPES_SETTINGS_KEY, readHotelBedTypes, type HotelBedType } from "./bed-type-catalog";
 
 export type HotelManagementPrincipal = {
   readonly userId: string;
@@ -124,6 +125,49 @@ function decodeAccommodationCursor(value?: string): AccommodationCursor | null {
 
 export class HotelManagementService {
   constructor(private readonly db: Db = defaultPrisma) {}
+
+  async listBedTypes(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string) {
+    await this.authorizeOperations(principal, scope);
+    const property = await this.db.hotelProperty.findFirst({ where: { id: propertyId, organizationId: scope.organizationId, isActive: true, deletedAt: null }, select: { organization: { select: { slug: true } } } });
+    if (!property) throw new HotelManagementAuthorizationError("Property is outside the active organization scope");
+    const row = await this.db.organizationSettings.findUnique({ where: { organizationSlug: property.organization.slug }, select: { settings: true } });
+    return { contractVersion: 1, scope: { organizationId: scope.organizationId, propertyId }, items: readHotelBedTypes(row?.settings, propertyId) };
+  }
+
+  async createBedType(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, input: { name: string; kind: HotelBedType["kind"] }) {
+    await this.authorizeOperations(principal, scope);
+    assertText(input.name, "Bed type name", 80);
+    if (!Object.hasOwn(BED_CAPACITY, input.kind)) throw new HotelManagementValidationError("Invalid base bed type");
+    const property = await this.db.hotelProperty.findFirst({ where: { id: propertyId, organizationId: scope.organizationId, isActive: true, deletedAt: null }, select: { organization: { select: { slug: true } } } });
+    if (!property) throw new HotelManagementAuthorizationError("Property is outside the active organization scope");
+    return this.db.$transaction(async (tx) => {
+      await tx.organizationSettings.upsert({ where: { organizationSlug: property.organization.slug }, create: { organizationSlug: property.organization.slug }, update: {} });
+      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "OrganizationSettings" WHERE "organizationSlug"=${property.organization.slug} FOR UPDATE`);
+      const row = await tx.organizationSettings.findUniqueOrThrow({ where: { organizationSlug: property.organization.slug }, select: { settings: true } });
+      const items = readHotelBedTypes(row.settings, propertyId);
+      if (items.length >= 100 || items.some((item) => item.name.toLocaleLowerCase() === input.name.trim().toLocaleLowerCase())) throw new HotelManagementConflictError("Bed type name is already in use or the catalog is full");
+      const item: HotelBedType = { id: randomUUID(), name: input.name.trim(), kind: input.kind };
+      const root = row.settings == null ? {} : row.settings as Record<string, Prisma.JsonValue>;
+      const catalog = (root[HOTEL_BED_TYPES_SETTINGS_KEY] ?? {}) as Record<string, Prisma.JsonValue>;
+      await tx.organizationSettings.update({ where: { organizationSlug: property.organization.slug }, data: { settings: { ...root, [HOTEL_BED_TYPES_SETTINGS_KEY]: { ...catalog, [propertyId]: [...items, item] } } as Prisma.InputJsonValue } });
+      await tx.auditLog.create({ data: { action: "CREATE", entityType: "HotelBedType", entityId: item.id, userId: principal.userId, organizationId: scope.organizationId, description: "Created hotel bed type", newValue: { propertyId, name: item.name, kind: item.kind } } });
+      return item;
+    });
+  }
+
+  private async assertManagedBeds(db: Prisma.TransactionClient, organizationId: string, propertyId: string, beds: Prisma.InputJsonValue) {
+    if (!Array.isArray(beds)) return;
+    const managed = beds.filter((bed) => bed && typeof bed === "object" && !Array.isArray(bed) && (Object.hasOwn(bed, "bedTypeId") || Object.hasOwn(bed, "bedTypeName")));
+    if (!managed.length) return;
+    const property = await db.hotelProperty.findFirst({ where: { id: propertyId, organizationId, isActive: true, deletedAt: null }, select: { organization: { select: { slug: true } } } });
+    if (!property) throw new HotelManagementAuthorizationError("Property is outside the active organization scope");
+    const row = await db.organizationSettings.findUnique({ where: { organizationSlug: property.organization.slug }, select: { settings: true } });
+    const catalog = readHotelBedTypes(row?.settings, propertyId);
+    for (const value of managed) {
+      const bed = value as Record<string, unknown>;
+      if (!catalog.some((item) => item.id === bed.bedTypeId && item.name === bed.bedTypeName && item.kind === bed.kind)) throw new HotelManagementValidationError("Bed type is outside the property catalog");
+    }
+  }
 
   private async ensureStandardAccommodationCategories(db: Db | Prisma.TransactionClient, organizationId: string, propertyId: string) {
     await db.hotelAccommodationCategory.createMany({
@@ -452,6 +496,7 @@ export class HotelManagementService {
     const property = await this.db.hotelProperty.findFirst({ where: { id: input.propertyId, organizationId: scope.organizationId } });
     if (!property) throw new HotelManagementAuthorizationError("Property is outside the organization scope");
     return this.db.$transaction(async (tx) => {
+      await this.assertManagedBeds(tx, scope.organizationId, input.propertyId, input.beds);
       const assignedCategory = input.categoryId ? await this.assertAssignableAccommodationCategory(tx, scope.organizationId, input.propertyId, input.categoryId) : null;
       // The normalized assignment is additive. Do not derive or rewrite the
       // legacy free-text value from the selected category.
@@ -472,6 +517,7 @@ export class HotelManagementService {
       const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${roomTypeId} AND "organizationId"=${scope.organizationId} FOR UPDATE`);
       const row = locked.length ? await tx.hotelRoomType.findFirst({ where: { id: roomTypeId, organizationId: scope.organizationId } }) : null;
       if (!row) throw new HotelManagementAuthorizationError("Room type is outside the organization scope");
+      if (patch.beds !== undefined) await this.assertManagedBeds(tx, scope.organizationId, row.propertyId, patch.beds);
       if (patch.expectedVersion !== undefined && patch.expectedVersion !== row.version) throw new HotelManagementConflictError("Room type version changed; reload and retry");
       const adults = patch.maxAdults ?? row.maxAdults, children = patch.maxChildren ?? row.maxChildren, occupancy = patch.maxOccupancy ?? row.maxOccupancy;
       if (occupancy < adults || occupancy < children) throw new HotelManagementValidationError("Occupancy is below configured limits");

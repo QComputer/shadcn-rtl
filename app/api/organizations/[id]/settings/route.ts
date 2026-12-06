@@ -14,6 +14,7 @@ import {
 } from "@/lib/organization-public-home";
 import type { BusinessCapability } from "@/lib/business-capability-registry";
 import { buildOrganizationPublicPath, buildOrganizationRootPath } from "@/lib/custom-domain-routing";
+import { HOTEL_BED_TYPES_SETTINGS_KEY } from "@/lib/hotel/management/bed-type-catalog";
 
 const RETAIL_HERO_PUBLICATION_KEY = "retailHeroPublication";
 
@@ -21,6 +22,7 @@ function omitRetailHeroPublication(value: unknown): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const rest = { ...value as Record<string, unknown> };
   delete rest[RETAIL_HERO_PUBLICATION_KEY];
+  delete rest[HOTEL_BED_TYPES_SETTINGS_KEY];
   return rest;
 }
 
@@ -123,10 +125,14 @@ export async function PUT(
           : {};
         await tx.$executeRaw`UPDATE "OrganizationSettings"
           SET settings =
-            (${JSON.stringify(incoming)}::jsonb - ${RETAIL_HERO_PUBLICATION_KEY})
+            (${JSON.stringify(incoming)}::jsonb - ${RETAIL_HERO_PUBLICATION_KEY} - ${HOTEL_BED_TYPES_SETTINGS_KEY})
             || (CASE WHEN jsonb_typeof(COALESCE(settings, '{}'::jsonb)) = 'object'
                       AND COALESCE(settings, '{}'::jsonb) ? ${RETAIL_HERO_PUBLICATION_KEY}
               THEN jsonb_build_object(${RETAIL_HERO_PUBLICATION_KEY}, COALESCE(settings, '{}'::jsonb)->${RETAIL_HERO_PUBLICATION_KEY})
+              ELSE '{}'::jsonb END)
+            || (CASE WHEN jsonb_typeof(COALESCE(settings, '{}'::jsonb)) = 'object'
+                      AND COALESCE(settings, '{}'::jsonb) ? ${HOTEL_BED_TYPES_SETTINGS_KEY}
+              THEN jsonb_build_object(${HOTEL_BED_TYPES_SETTINGS_KEY}, COALESCE(settings, '{}'::jsonb)->${HOTEL_BED_TYPES_SETTINGS_KEY})
               ELSE '{}'::jsonb END),
             "updatedAt" = NOW()
           WHERE "organizationSlug" = ${organizationSlug}`;

@@ -7,7 +7,7 @@ export type UnitTypeEditValues = {
   maxChildren: string;
   maxOccupancy: string;
   sizeSqm: string;
-  beds: Array<{ kind: string; count: string | number }>;
+  beds: Array<{ kind: string; count: string | number; bedTypeId?: string; bedTypeName?: string; type?: string; widthCm?: number }>;
   isActive: boolean;
 };
 
@@ -39,7 +39,14 @@ function canonicalBeds(value: unknown) {
   return value.map((entry) => {
     const record = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
     const count = typeof record.count === "number" ? record.count : typeof record.count === "string" && record.count.trim() ? Number(record.count) : NaN;
-    return { kind: typeof record.kind === "string" ? record.kind : "", count: Number.isSafeInteger(count) ? count : null };
+    return {
+      kind: typeof record.kind === "string" ? record.kind : "",
+      count: Number.isSafeInteger(count) ? count : null,
+      ...(typeof record.type === "string" ? { type: record.type } : {}),
+      ...(typeof record.bedTypeId === "string" ? { bedTypeId: record.bedTypeId } : {}),
+      ...(typeof record.bedTypeName === "string" ? { bedTypeName: record.bedTypeName } : {}),
+      ...(typeof record.widthCm === "number" ? { widthCm: record.widthCm } : {}),
+    };
   });
 }
 

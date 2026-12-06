@@ -64,3 +64,9 @@ test("capacity changes include only the explicitly changed capacity value", () =
     maxChildren: 1,
   });
 });
+
+test("custom bed identity and width survive unrelated edits and are included when changed", () => {
+  const bed = { kind: "queen", count: 1, widthCm: 160, bedTypeId: "custom-id", bedTypeName: "Custom" };
+  assert.deepEqual(buildUnitTypeUpdatePayload(5, { ...baseline, beds: [bed] }, { ...unchanged, beds: [bed], name: "Renamed" }), { expectedVersion: 5, name: "Renamed" });
+  assert.deepEqual(buildUnitTypeUpdatePayload(5, { ...baseline, beds: [bed] }, { ...unchanged, beds: [{ ...bed, count: 2 }] }), { expectedVersion: 5, beds: [{ ...bed, count: 2 }] });
+});

@@ -146,8 +146,9 @@ export function createHotelCmsApi(
       return data as HotelCmsPreview;
     },
     submit: (revisionId: string, note?: string) => request<HotelCmsMutation<HotelCmsWriteResult>>(`/revisions/${encodeURIComponent(revisionId)}/submit`, { method: "POST", body: note ? { note } : {} }),
-    decide: (revisionId: string, decision: "APPROVED" | "REJECTED", note?: string, directAccommodationMedia?: boolean) => request<HotelCmsMutation<HotelCmsWriteResult>>(`/revisions/${encodeURIComponent(revisionId)}/review`, { method: "POST", body: { decision, ...(note ? { note } : {}), ...(directAccommodationMedia ? { directAccommodationMedia: true } : {}) } }),
+    decide: (revisionId: string, decision: "APPROVED" | "REJECTED", note?: string) => request<HotelCmsMutation<HotelCmsWriteResult>>(`/revisions/${encodeURIComponent(revisionId)}/review`, { method: "POST", body: { decision, ...(note ? { note } : {}) } }),
     publish: (revisionId: string) => request<HotelCmsMutation<HotelCmsPublishResult>>(`/revisions/${encodeURIComponent(revisionId)}/publish`, { method: "POST", body: {} }),
+    publishAccommodationMedia: (draft: HotelCmsDraft, note?: string) => request<HotelCmsMutation<HotelCmsPublishResult>>("/revisions/publish-accommodation-media", { method: "POST", body: { media: draft.media, ...(note ? { note } : {}) } }),
     revoke: (publicationId: string, reason?: string) => request<HotelCmsMutation<HotelCmsRevokeResult>>(`/publications/${encodeURIComponent(publicationId)}/revoke`, { method: "POST", body: reason ? { reason } : {} }),
     history: async (signal?: AbortSignal): Promise<HotelCmsHistory> => {
       const data = asObject(await request<unknown>("/history", { signal }));

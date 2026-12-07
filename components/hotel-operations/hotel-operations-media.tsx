@@ -142,7 +142,39 @@ export function HotelOperationsMedia({ organizationId, propertyId, siteScope, lo
   };
   const decideRevision = (decision: "APPROVED" | "REJECTED") => {
     if (!selected || selected.status !== "IN_REVIEW" || !isAdmin) return;
-    void perform(() => api.decide(selected.revisionId, decision, note.trim() || undefined), decision === "APPROVED" ? "نسخه تأیید شد." : "نسخه رد شد.", () => setNote(""));
+    setError(""); setNotice(""); setBusy(true);
+    void (async () => {
+      try {
+        await api.decide(selected.revisionId, decision, note.trim() || undefined, true);
+        await reload();
+        setNotice(decision === "APPROVED" ? "نسخه تأیید شد." : "نسخه رد شد.");
+        setNote("");
+      } catch (cause) {
+        setError(cause instanceof HotelCmsRequestError ? cause.message : cause instanceof Error ? cause.message : "عملیات انجام نشد.");
+      } finally { setBusy(false); }
+    })();
+  };
+  const saveAndPublish = () => {
+    if (!draft) return;
+    const invalid = checkDraftMinimum(draft, siteScope);
+    if (invalid) { setError(invalid); return; }
+    setError(""); setNotice(""); setBusy(true);
+    void (async () => {
+      try {
+        const created = await api.createDraft(draft);
+        const revisionId = created.result.id;
+        await api.submit(revisionId, note.trim() || undefined);
+        await api.decide(revisionId, "APPROVED", note.trim() || undefined, true);
+        await api.publish(revisionId);
+        await reload();
+        setSelectedId(revisionId);
+        setHasUnsavedChanges(false);
+        setNotice("نسخه ذخیره و منتشر شد.");
+        setNote("");
+      } catch (cause) {
+        setError(cause instanceof HotelCmsRequestError ? cause.message : cause instanceof Error ? cause.message : "عملیات انجام نشد.");
+      } finally { setBusy(false); }
+    })();
   };
   const publishRevision = () => {
     if (!selected || selected.status !== "APPROVED" || activePublication || !isAdmin) return;
@@ -206,7 +238,7 @@ export function HotelOperationsMedia({ organizationId, propertyId, siteScope, lo
             ))}
           </>
         )}
-        <div className={styles.footerBar}><span>پس از ذخیره، برای ارسال نسخه ثبت‌شده از بخش گردش کار استفاده کنید.</span><button className={styles.primary} disabled={busy || !draft} onClick={() => void saveDraft()}>{busy ? "در حال انجام…" : "ثبت نسخه جدید"}</button></div>
+        <div className={styles.footerBar}><span>پس از ذخیره، برای ارسال نسخه ثبت‌شده از بخش گردش کار استفاده کنید.</span><button className={styles.primary} disabled={busy || !draft} onClick={() => void saveAndPublish()}>{busy ? "در حال انجام…" : "ذخیره و انتشار"}</button></div>
       </div>
       <div className={styles.workflow}>
         <h2>گردش کار</h2>

@@ -5,11 +5,11 @@ import { websiteMutation, type WebsiteManagementParams } from "@/lib/hotel/conte
 
 type Context = { params: Promise<WebsiteManagementParams> };
 const service = new HotelWebsiteManagementService();
-const decisionSchema = z.object({ decision: z.enum(["APPROVED", "REJECTED"]), note: z.string().trim().max(1000).optional() }).strict();
+const decisionSchema = z.object({ decision: z.enum(["APPROVED", "REJECTED"]), note: z.string().trim().max(1000).optional(), directAccommodationMedia: z.boolean().optional() }).strict();
 
 export function POST(request: NextRequest, { params }: Context) {
   return websiteMutation(request, params, ({ principal, scope, idempotencyKey }, route, body) => {
-    const { decision, note } = decisionSchema.parse(body);
-    return service.decide(principal, scope, route.revisionId!, decision, note, idempotencyKey!);
+    const { decision, note, directAccommodationMedia } = decisionSchema.parse(body);
+    return service.decide(principal, scope, route.revisionId!, decision, note, idempotencyKey!, directAccommodationMedia ?? false);
   });
 }

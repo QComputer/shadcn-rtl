@@ -146,7 +146,7 @@ export function createHotelCmsApi(
       return data as HotelCmsPreview;
     },
     submit: (revisionId: string, note?: string) => request<HotelCmsMutation<HotelCmsWriteResult>>(`/revisions/${encodeURIComponent(revisionId)}/submit`, { method: "POST", body: note ? { note } : {} }),
-    decide: (revisionId: string, decision: "APPROVED" | "REJECTED", note?: string) => request<HotelCmsMutation<HotelCmsWriteResult>>(`/revisions/${encodeURIComponent(revisionId)}/review`, { method: "POST", body: { decision, ...(note ? { note } : {}) } }),
+    decide: (revisionId: string, decision: "APPROVED" | "REJECTED", note?: string, directAccommodationMedia?: boolean) => request<HotelCmsMutation<HotelCmsWriteResult>>(`/revisions/${encodeURIComponent(revisionId)}/review`, { method: "POST", body: { decision, ...(note ? { note } : {}), ...(directAccommodationMedia ? { directAccommodationMedia: true } : {}) } }),
     publish: (revisionId: string) => request<HotelCmsMutation<HotelCmsPublishResult>>(`/revisions/${encodeURIComponent(revisionId)}/publish`, { method: "POST", body: {} }),
     revoke: (publicationId: string, reason?: string) => request<HotelCmsMutation<HotelCmsRevokeResult>>(`/publications/${encodeURIComponent(publicationId)}/revoke`, { method: "POST", body: reason ? { reason } : {} }),
     history: async (signal?: AbortSignal): Promise<HotelCmsHistory> => {

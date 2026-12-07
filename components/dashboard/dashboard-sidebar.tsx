@@ -37,6 +37,7 @@ import {
   Rocket,
   Star,
   BriefcaseBusiness,
+  ImageIcon,
   LogOut,
 } from "lucide-react"
 import { BazarbaazLogo } from "@/components/brand/BazarbaazLogo"
@@ -129,6 +130,7 @@ const NAVIGATION_ICONS = {
   hotelDrafts: ClipboardList,
   hotelRooms: BedDouble,
   hotelReservations: CalendarRange,
+  hotelRoomMedia: ImageIcon,
   hotelStaffOverview: LayoutDashboard,
   pilots: BriefcaseBusiness,
 } satisfies Record<DashboardNavigationKey, DashboardIcon>
@@ -202,6 +204,7 @@ const roleAwareNavigationCopy = {
       hotelDrafts: "پیش‌نویس واحدها",
       hotelRooms: "اتاق‌ها، نرخ‌ها و موجودی",
       hotelReservations: "مرکز رزروها",
+      hotelRoomMedia: "مدیریت تصاویر اتاق‌ها و سوئیت‌ها",
       hotelStaffOverview: "نمای روزانه هتل",
       pilots: "عملیات پایلوت",
     },
@@ -273,6 +276,7 @@ const roleAwareNavigationCopy = {
       hotelDrafts: "Accommodation drafts",
       hotelRooms: "Rooms, rates & inventory",
       hotelReservations: "Reservation center",
+      hotelRoomMedia: "Manage room and suite images",
       hotelStaffOverview: "Hotel daily overview",
       pilots: "Pilot operations",
     },
@@ -344,6 +348,7 @@ const roleAwareNavigationCopy = {
       hotelDrafts: "مسودات الإقامة",
       hotelRooms: "الغرف والأسعار والمخزون",
       hotelReservations: "مركز الحجوزات",
+      hotelRoomMedia: "إدارة صور الغرف والأجنحة",
       hotelStaffOverview: "نظرة الفندق اليومية",
       pilots: "عمليات التجربة",
     },
@@ -382,7 +387,7 @@ function getVisibleNavGroups(role: DashboardRole, capabilities: readonly string[
   return NAVIGATION_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
-      const propertyDestination = ["hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations"].includes(item.key)
+      const propertyDestination = ["hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations", "hotelRoomMedia"].includes(item.key)
       return (!propertyDestination || hasHotelPropertyScope) && isVisibleForRole(item, role, capabilities, organizationVertical)
     }),
   })).filter((group) => group.items.length > 0)

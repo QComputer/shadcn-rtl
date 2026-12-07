@@ -58,6 +58,7 @@ export type DashboardNavigationKey =
   | "hotelDrafts"
   | "hotelRooms"
   | "hotelReservations"
+  | "hotelRoomMedia"
   | "hotelStaffOverview"
   | "pilots"
 
@@ -106,6 +107,7 @@ export const DASHBOARD_NAVIGATION_ITEMS = {
   hotelDrafts: "/hotel-operations",
   hotelRooms: "/hotel-operations",
   hotelReservations: "/hotel-operations",
+  hotelRoomMedia: "/hotel-operations",
   hotelStaffOverview: "/hotel-staff",
   pilots: "/pilots",
 } as const satisfies Record<DashboardNavigationKey, string>
@@ -117,7 +119,7 @@ export const DASHBOARD_NAVIGATION_GROUPS = [
   },
   {
     key: "hotel",
-    items: ["hotelStaffOverview", "hotelOperations", "hotelWebsite", "hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations"],
+    items: ["hotelStaffOverview", "hotelOperations", "hotelWebsite", "hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations", "hotelRoomMedia"],
   },
   {
     key: "catalog",
@@ -180,6 +182,7 @@ export const ROLE_NAVIGATION_POLICY = {
   hotelDrafts: MANAGEMENT_ROLES,
   hotelRooms: MANAGEMENT_ROLES,
   hotelReservations: ["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF"],
+  hotelRoomMedia: MANAGEMENT_ROLES,
   hotelStaffOverview: ["STAFF"],
   pilots: ["SUPER_ADMIN"],
 } as const satisfies Record<DashboardNavigationKey, readonly DashboardRole[]>
@@ -257,6 +260,7 @@ export const DASHBOARD_ROUTE_POLICY = {
   "/hotel-operations/[organizationId]/[propertyId]/request-settings": ROLE_NAVIGATION_POLICY.hotelRequestSettings,
   "/hotel-operations/[organizationId]/[propertyId]/accommodation-drafts": ROLE_NAVIGATION_POLICY.hotelDrafts,
   "/hotel-operations/[organizationId]/[propertyId]/rooms": ROLE_NAVIGATION_POLICY.hotelRooms,
+"/hotel-operations/[organizationId]/[propertyId]/media": ROLE_NAVIGATION_POLICY.hotelRoomMedia,
   "/hotel-operations/[organizationId]/[propertyId]/reservations": ["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF"],
   "/hotel-staff": ROLE_NAVIGATION_POLICY.hotelStaffOverview,
   "/pilots": ROLE_NAVIGATION_POLICY.pilots,
@@ -292,7 +296,7 @@ export function isDashboardNavigationItemVisible(
   if (role === "SUPER_ADMIN") return true
 
   if (key === "hotelWebsite") return capabilities.includes("HOTEL_WEBSITE")
-  if (["hotelOperations", "hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations"].includes(key)) {
+  if (["hotelOperations", "hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations", "hotelRoomMedia"].includes(key)) {
     return capabilities.includes("HOTEL_BOOKING")
   }
 

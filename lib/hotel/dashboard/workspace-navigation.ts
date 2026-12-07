@@ -8,6 +8,7 @@ export type HotelWorkspaceSection =
   | "requestSettings"
   | "drafts"
   | "rooms"
+  | "media"
   | "reservations"
   | "websiteRequests";
 
@@ -19,6 +20,7 @@ const SECTION_ROUTES: Record<HotelWorkspaceSection, { root: "hotel-operations" |
   requestSettings: { root: "hotel-operations", suffix: "/request-settings" },
   drafts: { root: "hotel-operations", suffix: "/accommodation-drafts" },
   rooms: { root: "hotel-operations", suffix: "/rooms" },
+  media: { root: "hotel-operations", suffix: "/media" },
   reservations: { root: "hotel-operations", suffix: "/reservations" },
   websiteRequests: { root: "hotel-website", suffix: "/requests" },
 };
@@ -31,6 +33,7 @@ const SIDEBAR_SECTIONS: Partial<Record<DashboardNavigationKey, HotelWorkspaceSec
   hotelRequestSettings: "requestSettings",
   hotelDrafts: "drafts",
   hotelRooms: "rooms",
+  hotelRoomMedia: "media",
   hotelReservations: "reservations",
 };
 

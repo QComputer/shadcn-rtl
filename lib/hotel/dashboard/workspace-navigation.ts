@@ -8,10 +8,14 @@ export type HotelWorkspaceSection =
   | "requestSettings"
   | "drafts"
   | "rooms"
+<<<<<<< HEAD
   | "accommodationTypes"
   | "accommodationUnits"
   | "accommodationRates"
   | "accommodationInventory"
+=======
+  | "media"
+>>>>>>> 900891b9 (Fix: add Hotel Operations navigation item for room/suite media management)
   | "reservations"
   | "websiteRequests";
 
@@ -21,12 +25,18 @@ const SECTION_ROUTES: Record<HotelWorkspaceSection, { root: "hotel-operations" |
   today: { root: "hotel-operations", suffix: "/today" },
   guestRequests: { root: "hotel-operations", suffix: "/guest-requests" },
   requestSettings: { root: "hotel-operations", suffix: "/request-settings" },
+<<<<<<< HEAD
   drafts: { root: "hotel-operations", suffix: "/accommodations/units" },
   rooms: { root: "hotel-operations", suffix: "/accommodations/units" },
   accommodationTypes: { root: "hotel-operations", suffix: "/accommodations/types" },
   accommodationUnits: { root: "hotel-operations", suffix: "/accommodations/units" },
   accommodationRates: { root: "hotel-operations", suffix: "/accommodations/rates" },
   accommodationInventory: { root: "hotel-operations", suffix: "/accommodations/inventory" },
+=======
+  drafts: { root: "hotel-operations", suffix: "/accommodation-drafts" },
+  rooms: { root: "hotel-operations", suffix: "/rooms" },
+  media: { root: "hotel-operations", suffix: "/media" },
+>>>>>>> 900891b9 (Fix: add Hotel Operations navigation item for room/suite media management)
   reservations: { root: "hotel-operations", suffix: "/reservations" },
   websiteRequests: { root: "hotel-website", suffix: "/requests" },
 };
@@ -37,8 +47,14 @@ const SIDEBAR_SECTIONS: Partial<Record<DashboardNavigationKey, HotelWorkspaceSec
   hotelToday: "today",
   hotelGuestRequests: "guestRequests",
   hotelRequestSettings: "requestSettings",
+<<<<<<< HEAD
   hotelDrafts: "accommodationUnits",
   hotelRooms: "accommodationTypes",
+=======
+  hotelDrafts: "drafts",
+  hotelRooms: "rooms",
+  hotelRoomMedia: "media",
+>>>>>>> 900891b9 (Fix: add Hotel Operations navigation item for room/suite media management)
   hotelReservations: "reservations",
 };
 
@@ -83,3 +99,4 @@ export function isHotelWorkspaceSidebarItemActive(pathname: string | null, local
   if (key === "hotelWebsite") return scope.root === route.root && (suffix === "" || suffix.startsWith("/preview/"));
   return scope.root === route.root && suffix === route.suffix;
 }
+

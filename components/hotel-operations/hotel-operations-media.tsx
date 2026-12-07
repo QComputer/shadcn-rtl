@@ -145,7 +145,7 @@ export function HotelOperationsMedia({ organizationId, propertyId, siteScope, lo
     setError(""); setNotice(""); setBusy(true);
     void (async () => {
       try {
-        await api.decide(selected.revisionId, decision, note.trim() || undefined, true);
+        await api.decide(selected.revisionId, decision, note.trim() || undefined);
         await reload();
         setNotice(decision === "APPROVED" ? "نسخه تأیید شد." : "نسخه رد شد.");
         setNote("");
@@ -161,13 +161,8 @@ export function HotelOperationsMedia({ organizationId, propertyId, siteScope, lo
     setError(""); setNotice(""); setBusy(true);
     void (async () => {
       try {
-        const created = await api.createDraft(draft);
-        const revisionId = created.result.id;
-        await api.submit(revisionId, note.trim() || undefined);
-        await api.decide(revisionId, "APPROVED", note.trim() || undefined, true);
-        await api.publish(revisionId);
+        await api.publishAccommodationMedia(draft, note.trim() || undefined);
         await reload();
-        setSelectedId(revisionId);
         setHasUnsavedChanges(false);
         setNotice("نسخه ذخیره و منتشر شد.");
         setNote("");

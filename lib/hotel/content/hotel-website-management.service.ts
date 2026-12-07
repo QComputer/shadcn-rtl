@@ -10,11 +10,13 @@ import {
   HotelWebsiteContentValidationError,
 } from "@/lib/hotel/content/hotel-website-content.service";
 import { createHotelWebsiteDraftSchema, hotelWebsiteContentSchema } from "@/lib/hotel/content/hotel-website-contract";
+import { createHotelWebsiteRevisionHash } from "@/lib/hotel/content/hotel-website-content.service";
 import { isDamoonSourceAccommodation, isValidDamoonSourceCatalog } from "@/lib/hotel/content/damoon-source-accommodation";
+import { damoonSelectedAccommodationCatalog } from "@/lib/hotel-cms/hotel-cms-editor";
 
 type Db = PrismaClient;
 type Tx = Prisma.TransactionClient;
-type Operation = "CREATE_DRAFT" | "SUBMIT" | "APPROVE" | "REJECT" | "PUBLISH" | "REVOKE";
+type Operation = "CREATE_DRAFT" | "SUBMIT" | "APPROVE" | "REJECT" | "PUBLISH" | "REVOKE" | "PUBLISH_ACCOMMODATION_MEDIA";
 type Principal = { userId: string; role: UserRole; organizationId?: string | null };
 type Scope = { organizationId: string; propertyId: string };
 
@@ -229,22 +231,11 @@ export class HotelWebsiteManagementService {
     } });
   }
 
-  async decide(principal: Principal, scope: Scope, revisionId: string, decision: "APPROVED" | "REJECTED", note: string | undefined, key: string, directAccommodationMedia = false) {
-    return this.runIdempotent({ principal, scope, operation: decision === "APPROVED" ? "APPROVE" : "REJECT", idempotencyKey: key, request: { revisionId, decision, note: note ?? null, directAccommodationMedia }, callback: async (tx) => {
+  async decide(principal: Principal, scope: Scope, revisionId: string, decision: "APPROVED" | "REJECTED", note: string | undefined, key: string) {
+    return this.runIdempotent({ principal, scope, operation: decision === "APPROVED" ? "APPROVE" : "REJECT", idempotencyKey: key, request: { revisionId, decision, note: note ?? null }, callback: async (tx) => {
       const revision = await this.lockRevision(tx, scope, revisionId);
       assertHotelWebsiteTransition(revision.status, "IN_REVIEW");
-      if (directAccommodationMedia && decision === "APPROVED") {
-        // Server-side scope enforcement: only allow direct approval when content is unchanged vs published baseline
-        const activePub = await tx.hotelWebsitePublication.findFirst({ where: { ...scope, pageId: revision.pageId, revokedAt: null }, select: { revisionId: true } });
-        if (activePub) {
-          const publishedRev = await tx.hotelWebsiteContentRevision.findFirst({ where: { id: activePub.revisionId, ...scope } });
-          if (publishedRev && JSON.stringify(publishedRev.content) !== JSON.stringify(revision.content)) {
-            throw new HotelWebsiteContentAuthorizationError("Direct accommodation media publication requires unchanged website content");
-          }
-        }
-      } else {
-        assertIndependentHotelWebsiteReviewer(revision.createdByUserId, principal.userId);
-      }
+      assertIndependentHotelWebsiteReviewer(revision.createdByUserId, principal.userId);
       if (decision === "APPROVED") await this.verifyMedia(tx, scope, revisionId);
       await tx.hotelWebsiteContentRevision.update({ where: { id: revisionId }, data: { status: decision } });
       const review = await tx.hotelWebsiteContentReview.create({ data: { ...scope, pageId: revision.pageId, revisionId, actorUserId: principal.userId, action: decision, note: note ?? null } });
@@ -263,6 +254,81 @@ export class HotelWebsiteManagementService {
       const publication = await tx.hotelWebsitePublication.create({ data: { ...scope, pageId: revision.pageId, revisionId, publishedByUserId: principal.userId } });
       await this.audit(tx, { scope, principal, action: "CREATE", entityType: "HotelWebsitePublication", entityId: publication.id, description: "Published approved Hotel website revision", newValue: { revisionId, publishedAt: publication.publishedAt.toISOString() } });
       return { publicationId: publication.id, revisionId, publishedAt: publication.publishedAt };
+    } });
+  }
+
+  async publishAccommodationMedia(principal: Principal, scope: Scope, media: unknown, note: string | undefined, key: string) {
+    return this.runIdempotent({ principal, scope, operation: "PUBLISH_ACCOMMODATION_MEDIA", idempotencyKey: key, request: { media, note: note ?? null }, callback: async (tx) => {
+      await this.authorize(principal, scope, tx);
+      const parsed = createHotelWebsiteDraftSchema.pick({ media: true }).parse({ media });
+      // Load current published baseline
+      const activePub = await tx.hotelWebsitePublication.findFirst({ where: { ...scope, revokedAt: null }, select: { id: true, revisionId: true } });
+      let baselineContent: unknown;
+      let pageId: string;
+      if (activePub) {
+        const pubRev = await tx.hotelWebsiteContentRevision.findFirst({ where: { id: activePub.revisionId, ...scope } });
+        if (!pubRev) throw new HotelWebsiteManagementNotFoundError("Published baseline not found");
+        baselineContent = pubRev.content;
+        pageId = pubRev.pageId;
+      } else {
+        // No published baseline: use a blank draft content. First publication is allowed
+        // only with the default accommodation catalog for Damoon; otherwise fail safely.
+        const org = await tx.organization.findFirst({ where: { id: scope.organizationId, isActive: true, deletedAt: null }, select: { slug: true } });
+        const prop = await tx.hotelProperty.findFirst({ where: { id: scope.propertyId, organizationId: scope.organizationId, isActive: true, deletedAt: null }, select: { slug: true } });
+        if (!org || !prop) throw new HotelWebsiteContentAuthorizationError("Property is outside the active organization scope");
+        baselineContent = isDamoonSourceAccommodation(org.slug, prop.slug) ? { title: {}, hero: { heading: {} }, introduction: { body: {} }, sections: [], contact: {}, accommodationCatalog: damoonSelectedAccommodationCatalog() } : { title: {}, hero: { heading: {} }, introduction: { body: {} }, sections: [], contact: {} };
+        const page = await tx.hotelWebsitePage.upsert({ where: { organizationId_propertyId_pageKey: { organizationId: scope.organizationId, propertyId: scope.propertyId, pageKey: "HOME" } }, create: { organizationId: scope.organizationId, propertyId: scope.propertyId, pageKey: "HOME" }, update: {}, select: { id: true } });
+        pageId = page.id;
+      }
+      // Verify media ownership
+      const imageIds = [...new Set(parsed.media.map((m) => m.imageId))];
+      if (imageIds.length > 0) {
+        const images = await tx.image.findMany({ where: { id: { in: imageIds }, organizationId: scope.organizationId, access: "PUBLIC" }, select: { id: true, filename: true, url: true, mimeType: true } });
+        if (images.length !== imageIds.length || images.some((image) => !isEligibleImage(image))) throw new HotelWebsiteContentAuthorizationError("Media must be public-serving and owned by this organization");
+      }
+      // Create revision with baseline content + new media, status APPROVED
+      const counter = await tx.hotelWebsitePage.update({ where: { id: pageId }, data: { revisionCounter: { increment: 1 } }, select: { revisionCounter: true } });
+      const hash = createHotelWebsiteRevisionHash(baselineContent as any, parsed.media as any);
+      const revision = await tx.hotelWebsiteContentRevision.create({
+        data: {
+          organizationId: scope.organizationId,
+          propertyId: scope.propertyId,
+          pageId,
+          revisionNumber: counter.revisionCounter,
+          status: "APPROVED",
+          content: baselineContent as Prisma.InputJsonValue,
+          contentSha256: hash,
+          createdByUserId: principal.userId,
+        },
+        select: { id: true, pageId: true, revisionNumber: true },
+      });
+      if (parsed.media.length > 0) {
+        await tx.hotelWebsiteMediaAssociation.createMany({
+          data: parsed.media.map((media) => ({
+            organizationId: scope.organizationId,
+            propertyId: scope.propertyId,
+            pageId,
+            revisionId: revision.id,
+            imageId: media.imageId,
+            scope: media.scope,
+            roomTypeId: media.roomTypeId,
+            categorySlug: media.categorySlug ?? null,
+            slot: media.slot,
+            sortOrder: media.sortOrder,
+            altText: media.altText as Prisma.InputJsonValue,
+          })),
+        });
+      }
+      await this.verifyMedia(tx, scope, revision.id);
+      // Revoke existing publication if any
+      if (activePub) {
+        await tx.hotelWebsitePublication.updateMany({ where: { id: activePub.id, ...scope, revokedAt: null }, data: { revokedAt: new Date(), revokedByUserId: principal.userId, revocationReason: "Superseded by accommodation media update" } });
+      }
+      const publication = await tx.hotelWebsitePublication.create({ data: { ...scope, pageId, revisionId: revision.id, publishedByUserId: principal.userId } });
+      // Audit review record (truthful: same actor)
+      await tx.hotelWebsiteContentReview.create({ data: { ...scope, pageId, revisionId: revision.id, actorUserId: principal.userId, action: "APPROVED", note: note ?? "Direct accommodation media publication" } });
+      await this.audit(tx, { scope, principal, action: "CREATE", entityType: "HotelWebsitePublication", entityId: publication.id, description: "Published accommodation media directly from Hotel Operations", newValue: { revisionId: revision.id, publishedAt: publication.publishedAt.toISOString() } });
+      return { publicationId: publication.id, revisionId: revision.id, publishedAt: publication.publishedAt };
     } });
   }
 

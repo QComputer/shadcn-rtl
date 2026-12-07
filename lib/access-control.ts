@@ -185,6 +185,11 @@ export const dashboardRouteConfig: Record<string, RouteAccessConfig> = {
     requiresOrgMembership: true,
     requiredCapability: "HOTEL_BOOKING",
   },
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/media": {
+    allowedRoles: ORG_MANAGEMENT_ROLES,
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
 
   "/dashboard/hotel-operations/[organizationId]/[propertyId]/accommodations/types": {
     allowedRoles: ORG_MANAGEMENT_ROLES,

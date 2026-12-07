@@ -260,14 +260,11 @@ export const DASHBOARD_ROUTE_POLICY = {
   "/hotel-operations/[organizationId]/[propertyId]/request-settings": ROLE_NAVIGATION_POLICY.hotelRequestSettings,
   "/hotel-operations/[organizationId]/[propertyId]/accommodation-drafts": ROLE_NAVIGATION_POLICY.hotelDrafts,
   "/hotel-operations/[organizationId]/[propertyId]/rooms": ROLE_NAVIGATION_POLICY.hotelRooms,
-<<<<<<< HEAD
   "/hotel-operations/[organizationId]/[propertyId]/accommodations/types": ROLE_NAVIGATION_POLICY.hotelRooms,
   "/hotel-operations/[organizationId]/[propertyId]/accommodations/units": ROLE_NAVIGATION_POLICY.hotelDrafts,
   "/hotel-operations/[organizationId]/[propertyId]/accommodations/rates": ROLE_NAVIGATION_POLICY.hotelRooms,
   "/hotel-operations/[organizationId]/[propertyId]/accommodations/inventory": ROLE_NAVIGATION_POLICY.hotelRooms,
-=======
-"/hotel-operations/[organizationId]/[propertyId]/media": ROLE_NAVIGATION_POLICY.hotelRoomMedia,
->>>>>>> 900891b9 (Fix: add Hotel Operations navigation item for room/suite media management)
+  "/hotel-operations/[organizationId]/[propertyId]/media": ROLE_NAVIGATION_POLICY.hotelRoomMedia,
   "/hotel-operations/[organizationId]/[propertyId]/reservations": ["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF"],
   "/hotel-staff": ROLE_NAVIGATION_POLICY.hotelStaffOverview,
   "/pilots": ROLE_NAVIGATION_POLICY.pilots,

@@ -238,11 +238,22 @@ export class HotelWebsiteManagementService {
     } });
   }
 
-  async decide(principal: Principal, scope: Scope, revisionId: string, decision: "APPROVED" | "REJECTED", note: string | undefined, key: string) {
-    return this.runIdempotent({ principal, scope, operation: decision === "APPROVED" ? "APPROVE" : "REJECT", idempotencyKey: key, request: { revisionId, decision, note: note ?? null }, callback: async (tx) => {
+  async decide(principal: Principal, scope: Scope, revisionId: string, decision: "APPROVED" | "REJECTED", note: string | undefined, key: string, directAccommodationMedia = false) {
+    return this.runIdempotent({ principal, scope, operation: decision === "APPROVED" ? "APPROVE" : "REJECT", idempotencyKey: key, request: { revisionId, decision, note: note ?? null, directAccommodationMedia }, callback: async (tx) => {
       const revision = await this.lockRevision(tx, scope, revisionId);
       assertHotelWebsiteTransition(revision.status, "IN_REVIEW");
-      assertIndependentHotelWebsiteReviewer(revision.createdByUserId, principal.userId);
+      if (directAccommodationMedia && decision === "APPROVED") {
+        // Server-side scope enforcement: only allow direct approval when content is unchanged vs published baseline
+        const activePub = await tx.hotelWebsitePublication.findFirst({ where: { ...scope, pageId: revision.pageId, revokedAt: null }, select: { revisionId: true } });
+        if (activePub) {
+          const publishedRev = await tx.hotelWebsiteContentRevision.findFirst({ where: { id: activePub.revisionId, ...scope } });
+          if (publishedRev && JSON.stringify(publishedRev.content) !== JSON.stringify(revision.content)) {
+            throw new HotelWebsiteContentAuthorizationError("Direct accommodation media publication requires unchanged website content");
+          }
+        }
+      } else {
+        assertIndependentHotelWebsiteReviewer(revision.createdByUserId, principal.userId);
+      }
       if (decision === "APPROVED") await this.verifyMedia(tx, scope, revisionId);
       await tx.hotelWebsiteContentRevision.update({ where: { id: revisionId }, data: { status: decision } });
       const review = await tx.hotelWebsiteContentReview.create({ data: { ...scope, pageId: revision.pageId, revisionId, actorUserId: principal.userId, action: decision, note: note ?? null } });

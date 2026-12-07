@@ -257,12 +257,15 @@ export class HotelWebsiteManagementService {
     } });
   }
 
-  async publishAccommodationMedia(principal: Principal, scope: Scope, media: unknown, note: string | undefined, key: string) {
-    return this.runIdempotent({ principal, scope, operation: "PUBLISH_ACCOMMODATION_MEDIA", idempotencyKey: key, request: { media, note: note ?? null }, callback: async (tx) => {
+  async publishAccommodationMedia(principal: Principal, scope: Scope, media: unknown, expectedPublicationId: string | undefined, note: string | undefined, key: string) {
+    return this.runIdempotent({ principal, scope, operation: "PUBLISH_ACCOMMODATION_MEDIA", idempotencyKey: key, request: { media, expectedPublicationId: expectedPublicationId ?? null, note: note ?? null }, callback: async (tx) => {
       await this.authorize(principal, scope, tx);
       const parsed = createHotelWebsiteDraftSchema.pick({ media: true }).parse({ media });
       // Load current published baseline
       const activePub = await tx.hotelWebsitePublication.findFirst({ where: { ...scope, revokedAt: null }, select: { id: true, revisionId: true } });
+      if (expectedPublicationId && activePub?.id !== expectedPublicationId) {
+        throw new HotelWebsiteManagementConflictError("The editor baseline is stale; reload before publishing");
+      }
       let baselineContent: unknown;
       let pageId: string;
       if (activePub) {
@@ -286,9 +289,28 @@ export class HotelWebsiteManagementService {
         const images = await tx.image.findMany({ where: { id: { in: imageIds }, organizationId: scope.organizationId, access: "PUBLIC" }, select: { id: true, filename: true, url: true, mimeType: true } });
         if (images.length !== imageIds.length || images.some((image) => !isEligibleImage(image))) throw new HotelWebsiteContentAuthorizationError("Media must be public-serving and owned by this organization");
       }
+      // Preserve unrelated media associations from the baseline; apply only submitted changes.
+      const baselineMedia = activePub
+        ? await tx.hotelWebsiteMediaAssociation.findMany({ where: { revisionId: activePub.revisionId, ...scope } })
+        : [];
+      const submittedKey = (m: { scope: string; roomTypeId: string | null; categorySlug: string | null; slot: string }) =>
+        `${m.scope}|${m.categorySlug ?? m.roomTypeId ?? "property"}|${m.slot}`;
+      const submittedKeys = new Set(parsed.media.map((m) => submittedKey(m as any)));
+      const preservedBaseline = baselineMedia
+        .filter((b) => !submittedKeys.has(submittedKey({ scope: b.scope, roomTypeId: b.roomTypeId, categorySlug: b.categorySlug, slot: b.slot })))
+        .map((b) => ({
+          imageId: b.imageId,
+          scope: b.scope as "PROPERTY" | "ROOM_CATEGORY",
+          roomTypeId: b.roomTypeId,
+          categorySlug: b.categorySlug,
+          slot: b.slot as "GALLERY" | "HERO_DESKTOP" | "HERO_MOBILE",
+          sortOrder: b.sortOrder,
+          altText: b.altText,
+        }));
+      const finalMedia = [...parsed.media, ...preservedBaseline];
       // Create revision with baseline content + new media, status APPROVED
       const counter = await tx.hotelWebsitePage.update({ where: { id: pageId }, data: { revisionCounter: { increment: 1 } }, select: { revisionCounter: true } });
-      const hash = createHotelWebsiteRevisionHash(baselineContent as any, parsed.media as any);
+      const hash = createHotelWebsiteRevisionHash(baselineContent as any, finalMedia as any);
       const revision = await tx.hotelWebsiteContentRevision.create({
         data: {
           organizationId: scope.organizationId,
@@ -302,9 +324,9 @@ export class HotelWebsiteManagementService {
         },
         select: { id: true, pageId: true, revisionNumber: true },
       });
-      if (parsed.media.length > 0) {
+      if (finalMedia.length > 0) {
         await tx.hotelWebsiteMediaAssociation.createMany({
-          data: parsed.media.map((media) => ({
+          data: finalMedia.map((media) => ({
             organizationId: scope.organizationId,
             propertyId: scope.propertyId,
             pageId,

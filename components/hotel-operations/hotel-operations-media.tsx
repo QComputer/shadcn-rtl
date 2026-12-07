@@ -161,7 +161,7 @@ export function HotelOperationsMedia({ organizationId, propertyId, siteScope, lo
     setError(""); setNotice(""); setBusy(true);
     void (async () => {
       try {
-        await api.publishAccommodationMedia(draft, note.trim() || undefined);
+        await api.publishAccommodationMedia(draft, note.trim() || undefined, activePublication?.id);
         await reload();
         setHasUnsavedChanges(false);
         setNotice("نسخه ذخیره و منتشر شد.");

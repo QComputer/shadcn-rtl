@@ -10,6 +10,7 @@ const labels = {
     units: "واحدهای اقامتی",
     types: "انواع واحدهای اقامتی",
     reservations: "مرکز رزروها",
+    media: "رسانه اقامت",
   },
   en: {
     title: "Hotel workspace",
@@ -20,6 +21,7 @@ const labels = {
     units: "Accommodation Units",
     types: "Accommodation Unit Types",
     reservations: "Reservation center",
+    media: "Accommodation media",
   },
   ar: {
     title: "مساحة عمل الفندق",
@@ -30,6 +32,7 @@ const labels = {
     units: "وحدات الإقامة",
     types: "أنواع وحدات الإقامة",
     reservations: "مركز الحجوزات",
+    media: "وسائط الإقامة",
   },
 } as const;
 
@@ -74,6 +77,12 @@ export function HotelWorkspaceNavigation({
           className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {text.reservations}
+        </Link>
+        <Link
+          href={`${base}/media`}
+          className="inline-flex min-h-11 items-center rounded-md border bg-background px-3 py-2 text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {text.media}
         </Link>
       </div>
     </nav>

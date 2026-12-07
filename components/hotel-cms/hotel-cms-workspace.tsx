@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import Image from "next/image";
 import { StudioField } from "@/components/website-studio/studio-field";
 import type { HotelWebsiteContent } from "@/lib/hotel/content/hotel-website-contract";
@@ -68,6 +68,25 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
   const selected = revisions.find((revision) => revision.revisionId === selectedId) ?? null;
   const orderedSections = [...draft.content.sections].sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
   const activePublication = revisions.flatMap((rev) => rev.publications.map((pub) => ({ ...pub, revisionNumber: rev.revisionNumber }))).find((pub) => !pub.revokedAt) ?? null;
+
+  const [publicStatus, setPublicStatus] = useState<"applied" | "unpublished" | "unavailable" | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const propertySlug = siteScope?.propertySlug;
+    if (!propertySlug || !siteScope) return;
+    const loadPublicStatus = async () => {
+      try {
+        const response = await fetch(`/api/hotel/v1/website/properties/${encodeURIComponent(propertySlug)}?locale=${encodeURIComponent(locale)}`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!response.ok) { if (!cancelled) setPublicStatus("unavailable"); return; }
+        const payload = await response.json();
+        if (payload?.mode === "PUBLISHED" && Boolean(payload?.content)) { if (!cancelled) setPublicStatus("applied"); } else { if (!cancelled) setPublicStatus("unpublished"); }
+      } catch {
+        if (!cancelled) setPublicStatus("unavailable");
+      }
+    };
+    void loadPublicStatus();
+    return () => { cancelled = true; };
+  }, [locale, siteScope]);
 
   const reload = useCallback(async (signal?: AbortSignal) => {
     const [items, activity, media] = await Promise.all([api.listRevisions(signal), api.history(signal), api.listAvailableMedia(signal)]);
@@ -144,6 +163,32 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
   }, []);
   const onBrandingSaved = useCallback(() => setPreviewRefresh((value) => value + 1), []);
   function resetMessages() { setError(""); setNotice(""); }
+  async function uploadHotelImage(file: File): Promise<string> {
+    const form = new FormData();
+    form.set("file", file);
+    form.set("access", "PUBLIC");
+    form.set("purpose", "hotel-website");
+    form.set("organizationId", organizationId);
+    const response = await fetch("/api/upload", { method: "POST", credentials: "same-origin", body: form });
+    if (!response.ok) throw new Error("آپلود تصویر انجام نشد. نوع و اندازه فایل را بررسی کنید.");
+    const image = (await response.json()) as { id?: string };
+    if (!image?.id) throw new Error("پاسخ آپلود تصویر معتبر نیست.");
+    return image.id;
+  }
+  async function handleMediaUpload(event: ChangeEvent<HTMLInputElement>, index: number) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    resetMessages(); setBusy(true);
+    try {
+      const imageId = await uploadHotelImage(file);
+      await reload();
+      updateMedia((media) => media.map((item, i) => (i === index ? { ...item, imageId } : item)));
+      setNotice("تصویر آپلود شد و به این ردیف متصل شد. برای نمایش عمومی، نسخه را ثبت و منتشر کنید.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "آپلود تصویر انجام نشد.");
+    } finally { setBusy(false); }
+  }
   async function perform(action: () => Promise<unknown>, success: string, post?: () => void) {
     resetMessages(); setBusy(true);
     try {
@@ -222,6 +267,11 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p role="status" className={styles.notice}>{notice}</p>}
+    {publicStatus !== null && <div role="status" className={styles.muted} aria-label="وضعیت انتشار عمومی">
+      <strong>انتشار عمومی:</strong>{" "}
+      {publicStatus === "applied" ? "فعال - آخرین نسخهٔ منتشرشده نمایش داده می‌شود." : publicStatus === "unpublished" ? "نسخه‌ای منتشرشده برای نمایش عمومی نیست." : "دسترسی عمومی در دسترس نیست (دریافت محتوا مسدود است)."}
+      {publicStatus === "unavailable" && <span className={styles.warning}>هشدار: تغییرات منتشرشده تا زمان فعال‌شدن مسیر عمومی نمایش داده نمی‌شوند.</span>}
+    </div>}
     <div className={styles.columns}>
       <aside className={styles.sidebar} aria-label="نسخه‌های محتوا">
         <div className={styles.sideHeading}><h2>نسخه‌ها</h2><button disabled={busy} onClick={() => { if (hasUnsavedChanges && !window.confirm("تغییرات ذخیره‌نشده کنار گذاشته شود؟")) return; setDraft(blankDraft(siteScope)); setSelectedId(null); setPreview(null); setHasUnsavedChanges(false); setTab("editor"); resetMessages(); }}>+ نسخه تازه</button></div>
@@ -290,13 +340,14 @@ export function HotelCmsWorkspace({ scope, siteScope, role, propertyLabel }: Pro
             <label className={styles.checkbox}><input type="checkbox" checked={section.visible} onChange={(event) => update((c) => ({ ...c, sections: c.sections.map((s) => s.key === section.key ? { ...s, visible: event.target.checked } : s) }))} />نمایش بخش</label>
           </div>)}
           <div className={styles.sectionHeading}><h3>تصاویر پیوست</h3><button disabled={busy || draft.media.length >= 80} onClick={() => updateMedia((media) => [...media, { imageId: "", scope: "PROPERTY", roomTypeId: null, categorySlug: null, slot: "GALLERY", sortOrder: Math.max(-1, ...media.filter((m) => m.scope === "PROPERTY" && m.slot === "GALLERY").map((m) => m.sortOrder)) + 1, altText: {} }])}>+ افزودن تصویر</button></div>
-          <p className={styles.muted}>فقط تصاویر عمومیِ تأییدشده و متعلق به همین سازمان در فهرست هستند. این صفحه تصویری آپلود نمی‌کند.</p>
+          <p className={styles.muted}>فقط تصاویر عمومیِ تأییدشده و متعلق به همین سازمان در فهرست هستند. این صفحه تصویری آپلود نمی‌کند. </p>
           {draft.media.map((item, index) => <div className={styles.mediaRow} key={index}>
             <label className={styles.field}><span>تصویر تأییدشده</span><select value={item.imageId} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, imageId: event.target.value } : m))} disabled={busy || mediaLoading}>
               <option value="">انتخاب تصویر سازمان</option>
               {availableMedia.map((image) => <option key={image.imageId} value={image.imageId}>{image.filename}</option>)}
             </select></label>
             {item.imageId && availableMedia.find((image) => image.imageId === item.imageId) && <Image className={styles.mediaThumb} src={availableMedia.find((image) => image.imageId === item.imageId)!.src} width={260} height={170} unoptimized alt="پیش‌نمایش تصویر تأییدشده" />}
+            <label className={styles.field}><span>آپلود تصویر جدید</span><input type="file" accept="image/*" disabled={busy} onChange={(event) => void handleMediaUpload(event, index)} /></label>
             <label className={styles.field}><span>محل نمایش</span><select value={item.scope} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, scope: event.target.value as HotelCmsMedia["scope"], roomTypeId: event.target.value === "PROPERTY" || isDamoon ? null : "", categorySlug: event.target.value === "ROOM_CATEGORY" && isDamoon ? "" : null } : m))}><option value="PROPERTY">هتل</option><option value="ROOM_CATEGORY">نوع اتاق</option></select></label>
             {item.scope === "ROOM_CATEGORY" && isDamoon && <label className={styles.field}><span>گروه منبع</span><select value={item.categorySlug ?? ""} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, categorySlug: event.target.value || null } : m))}><option value="">انتخاب گروه اقامتی</option>{(accommodationCatalog?.categories ?? damoonSelectedAccommodationCatalog().categories).map((category) => <option key={category.slug} value={category.slug}>{category.slug} · {category.title.fa}</option>)}</select></label>}
             {item.scope === "ROOM_CATEGORY" && !isDamoon && <InlineField label="شناسه نوع اتاق" value={item.roomTypeId ?? ""} onChange={(value) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, roomTypeId: value } : m))} />}

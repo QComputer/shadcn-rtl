@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { StudioField } from "@/components/website-studio/studio-field";
 import { createHotelCmsApi, HotelCmsRequestError, type HotelCmsAvailableMedia, type HotelCmsDraft, type HotelCmsMedia, type HotelCmsRevision } from "@/lib/hotel-cms/hotel-cms-api";
 import type { HotelWebsiteContent } from "@/lib/hotel/content/hotel-website-contract";
@@ -41,6 +41,34 @@ export function HotelOperationsMedia({ organizationId, propertyId, siteScope, lo
   const [editLocale, setEditLocale] = useState<EditorLocale>(locale);
   const [note, setNote] = useState("");
   const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
+
+  async function uploadHotelImage(file: File): Promise<string> {
+    const form = new FormData();
+    form.set("file", file);
+    form.set("access", "PUBLIC");
+    form.set("purpose", "hotel-website");
+    form.set("organizationId", organizationId);
+    const response = await fetch("/api/upload", { method: "POST", credentials: "same-origin", body: form });
+    if (!response.ok) throw new Error("آپلود تصویر انجام نشد. نوع و اندازه فایل را بررسی کنید.");
+    const image = (await response.json()) as { id?: string };
+    if (!image?.id) throw new Error("پاسخ آپلود تصویر معتبر نیست.");
+    return image.id;
+  }
+
+  async function handleMediaUpload(event: ChangeEvent<HTMLInputElement>, index: number) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    setBusy(true); setError("");
+    try {
+      const imageId = await uploadHotelImage(file);
+      await reload();
+      updateMedia((media) => media.map((item, i) => (i === index ? { ...item, imageId } : item)));
+      setNotice("تصویر آپلود شد و به این ردیف متصل شد. برای نمایش عمومی، نسخه را ثبت و منتشر کنید.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "آپلود تصویر انجام نشد.");
+    } finally { setBusy(false); }
+  }
 
   const reload = useCallback(async () => {
     const [items, media] = await Promise.all([api.listRevisions(), api.listAvailableMedia()]);
@@ -149,6 +177,7 @@ export function HotelOperationsMedia({ organizationId, propertyId, siteScope, lo
                   {availableMedia.map((image) => <option key={image.imageId} value={image.imageId}>{image.filename}</option>)}
                 </select></label>
                 {item.imageId && availableMedia.find((image) => image.imageId === item.imageId) && <img className={styles.mediaThumb} src={availableMedia.find((image) => image.imageId === item.imageId)!.src} alt="پیش‌نمایش تصویر" />}
+                <label className={styles.field}><span>آپلود تصویر جدید</span><input type="file" accept="image/*" disabled={busy} onChange={(event) => void handleMediaUpload(event, index)} /></label>
                 <label className={styles.field}><span>جایگاه</span><select value={item.slot} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, slot: event.target.value as HotelCmsMedia["slot"] } : m))}><option value="GALLERY">گالری</option><option value="HERO_DESKTOP">تصویر اصلی دسکتاپ</option><option value="HERO_MOBILE">تصویر اصلی موبایل</option></select></label>
                 <label className={styles.field}><span>ترتیب</span><input type="number" min={0} max={1000} value={item.sortOrder} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, sortOrder: Number(event.target.value) } : m))} /></label>
                 <InlineField label={`متن جایگزین (${localeNames[editLocale]})`} value={localized(item.altText, editLocale)} onChange={(value) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, altText: setLocalized(m.altText, editLocale, value) } : m))} />
@@ -165,6 +194,7 @@ export function HotelOperationsMedia({ organizationId, propertyId, siteScope, lo
                       {availableMedia.map((image) => <option key={image.imageId} value={image.imageId}>{image.filename}</option>)}
                     </select></label>
                     {item.imageId && availableMedia.find((image) => image.imageId === item.imageId) && <img className={styles.mediaThumb} src={availableMedia.find((image) => image.imageId === item.imageId)!.src} alt="پیش‌نمایش تصویر" />}
+                <label className={styles.field}><span>آپلود تصویر جدید</span><input type="file" accept="image/*" disabled={busy} onChange={(event) => void handleMediaUpload(event, index)} /></label>
                     <label className={styles.field}><span>جایگاه</span><select value={item.slot} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, slot: event.target.value as HotelCmsMedia["slot"] } : m))}><option value="GALLERY">گالری</option><option value="HERO_DESKTOP">تصویر اصلی دسکتاپ</option><option value="HERO_MOBILE">تصویر اصلی موبایل</option></select></label>
                     <label className={styles.field}><span>ترتیب</span><input type="number" min={0} max={1000} value={item.sortOrder} onChange={(event) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, sortOrder: Number(event.target.value) } : m))} /></label>
                     <InlineField label={`متن جایگزین (${localeNames[editLocale]})`} value={localized(item.altText, editLocale)} onChange={(value) => updateMedia((media) => media.map((m, i) => i === index ? { ...m, altText: setLocalized(m.altText, editLocale, value) } : m))} />

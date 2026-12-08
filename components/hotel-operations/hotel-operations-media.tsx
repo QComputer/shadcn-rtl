@@ -62,9 +62,10 @@ export function HotelOperationsMedia({ organizationId, propertyId, siteScope, lo
     setBusy(true); setError("");
     try {
       const imageId = await uploadHotelImage(file);
-      await reload();
       updateMedia((media) => media.map((item, i) => (i === index ? { ...item, imageId } : item)));
+      try { const media = await api.listAvailableMedia(); setAvailableMedia(media); } catch { /* ignore */ }
       setNotice("تصویر آپلود شد و به این ردیف متصل شد. برای نمایش عمومی، نسخه را ثبت و منتشر کنید.");
+    } catch (cause) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "آپلود تصویر انجام نشد.");
     } finally { setBusy(false); }

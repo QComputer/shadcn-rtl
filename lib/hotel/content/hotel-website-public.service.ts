@@ -28,6 +28,11 @@ export function isEligibleHotelWebsiteImage(image: EligibleImage, organizationId
   if (!image.filename || !/^[A-Za-z0-9_.-]+$/.test(image.filename)) return false;
   if (!image.mimeType || !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(image.mimeType)) return false;
   if (image.url === `/uploads/${image.filename}`) return true;
+  const apiMediaPrefix = `/api/media/${organizationId}/tenants/${organizationId}/uploads/`;
+  if (image.url.startsWith(apiMediaPrefix)) {
+    const expectedSuffix = `${apiMediaPrefix}${image.filename}`;
+    return image.url === expectedSuffix;
+  }
   try {
     const url = new URL(image.url);
     return url.protocol === "https:" && url.hostname.endsWith(".public.blob.vercel-storage.com") && url.pathname.split("/").at(-1) === image.filename;

@@ -126,6 +126,16 @@ export const createHotelWebsiteDraftSchema = z.object({
   }
 });
 
+export const hotelWebsiteMediaArraySchema = z.array(hotelWebsiteMediaAssociationInputSchema).max(80).superRefine((media, context) => {
+  const orders = new Set<string>();
+  for (const item of media) {
+    const target = item.categorySlug ? `source:${item.categorySlug}` : `property-or-room:${item.roomTypeId ?? ""}`;
+    const key = `${item.scope}:${target}:${item.slot}:${item.sortOrder}`;
+    if (orders.has(key)) context.addIssue({ code: "custom", path: ["media"], message: "Gallery order must be unique within each scope and slot" });
+    orders.add(key);
+  }
+});
+
 export type HotelWebsiteContent = z.infer<typeof hotelWebsiteContentSchema>;
 export type HotelWebsiteMediaAssociationInput = z.infer<typeof hotelWebsiteMediaAssociationInputSchema>;
 

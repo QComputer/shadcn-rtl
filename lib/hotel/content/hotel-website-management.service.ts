@@ -9,7 +9,7 @@ import {
   HotelWebsiteContentAuthorizationError,
   HotelWebsiteContentValidationError,
 } from "@/lib/hotel/content/hotel-website-content.service";
-import { createHotelWebsiteDraftSchema, hotelWebsiteContentSchema } from "@/lib/hotel/content/hotel-website-contract";
+import { createHotelWebsiteDraftSchema, hotelWebsiteContentSchema, hotelWebsiteMediaArraySchema } from "@/lib/hotel/content/hotel-website-contract";
 import { createHotelWebsiteRevisionHash } from "@/lib/hotel/content/hotel-website-content.service";
 import { isDamoonSourceAccommodation, isValidDamoonSourceCatalog } from "@/lib/hotel/content/damoon-source-accommodation";
 import { damoonSelectedAccommodationCatalog } from "@/lib/hotel-cms/hotel-cms-editor";
@@ -269,7 +269,7 @@ export class HotelWebsiteManagementService {
   async publishAccommodationMedia(principal: Principal, scope: Scope, media: unknown, expectedPublicationId: string | undefined, note: string | undefined, key: string) {
     return this.runIdempotent({ principal, scope, operation: "PUBLISH_ACCOMMODATION_MEDIA", idempotencyKey: key, request: { media, expectedPublicationId: expectedPublicationId ?? null, note: note ?? null }, callback: async (tx) => {
       await this.authorize(principal, scope, tx);
-      const parsed = createHotelWebsiteDraftSchema.pick({ media: true }).parse({ media });
+      const parsed = hotelWebsiteMediaArraySchema.parse(media);
       // Load current published baseline
       const activePub = await tx.hotelWebsitePublication.findFirst({ where: { ...scope, revokedAt: null }, select: { id: true, revisionId: true } });
       if (expectedPublicationId && activePub?.id !== expectedPublicationId) {
@@ -293,7 +293,7 @@ export class HotelWebsiteManagementService {
         pageId = page.id;
       }
       // Verify media ownership
-      const imageIds = [...new Set(parsed.media.map((m) => m.imageId))];
+      const imageIds = [...new Set(parsed.map((m) => m.imageId))];
       if (imageIds.length > 0) {
         const images = await tx.image.findMany({ where: { id: { in: imageIds }, organizationId: scope.organizationId, access: "PUBLIC" }, select: { id: true, filename: true, url: true, mimeType: true } });
         if (images.length !== imageIds.length || images.some((image) => !isEligibleImage(image))) throw new HotelWebsiteContentAuthorizationError("Media must be public-serving and owned by this organization");
@@ -304,7 +304,7 @@ export class HotelWebsiteManagementService {
         : [];
       const submittedKey = (m: { scope: string; roomTypeId: string | null; categorySlug: string | null; slot: string }) =>
         `${m.scope}|${m.categorySlug ?? m.roomTypeId ?? "property"}|${m.slot}`;
-      const submittedKeys = new Set(parsed.media.map((m) => submittedKey(m as any)));
+      const submittedKeys = new Set(parsed.map((m) => submittedKey(m as any)));
       const preservedBaseline = baselineMedia
         .filter((b) => !submittedKeys.has(submittedKey({ scope: b.scope, roomTypeId: b.roomTypeId, categorySlug: b.categorySlug, slot: b.slot })))
         .map((b) => ({
@@ -316,7 +316,7 @@ export class HotelWebsiteManagementService {
           sortOrder: b.sortOrder,
           altText: b.altText,
         }));
-      const finalMedia = [...parsed.media, ...preservedBaseline];
+      const finalMedia = [...parsed, ...preservedBaseline];
       // Create revision with baseline content + new media, status APPROVED
       const counter = await tx.hotelWebsitePage.update({ where: { id: pageId }, data: { revisionCounter: { increment: 1 } }, select: { revisionCounter: true } });
       const hash = createHotelWebsiteRevisionHash(baselineContent as any, finalMedia as any);

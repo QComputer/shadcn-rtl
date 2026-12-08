@@ -212,6 +212,23 @@ test("current image eligibility rejects wrong ownership, access, MIME and untrus
   assert.equal(isEligibleHotelWebsiteImage(image({ url: "https://attacker.example/hotel.jpg" }), "org-a"), false);
 });
 
+test("persistent-disk Runflare tenant-scoped /api/media/ URLs are eligible when tenant-owned and public", () => {
+  const apiMediaUrl = "/api/media/org-a/tenants/org-a/uploads/hotel.jpg";
+  assert.equal(isEligibleHotelWebsiteImage(image({ url: apiMediaUrl }), "org-a"), true);
+  assert.equal(isEligibleHotelWebsiteImage(image({ url: apiMediaUrl, organizationId: "org-b" }), "org-a"), false);
+  assert.equal(isEligibleHotelWebsiteImage(image({ url: apiMediaUrl, access: "PRIVATE" }), "org-a"), false);
+  assert.equal(isEligibleHotelWebsiteImage(image({ url: apiMediaUrl, mimeType: "image/svg+xml" }), "org-a"), false);
+  assert.equal(isEligibleHotelWebsiteImage(image({ url: apiMediaUrl, filename: "hotel.svg" }), "org-a"), false);
+  const crossTenantUrl = "/api/media/org-b/tenants/org-b/uploads/hotel.jpg";
+  assert.equal(isEligibleHotelWebsiteImage(image({ url: crossTenantUrl }), "org-a"), false);
+  const wrongPathUrl = "/api/media/org-a/tenants/org-a/private/hotel.jpg";
+  assert.equal(isEligibleHotelWebsiteImage(image({ url: wrongPathUrl }), "org-a"), false);
+  const wrongOrgInPathUrl = "/api/media/org-a/tenants/org-b/uploads/hotel.jpg";
+  assert.equal(isEligibleHotelWebsiteImage(image({ url: wrongOrgInPathUrl }), "org-a"), false);
+  const traversalUrl = "/api/media/org-a/tenants/org-a/uploads/../hotel.jpg";
+  assert.equal(isEligibleHotelWebsiteImage(image({ url: traversalUrl, filename: "hotel.jpg" }), "org-a"), false);
+});
+
 
 test("organization server snapshot enforces trusted organization ID and one repeatable-read transaction", async () => {
   let transactions = 0;

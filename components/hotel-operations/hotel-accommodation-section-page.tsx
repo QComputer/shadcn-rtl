@@ -59,6 +59,7 @@ export async function HotelAccommodationSectionPage({
       locale={context.locale}
       canPreviewAvailability={context.organization.role === "ADMIN" || context.organization.role === "SUPER_ADMIN"}
       workspaceSection={config.workspaceSection}
+      role={context.organization.role}
     /> : null}
   </main>;
 }

@@ -139,7 +139,7 @@ export class HotelWebsiteManagementService {
   private async verifyMedia(tx: Tx, scope: Scope, revisionId: string) {
     const associations = await tx.hotelWebsiteMediaAssociation.findMany({ where: { organizationId: scope.organizationId, propertyId: scope.propertyId, revisionId }, orderBy: [{ scope: "asc" }, { roomTypeId: "asc" }, { categorySlug: "asc" }, { slot: "asc" }, { sortOrder: "asc" }, { id: "asc" }] });
     const ids = [...new Set(associations.map((item) => item.imageId))];
-    const images = ids.length ? await tx.image.findMany({ where: { id: { in: ids }, organizationId: scope.organizationId, access: "PUBLIC" }, select: { id: true, filename: true, url: true, mimeType: true } }) : [];
+    const images = ids.length ? await tx.image.findMany({ where: { id: { in: ids }, organizationId: scope.organizationId, access: "PUBLIC" }, select: { id: true, filename: true, url: true, mimeType: true, organizationId: true } }) : [];
     const eligible = new Map(images.filter(isEligibleImage).map((image) => [image.id, image]));
     if (eligible.size !== ids.length) throw new HotelWebsiteContentAuthorizationError("Revision contains media that is no longer eligible for Hotel website publication");
     const sourceCategoryAssociations = associations.filter((association) => association.categorySlug != null);
@@ -190,7 +190,7 @@ export class HotelWebsiteManagementService {
         where: { organizationId: scope.organizationId, access: "PUBLIC" },
         orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         take: 100,
-        select: { id: true, filename: true, url: true, mimeType: true, createdAt: true },
+        select: { id: true, filename: true, url: true, mimeType: true, organizationId: true, createdAt: true },
       });
       return images.filter(isEligibleImage).map((image) => ({
         imageId: image.id,
@@ -295,7 +295,7 @@ export class HotelWebsiteManagementService {
       // Verify media ownership
       const imageIds = [...new Set(parsed.map((m) => m.imageId))];
       if (imageIds.length > 0) {
-        const images = await tx.image.findMany({ where: { id: { in: imageIds }, organizationId: scope.organizationId, access: "PUBLIC" }, select: { id: true, filename: true, url: true, mimeType: true } });
+        const images = await tx.image.findMany({ where: { id: { in: imageIds }, organizationId: scope.organizationId, access: "PUBLIC" }, select: { id: true, filename: true, url: true, mimeType: true, organizationId: true } });
         if (images.length !== imageIds.length || images.some((image) => !isEligibleImage(image))) throw new HotelWebsiteContentAuthorizationError("Media must be public-serving and owned by this organization");
       }
       // Preserve unrelated media associations from the baseline; apply only submitted changes.

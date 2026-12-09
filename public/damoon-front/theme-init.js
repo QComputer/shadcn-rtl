@@ -44,7 +44,7 @@
   function assetUrls(theme, model) {
     const safeTheme = resolveTheme(theme);
     const safeModel = resolveModel(safeTheme, model);
-    const base = `${assetPrefix}/loading-experience/damoon-front/assets/${safeTheme}/${safeModel}`;
+    const base = `${assetPrefix}/loading-experience/assets/${safeTheme}/${safeModel}`;
     return Object.freeze({ animated: `${base}/loader.svg`, still: `${base}/still.svg` });
   }
   function apply(elementOrDocument, theme, localeValue, selection = defaultSelection) {

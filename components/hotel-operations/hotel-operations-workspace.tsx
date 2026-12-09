@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BED_CAPACITY, type BedConfiguration } from "@/lib/hotel/domain/types";
 import { parseCancellationTiers, type CancellationTierDraft } from "./cancellation-tier-editor";
+import { HotelRoomTypeMedia } from "./hotel-room-type-media";
 
 type Room = { id: string; code: string; floor: string | null; isOutOfService: boolean; isActive: boolean };
 type Amenity = { id: string; key: string; label: string; isActive?: boolean };
@@ -127,9 +128,10 @@ function idempotencyKey() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function HotelOperationsWorkspace({ organizationId, propertyId, propertyName, propertyTimezone, locale, canPreviewAvailability, workspaceSection }: {
+export function HotelOperationsWorkspace({ organizationId, propertyId, propertyName, propertyTimezone, locale, canPreviewAvailability, workspaceSection, role }: {
   organizationId: string; propertyId: string; propertyName: string; propertyTimezone: string; locale: string; canPreviewAvailability: boolean;
   workspaceSection?: "types" | "units" | "rates" | "inventory";
+  role?: string;
 }) {
   const text = labels[locale as keyof typeof labels] ?? labels.fa;
   const tierText = locale === "en" ? { title: "Time-based deductions", add: "Add deduction", remove: "Remove deduction", hours: "Hours before check-in", percent: "Deduction percentage", help: "Each deduction applies when less than the specified hours remain. The closest applicable threshold wins; at the exact threshold the preceding window applies.", invalid: "Use distinct positive whole hours no greater than the free cancellation cutoff, and percentages from 0 to 100 with at most two decimals.", total: "of the total reservation", firstNight: "of the first night" } : locale === "ar" ? { title: "الاقتطاعات حسب الوقت", add: "إضافة اقتطاع", remove: "إزالة الاقتطاع", hours: "الساعات قبل الوصول", percent: "نسبة الاقتطاع", help: "يطبق الاقتطاع عند بقاء أقل من الساعات المحددة، وتطبق أقرب مهلة مطابقة.", invalid: "أدخل ساعات صحيحة ومختلفة لا تتجاوز مهلة الإلغاء المجاني ونسباً بين ٠ و١٠٠.", total: "من إجمالي الحجز", firstNight: "من الليلة الأولى" } : { title: "کسر بر اساس زمان لغو", add: "افزودن میزان کسر", remove: "حذف میزان کسر", hours: "ساعت مانده تا ورود", percent: "درصد کسر", help: "هر کسر وقتی اعمال می‌شود که کمتر از ساعت تعیین‌شده تا ورود مانده باشد؛ نزدیک‌ترین بازه ملاک است و در ساعت دقیق، بازه قبلی اعمال می‌شود.", invalid: "ساعت‌ها باید صحیح، مثبت، یکتا و حداکثر برابر مهلت لغو رایگان باشند؛ درصد بین ۰ تا ۱۰۰ و حداکثر دو رقم اعشار باشد.", total: "از مبلغ کل رزرو", firstNight: "از مبلغ شب اول" };
@@ -592,6 +594,13 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
       <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr><th className="p-2">{text.date}</th><th className="p-2">{text.roomType}</th><th className="p-2">{text.allotment}</th><th className="p-2">{text.booked}</th><th className="p-2">{text.held}</th><th className="p-2">{text.oos}</th><th className="p-2">{text.available}</th></tr></thead><tbody>{(activeData?.inventory ?? []).map((night) => <tr key={night.id} className="border-t"><td className="p-2" dir="ltr">{night.date}</td><td className="p-2">{activeData?.roomTypes.find((item) => item.id === night.roomTypeId)?.name ?? "—"}</td><td className="p-2">{night.allotment}</td><td className="p-2">{night.booked}</td><td className="p-2">{night.held}</td><td className="p-2">{night.outOfService}</td><td className="p-2">{night.available ?? text.availabilityUnknown}</td></tr>)}</tbody></table></div>
       {!activeData?.inventory.length ? <p className="text-sm text-muted-foreground">{text.none}</p> : null}
     </section> : null}
+    <HotelRoomTypeMedia
+      organizationId={organizationId}
+      propertyId={propertyId}
+      roomTypes={(activeData?.roomTypes ?? []).map((type) => ({ id: type.id, slug: type.slug, name: type.name }))}
+      locale={locale}
+      role={role}
+    />
   </div>;
 }
 

@@ -2454,6 +2454,7 @@ model Image {
   organization Organization? @relation("OrganizationImages", fields: [organizationId], references: [id], onDelete: SetNull)
   products     Product[]
   hotelWebsiteMedia HotelWebsiteMediaAssociation[]
+  hotelRoomTypeMedia HotelRoomTypeMedia[]
   variantGalleryEntries ProductVariantImage[]
 
   @@unique([id, organizationId])
@@ -5463,6 +5464,7 @@ model HotelRoomType {
   ratePlans    HotelRatePlan[]
   inventory    HotelInventory[]
   websiteMedia HotelWebsiteMediaAssociation[]
+  media HotelRoomTypeMedia[]
   holds        HotelBookingHold[]
   reservations HotelReservation[]
   receptionWaitlist HotelReceptionWaitlist[]
@@ -5476,6 +5478,7 @@ model HotelRoomType {
   @@unique([id, propertyId])
   @@index([organizationId, propertyId, isActive])
   @@index([organizationId, propertyId, categoryId])
+  @@unique([id, propertyId, organizationId])
 }
 
 /// Operational accommodation classification. Revision-scoped public CMS
@@ -5810,6 +5813,22 @@ model HotelWebsiteContentRevision {
   @@unique([id, organizationId, propertyId])
   @@unique([pageId, revisionNumber])
   @@index([organizationId, propertyId, pageId, createdAt])
+}
+
+/// Independent operational media; no website page or revision dependency.
+model HotelRoomTypeMedia {
+  id             String @id @default(cuid())
+  organizationId String
+  propertyId     String
+  roomTypeId     String
+  imageId        String
+  slot           String
+  sortOrder      Int
+  altText        Json
+  roomType HotelRoomType @relation(fields: [roomTypeId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Cascade)
+  image Image @relation(fields: [imageId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  @@unique([roomTypeId, slot, sortOrder])
+  @@index([imageId, organizationId])
 }
 
 /// References existing tenant-owned Image rows. Gallery order and localized

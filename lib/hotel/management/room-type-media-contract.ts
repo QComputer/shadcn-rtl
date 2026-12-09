@@ -1,4 +1,14 @@
 import { z } from "zod";
+
+/**
+ * Trusted public virtual-tour provider: Andarama only, https, no credentials. The whole URL is
+ * kept, so scene fragments (`#scene-...`) and query parameters survive unchanged.
+ */
+export const roomTypeVirtualTourUrlSchema = z.string().max(2048).refine((value) => {
+  if (!value) return true;
+  try { const url = new URL(value); return url.protocol === "https:" && url.origin === "https://andarama.bazarbaaz.ir" && !url.username && !url.password; } catch { return false; }
+}, "Invalid tour URL");
+
 export const roomTypeMediaItemSchema = z.object({
   imageId: z.string().min(1).max(128),
   slot: z.enum(["GALLERY", "HERO_DESKTOP", "HERO_MOBILE"]),
@@ -8,6 +18,8 @@ export const roomTypeMediaItemSchema = z.object({
 export const replaceRoomTypeMediaSchema = z.object({
   expectedVersion: z.string().regex(/^[a-f0-9]{64}$/),
   items: z.array(roomTypeMediaItemSchema).max(80),
+  /// Absent means "leave as stored"; empty string or null clears it.
+  virtualTourUrl: roomTypeVirtualTourUrlSchema.nullable().optional(),
 }).strict().superRefine(({ items }, ctx) => {
   const keys = new Set<string>();
   for (const item of items) {

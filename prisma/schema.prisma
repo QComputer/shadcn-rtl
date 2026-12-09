@@ -5433,6 +5433,8 @@ model HotelRoomType {
   slug           String
   name           String
   description    String?
+  /// Public Andarama virtual tour for this room type. Null means none is configured.
+  virtualTourUrl String? @db.VarChar(2048)
   localizedContent Json?
   /// Null means the legacy type category has not been verified.
   category       String? @db.VarChar(100)

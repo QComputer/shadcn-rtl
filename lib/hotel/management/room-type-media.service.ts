@@ -51,9 +51,14 @@ async function authorize(tx: Tx, principal: Principal, scope: Scope) {
 
 async function read(tx: Tx, scope: Scope, options?: { includeLibrary?: boolean }) {
   const rows = await tx.hotelRoomTypeMedia.findMany({ where: scope, orderBy: [{ slot: "asc" }, { sortOrder: "asc" }, { id: "asc" }], include: { image: { select: imageSelect } } });
-  const version = createVersion(rows.map((row) => row.id));
+  const room = await tx.hotelRoomType.findFirst({ where: scope, select: { virtualTourUrl: true } });
+  const virtualTourUrl = room?.virtualTourUrl ?? null;
+  // The tour URL is part of the gallery version, so a stale editor conflicts on a tour-only
+  // change exactly as it does on a media change.
+  const version = createVersion([...rows.map((row) => row.id), `tour:${virtualTourUrl ?? ""}`]);
   return {
     version,
+    virtualTourUrl,
     // `migrated` mirrors the public read: rows, or a recorded replacement. An intentional clear
     // leaves rows empty but keeps its audit record, so the editor can tell "never configured"
     // from "deliberately emptied" without asking the public endpoint.
@@ -106,11 +111,16 @@ export async function replaceRoomTypeMedia(principal: Principal, scope: Scope, i
       const ids = [...new Set(parsed.items.map(i => i.imageId))];
       const images = await tx.image.findMany({ where: { id: { in: ids }, organizationId: scope.organizationId, access: "PUBLIC" }, select: imageSelect });
       if (images.length !== ids.length || images.some(i => !eligibleRoomTypeImage(i, scope.organizationId))) throw new ApiError(422, "Invalid or unavailable image");
+      // The tour URL is optional: absent keeps the stored value, empty or null clears it.
+      const nextTour = parsed.virtualTourUrl === undefined ? before.virtualTourUrl : (parsed.virtualTourUrl || null);
+      if (nextTour !== before.virtualTourUrl) {
+        await tx.hotelRoomType.updateMany({ where: scope, data: { virtualTourUrl: nextTour } });
+      }
       await tx.hotelRoomTypeMedia.deleteMany({ where: scope });
       if (parsed.items.length) await tx.hotelRoomTypeMedia.createMany({ data: parsed.items.map(i => ({ ...scope, ...i, altText: i.altText as Prisma.InputJsonObject })) });
       const after = await read(tx, scope, { includeLibrary: false });
       // B02: audit only what this gallery persists: version, migrated flag and its items.
-      const galleryState = (gallery: typeof before) => ({ version: gallery.version, migrated: gallery.migrated, items: gallery.items });
+      const galleryState = (gallery: typeof before) => ({ version: gallery.version, migrated: gallery.migrated, items: gallery.items, virtualTourUrl: gallery.virtualTourUrl });
       await tx.auditLog.create({ data: { action: "UPDATE", entityType: "HotelRoomTypeMedia", entityId: scope.roomTypeId, userId: principal.userId, organizationId: scope.organizationId, previousValue: JSON.parse(JSON.stringify(galleryState(before))), newValue: JSON.parse(JSON.stringify(galleryState(after))) } });
       // The response still carries the library the editor needs after a save.
       return { ...after, library: await library(tx, scope.organizationId) };

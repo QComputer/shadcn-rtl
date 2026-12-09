@@ -29,6 +29,15 @@ const slotLabels: Record<EditorLocale, Record<RoomTypeMediaSlot, string>> = {
   ar: { HERO_DESKTOP: "الصورة الرئيسية (سطح المكتب)", HERO_MOBILE: "الصورة الرئيسية (الجوال)", GALLERY: "المعرض" },
 };
 
+/** Same trusted-provider rule the API enforces, so the editor rejects a bad URL before saving. */
+function isTrustedTourUrl(value: string) {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.origin === "https://andarama.bazarbaaz.ir" && !url.username && !url.password;
+  } catch { return false; }
+}
+
 const text = {
   fa: {
     heading: "رسانهٔ انواع اتاق",
@@ -46,6 +55,10 @@ const text = {
     loadFailed: "خواندن گالری انجام نشد.", loading: "در حال خواندن گالری…",
     ineligible: "این تصویر برای نمایش عمومی واجد شرایط نیست.", previewAlt: "پیش‌نمایش تصویر",
     library: "تصاویر موجود", selected: "تصویر انتخاب شد؛ برای ماندگاری، گالری را ذخیره کنید.",
+    tourHeading: "تور مجازی", tourLabel: "نشانی تور مجازی (Andarama)", tourPlaceholder: "https://andarama.bazarbaaz.ir/t/…",
+    tourHint: "اختیاری. فقط نشانی عمومی Andarama پذیرفته می‌شود؛ قطعهٔ صحنه (#…) حفظ می‌شود.",
+    tourInvalid: "نشانی تور باید از https://andarama.bazarbaaz.ir باشد.", tourPreview: "پیش‌نمایش تور",
+    tourRemove: "حذف تور", tourSaved: "تور مجازی ذخیره شد.",
   },
   en: {
     heading: "Room-type media",
@@ -63,6 +76,10 @@ const text = {
     loadFailed: "The gallery could not be loaded.", loading: "Loading the gallery…",
     ineligible: "This image is not eligible for public display.", previewAlt: "Image preview",
     library: "Existing images", selected: "Image selected; save the gallery to keep it.",
+    tourHeading: "Virtual tour", tourLabel: "Virtual tour URL (Andarama)", tourPlaceholder: "https://andarama.bazarbaaz.ir/t/…",
+    tourHint: "Optional. Only a public Andarama URL is accepted; scene fragments (#…) are kept.",
+    tourInvalid: "The tour URL must be on https://andarama.bazarbaaz.ir.", tourPreview: "Tour preview",
+    tourRemove: "Remove tour", tourSaved: "Virtual tour saved.",
   },
   ar: {
     heading: "وسائط أنواع الغرف",
@@ -80,6 +97,10 @@ const text = {
     loadFailed: "تعذر تحميل المعرض.", loading: "جارٍ تحميل المعرض…",
     ineligible: "هذه الصورة غير مؤهلة للعرض العام.", previewAlt: "معاينة الصورة",
     library: "الصور الموجودة", selected: "تم اختيار الصورة؛ احفظ المعرض لتثبيتها.",
+    tourHeading: "جولة افتراضية", tourLabel: "رابط الجولة الافتراضية (Andarama)", tourPlaceholder: "https://andarama.bazarbaaz.ir/t/…",
+    tourHint: "اختياري. يُقبل رابط Andarama العام فقط؛ تُحفظ مقاطع المشهد (#…).",
+    tourInvalid: "يجب أن يكون رابط الجولة على https://andarama.bazarbaaz.ir.", tourPreview: "معاينة الجولة",
+    tourRemove: "إزالة الجولة", tourSaved: "تم حفظ الجولة الافتراضية.",
   },
 } as const;
 
@@ -103,6 +124,8 @@ export function HotelRoomTypeMedia({ organizationId, propertyId, roomTypes, loca
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loadedRoomTypeId, setLoadedRoomTypeId] = useState<string | null>(null);
+  // The room type's public Andarama tour. Empty means none is configured.
+  const [tourUrl, setTourUrl] = useState("");
   const requestRef = useRef(0);
   const canEdit = role === "ADMIN" || role === "MANAGER" || role === "SUPER_ADMIN";
 
@@ -128,6 +151,7 @@ export function HotelRoomTypeMedia({ organizationId, propertyId, roomTypes, loca
       if (request !== requestRef.current) return;
       setItems(gallery.items.map(({ imageId, slot, sortOrder, altText }) => ({ imageId, slot, sortOrder, altText })));
       setVersion(gallery.version);
+      setTourUrl(gallery.virtualTourUrl ?? "");
       // A01/A02: real, authorised URLs for previews, plus the tenant's existing eligible images.
       setImages((current) => mergeImages(gallery.images ?? [], gallery.library ?? [], current));
       // B01: the library is its own state; without this the picker is empty after a reload.
@@ -215,9 +239,11 @@ export function HotelRoomTypeMedia({ organizationId, propertyId, roomTypes, loca
     }
     setBusy(true); setError(""); setNotice("");
     try {
-      const gallery = await api.replace(roomTypeId, { expectedVersion: version, items: normalizeGalleryItems(nextItems) });
+      const tour = tourUrl.trim();
+      const gallery = await api.replace(roomTypeId, { expectedVersion: version, items: normalizeGalleryItems(nextItems), virtualTourUrl: tour || null });
       setItems(gallery.items.map(({ imageId, slot, sortOrder, altText }) => ({ imageId, slot, sortOrder, altText })));
       setVersion(gallery.version);
+      setTourUrl(gallery.virtualTourUrl ?? "");
       setMigrated(true);
       setImages((current) => mergeImages(gallery.images ?? [], current, []));
       setNotice(ui.saved);
@@ -256,6 +282,23 @@ export function HotelRoomTypeMedia({ organizationId, propertyId, roomTypes, loca
           </select>
         </label>
       </div>
+      {ready ? (
+        <fieldset className="space-y-2 rounded-lg border p-3" data-room-type-media-tour>
+          <legend className="px-1 text-sm font-medium">{ui.tourHeading}</legend>
+          <label className="block space-y-1 text-sm"><span>{ui.tourLabel}</span>
+            <input className="h-10 w-full min-w-0 rounded-md border bg-background px-3" dir="ltr" type="url" inputMode="url" data-room-type-media-tour-input value={tourUrl} placeholder={ui.tourPlaceholder} onChange={(event) => setTourUrl(event.currentTarget.value)} disabled={busy} />
+          </label>
+          <p className="text-xs text-muted-foreground">{ui.tourHint}</p>
+          {tourUrl.trim() && !isTrustedTourUrl(tourUrl.trim()) ? <p className="text-sm text-red-700" role="alert">{ui.tourInvalid}</p> : null}
+          {isTrustedTourUrl(tourUrl.trim()) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <a className="text-sm underline" href={tourUrl.trim()} target="_blank" rel="noopener noreferrer">{ui.tourPreview}</a>
+              <button className="rounded-md border px-3 py-1 text-sm" type="button" onClick={() => setTourUrl("")} disabled={busy}>{ui.tourRemove}</button>
+            </div>
+          ) : null}
+          <p className="text-xs text-muted-foreground">{ui.tourSaved}</p>
+        </fieldset>
+      ) : null}
       {error ? <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert">{error}</p> : null}
       {notice ? <p className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900" role="status">{notice}</p> : null}
       {busy && !ready ? <p className="text-sm" role="status">{ui.loading}</p> : null}

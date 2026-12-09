@@ -6,7 +6,7 @@ import { eligibleRoomTypeImage } from "./room-type-media.service";
 
 /** Item shape consumed by the Damoon frontend (src/slot/sortOrder/altText). */
 export type PublicRoomTypeMediaItem = { src: string; slot: string; sortOrder: number; altText: Prisma.JsonValue };
-export type PublicRoomTypeGallery = { roomTypeSlug: string; items: PublicRoomTypeMediaItem[]; migrated: boolean };
+export type PublicRoomTypeGallery = { roomTypeSlug: string; items: PublicRoomTypeMediaItem[]; migrated: boolean; virtualTourUrl: string | null };
 
 /** Capability that enables hotel accommodation presentation. Booking is not required. */
 const PRESENTATION_CAPABILITIES = ["HOTEL_BOOKING", "HOTEL_WEBSITE"] as const;
@@ -40,6 +40,7 @@ export async function listPublicRoomTypeMedia(host: string | null, propertySlug:
       select: {
         id: true,
         slug: true,
+        virtualTourUrl: true,
         media: {
           orderBy: [{ slot: "asc" }, { sortOrder: "asc" }],
           include: { image: { select: { organizationId: true, filename: true, mimeType: true, url: true, access: true } } },
@@ -50,7 +51,7 @@ export async function listPublicRoomTypeMedia(host: string | null, propertySlug:
       const items = room.media
         .filter(media => eligibleRoomTypeImage(media.image, scope.organizationId))
         .map(media => ({ src: media.image.url, slot: media.slot, sortOrder: media.sortOrder, altText: media.altText }));
-      return { roomTypeSlug: room.slug, items, migrated: false };
+      return { roomTypeSlug: room.slug, items, migrated: false, virtualTourUrl: room.virtualTourUrl ?? null };
     });
     // P05: a gallery with rows is migrated. A gallery without rows is migrated only when a
     // replacement was audited — an intentional clear keeps its audit record, so it must never

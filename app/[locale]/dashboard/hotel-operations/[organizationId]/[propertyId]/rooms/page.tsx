@@ -10,6 +10,6 @@ export default async function HotelRoomsWorkspacePage({ params }: { params: Prom
     : context.property.name;
   return <main className="mx-auto min-w-0 w-full max-w-[1600px] space-y-5 p-3 sm:p-6">
     <HotelPropertyWorkspaceHeader locale={context.locale} organization={context.organization} property={selectedProperty} properties={context.properties} section="rooms" effectiveRole={context.organization.role} />
-    <HotelOperationsWorkspace key={`${context.organization.id}:${context.property.id}`} organizationId={context.organization.id} propertyId={context.property.id} propertyName={`${context.organization.name} · ${propertyDisplayName}`} propertyTimezone={context.property.timezone} locale={context.locale} canPreviewAvailability={context.organization.role === "ADMIN" || context.organization.role === "SUPER_ADMIN"} />
+    <HotelOperationsWorkspace key={`${context.organization.id}:${context.property.id}`} organizationId={context.organization.id} propertyId={context.property.id} propertyName={`${context.organization.name} · ${propertyDisplayName}`} propertyTimezone={context.property.timezone} locale={context.locale} canPreviewAvailability={context.organization.role === "ADMIN" || context.organization.role === "SUPER_ADMIN"} role={context.organization.role} />
   </main>;
 }

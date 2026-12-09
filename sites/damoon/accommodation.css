@@ -90,3 +90,9 @@
 .accommodation-booking .booking-strip__heading > p:last-child { margin: 0; }
 .accommodation-booking .booking-field strong { font-size: 12px; }
 @media(max-width:760px) { .accommodation-booking .booking-strip { padding: 12px; } }
+
+/* Operational room-type media hook: the card's main image is a stable, focusable
+   button so a manager-configured gallery can replace the concept image in place. */
+.accommodation-card__media{border:0;background:none;padding:0;display:block;width:100%;cursor:pointer;font:inherit;color:inherit}
+.accommodation-card__media .home-source-room__concept{display:block;font-size:.75rem;opacity:.7}
+.accommodation-card__media .home-source-room__concept[hidden]{display:none}

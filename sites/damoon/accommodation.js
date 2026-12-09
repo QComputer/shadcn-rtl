@@ -2,16 +2,22 @@ import { accommodationCategories, roomForLocale, roomForPath } from "./content.j
 import { publishedDamoonTours, tourViewerMarkup } from "./virtual-tour.js";
 import { damoonPhysicalCategorySummary, damoonPrintedTariffs } from "./real-accommodation-data.js";
 
+/**
+ * P01: verified operational RoomType slugs (docs/hotel/room-type-media/EIGHT-PAGE-MAPPING.local.md).
+ * The public API keys galleries by these slugs; the page keys cards by source code. Both public
+ * URLs (`/rooms/single`, `/rooms/vip-suite`, ...) stay exactly as they are.
+ */
 const editorialSlugBySourceCode = Object.freeze({
-  single: "single", double: "double", twin: "twin", triple_suite: "triple_suite",
-  quad_suite: "quad_suite", quint_suite: "quint_suite", royal: "royal", vip: "vip",
+  single: "single-room", double: "double-room", twin: "twin-room",
+  triple_suite: "triple-suite", quad_suite: "quadruple-suite", quint_suite: "quintuple-suite",
+  royal: "royal-apartment", vip: "special-one-bedroom-suite",
 });
 
 const copy = {
   fa: {
     listingLead: "گروه‌های اقامتی هتل دامون را ببینید و برای انتخاب مناسب برنامه‌تان با پذیرش هماهنگ کنید.",
     categoryCount: (count) => `تعداد گروهی انتخاب‌شده: ${count} · موجودی شبانه نیست`,
-    concept: "تصویر مفهومی؛ عکس واقعی اتاق نیست", detail: "مشاهدهٔ جزئیات", coordinateCategory: "درخواست هماهنگی این گروه", requestOnly: "این درخواست، رزرو یا تأیید اتاق و نرخ نیست.", allRooms: "همهٔ گروه‌های اقامتی",
+    concept: "تصویر مفهومی؛ عکس واقعی اتاق نیست", imageAlt: "تصویر اقامتگاه", detail: "مشاهدهٔ جزئیات", coordinateCategory: "درخواست هماهنگی این گروه", requestOnly: "این درخواست، رزرو یا تأیید اتاق و نرخ نیست.", allRooms: "همهٔ گروه‌های اقامتی",
     lobbyLabel: "فضای عمومی هتل · تصویر مفهومی لابی",
     generalTour: "دیدن پیش‌نمایش مفهومی تور عمومی هتل",
     coordination: "برای اقامتتان هماهنگ کنیم", coordinationText: "تاریخ سفر، تعداد مهمانان و نیازهایتان را با پذیرش در میان بگذارید تا ظرفیت، امکانات داخل واحد، نرخ و موجودی بررسی شود.",
@@ -25,7 +31,7 @@ const copy = {
   en: {
     listingLead: "Explore Damoon Hotel’s accommodation categories and contact reception to find an option for your plans.",
     categoryCount: (count) => `Owner-selected category count: ${count} · Not nightly availability`,
-    concept: "Concept image; not an actual room photo", detail: "Explore this category", coordinateCategory: "Ask about this category", requestOnly: "This request does not confirm a room or rate.", allRooms: "All accommodation",
+    concept: "Concept image; not an actual room photo", imageAlt: "Accommodation image", detail: "Explore this category", coordinateCategory: "Ask about this category", requestOnly: "This request does not confirm a room or rate.", allRooms: "All accommodation",
     lobbyLabel: "Shared hotel space · concept lobby illustration",
     generalTour: "Open the hotel’s general conceptual tour",
     coordination: "Let’s coordinate your stay", coordinationText: "Share your dates, guest count, and needs with reception so they can confirm capacity, in-room amenities, rates, and availability.",
@@ -39,7 +45,7 @@ const copy = {
   ar: {
     listingLead: "تعرّف على فئات الإقامة في فندق دامون وتواصل مع الاستقبال لاختيار ما يناسب خطتك.",
     categoryCount: (count) => `العدد المختار للفئة: ${count} · ليس توافراً ليلياً`,
-    concept: "تصميم تصوري؛ ليست صورة فعلية للغرفة", detail: "استكشف هذه الفئة", coordinateCategory: "استفسر عن هذه الفئة", requestOnly: "هذا الطلب لا يؤكد الغرفة أو السعر.", allRooms: "جميع فئات الإقامة",
+    concept: "تصميم تصوري؛ ليست صورة فعلية للغرفة", imageAlt: "صورة الإقامة", detail: "استكشف هذه الفئة", coordinateCategory: "استفسر عن هذه الفئة", requestOnly: "هذا الطلب لا يؤكد الغرفة أو السعر.", allRooms: "جميع فئات الإقامة",
     lobbyLabel: "مساحة مشتركة في الفندق · تصميم تصوري للردهة",
     generalTour: "شاهد المعاينة التصورية للجولة العامة في الفندق",
     coordination: "لننسق إقامتك", coordinationText: "أخبر الاستقبال بتاريخ السفر وعدد الضيوف واحتياجاتك للتحقق من السعة والتجهيزات داخل الوحدة والأسعار والتوفر.",
@@ -54,6 +60,20 @@ const copy = {
 
 function t(locale) { return copy[locale] || copy.fa; }
 function sourceCategoryTitle(item, locale) { return locale === "fa" ? item.label : locale === "en" ? item.titleEn : item.titleAr; }
+
+/** Resolve an accessible alt text for a published media item without ever
+ * dropping the image when its per-locale alt text is missing. Fallback order:
+ * active-locale alt → localized accommodation category title → generic
+ * active-locale description. Decorative-only callers may pass an empty
+ * fallback to intentionally keep alt="". */
+export function resolveMediaAlt(item, fallbackTitle, locale) {
+  if (item && typeof item.altText === "string" && item.altText.trim()) return item.altText;
+  // Operational media stores per-locale alt text ({ fa, en, ar }), never a bare string.
+  const localized = item && item.altText && typeof item.altText === "object" ? item.altText[locale] : undefined;
+  if (typeof localized === "string" && localized.trim()) return localized.trim();
+  if (typeof fallbackTitle === "string" && fallbackTitle.trim()) return fallbackTitle;
+  return t(locale).imageAlt;
+}
 
 let responsiveMediaAltSyncInstalled = false;
 function syncResponsiveMediaAltText() {
@@ -72,13 +92,15 @@ function installResponsiveMediaAltSync() {
   responsiveMediaAltSyncInstalled = true;
 }
 
-export function applyPublishedResponsiveImage(image, desktopMedia, mobileMedia) {
-  if (!image || typeof desktopMedia?.src !== "string" || !desktopMedia.src.startsWith("/api/hotel/v1/website/media/") || typeof desktopMedia.altText !== "string") return false;
+export function applyPublishedResponsiveImage(image, desktopMedia, mobileMedia, fallbackAlt = "") {
+  if (!image || typeof desktopMedia?.src !== "string" || !desktopMedia.src.startsWith("/api/hotel/v1/website/media/")) return false;
+  const desktopAlt = typeof desktopMedia.altText === "string" && desktopMedia.altText.trim() ? desktopMedia.altText : fallbackAlt;
+  const mobileAlt = typeof mobileMedia?.altText === "string" && mobileMedia.altText.trim() ? mobileMedia.altText : fallbackAlt;
   image.src = desktopMedia.src;
-  image.alt = desktopMedia.altText;
+  image.alt = desktopAlt;
   image.removeAttribute("loading");
   let picture = image.parentElement;
-  const hasMobileMedia = typeof mobileMedia?.src === "string" && mobileMedia.src.startsWith("/api/hotel/v1/website/media/") && typeof mobileMedia.altText === "string";
+  const hasMobileMedia = typeof mobileMedia?.src === "string" && mobileMedia.src.startsWith("/api/hotel/v1/website/media/");
   if (!hasMobileMedia) {
     if (picture?.tagName?.toLowerCase() === "picture") picture.querySelectorAll("source").forEach((source) => source.remove());
     if (image.dataset) delete image.dataset.desktopAltText;
@@ -92,10 +114,10 @@ export function applyPublishedResponsiveImage(image, desktopMedia, mobileMedia) 
   picture.querySelectorAll("source").forEach((source) => source.remove());
   const source = document.createElement("source");
   source.dataset.cmsMobileHero = "true";
-  source.dataset.altText = mobileMedia.altText;
+  source.dataset.altText = mobileAlt;
   source.media = "(max-width: 640px)";
   source.srcset = mobileMedia.src;
-  image.dataset.desktopAltText = desktopMedia.altText;
+  image.dataset.desktopAltText = desktopAlt;
   picture.insertBefore(source, image);
   installResponsiveMediaAltSync();
   syncResponsiveMediaAltText();
@@ -130,7 +152,10 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
         const coordinateHref = stayHref(`/contact?room=${encodeURIComponent(item.code || item.slug)}`);
         return `<article class="accommodation-card" data-accommodation-category="${escapeHtml(item.code || item.slug)}" ${sourceListing ? `data-damoon-source-category data-accommodation-editorial-slug="${escapeHtml(editorialSlugBySourceCode[item.code])}"` : ""}>
           <figure class="accommodation-card__image">
-            <img src="${escapeHtml(presentationRoom?.image || "/assets/room-concept-1.webp")}" alt="" loading="${index ? "lazy" : "eager"}">
+            <button type="button" class="accommodation-card__media" data-accommodation-image="0">
+              <img src="${escapeHtml(presentationRoom?.image || "/assets/room-concept-1.webp")}" alt="" loading="${index ? "lazy" : "eager"}">
+              <span class="home-source-room__concept">${escapeHtml(ui.concept)}</span>
+            </button>
             <figcaption>${escapeHtml(ui.concept)}</figcaption>
           </figure>
           <div class="accommodation-card__body">
@@ -160,7 +185,7 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
     tour.representation !== "CONCEPTUAL_PREVIEW" && tour.roomSlugs.includes(slug));
   const generalAmenities = ui.generalText;
   const editorialCategorySlug = sourceCategories.length ? editorialSlugBySourceCode[sourceCategories[0].code] : null;
-  return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(sourceCategories[0]?.code || category.slug)}"` : sourceCategories.length ? `data-accommodation-category="${escapeHtml(sourceCategories[0].code)}"` : ""} ${sourceCategories.length ? `data-damoon-source-category data-accommodation-editorial-slug="${escapeHtml(editorialCategorySlug)}"` : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
+  return `<div class="accommodation-page accommodation-detail" ${category ? `data-accommodation-category="${escapeHtml(sourceCategories[0]?.code || category.slug)}"` : sourceCategories.length ? `data-accommodation-category="${escapeHtml(sourceCategories[0].code)}"` : ""} ${sourceCategories.length ? `data-damoon-source-category data-accommodation-detail-slug="${escapeHtml(editorialCategorySlug)}" data-accommodation-editorial-slug="${escapeHtml(editorialCategorySlug)}"` : ""} lang="${escapeHtml(locale)}" dir="${locale === "en" ? "ltr" : "rtl"}">
     <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true, stayHref)}<h1 data-accommodation-title>${escapeHtml(room.title)}</h1><p data-accommodation-description>${escapeHtml(room.description)}</p>${sourceCategoryDetails}${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>
     <section class="accommodation-detail__layout" aria-label="${escapeHtml(room.title)}">
       <div class="accommodation-gallery" data-accommodation-gallery>
@@ -188,7 +213,7 @@ export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa",
   }
   const galleryByCategory = new Map((Array.isArray(roomGalleries) ? roomGalleries : [])
     .filter((group) => typeof group?.categorySlug === "string" && Array.isArray(group.items))
-    .map((group) => [group.categorySlug, group.items.filter((item) => typeof item?.src === "string" && item.src.startsWith("/api/hotel/v1/website/media/") && typeof item.altText === "string")]));
+    .map((group) => [group.categorySlug, group.items.filter((item) => typeof item?.src === "string" && item.src.startsWith("/api/hotel/v1/website/media/"))]));
   const sourceCards = [
     ...(root.matches?.("[data-damoon-source-category], .home-source-room[data-home-category]") ? [root] : []),
     ...root.querySelectorAll("[data-damoon-source-category], .home-source-room[data-home-category]"),
@@ -209,26 +234,42 @@ export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa",
     const description = card.querySelector("[data-accommodation-description]");
     if (description && typeof category.description === "string" && category.description.trim()) description.textContent = category.description;
     const media = galleryByCategory.get(editorialSlug) ?? [];
+    const explicitlyListed = galleryByCategory.has(editorialSlug);
+    const isClearedGallery = explicitlyListed && media.length === 0;
+    const fallbackTitle = typeof category.title === "string" && category.title.trim() ? category.title : title?.textContent?.trim() || "";
     const mainButton = card.querySelector("[data-accommodation-image='0']");
     const mainImage = mainButton?.querySelector("img") || (card.matches(".home-source-room") ? card.querySelector("img") : card.querySelector(".accommodation-card__image img"));
     const preferredHero = media.find((item) => item.slot === "HERO_DESKTOP") || media.find((item) => item.slot === "GALLERY");
     if (mainImage && preferredHero) {
       const mobileHero = media.find((item) => item.slot === "HERO_MOBILE");
-      applyPublishedResponsiveImage(mainImage, preferredHero, mobileHero);
-      const concept = mainButton?.querySelector("span") || card.querySelector(".home-source-room__concept") || card.querySelector(".accommodation-card__image figcaption");
+      const heroAlt = resolveMediaAlt(preferredHero, fallbackTitle, locale);
+      applyPublishedResponsiveImage(mainImage, preferredHero, mobileHero, heroAlt);
+      const concept = mainButton?.querySelector("span") || card.querySelector?.(".home-source-room__concept") || card.querySelector?.(".accommodation-card__image figcaption");
       if (concept) concept.hidden = true;
-      if (mainButton) { mainButton.setAttribute("aria-label", preferredHero.altText); mainButton.dataset.caption = ""; }
+      if (mainButton) { mainButton.setAttribute("aria-label", heroAlt); mainButton.dataset.caption = ""; }
+    } else if (mainImage && isClearedGallery) {
+      // Explicitly removed hero: neutral placeholder - hide the concept label,
+      // do not apply any CMS image and do not restore a conceptual image.
+      const concept = mainButton?.querySelector("span") || card.querySelector?.(".home-source-room__concept") || card.querySelector?.(".accommodation-card__image figcaption");
+      if (concept) concept.hidden = true;
+      if (mainButton) { mainButton.setAttribute("aria-label", fallbackTitle || t(locale).imageAlt); mainButton.dataset.caption = ""; }
     }
     const thumbs = card.querySelector("[data-accommodation-thumbs]");
     if (thumbs) {
-      const items = media.filter((item) => item.slot === "GALLERY" && item.src !== preferredHero?.src);
-      if (items.length) thumbs.replaceChildren(...items.map((item, index) => {
-        const button = document.createElement("button");
-        button.type = "button"; button.dataset.accommodationImage = String(index + 1); button.dataset.caption = ""; button.setAttribute("aria-label", item.altText);
-        const image = document.createElement("img"); image.src = item.src; image.alt = item.altText; image.loading = "lazy";
-        button.append(image);
-        return button;
-      }));
+      if (isClearedGallery) {
+        // Explicitly empty gallery: render no gallery.
+        thumbs.replaceChildren();
+      } else {
+        const items = media.filter((item) => item.slot === "GALLERY" && item.src !== preferredHero?.src);
+        if (items.length) thumbs.replaceChildren(...items.map((item, index) => {
+          const alt = resolveMediaAlt(item, fallbackTitle, locale);
+          const button = document.createElement("button");
+          button.type = "button"; button.dataset.accommodationImage = String(index + 1); button.dataset.caption = ""; button.setAttribute("aria-label", alt);
+          const image = document.createElement("img"); image.src = item.src; image.alt = alt; image.loading = "lazy";
+          button.append(image);
+          return button;
+        }));
+      }
     }
     card.hidden = false;
     if (Number.isSafeInteger(category.order)) projectedOrder.set(card, category.order);
@@ -259,6 +300,243 @@ export function applyPublishedAccommodationCatalog(root, catalog, locale = "fa",
     card.hidden = false;
   }
   return true;
+}
+
+/**
+ * Operational room-type media, as returned by `/api/hotel/v1/room-type-media`.
+ *
+ * This is presentation data managed in Hotel Operations, independent of the Website Studio
+ * editorial payload. Rules that must hold:
+ *  - a gallery with items replaces the card/detail imagery;
+ *  - a gallery reported `migrated: true` with no items was intentionally cleared, so the
+ *    manager's choice is respected: no concept image and no gallery thumbnails are restored;
+ *  - a gallery that is absent or `migrated: false` was never configured, so the reviewed
+ *    static imagery already in the markup stays exactly as it is.
+ */
+/**
+ * P07: mirrors `isCanonicalTenantDiskUrl` — `/api/media/{org}/tenants/{org}/uploads/{filename}`,
+ * every segment properly encoded. Never looser: a foreign host or path is refused.
+ */
+export function isCanonicalRoomTypeMediaSrc(src) {
+  if (typeof src !== "string") return false;
+  const parts = src.split("/");
+  if (parts.length !== 8 || parts[0] !== "" || parts[1] !== "api" || parts[2] !== "media") return false;
+  const [, , , routeOrg, tenants, keyOrg, uploads, filename] = parts;
+  if (!routeOrg || !keyOrg || !filename) return false;
+  if (encodeURIComponent(routeOrg) !== routeOrg || encodeURIComponent(keyOrg) !== keyOrg || encodeURIComponent(filename) !== filename) return false;
+  return routeOrg === keyOrg && tenants === "tenants" && uploads === "uploads";
+}
+
+/**
+ * P04: a deliberately cleared gallery shows no imagery at all. The concept image and its
+ * disclosure caption are removed together, and the media control stops being an image button.
+ */
+function removeConceptImage(mainImage, mainButton, concept, fallbackTitle, locale) {
+  if (concept) { concept.hidden = true; concept.remove?.(); }
+  if (mainButton) {
+    mainButton.removeAttribute?.("data-accommodation-image");
+    try { delete mainButton.dataset.accommodationImage; } catch { /* ignore */ }
+    mainButton.setAttribute("aria-label", fallbackTitle || t(locale).imageAlt);
+    mainButton.dataset.caption = "";
+    mainButton.hidden = true;
+  }
+  if (mainImage) {
+    mainImage.hidden = true;
+    mainImage.setAttribute?.("data-cms-cleared", "true");
+    mainImage.removeAttribute?.("src");
+    try { delete mainImage.src; } catch { /* a real HTMLImageElement keeps its own attribute handling */ }
+    mainImage.alt = "";
+  }
+}
+
+/**
+ * A03/A04: a real `<picture>` carries the responsive hero. The rendered parent is a `<button>`,
+ * never a picture, so one is created (or the existing one reused) around the image. The desktop
+ * `<img>` keeps its own alt text, the mobile `<source>` gets the mobile alt text, and any obsolete
+ * source from a previous room type is removed first.
+ */
+function ensureHeroPicture(image) {
+  if (typeof document === "undefined" || !image) return null;
+  const parent = image.parentElement;
+  if (!parent) return null;
+  if (parent.tagName === "PICTURE") return parent;
+  const existing = parent.querySelector?.('picture[data-cms-hero-picture="true"]');
+  if (existing) return existing;
+  const picture = document.createElement("picture");
+  picture.dataset.cmsHeroPicture = "true";
+  // Move the image inside the picture; a stub parent (tests) has no tree, so link it by hand.
+  try { picture.appendChild(image); } catch { /* ignore */ }
+  // Only a stub (no real tree) needs the manual link; a real node rejects an assigned parent.
+  if (image.parentElement !== picture) { try { image.parentElement = picture; } catch { /* real tree already linked it */ } }
+  parent.insertBefore?.(picture, parent.firstChild ?? null);
+  return picture;
+}
+
+function applyMobileHero(image, mobileHero, desktopHero, fallbackTitle, locale) {
+  const picture = ensureHeroPicture(image);
+  if (!picture) return;
+  const desktopAlt = resolveMediaAlt(desktopHero, fallbackTitle, locale);
+  // A04: drop every source left over from the previous gallery before writing the new one.
+  for (const stale of picture.querySelectorAll?.('source[data-cms-hero-source="true"]') ?? []) {
+    // Detach the source from both the tree and the picture's own child list.
+    stale.remove?.();
+    const at = picture.children ? Array.prototype.indexOf.call(picture.children, stale) : -1;
+    if (at >= 0) picture.children.splice(at, 1);
+  }
+  picture.dataset.desktopAlt = desktopAlt;
+  if (!mobileHero || mobileHero === desktopHero) {
+    image.alt = desktopAlt;
+    delete picture.dataset.mobileHero;
+    delete picture.dataset.mobileAlt;
+    return;
+  }
+  const mobileAlt = resolveMediaAlt(mobileHero, fallbackTitle, locale);
+  picture.dataset.mobileHero = "true";
+  picture.dataset.mobileAlt = mobileAlt;
+  image.alt = desktopAlt;
+  const source = document.createElement("source");
+  source.setAttribute("media", "(max-width: 640px)");
+  source.setAttribute("srcset", mobileHero.src);
+  source.dataset.cmsHeroSource = "true";
+  source.dataset.altText = mobileAlt;
+  picture.insertBefore?.(source, image);
+}
+
+/**
+ * A04: applying valid media after a clear must undo every hidden state, so a room type that was
+ * cleared and then configured again renders its real photograph instead of a blank card.
+ */
+function restoreHeroControls(mainImage, mainButton, thumbs, dialogImage) {
+  if (mainImage) { mainImage.hidden = false; mainImage.removeAttribute?.("data-cms-cleared"); }
+  if (mainButton) { mainButton.hidden = false; mainButton.removeAttribute?.("data-accommodation-image"); mainButton.setAttribute("data-accommodation-image", "0"); }
+  if (thumbs) thumbs.hidden = false;
+  if (dialogImage) dialogImage.hidden = false;
+}
+
+/** A gallery may be keyed by the editorial room-type slug or the source code. */
+function lookupGallery(bySlug, keys) {
+  for (const key of keys) {
+    if (!key) continue;
+    const gallery = bySlug.get(key);
+    if (gallery) return gallery;
+  }
+  return undefined;
+}
+
+export function applyRoomTypeMedia(root, galleries, locale = "fa") {
+  if (!root || !Array.isArray(galleries)) return false;
+  const bySlug = new Map();
+  for (const gallery of galleries) {
+    if (!gallery || typeof gallery.roomTypeSlug !== "string") continue;
+    const items = (Array.isArray(gallery.items) ? gallery.items : [])
+      .filter((item) => isCanonicalRoomTypeMediaSrc(item?.src) && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0)
+      .sort((left, right) => (left.slot === right.slot ? left.sortOrder - right.sortOrder : left.slot.localeCompare(right.slot)));
+    bySlug.set(gallery.roomTypeSlug, { items, migrated: gallery.migrated === true });
+    // The API keys galleries by room-type slug; the page keys cards by source code. Index both.
+    const sourceCode = Object.keys(editorialSlugBySourceCode).find((code) => editorialSlugBySourceCode[code] === gallery.roomTypeSlug);
+    if (sourceCode && sourceCode !== gallery.roomTypeSlug) bySlug.set(sourceCode, bySlug.get(gallery.roomTypeSlug));
+  }
+  if (!bySlug.size) return false;
+  let applied = false;
+
+  const cards = [
+    ...(root.matches?.("[data-damoon-source-category]") ? [root] : []),
+    ...root.querySelectorAll("[data-damoon-source-category]"),
+  ];
+  for (const card of cards) {
+    // The card's source code (single, double, ...) maps to the editorial room-type slug.
+    const sourceCode = card.dataset.accommodationCategory;
+    const slug = card.dataset.accommodationEditorialSlug || editorialSlugBySourceCode[sourceCode];
+    const gallery = lookupGallery(bySlug, [slug, sourceCode, editorialSlugBySourceCode[sourceCode]]);
+    if (!gallery) continue;
+    const fallbackTitle = card.querySelector("[data-accommodation-title]")?.textContent?.trim() || "";
+    const mainButton = card.querySelector("[data-accommodation-image='0']");
+    const mainImage = mainButton?.querySelector("img") || card.querySelector(".accommodation-card__image img");
+    const concept = mainButton?.querySelector("span") || card.querySelector?.(".home-source-room__concept") || card.querySelector?.(".accommodation-card__image figcaption");
+    // P05: the mobile hero wins on small screens; both carry their own alt text.
+    const desktopHero = gallery.items.find((item) => item.slot === "HERO_DESKTOP") || gallery.items.find((item) => item.slot === "GALLERY");
+    const mobileHero = gallery.items.find((item) => item.slot === "HERO_MOBILE") || desktopHero;
+    const hero = desktopHero;
+    const thumbs = card.querySelector("[data-accommodation-thumbs]");
+    if (mainImage && hero) {
+      restoreHeroControls(mainImage, mainButton, thumbs, null);
+      const alt = resolveMediaAlt(desktopHero, fallbackTitle, locale);
+      mainImage.src = desktopHero.src; mainImage.alt = alt; mainImage.removeAttribute("loading");
+      applyMobileHero(mainImage, mobileHero, desktopHero, fallbackTitle, locale);
+      if (concept) concept.hidden = true;
+      if (mainButton) { mainButton.setAttribute("aria-label", alt); mainButton.dataset.caption = ""; }
+      applied = true;
+    } else if (mainImage && gallery.migrated) {
+      // P04: an intentionally cleared gallery removes the concept image itself. Never leave an
+      // undisclosed placeholder on the page looking like real hotel photography.
+      removeConceptImage(mainImage, mainButton, concept, fallbackTitle, locale);
+      applied = true;
+    }
+    if (thumbs) {
+      if (gallery.migrated) {
+        const items = gallery.items.filter((item) => item.slot === "GALLERY" && item.src !== hero?.src);
+        thumbs.replaceChildren(...items.map((item, index) => {
+          const alt = resolveMediaAlt(item, fallbackTitle, locale);
+          const button = document.createElement("button");
+          button.type = "button"; button.dataset.accommodationImage = String(index + 1); button.dataset.caption = ""; button.setAttribute("aria-label", alt);
+          const image = document.createElement("img"); image.src = item.src; image.alt = alt; image.loading = "lazy";
+          button.append(image);
+          return button;
+        }));
+        // P04: a cleared gallery exposes no lightbox controls at all.
+        if (!items.length) thumbs.hidden = true;
+        applied = true;
+      }
+    }
+  }
+
+  const details = [
+    ...(root.matches?.("[data-accommodation-detail-slug]") ? [root] : []),
+    ...root.querySelectorAll("[data-accommodation-detail-slug]"),
+  ];
+  for (const detail of details) {
+    const detailSlug = detail.dataset.accommodationDetailSlug;
+    const gallery = lookupGallery(bySlug, [detailSlug, editorialSlugBySourceCode[detailSlug]]);
+    if (!gallery) continue;
+    const title = detail.querySelector("[data-accommodation-title]")?.textContent?.trim() || "";
+    const desktopHero = gallery.items.find((item) => item.slot === "HERO_DESKTOP") || gallery.items.find((item) => item.slot === "GALLERY");
+    const mobileHero = gallery.items.find((item) => item.slot === "HERO_MOBILE") || desktopHero;
+    const hero = desktopHero;
+    const mainButton = detail.querySelector("[data-accommodation-image='0']");
+    const mainImage = mainButton?.querySelector("img");
+    const concept = mainButton?.querySelector("span");
+    const dialogImage = detail.querySelector("[data-accommodation-dialog-image]");
+    if (mainImage && hero) {
+      restoreHeroControls(mainImage, mainButton, null, dialogImage);
+      const alt = resolveMediaAlt(desktopHero, title, locale);
+      mainImage.src = desktopHero.src; mainImage.alt = alt; mainImage.removeAttribute("loading");
+      applyMobileHero(mainImage, mobileHero, desktopHero, title, locale);
+      if (concept) concept.hidden = true;
+      if (mainButton) { mainButton.setAttribute("aria-label", alt); mainButton.dataset.caption = ""; }
+      if (dialogImage) { dialogImage.hidden = false; dialogImage.src = desktopHero.src; dialogImage.alt = alt; }
+      applied = true;
+    } else if (gallery.migrated) {
+      // P04: a cleared gallery removes the hero, its caption and every lightbox control.
+      removeConceptImage(mainImage, mainButton, concept, title, locale);
+      if (dialogImage) { dialogImage.hidden = true; dialogImage.removeAttribute?.("src"); dialogImage.alt = ""; }
+      applied = true;
+    }
+    const thumbs = detail.querySelector("[data-accommodation-thumbs]");
+    if (thumbs && gallery.migrated) {
+      const items = gallery.items.filter((item) => item.slot === "GALLERY" && item.src !== hero?.src);
+      thumbs.replaceChildren(...items.map((item, index) => {
+        const alt = resolveMediaAlt(item, title, locale);
+        const button = document.createElement("button");
+        button.type = "button"; button.dataset.accommodationImage = String(index + 1); button.dataset.caption = ""; button.setAttribute("aria-label", alt);
+        const image = document.createElement("img"); image.src = item.src; image.alt = alt; image.loading = "lazy";
+        button.append(image);
+        return button;
+      }));
+      if (!items.length) thumbs.hidden = true;
+      applied = true;
+    }
+  }
+  return applied;
 }
 
 export function wireAccommodation(root) {

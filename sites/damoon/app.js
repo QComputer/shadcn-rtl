@@ -1,6 +1,6 @@
 import { galleryForLocale, localeForPath, normalizePath, pageForPath, siteForLocale, roomForLocale, roomForPath } from "./content.js";
 import { damoonPhysicalCategorySummary } from "./real-accommodation-data.js";
-import { applyPublishedAccommodationCatalog, applyPublishedResponsiveImage, renderAccommodation, wireAccommodation } from "./accommodation.js";
+import { applyPublishedAccommodationCatalog, applyPublishedResponsiveImage, applyRoomTypeMedia, renderAccommodation, resolveMediaAlt, wireAccommodation } from "./accommodation.js";
 import { renderHospitality } from "./hospitality.js";
 import { renderDamoonAttractionsPage, mountDamoonAttractionsPage } from "./damoon-attractions-view.js";
 import { renderDamoonAttractionDetailPage } from "./damoon-attractions-detail-view.js";
@@ -205,20 +205,20 @@ function galleryGrid() {
 
 function applyPublishedPropertyMedia(propertyGallery) {
   if (!Array.isArray(propertyGallery)) return;
-  const media = propertyGallery.filter((item) => item && typeof item.src === "string" && item.src.startsWith("/api/hotel/v1/website/media/") && typeof item.altText === "string" && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0);
+  const media = propertyGallery.filter((item) => item && typeof item.src === "string" && item.src.startsWith("/api/hotel/v1/website/media/") && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0);
   const heroItems = media.filter((item) => item.slot === "HERO_DESKTOP" || item.slot === "HERO_MOBILE");
   const desktopHero = heroItems.find((item) => item.slot === "HERO_DESKTOP");
   const mobileHero = heroItems.find((item) => item.slot === "HERO_MOBILE");
   const hero = document.querySelector(".page-hero--home .page-hero__visual");
   const heroImage = hero?.querySelector("img");
-  if (heroImage && desktopHero && applyPublishedResponsiveImage(heroImage, desktopHero, mobileHero)) {
+  if (heroImage && desktopHero && applyPublishedResponsiveImage(heroImage, desktopHero, mobileHero, resolveMediaAlt(desktopHero, site.name, locale))) {
     const caption = hero.querySelector("figcaption");
     if (caption) caption.hidden = true;
   }
 
   const galleryItems = media.filter((item) => item.slot === "GALLERY").sort((left, right) => left.sortOrder - right.sortOrder);
   if (galleryItems.length) {
-    publishedPropertyGallery = galleryItems.map((item) => ({ src: item.src, alt: item.altText, concept: false }));
+    publishedPropertyGallery = galleryItems.map((item) => ({ src: item.src, alt: resolveMediaAlt(item, ui.gallery, locale), concept: false }));
     renderPublishedHomeGallery();
     const gallerySlot = document.querySelector("[data-hospitality-gallery-slot]");
     if (gallerySlot) {
@@ -422,10 +422,43 @@ function render() {
   else if (path.startsWith("/attractions/")) body = renderDamoonAttractionDetailPage(locale, path.slice("/attractions/".length));
   else if (path === "/virtual-tour") body = virtualTourPage(page, path); else body = renderHospitality({ path, page, locale, site, routeHref, escapeHtml: safeText }) || `${hero(page, path)}${cards(page.sections)}`;
   root.innerHTML = `${header(page?.path || path)}<main id="main" class="site-main${path === "/" ? " home-main" : ""}">${body}</main>${footer()}<div id="gallery-dialog-root"></div>`;
-  if (path === "/" || path === "/gallery" || path === "/rooms" || path.startsWith("/rooms/")) void refreshPublishedAccommodationCatalog(locale);
+  if (path === "/" || path === "/gallery" || path === "/rooms" || path.startsWith("/rooms/")) { void refreshPublishedAccommodationCatalog(locale); void refreshRoomTypeMedia(locale); }
   const gallerySlot = root.querySelector('[data-hospitality-gallery-slot]');
   if (gallerySlot) gallerySlot.innerHTML = galleryGrid();
   wireInteractions();
+}
+
+function setPublishedCatalogStatus(state) {
+  // Non-secret operational signal for support/debugging; never contains content.
+  if (typeof document !== "undefined") document.documentElement.dataset.publishedCatalog = state;
+}
+
+/**
+ * Operational room-type media, independent of the Website Studio publication.
+ *
+ * The Website Studio payload above may be unpublished (Damoon's HOME publication is currently
+ * revoked), so room galleries are read from their own operational endpoint. A failure leaves
+ * the reviewed static imagery untouched.
+ */
+async function refreshRoomTypeMedia(activeLocale) {
+  try {
+    const response = await fetch(`/api/hotel/v1/room-type-media?propertySlug=damoon-hotel`, {
+      method: "GET", credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" },
+    });
+    if (!response.ok) { setRoomTypeMediaStatus("unavailable"); return; }
+    const payload = await response.json();
+    if (!payload || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !Array.isArray(payload.roomGalleries)) { setRoomTypeMediaStatus("unavailable"); return; }
+    if (locale !== activeLocale) return;
+    const target = document.querySelector(".accommodation-listing, .accommodation-detail, .home-room-list");
+    const applied = target ? applyRoomTypeMedia(target, payload.roomGalleries, activeLocale) : false;
+    setRoomTypeMediaStatus(applied ? "applied" : "unchanged");
+  } catch {
+    setRoomTypeMediaStatus("unavailable");
+  }
+}
+
+function setRoomTypeMediaStatus(state) {
+  if (typeof document !== "undefined") document.documentElement.dataset.roomTypeMedia = state;
 }
 
 async function refreshPublishedAccommodationCatalog(activeLocale) {
@@ -433,14 +466,17 @@ async function refreshPublishedAccommodationCatalog(activeLocale) {
       const response = await fetch(`/api/hotel/v1/website/properties/damoon-hotel?locale=${encodeURIComponent(activeLocale)}`, {
       method: "GET", credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" },
     });
-    if (!response.ok) return;
+    if (!response.ok) { setPublishedCatalogStatus("unavailable"); return; }
     const payload = await response.json();
-      if (payload?.mode !== "PUBLISHED" || payload.locale !== activeLocale || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !payload.content) return;
+      if (payload?.mode !== "PUBLISHED" || payload.locale !== activeLocale || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !payload.content) { setPublishedCatalogStatus("unpublished"); return; }
     applyPublishedPropertyMedia(payload.propertyGallery);
     const accommodationPage = document.querySelector(".accommodation-listing, .accommodation-detail, .home-room-list");
     if (accommodationPage && locale === activeLocale && payload.content.accommodationCatalog) applyPublishedAccommodationCatalog(accommodationPage, payload.content.accommodationCatalog, activeLocale, payload.roomGalleries);
+    setPublishedCatalogStatus("applied");
   } catch {
     // Keep the bundled, owner-approved baseline visible when CMS reads are unavailable.
+    setPublishedCatalogStatus("unavailable");
+    if (typeof console !== "undefined" && console.warn) console.warn("[damoon] published website content unavailable; showing bundled baseline.");
   }
 }
 

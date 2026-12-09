@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BED_CAPACITY, type BedConfiguration } from "@/lib/hotel/domain/types";
+import { HotelRoomTypeMedia } from "./hotel-room-type-media";
 
 type Room = { id: string; code: string; floor: string | null; isOutOfService: boolean; isActive: boolean };
 type Amenity = { id: string; key: string; label: string; isActive?: boolean };
@@ -126,8 +127,8 @@ function idempotencyKey() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function HotelOperationsWorkspace({ organizationId, propertyId, propertyName, propertyTimezone, locale, canPreviewAvailability }: {
-  organizationId: string; propertyId: string; propertyName: string; propertyTimezone: string; locale: string; canPreviewAvailability: boolean;
+export function HotelOperationsWorkspace({ organizationId, propertyId, propertyName, propertyTimezone, locale, canPreviewAvailability, role }: {
+  organizationId: string; propertyId: string; propertyName: string; propertyTimezone: string; locale: string; canPreviewAvailability: boolean; role?: string;
 }) {
   const text = labels[locale as keyof typeof labels] ?? labels.fa;
   const baseUrl = useMemo(() => `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}`, [organizationId, propertyId]);
@@ -581,6 +582,13 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
       <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr><th className="p-2">{text.date}</th><th className="p-2">{text.roomType}</th><th className="p-2">{text.allotment}</th><th className="p-2">{text.booked}</th><th className="p-2">{text.held}</th><th className="p-2">{text.oos}</th><th className="p-2">{text.available}</th></tr></thead><tbody>{(activeData?.inventory ?? []).map((night) => <tr key={night.id} className="border-t"><td className="p-2" dir="ltr">{night.date}</td><td className="p-2">{activeData?.roomTypes.find((item) => item.id === night.roomTypeId)?.name ?? "—"}</td><td className="p-2">{night.allotment}</td><td className="p-2">{night.booked}</td><td className="p-2">{night.held}</td><td className="p-2">{night.outOfService}</td><td className="p-2">{night.available ?? text.availabilityUnknown}</td></tr>)}</tbody></table></div>
       {!activeData?.inventory.length ? <p className="text-sm text-muted-foreground">{text.none}</p> : null}
     </section>
+    <HotelRoomTypeMedia
+      organizationId={organizationId}
+      propertyId={propertyId}
+      roomTypes={(activeData?.roomTypes ?? []).map((type) => ({ id: type.id, slug: type.slug, name: type.name }))}
+      locale={locale}
+      role={role}
+    />
   </div>;
 }
 

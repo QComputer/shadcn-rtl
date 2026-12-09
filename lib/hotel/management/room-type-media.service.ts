@@ -113,8 +113,10 @@ export async function replaceRoomTypeMedia(principal: Principal, scope: Scope, i
       if (images.length !== ids.length || images.some(i => !eligibleRoomTypeImage(i, scope.organizationId))) throw new ApiError(422, "Invalid or unavailable image");
       // The tour URL is optional: absent keeps the stored value, empty or null clears it.
       const nextTour = parsed.virtualTourUrl === undefined ? before.virtualTourUrl : (parsed.virtualTourUrl || null);
+      // Raw UPDATE so only the tour column changes: `updatedAt` is the room type's revision,
+      // which booking/availability approvals are keyed to, so a presentation edit must not bump it.
       if (nextTour !== before.virtualTourUrl) {
-        await tx.hotelRoomType.updateMany({ where: scope, data: { virtualTourUrl: nextTour } });
+        await tx.$executeRaw`UPDATE "HotelRoomType" SET "virtualTourUrl" = ${nextTour} WHERE "id" = ${scope.roomTypeId} AND "propertyId" = ${scope.propertyId} AND "organizationId" = ${scope.organizationId}`;
       }
       await tx.hotelRoomTypeMedia.deleteMany({ where: scope });
       if (parsed.items.length) await tx.hotelRoomTypeMedia.createMany({ data: parsed.items.map(i => ({ ...scope, ...i, altText: i.altText as Prisma.InputJsonObject })) });

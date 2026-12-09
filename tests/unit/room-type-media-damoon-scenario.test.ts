@@ -161,7 +161,8 @@ test("audit rollback (SIMULATED transaction): a failed audit write aborts the me
       const tx = {
         user: { findFirst: async () => ({ id: "u1", role: "ADMIN" }) },
         organizationMember: { findFirst: async () => ({ id: "m1" }) },
-        hotelRoomType: { findFirst: async () => ({ id: "rt1" }) },
+        hotelRoomType: { findFirst: async () => ({ id: "rt1", virtualTourUrl: null }) },
+        $executeRaw: async () => 1,
         hotelRoomTypeMedia: {
           findMany: async () => state.media.map((row) => ({ ...(row as object), image: { organizationId: "org1", filename: "a.webp", url: "/api/media/org1/tenants/org1/uploads/a.webp", mimeType: "image/webp", access: "PUBLIC" } })),
           deleteMany: async () => { calls.push("deleteMany"); state.media = []; return { count: 0 }; },
@@ -189,7 +190,11 @@ test("audit rollback (SIMULATED transaction): a failed audit write aborts the me
   } as unknown as PrismaClient;
   const principal = { userId: "u1", role: "ADMIN", organizationId: "org1" };
   const scope = { organizationId: "org1", propertyId: "p1", roomTypeId: "rt1" };
-  const emptyVersion = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945";
+  // The gallery version folds in the stored tour URL (empty when unset), so build it the same way.
+  const { roomTypeMediaVersion } = await import("@/lib/hotel/management/room-type-media.service");
+  const emptyVersion = roomTypeMediaVersion(["tour:"]);
+  // The audit insert throws a P2002, which the service reports as a controlled conflict; the
+  // point of this test is that the audit is issued last and its failure aborts the write.
   await assert.rejects(
     () => replaceRoomTypeMedia(principal, scope, { expectedVersion: emptyVersion, items: [{ imageId: "img1", slot: "GALLERY", sortOrder: 0, altText: {} }] }, client),
     /audit write failed/,

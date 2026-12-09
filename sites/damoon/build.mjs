@@ -23,6 +23,8 @@ for (const f of files) {
     // relative `assetPrefix}/loading-experience/assets/...` template, which a
     // blanket replace would turn into a doubled prefix.
     text = text.replaceAll('"/assets/', `"${assetPrefix}/assets/`);
+    // CSS references its fonts with single quotes: url('/assets/...').
+    text = text.replaceAll("'/assets/", `'${assetPrefix}/assets/`);
     for (const sheet of ['styles.css','booking.css','theme-tokens.css','accommodation.css','hospitality.css','damoon-attractions.css']) text = text.replaceAll(`href="/${sheet}"`, `href="${assetPrefix}/${sheet}"`);
     text = text.replace('src="/app.js"', `src="${assetPrefix}/app.js"`);
     text = text.replace('src="/theme-init.js"', `src="${assetPrefix}/theme-init.js"`);

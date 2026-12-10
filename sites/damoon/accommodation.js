@@ -152,20 +152,19 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
         const presentationRoom = roomForLocale(detailSlug, locale);
         const title = sourceListing ? sourceCategoryTitle(item, locale) : roomForLocale(item.slug, locale).title;
         const href = stayHref(`/rooms/${detailSlug}`);
-        const coordinateHref = stayHref(`/contact?room=${encodeURIComponent(item.code || item.slug)}`);
         return `<article class="accommodation-card" data-accommodation-category="${escapeHtml(item.code || item.slug)}" ${sourceListing ? `data-damoon-source-category data-accommodation-editorial-slug="${escapeHtml(editorialSlugBySourceCode[item.code])}"` : ""}>
           <figure class="accommodation-card__image">
-            <button type="button" class="accommodation-card__media" data-accommodation-image="0">
+            <a class="accommodation-card__media" data-accommodation-image="0" href="${escapeHtml(href)}" aria-label="${escapeHtml(`${ui.imageOpen}: ${title}`)}">
               <img src="${escapeHtml(presentationRoom?.image || "/assets/room-concept-1.webp")}" alt="" loading="${index ? "lazy" : "eager"}">
               <span class="home-source-room__concept">${escapeHtml(ui.concept)}</span>
-            </button>
+            </a>
             <figcaption>${escapeHtml(ui.concept)}</figcaption>
           </figure>
           <div class="accommodation-card__body">
             <h2 data-accommodation-title>${escapeHtml(title)}</h2>
             <p data-accommodation-description>${escapeHtml(sourceListing ? "" : item.description)}</p>
 
-            <div class="accommodation-card__actions"><a class="accommodation-link" href="${escapeHtml(href)}" aria-label="${escapeHtml(`${ui.detail}: ${title}`)}">${escapeHtml(ui.detail)} <span aria-hidden="true">↗</span></a><a class="button button--primary accommodation-card__coordinate" href="${escapeHtml(coordinateHref)}" aria-label="${escapeHtml(`${ui.coordinateCategory}: ${title}`)}">${escapeHtml(ui.coordinateCategory)}</a><p>${escapeHtml(ui.requestOnly)}</p></div>
+            <div class="accommodation-card__actions"><a class="accommodation-link" href="${escapeHtml(href)}" aria-label="${escapeHtml(`${ui.detail}: ${title}`)}">${escapeHtml(ui.detail)} <span aria-hidden="true">↗</span></a><p>${escapeHtml(ui.requestOnly)}</p></div>
           </div>
         </article>`;
       }).join("")}</div>
@@ -194,7 +193,6 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
       <div class="accommodation-gallery" data-accommodation-gallery>
         <button class="accommodation-gallery__main" type="button" data-accommodation-image="0" aria-label="${escapeHtml(`${ui.imageOpen}: ${room.title}`)}"><img src="${escapeHtml(heroImage)}" alt=""><span>${escapeHtml(ui.concept)}</span></button>
         <div class="accommodation-gallery__thumbs" data-accommodation-thumbs><button type="button" data-accommodation-image="1" aria-label="${escapeHtml(`${ui.imageOpen}: ${ui.lobbyLabel}`)}"><img src="/assets/lobby-concept.webp" alt="" loading="lazy"><span>${escapeHtml(ui.lobbyLabel)}</span></button></div>
-        <a class="accommodation-link" href="${escapeHtml(stayHref(`/virtual-tour?room=${encodeURIComponent(slug)}`))}">${escapeHtml(locale === "fa" ? "تورهای هتل" : locale === "ar" ? "جولات الفندق" : "Hotel tours")}</a>
         <section class="accommodation-tour" data-category-tour aria-label="${escapeHtml(locale === "fa" ? "تور مجازی" : locale === "ar" ? "الجولة الافتراضية" : "Virtual tour")}">${roomTours.map((tour) => tourViewerMarkup(tour, `${room.title} · ${tour.id}`, undefined, locale)).join("")}</section>
       </div>
       <aside class="accommodation-coordination"><h2>${escapeHtml(ui.coordination)}</h2><p>${escapeHtml(ui.coordinationText)}</p><div class="accommodation-coordination__actions"><a class="button button--primary" href="tel:${escapeHtml(site.phone)}">${escapeHtml(ui.call)} <bdi>${escapeHtml(site.phoneDisplay)}</bdi></a><a class="accommodation-link" href="${escapeHtml(stayHref(`/contact?room=${encodeURIComponent(coordinationCategory)}`))}">${escapeHtml(ui.contact)}</a></div><p class="accommodation-coordination__note">${escapeHtml(ui.requestOnly)}</p><div class="accommodation-times"><h3>${escapeHtml(ui.timings)}</h3><p>${escapeHtml(ui.checkIn)} <span aria-hidden="true">·</span> ${escapeHtml(ui.checkOut)}</p></div></aside>

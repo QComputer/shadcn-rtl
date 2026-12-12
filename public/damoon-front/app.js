@@ -151,6 +151,7 @@ function homeContent() {
     sourceCode: category.code,
     sourceCount: category.count,
     sourceTitle: locale === "fa" ? category.label : locale === "ar" ? category.titleAr : category.titleEn,
+    detailSlug: category.detailSlug,
   }));
   const sourceCountLabel = (count) => locale === "fa"
     ? `${new Intl.NumberFormat("fa-IR").format(count)} واحد ثبت‌شده؛ برای موجودی با پذیرش هماهنگ کنید`
@@ -158,7 +159,7 @@ function homeContent() {
       ? `${new Intl.NumberFormat("ar").format(count)} وحدات مسجلة؛ للاستفسار عن التوفر يرجى التنسيق مع الاستقبال`
       : `${count} listed units · ask reception about availability`;
   const slides = gallery.slice(0, 4);
-  return `<section class="home-intro" aria-label="${safeText(ui.homeIntro)}"><div class="home-intro__copy"><p class="eyebrow">${safeText(locale === "fa" ? "درباره هتل دامون" : ui.aboutMore)}</p><h2 id="home-intro-title">${safeText(locale === "fa" ? "جایی متعادل برای سفر و آرامش" : ui.calmStay)}</h2><p>${safeText(ui.homeIntro)}</p>${homeTextLink("/about", ui.aboutMore)}</div><div class="home-lobby" aria-label="${safeText(ui.gallery)}"><img data-home-slide src="/damoon-front/assets/lobby-concept.webp" alt="${safeText(ui.imageNotActual)}" loading="lazy"><button type="button" data-home-prev aria-label="${safeText(ui.previousImage)}">‹</button><button type="button" data-home-next aria-label="${safeText(ui.nextImage)}">›</button><div class="home-lobby__dots">${slides.map((_, i) => `<button type="button" data-home-dot="${i}" aria-label="${safeText(ui.gallery)} ${i + 1}"${i === 0 ? ' aria-current="true"' : ""}></button>`).join("")}</div></div><div class="home-side"><div class="home-room-list"><h2>${safeText(locale === "fa" ? "اتاق‌ها و سوئیت‌ها" : ui.rooms)}</h2><div class="home-room-list__grid">${roomTiles.map((room) => `<a class="home-source-room" href="${routeHref(`/rooms/${room.slug}`)}" data-home-category="${safeText(room.sourceCode)}"><img src="${room.image}" alt="${safeText(ui.imageNotActual)}" loading="lazy"><span class="home-source-room__concept">${safeText(ui.conceptImage)}</span><strong>${safeText(room.sourceTitle)}<small>${safeText(sourceCountLabel(room.sourceCount))}</small></strong><span class="home-room-tile__link">${safeText(ui.viewSpaces)}<span class="home-inline-arrow" aria-hidden="true"></span></span></a>`).join("")}</div></div><div class="home-gallery-list"><h2>${safeText(locale === "fa" ? "تصاویر هتل" : ui.gallery)}</h2><div>${slides.map((image, i) => `<a href="${routeHref("/gallery")}" data-gallery-sprite="${i}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></a>`).join("")}</div></div></div></section>
+  return `<section class="home-intro" aria-label="${safeText(ui.homeIntro)}"><div class="home-intro__copy"><p class="eyebrow">${safeText(locale === "fa" ? "درباره هتل دامون" : ui.aboutMore)}</p><h2 id="home-intro-title">${safeText(locale === "fa" ? "جایی متعادل برای سفر و آرامش" : ui.calmStay)}</h2><p>${safeText(ui.homeIntro)}</p>${homeTextLink("/about", ui.aboutMore)}</div><div class="home-lobby" aria-label="${safeText(ui.gallery)}"><img data-home-slide src="/damoon-front/assets/lobby-concept.webp" alt="${safeText(ui.imageNotActual)}" loading="lazy"><button type="button" data-home-prev aria-label="${safeText(ui.previousImage)}">‹</button><button type="button" data-home-next aria-label="${safeText(ui.nextImage)}">›</button><div class="home-lobby__dots">${slides.map((_, i) => `<button type="button" data-home-dot="${i}" aria-label="${safeText(ui.gallery)} ${i + 1}"${i === 0 ? ' aria-current="true"' : ""}></button>`).join("")}</div></div><div class="home-side"><div class="home-room-list"><h2>${safeText(locale === "fa" ? "اتاق‌ها و سوئیت‌ها" : ui.rooms)}</h2><div class="home-room-list__grid">${roomTiles.map((room) => `<a class="home-source-room" href="${stayHref(`/rooms/${room.detailSlug}`)}" data-home-category="${safeText(room.sourceCode)}" data-accommodation-category="${safeText(room.sourceCode)}" data-damoon-source-category><img src="${room.image}" alt="${safeText(ui.imageNotActual)}" loading="lazy"><span class="home-source-room__concept">${safeText(ui.conceptImage)}</span><strong>${safeText(room.sourceTitle)}<small>${safeText(sourceCountLabel(room.sourceCount))}</small></strong><span class="home-room-tile__link">${safeText(ui.viewSpaces)}<span class="home-inline-arrow" aria-hidden="true"></span></span></a>`).join("")}</div></div><div class="home-gallery-list"><h2>${safeText(locale === "fa" ? "تصاویر هتل" : ui.gallery)}</h2><div>${slides.map((image, i) => `<a href="${routeHref("/gallery")}" data-gallery-sprite="${i}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></a>`).join("")}</div></div></section>
     <div class="home-features"><span><svg viewBox="0 0 32 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M16 38C11 30 2 20 2 14a14 14 0 1 1 28 0c0 6-9 16-14 24Z"/><circle cx="16" cy="14" r="5"/></svg><strong>${safeText(ui.guestComfort)}</strong><small>${safeText(site.city)}</small></span><span><svg viewBox="0 0 40 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 29h34M6 25a14 14 0 0 1 28 0H6Zm14-17V4m-5 0h10M2 33h36"/></svg><strong>${safeText(ui.unitCount)}</strong></span><span><svg viewBox="0 0 32 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 38V2h22v36M1 38h30M12 38V28h8v10M10 8h3m6 0h3M10 14h3m6 0h3M10 20h3m6 0h3"/></svg><strong>${safeText(ui.checkInLabel)} · 14:00</strong><small>${safeText(ui.checkOutLabel)} · 12:00</small></span></div>`;
 }
 
@@ -328,16 +329,21 @@ function wireHomepageTours() {
   let timer;
   function schedule() {
     clearInterval(timer);
+    clearTimeout(timer);
     toggle.textContent = control[Number(enabled)];
     if (!enabled || !visible || document.hidden) {
       player.replaceChildren();
       return;
     }
-    timer = setInterval(() => {
-      if (player.matches(":focus-within")) return;
+    // First tour starts after 2000ms, subsequent tours every 10000ms
+    timer = setTimeout(() => {
       mountTour(player, rooms[index]);
       index = (index + 1) % rooms.length;
-    }, 10000);
+      timer = setInterval(() => {
+        mountTour(player, rooms[index]);
+        index = (index + 1) % rooms.length;
+      }, 10000);
+    }, 2000);
   }
   toggle.addEventListener("click", () => { enabled = !enabled; schedule(); });
   document.addEventListener("visibilitychange", schedule);
@@ -423,7 +429,7 @@ function render() {
   else if (path.startsWith("/attractions/")) body = renderDamoonAttractionDetailPage(locale, path.slice("/attractions/".length));
   else if (path === "/virtual-tour") body = virtualTourPage(page, path); else body = renderHospitality({ path, page, locale, site, routeHref, escapeHtml: safeText }) || `${hero(page, path)}${cards(page.sections)}`;
   root.innerHTML = `${header(page?.path || path)}<main id="main" class="site-main${path === "/" ? " home-main" : ""}">${body}</main>${footer()}<div id="gallery-dialog-root"></div>`;
-  if (path === "/" || path === "/gallery" || path === "/rooms" || path.startsWith("/rooms/")) { void refreshPublishedAccommodationCatalog(locale); void refreshRoomTypeMedia(locale); }
+  if (path === "/" || path === "/gallery" || path === "/rooms" || path.startsWith("/rooms/")) { void refreshPublishedAccommodationCatalog(locale).then(() => refreshRoomTypeMedia(locale)); }
   const gallerySlot = root.querySelector('[data-hospitality-gallery-slot]');
   if (gallerySlot) gallerySlot.innerHTML = galleryGrid();
   wireInteractions();
@@ -452,6 +458,7 @@ async function refreshRoomTypeMedia(activeLocale) {
     if (locale !== activeLocale) return;
     const target = document.querySelector(".accommodation-listing, .accommodation-detail, .home-room-list");
     const applied = target ? applyRoomTypeMedia(target, payload.roomGalleries, activeLocale) : false;
+    target?.querySelectorAll(".vtour-viewer").forEach((viewer) => wireVtourViewer(viewer, DAMOON_VTOUR_COPY[activeLocale] || DAMOON_VTOUR_COPY.en));
     setRoomTypeMediaStatus(applied ? "applied" : "unchanged");
   } catch {
     setRoomTypeMediaStatus("unavailable");

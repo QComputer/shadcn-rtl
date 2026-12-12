@@ -554,6 +554,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     const draft = flow.draftContact || { fullName: "", phone: "", email: "" };
     const accountAdults = Array.isArray(flow.accountGuests) ? flow.accountGuests.filter(guest => !guest.isChild) : [];
     const accountChildren = Array.isArray(flow.accountGuests) ? flow.accountGuests.filter(guest => guest.isChild) : [];
+    const requestGuestFields = requestOnly ? coordinationGuestNameFields(flow.draftGuestNames || []) : "";
     const accountGuestFields = flow.accountMode ? `<div class="booking-guest-form" data-account-guest-list><p class="booking-step__label">${escapeHtml(accountCopy.guestsTitle)}</p>${Array.from({ length: Math.max(0, adults - 1) }, (_, index) => `<label class="booking-field booking-field--text"><span>${escapeHtml(accountCopy.guest(index + 2))}</span><input data-account-adult-name="${index}" type="text" autocomplete="name" minlength="2" maxlength="150" required value="${escapeHtml(accountAdults[index + 1]?.fullName || "")}" /></label>`).join("")}${Array.from({ length: children }, (_, index) => `<label class="booking-field booking-field--text"><span>${escapeHtml(accountCopy.child(index + 1))}</span><input data-account-child-name="${index}" type="text" autocomplete="name" minlength="2" maxlength="150" required value="${escapeHtml(accountChildren[index]?.fullName || "")}" /></label>`).join("")}</div>` : "";
     const accountResumeUrl = buildReservationEntryUrl(new URL(routeHref("/hotel-reservations/start"), window.location.href), bookingPropertySlug, { range, adults, children, childAges });
     const accountLoginHref = `${routeHref("/login")}?callbackUrl=${encodeURIComponent(`${accountResumeUrl.pathname}${accountResumeUrl.search}`)}`;
@@ -570,11 +571,19 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         <label class="booking-field booking-field--text"><span>${escapeHtml(ui.phone || "Phone")}</span><input data-guest-phone type="tel" autocomplete="tel" required minlength="8" maxlength="24" dir="ltr" value="${escapeHtml(draft.phone || "")}" /></label>
         <label class="booking-field booking-field--text"><span>${escapeHtml(ui.email || "Email")}</span><input data-guest-email type="email" autocomplete="email" maxlength="200" dir="ltr" value="${escapeHtml(draft.email || "")}" /></label>
       </div>`}
-      ${requestOnly ? `<p class="booking-policy__text">${escapeHtml(requestCopy[locale]?.notBooking || requestCopy.en.notBooking)}</p><label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "درخواست ویژه (اختیاری)" : locale === "ar" ? "طلبات خاصة (اختياري)" : "Special requests (optional)")}</span><textarea data-special-request maxlength="500">${escapeHtml(flow.draftSpecialRequests || "")}</textarea></label>` : `<div class="booking-policy"><p class="booking-step__label">${escapeHtml(ui.policies || "Policy")}</p><div class="booking-policy__text">${escapeHtml(demoModeActive ? (locale === "fa" ? "شرایط نمایشی: بدون پرداخت واقعی یا تعهد رزرو" : locale === "ar" ? "شروط تجريبية: بلا دفع حقيقي أو التزام حجز" : "Demo terms: no real payment or booking commitment") : summary || policy?.name || policy?.key || "—")}</div><label class="booking-policy__accept"><input type="checkbox" data-policy-accept ${policy?.key ? "" : "disabled"} ${flow.policyAccepted ? "checked" : ""} /> <span>${escapeHtml(demoModeActive ? (locale === "fa" ? "شرایط نمایشی را می‌پذیرم" : locale === "ar" ? "أوافق على الشروط التجريبية" : "I accept the demo terms") : ui.policyAcceptance || "I accept the cancellation policy.")}</span></label></div>`}
+      ${requestOnly ? `${requestGuestFields}<p class="booking-policy__text">${escapeHtml(requestCopy[locale]?.notBooking || requestCopy.en.notBooking)}</p><label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "درخواست ویژه (اختیاری)" : locale === "ar" ? "طلبات خاصة (اختياري)" : "Special requests (optional)")}</span><textarea data-special-request maxlength="500">${escapeHtml(flow.draftSpecialRequests || "")}</textarea></label>` : `<div class="booking-policy"><p class="booking-step__label">${escapeHtml(ui.policies || "Policy")}</p><div class="booking-policy__text">${escapeHtml(demoModeActive ? (locale === "fa" ? "شرایط نمایشی: بدون پرداخت واقعی یا تعهد رزرو" : locale === "ar" ? "شروط تجريبية: بلا دفع حقيقي أو التزام حجز" : "Demo terms: no real payment or booking commitment") : summary || policy?.name || policy?.key || "—")}</div><label class="booking-policy__accept"><input type="checkbox" data-policy-accept ${policy?.key ? "" : "disabled"} ${flow.policyAccepted ? "checked" : ""} /> <span>${escapeHtml(demoModeActive ? (locale === "fa" ? "شرایط نمایشی را می‌پذیرم" : locale === "ar" ? "أوافق على الشروط التجريبية" : "I accept the demo terms") : ui.policyAcceptance || "I accept the cancellation policy.")}</span></label></div>`}
       ${!requestOnly && !demoModeActive && recoveryIssuanceAvailable ? `<label class="booking-policy__accept"><input type="checkbox" data-recovery-opt-in ${recoveryOptIn ? "checked" : ""} /> <span>${escapeHtml(locale === "fa" ? "می‌خواهم کد بازیابی یک‌بارنمایش را برای نگهداری دریافت کنم." : locale === "ar" ? "أريد الحصول على رمز استرداد يُعرض مرة واحدة للاحتفاظ به." : "I want a recovery credential shown once for me to save.")}</span></label>` : ""}
       ${accountActions}
       <div class="booking-step__actions"><button type="button" class="booking-submit" data-create-${requestOnly ? "request" : "hold"} ${flow.busy || (!requestOnly && !policy?.key) ? "disabled" : ""}>${escapeHtml(requestOnly ? (requestCopy[locale]?.submit || requestCopy.en.submit) : accountCopy.reserveGuest)}</button></div>
     </section>`;
+  }
+  function coordinationGuestNameFields(savedNames = []) {
+    const title = locale === "fa" ? "نام همراهان اقامت" : locale === "ar" ? "أسماء المرافقين في الإقامة" : "Names of other guests staying";
+    const adultLabel = index => locale === "fa" ? `نام بزرگسال ${formattedCount(index, "fa")}` : locale === "ar" ? `اسم البالغ ${formattedCount(index, "ar")}` : `Adult ${index} name`;
+    const childLabel = index => locale === "fa" ? `نام کودک ${formattedCount(index, "fa")}` : locale === "ar" ? `اسم الطفل ${formattedCount(index, "ar")}` : `Child ${index} name`;
+    const adultFields = Array.from({ length: Math.max(0, adults - 1) }, (_, index) => `<label class="booking-field booking-field--text"><span>${escapeHtml(adultLabel(index + 2))}</span><input data-request-adult-name="${index}" type="text" autocomplete="name" minlength="2" maxlength="120" required value="${escapeHtml(savedNames[index] || "")}" /></label>`).join("");
+    const childFields = Array.from({ length: children }, (_, index) => `<label class="booking-field booking-field--text"><span>${escapeHtml(childLabel(index + 1))}</span><input data-request-child-name="${index}" type="text" autocomplete="name" minlength="2" maxlength="120" required value="${escapeHtml(savedNames[adults - 1 + index] || "")}" /></label>`).join("");
+    return `<div class="booking-guest-form" data-request-guest-list><p class="booking-step__label">${escapeHtml(title)}</p>${adultFields}${childFields}</div>`;
   }
   function accountReviewPanel() {
     const quote = flow.accountQuote;
@@ -611,6 +620,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       <p class="booking-policy__text">${escapeHtml(copy.notBooking)}</p>
       <div class="booking-guest-form"><p class="booking-step__label">${escapeHtml(ui.guestDetails || "Guest details")}</p>
         <label class="booking-field booking-field--text"><span>${escapeHtml(ui.fullName || "Full name")}</span><input data-coordination-name type="text" autocomplete="name" required minlength="2" maxlength="120" value="${escapeHtml(draft.fullName || "")}" /></label>
+        ${coordinationGuestNameFields(flow.draftGuestNames || [])}
         <label class="booking-field booking-field--text"><span>${escapeHtml(ui.phone || "Phone")}</span><input data-coordination-phone type="tel" autocomplete="tel" required minlength="8" maxlength="24" dir="ltr" value="${escapeHtml(draft.phone || "")}" /></label>
         <label class="booking-field booking-field--text"><span>${escapeHtml(ui.email || "Email")}</span><input data-coordination-email type="email" autocomplete="email" maxlength="200" dir="ltr" value="${escapeHtml(draft.email || "")}" /></label>
         <label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "درخواست ویژه (اختیاری)" : locale === "ar" ? "طلب خاص (اختياري)" : "Special request (optional)")}</span><textarea data-coordination-note maxlength="500">${escapeHtml(flow.draftSpecialRequests || "")}</textarea></label>
@@ -956,6 +966,9 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         slot.querySelector("[data-create-coordination-request]")?.click();
       });
     }
+    slot.querySelectorAll("[data-request-adult-name], [data-request-child-name]").forEach(input => input.addEventListener("input", () => {
+      flow.draftGuestNames = [...slot.querySelectorAll("[data-request-adult-name], [data-request-child-name]")].map(node => node.value);
+    }));
     slot.querySelector("[data-coordination-note]")?.addEventListener("input", event => {
       flow.draftSpecialRequests = event.currentTarget.value;
       persistCoordinationDraft();
@@ -978,15 +991,25 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         return;
       }
       const specialRequests = slot.querySelector("[data-coordination-note]")?.value.trim() || "";
+      const companions = [...slot.querySelectorAll("[data-request-adult-name], [data-request-child-name]")].map(input => input.value.trim());
+      const guestNames = [contact.value.fullName, ...companions];
+      const invalidGuest = [...slot.querySelectorAll("[data-request-adult-name], [data-request-child-name]")].find(input => input.value.trim().length < 2 || input.value.trim().length > 120);
+      if (guestNames.length !== adults + children || invalidGuest) {
+        flow.draftGuestNames = companions;
+        setMessage(locale === "fa" ? "نام همهٔ همراهان را وارد کنید." : locale === "ar" ? "أدخل أسماء جميع المرافقين." : "Enter the names of all other guests.", true);
+        invalidGuest?.focus();
+        return;
+      }
       flow.draftContact = contact.value;
       flow.draftSpecialRequests = specialRequests;
       const payload = {
         kind: "coordination",
-      property: bookingPropertySlug,
+        property: bookingPropertySlug,
         checkIn: range.checkIn,
         checkOut: range.checkOut,
         occupancy: { adults, children, ...(children ? { childAges } : {}) },
         contact: contact.value,
+        guestNames,
         ...(specialRequests ? { specialRequests } : {}),
       };
       const body = JSON.stringify(payload);
@@ -1147,10 +1170,19 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       if (!contact.ok) { flow.draftContact = draft; setMessage(ui.invalidContact || "Invalid contact details.", true); renderFlow(); slot.querySelector("[data-guest-name]")?.focus(); return; }
       flow.draftContact = contact.value;
       if (requestOnly) {
+        const companions = [...slot.querySelectorAll("[data-request-adult-name], [data-request-child-name]")].map(input => input.value.trim());
+        const guestNames = [contact.value.fullName, ...companions];
+        const invalidGuest = [...slot.querySelectorAll("[data-request-adult-name], [data-request-child-name]")].find(input => input.value.trim().length < 2 || input.value.trim().length > 120);
+        if (guestNames.length !== adults + children || invalidGuest) {
+          flow.draftGuestNames = companions;
+          setMessage(locale === "fa" ? "نام همهٔ همراهان را وارد کنید." : locale === "ar" ? "أدخل أسماء جميع المرافقين." : "Enter the names of all other guests.", true);
+          invalidGuest?.focus();
+          return;
+        }
         const specialRequests = slot.querySelector("[data-special-request]")?.value || "";
         flow.draftSpecialRequests = specialRequests;
-        const payload = buildGuestRequestPayload({ property: bookingPropertySlug, range, adults, children, childAges, option: flow.selected, contact: contact.value, specialRequests });
-        const fingerprint = requestAttemptFingerprint({ property: bookingPropertySlug, range, adults, children, childAges, option: flow.selected, contact: contact.value, specialRequests });
+        const payload = buildGuestRequestPayload({ property: bookingPropertySlug, range, adults, children, childAges, option: flow.selected, contact: contact.value, guestNames, specialRequests });
+        const fingerprint = requestAttemptFingerprint({ property: bookingPropertySlug, range, adults, children, childAges, option: flow.selected, contact: contact.value, guestNames, specialRequests });
         if (!holdAttempt.key || holdAttempt.fingerprint !== fingerprint) holdAttempt = { key: createIdempotencyKey(), fingerprint, payload };
         flow.busy = true; persist(); renderFlow();
         setMessage(locale === "fa" ? "در حال ارسال درخواست هماهنگی..." : locale === "ar" ? "جارٍ إرسال طلب التنسيق..." : "Submitting your stay request...");

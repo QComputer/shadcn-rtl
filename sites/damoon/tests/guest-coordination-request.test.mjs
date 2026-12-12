@@ -55,6 +55,8 @@ test("guest coordination sends only requested stay details and keeps the feature
     await page.locator(".booking-form .booking-submit[type=submit]").click();
     await page.locator("[data-create-coordination-request]").waitFor({ state: "visible" });
     await page.locator("[data-coordination-name]").fill("Guest Test");
+    await page.locator("[data-request-adult-name='0']").fill("Adult Companion");
+    await page.locator("[data-request-child-name='0']").fill("Child Companion");
     await page.locator("[data-coordination-phone]").fill("09123456789");
     await page.locator("[data-coordination-note]").fill("Please contact me in the afternoon");
     await page.goto(`${base}/fa/rooms?checkIn=${checkIn}&checkOut=${checkOut}&adults=2&children=1&childAges=7`, { waitUntil: "domcontentloaded" });
@@ -64,6 +66,8 @@ test("guest coordination sends only requested stay details and keeps the feature
     assert.equal(await page.locator("[data-coordination-name]").inputValue(), "", "contact details are not restored from browser storage after a full locale navigation");
     assert.equal(await page.locator("[data-coordination-note]").inputValue(), "", "special requests are not restored from browser storage after a full locale navigation");
     await page.locator("[data-coordination-name]").fill("Guest Test");
+    await page.locator("[data-request-adult-name='0']").fill("Adult Companion");
+    await page.locator("[data-request-child-name='0']").fill("Child Companion");
     await page.locator("[data-coordination-phone]").fill("09123456789");
     await page.locator("[data-coordination-note]").fill("Please contact me in the afternoon");
 
@@ -85,6 +89,7 @@ test("guest coordination sends only requested stay details and keeps the feature
     assert.equal(requestPayload.checkOut, checkOut);
     assert.deepEqual(requestPayload.occupancy, { adults: 2, children: 1, childAges: [7] });
     assert.deepEqual(requestPayload.contact, { fullName: "Guest Test", phone: "09123456789" });
+    assert.deepEqual(requestPayload.guestNames, ["Guest Test", "Adult Companion", "Child Companion"]);
     assert.equal(requestPayload.specialRequests, "Please contact me in the afternoon");
     assert.equal(Object.keys(requestPayload).some(key => /room|rate|price|payment/i.test(key)), false);
     assert.match(idempotencyKey, /^damoon-[a-f0-9]{64}$/);
@@ -119,6 +124,7 @@ test("guest coordination sends only requested stay details and keeps the feature
     });
     await disabledPage.locator(".booking-form .booking-submit[type=submit]").click();
     await disabledPage.locator("[data-coordination-name]").fill("Guest Test");
+    await disabledPage.locator("[data-request-adult-name='0']").fill("Adult Companion");
     await disabledPage.locator("[data-coordination-phone]").fill("09123456789");
     await disabledPage.locator("[data-create-coordination-request]").click();
     await disabledPage.locator(".booking-message").getByText(/not enabled yet/i).waitFor({ state: "visible" });
@@ -128,6 +134,7 @@ test("guest coordination sends only requested stay details and keeps the feature
     assert.equal(await disabledPage.locator("[data-coordination-name]").inputValue(), "", "name is not restored from browser storage after locale navigation");
     assert.equal(await disabledPage.locator("[data-coordination-phone]").inputValue(), "", "phone is not restored from browser storage after locale navigation");
     await disabledPage.locator("[data-coordination-name]").fill("Guest Test");
+    await disabledPage.locator("[data-request-adult-name='0']").fill("Adult Companion");
     await disabledPage.locator("[data-coordination-phone]").fill("09123456789");
     await disabledPage.locator("[data-coordination-phone]").press("Enter");
     await disabledPage.locator(".booking-message").getByText(/درخواست‌های زیادی ثبت شده است/).waitFor({ state: "visible" });
@@ -148,6 +155,7 @@ test("guest coordination sends only requested stay details and keeps the feature
     await disabledPage.locator(".booking-form .booking-submit[type=submit]").click();
     await disabledPage.locator("[data-create-coordination-request]").waitFor({ state: "visible" });
     await disabledPage.locator("[data-coordination-name]").fill("Guest Test");
+    await disabledPage.locator("[data-request-adult-name='0']").fill("Adult Companion");
     await disabledPage.locator("[data-coordination-phone]").fill("09123456789");
     await disabledPage.locator("[data-coordination-phone]").press("Enter");
     await disabledPage.locator("[data-booking-flow]").getByText(/درخواست هماهنگی برای پذیرش ارسال شد/).waitFor({ state: "visible" });
@@ -192,10 +200,12 @@ test("direct localized reservation URLs stay request-only and never call booking
 
     for (const [routeLocale, locale] of [["", "fa"], ["fa", "fa"], ["en", "en"], ["ar", "ar"]]) {
       const page = await browser.newPage();
+      let requestPayload;
       const route = `${routeLocale ? `/${routeLocale}` : ""}/hotel-reservations/start?checkIn=${checkIn}&checkOut=${checkOut}&adults=2&children=0`;
       await page.route("**/api/hotel/v1/**", async intercepted => {
         const pathname = new URL(intercepted.request().url()).pathname;
         if (pathname !== "/api/hotel/v1/requests") forbiddenOperations.push(`${locale} ${pathname}`);
+        if (pathname === "/api/hotel/v1/requests") requestPayload = intercepted.request().postDataJSON();
         await intercepted.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ reference: "D".repeat(43), status: "RECEIVED", inventoryReserved: false, bookingConfirmed: false }) });
       });
       await page.goto(`${base}${route}`, { waitUntil: "networkidle" });
@@ -206,12 +216,14 @@ test("direct localized reservation URLs stay request-only and never call booking
       assert.equal(await page.locator("[data-reservation-entry]").count(), 0, `${locale}: unapproved reservation-preview navigation is absent`);
       await page.locator(".booking-form .booking-submit[type=submit]").click();
       await page.locator("[data-coordination-name]").fill("Guest Test");
+      await page.locator("[data-request-adult-name='0']").fill("Adult Companion");
       await page.locator("[data-coordination-phone]").fill("09123456789");
       const coordinationText = await page.locator(".booking-step--coordination").innerText();
       assert.match(coordinationText, locale === "fa" ? /هماهنگی.*پذیرش/ : locale === "ar" ? /طلب تنسيق.*الاستقبال/ : /coordination request to reception only/i, `${locale}: direct route explains its request-only behavior`);
       const response = page.waitForResponse(r => r.url().endsWith("/api/hotel/v1/requests") && r.request().method() === "POST");
       await page.locator("[data-create-coordination-request]").click();
       await response;
+      assert.deepEqual(requestPayload.guestNames, ["Guest Test", "Adult Companion"], `${locale}: request contains the primary guest followed by adult companions`);
       await page.locator(".booking-step--confirmed").waitFor({ state: "visible" });
       await page.close();
     }

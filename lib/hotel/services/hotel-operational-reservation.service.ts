@@ -246,6 +246,80 @@ export class HotelOperationalReservationService {
     const history = await this.db.hotelInventoryIdempotency.findMany({ where: { organizationId, operationScope: { in: [ACTIONS, "HOTEL_OPERATIONAL_SYSTEM_EXPIRY", ...(actor.role === "CUSTOMER" ? [] : [MANUAL_RESERVATIONS])] }, AND: [{ resultJson: { path: ["propertyId"], equals: propertyId } }, ...(actor.role === "CUSTOMER" ? [{ resultJson: { path: ["actorUserId"], equals: actor.userId } }] : [])] }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, resultJson: true, createdAt: true } });
     return json({ mode: manualOnly ? "MANUAL" : "RESERVATION", ...(actor.role !== "CUSTOMER" ? { receptionSchedule: { timezone: property.timezone, checkInTime: property.checkInTime, checkOutTime: property.checkOutTime } } : {}), view: actor.role === "CUSTOMER" ? "guest" : "reception", waitlistEnabled: actor.role !== "CUSTOMER" && process.env.HOTEL_RECEPTION_WAITLIST_ENABLED === "1" && property.slug !== "damoon-demo", manualRoomManagementEnabled: process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED === "1", confirmationPolicy: { manualConfirmationPolicy: property.manualConfirmationPolicy, allowedOfflinePaymentMethods: property.allowedOfflinePaymentMethods, minimumVerifiedDepositAmount: property.minimumVerifiedDepositAmount?.toString() ?? null, pendingPaymentMinutes: property.pendingPaymentMinutes }, roomTypes, ratePlans, rooms, history, reservations: reservations.map(row => ({ id: row.id, reference: row.reference, guestName: row.guests.find(g => g.isPrimary)?.fullName ?? "", status: row.status, paymentMethod: row.paymentMethod, roomTypeId: row.roomTypeId, checkIn: dateOnly(row.checkIn), checkOut: dateOnly(row.checkOut), totalAmount: row.totalAmount, currency: row.currency, paidAmount: row.paidAmount, refundedAmount: row.refundedAmount, outstandingAmount: row.totalAmount - row.paidAmount, createdAt: row.createdAt, confirmedAt: row.confirmedAt, checkedInAt: row.checkedInAt, checkedOutAt: row.checkedOutAt, cancelledAt: row.cancelledAt, nights: row.nights, source: manualMeta.find(item => item.id === row.id)?.source ?? null })) });
   }
+  private guestRequestKey(organizationId: string, propertyId: string, requestId: string) {
+    return `guest-request:${createHash("sha256").update(JSON.stringify([organizationId, propertyId, requestId])).digest("hex")}`;
+  }
+  async listGuestRequestAllocation(actor: HotelBookingActor, organizationId: string, propertyId: string, requestId: string) {
+    if (!HOTEL_MANAGEMENT_ROLES.has(actor.role)) fail("Manager authorization required", 403);
+    const property = await this.authorizeManual(actor, organizationId, propertyId);
+    const request = await this.db.hotelGuestBookingRequest.findFirst({ where: { id: requestId, organizationId, propertyId } });
+    if (!request) fail("Request not found", 404);
+    const receipt = await this.db.hotelInventoryIdempotency.findUnique({ where: { organizationId_operationScope_idempotencyKey: { organizationId, operationScope: MANUAL_RESERVATIONS, idempotencyKey: this.guestRequestKey(organizationId, propertyId, requestId) } } });
+    if (receipt) {
+      const stored = receipt.resultJson as Record<string, unknown>;
+      return { candidates: [], reservation: { reservationId: stored.reservationId, reference: stored.reference, totalAmount: stored.totalAmount } };
+    }
+    if (!["RECEIVED", "IN_REVIEW", "OPTION_OFFERED"].includes(request.status)) return { candidates: [], reservation: null };
+    const nights = enumerateStayNights(dateOnly(request.checkIn), dateOnly(request.checkOut));
+    if (request.children !== request.childAges.length || nights.length < property.minStayNights || nights.length > Math.min(property.maxStayNights, 31) || dateOnly(request.checkIn) < propertyCalendarDate(property.timezone, this.now())) return { candidates: [], reservation: null };
+    const [rooms, plans, allocations, maintenance] = await Promise.all([
+      this.db.hotelRoom.findMany({ where: { organizationId, propertyId, isActive: true, deletedAt: null, roomType: { isActive: true, deletedAt: null } }, select: { id: true, code: true, roomTypeId: true, isOutOfService: true, roomType: { select: { name: true, slug: true } } }, orderBy: { code: "asc" } }),
+      this.db.hotelRatePlan.findMany({ where: { organizationId, propertyId, isActive: true }, select: { id: true, code: true, name: true, roomTypeId: true } }),
+      this.db.hotelReservationRoom.findMany({ where: { organizationId, date: { gte: request.checkIn, lt: request.checkOut }, room: { propertyId }, reservation: { status: { in: ["HELD", "PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"] } } }, select: { roomId: true } }),
+      this.db.hotelRoomMaintenanceBlock.findMany({ where: { organizationId, propertyId, releasedAt: null, from: { lt: request.checkOut }, to: { gt: request.checkIn } }, select: { roomId: true } }),
+    ]);
+    const occupied = new Set(allocations.map(row => row.roomId));
+    const blocked = new Set(maintenance.map(row => row.roomId));
+    const usable = rooms.filter(room => !room.isOutOfService && !occupied.has(room.id) && !blocked.has(room.id));
+    const candidates: Array<{ roomId: string; roomCode: string; roomTypeId: string; roomTypeName: string; ratePlanId: string; ratePlanName: string; totalAmount: string; preferred: boolean }> = [];
+    for (const plan of plans) {
+      const matching = usable.filter(room => room.roomTypeId === plan.roomTypeId);
+      if (!matching.length) continue;
+      try {
+        const priced = await this.db.$transaction(tx => priceHotelStay(tx, property, actor.userId, { action: "quote", roomTypeId: plan.roomTypeId, ratePlanId: plan.id, checkIn: dateOnly(request.checkIn), checkOut: dateOnly(request.checkOut), adults: request.adults, childAges: request.childAges }, this.now()));
+        if (!priced.quote) continue;
+        for (const room of matching) candidates.push({ roomId: room.id, roomCode: room.code, roomTypeId: room.roomTypeId, roomTypeName: room.roomType.name, ratePlanId: plan.id, ratePlanName: plan.name, totalAmount: priced.quote.totalAmount, preferred: Boolean(request.roomTypeSlug && room.roomType.slug === request.roomTypeSlug && (!request.ratePlanCode || plan.code === request.ratePlanCode)) });
+      } catch (error) {
+        if (!(error instanceof ApiError) || ![409, 422].includes(error.status)) throw error;
+      }
+    }
+    candidates.sort((a, b) => Number(b.preferred) - Number(a.preferred));
+    const proposed = new Set(candidates.map(candidate => candidate.roomId));
+    const exclusions = rooms.filter(room => !proposed.has(room.id)).map(room => ({ roomCode: room.code, roomTypeName: room.roomType.name, reason: room.isOutOfService || blocked.has(room.id) ? "MAINTENANCE" : occupied.has(room.id) ? "OCCUPIED" : "RATE_OR_INVENTORY" }));
+    return { candidates, exclusions, reservation: null };
+  }
+  async allocateGuestRequest(actor: HotelBookingActor, organizationId: string, propertyId: string, requestId: string, input: unknown) {
+    if (!HOTEL_MANAGEMENT_ROLES.has(actor.role)) fail("Manager authorization required", 403);
+    const property = await this.authorizeManual(actor, organizationId, propertyId);
+    const submitted = z.object({ roomId: id, ratePlanId: id, expectedVersion: z.number().int().nonnegative(), expectedTotal: z.string().regex(/^\d{1,16}$/), guests: manualReservation.shape.guests }).strict().parse(input);
+    const key = this.guestRequestKey(organizationId, propertyId, requestId);
+    try {
+      return await this.db.$transaction(async tx => {
+        await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "HotelGuestBookingRequest" WHERE "id"=${requestId} AND "organizationId"=${organizationId} AND "propertyId"=${propertyId} FOR UPDATE`);
+        const request = await tx.hotelGuestBookingRequest.findFirst({ where: { id: requestId, organizationId, propertyId } });
+        if (!request) fail("Request not found", 404);
+        const receipt = await tx.hotelInventoryIdempotency.findUnique({ where: { organizationId_operationScope_idempotencyKey: { organizationId, operationScope: MANUAL_RESERVATIONS, idempotencyKey: key } } });
+        if (receipt) return receipt.resultJson;
+        if (request.version !== submitted.expectedVersion) fail("Request changed; reload and try again");
+        if (request.children !== request.childAges.length) fail("Child ages are required for every child", 422);
+        if (!["RECEIVED", "IN_REVIEW", "OPTION_OFFERED"].includes(request.status)) fail("Request is closed or unavailable");
+        const room = await tx.hotelRoom.findFirst({ where: { id: submitted.roomId, organizationId, propertyId, isActive: true, deletedAt: null, isOutOfService: false }, select: { roomTypeId: true } });
+        if (!room) fail("Selected physical room is unavailable", 422);
+        if (submitted.guests.some(guest => guest.isPrimary && guest.isChild)) fail("The primary guest must be an adult", 422);
+        const guests = submitted.guests.map(guest => guest.isPrimary ? { ...guest, phone: request.guestPhone } : guest);
+        const command = manualReservation.parse({ roomId: submitted.roomId, roomTypeId: room.roomTypeId, ratePlanId: submitted.ratePlanId, checkIn: dateOnly(request.checkIn), checkOut: dateOnly(request.checkOut), adults: request.adults, childAges: request.childAges, source: "RECEPTION", guests });
+        const result = await this.createManualInTransaction(tx, actor, organizationId, propertyId, property, command, key, submitted.expectedTotal);
+        const updated = await tx.hotelGuestBookingRequest.updateMany({ where: { id: requestId, organizationId, propertyId, version: request.version }, data: { status: "CLOSED", version: { increment: 1 } } });
+        if (updated.count !== 1) fail("Request changed; reload and try again");
+        await tx.auditLog.create({ data: { action: "CHANGE_STATUS", entityType: "HotelGuestBookingRequest", entityId: requestId, organizationId, userId: actor.userId, previousValue: { status: request.status, version: request.version }, newValue: { status: "CLOSED", version: request.version + 1, action: "ALLOCATE_RESERVATION" } } });
+        return result;
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 });
+    } catch (error) {
+      if (isMissingHotelMaintenanceTableError(error)) throw new ApiError(503, HOTEL_MAINTENANCE_SCHEMA_NOT_READY);
+      if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2002" || error.code === "P2034")) fail("Room or inventory changed while saving; refresh and choose another room", 409);
+      throw error;
+    }
+  }
   /** Creates an immediately confirmed, unpaid reception booking behind the manual operations gate. */
   async createManual(actor: HotelBookingActor, organizationId: string, propertyId: string, input: unknown, idempotencyKey: string) {
     if (actor.role === "STAFF") fail("Manager authorization required", 403);
@@ -260,7 +334,7 @@ export class HotelOperationalReservationService {
       throw error;
     }
   }
-  private async createManualInTransaction(tx: Tx, actor: HotelBookingActor, organizationId: string, propertyId: string, property: HotelPricingProperty, command: z.infer<typeof manualReservation>, idempotencyKey: string) {
+  private async createManualInTransaction(tx: Tx, actor: HotelBookingActor, organizationId: string, propertyId: string, property: HotelPricingProperty, command: z.infer<typeof manualReservation>, idempotencyKey: string, expectedTotal?: string) {
     const guestRecords = command.guests.map(guest => {
       const normalizedPhone = guest.phone ? normalizeCustomerPhone(guest.phone) : null;
       if (guest.phone && !normalizedPhone) fail("Enter a valid guest phone number", 422);
@@ -295,6 +369,7 @@ export class HotelOperationalReservationService {
     const today = propertyCalendarDate(property.timezone, now);
     if (command.checkIn < today) fail("Stay is outside property limits: check-in precedes property today", 422);
     const quote = (await priceHotelStay(tx, property, actor.userId, { action: "quote", roomTypeId: command.roomTypeId, ratePlanId: command.ratePlanId, checkIn: command.checkIn, checkOut: command.checkOut, adults: command.adults, childAges: command.childAges }, now)).quote!;
+    if (expectedTotal !== undefined && quote.totalAmount !== expectedTotal) fail("Price changed; refresh and review before confirming");
     const holdId = randomUUID(), reference = `HD-${holdId.slice(0, 12).toUpperCase()}`;
     const repository = new PrismaHotelRepositories(this.db);
     const claimed = await repository.claimInventoryAndCreateHold({ scope: { organizationId }, propertyId, roomTypeId: command.roomTypeId, nights, quantity: 1, now, hold: { id: holdId, organizationId, propertyId, roomTypeId: command.roomTypeId, reference, checkIn: command.checkIn, checkOut: command.checkOut, nights, quantity: 1, expiresAt: new Date(now.getTime() + 600_000), status: "ACTIVE", createdAt: now } }, tx);

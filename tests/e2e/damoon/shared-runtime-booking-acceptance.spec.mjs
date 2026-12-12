@@ -118,6 +118,7 @@ test("shared public Damoon bundle submits and tracks a persisted request through
     await expect(page.locator("[data-coordination-name]")).toBeVisible();
     assert.deepEqual(reservationOperations, [], "request-only stay entry must not query availability or call reservation/payment operations");
     await page.locator("[data-coordination-name]").fill("Shared Runtime Test Guest");
+    await page.locator("[data-request-adult-name]").fill("Shared Runtime Adult Guest");
     await page.locator("[data-coordination-phone]").fill("+989123456789");
     await page.locator("[data-coordination-email]").fill(email);
     await page.locator("[data-coordination-note]").fill("Automated disposable acceptance");
@@ -135,6 +136,7 @@ test("shared public Damoon bundle submits and tracks a persisted request through
     const submittedPayload = requestResponse.request().postDataJSON();
     assert.equal(submittedPayload.kind, "coordination");
     assert.equal(submittedPayload.property, process.env.DAMOON_PROPERTY_SLUG);
+    assert.deepEqual(submittedPayload.guestNames, ["Shared Runtime Test Guest", "Shared Runtime Adult Guest"]);
     for (const unapprovedField of ["roomType", "ratePlan", "price", "totalRate", "payment"]) assert.equal(unapprovedField in submittedPayload, false);
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText("درخواست هماهنگی برای پذیرش ارسال شد");
 

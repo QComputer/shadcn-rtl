@@ -202,6 +202,7 @@ const faPayload = (checkIn, checkOut) => ({
   checkIn,
   checkOut,
   occupancy: { adults: 2, children: 1, childAges: [8] },
+  guestNames: ["احمد رضایی", "مریم رضایی", "علی رضایی"],
   contact: { fullName: "احمد رضایی", phone: "+98 912 345 6789", email: "ahmad@example.com" },
   specialRequests: "اتاق با نما به پارک",
 });

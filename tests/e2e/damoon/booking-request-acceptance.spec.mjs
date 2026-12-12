@@ -1348,8 +1348,9 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     expect(hotelItems).toEqual([
       "عملیات هتل", "استودیو وب‌سایت هتل", "وضعیت امروز", "درخواست‌های مهمان",
       "تنظیم درخواست مهمان", "واحدهای اقامتی", "انواع واحدهای اقامتی", "مرکز رزروها",
-      "مدیریت تصاویر اتاق‌ها و سوئیت‌ها",
+      "مدیریت تصاویر انواع واحد",
     ]);
+    await expect(hotelGroup.getByRole("link", { name: "مدیریت تصاویر انواع واحد", exact: true })).toHaveAttribute("href", /\/hotel-operations\/[^/]+\/[^/]+\/media$/);
     for (const hidden of ["فعال‌سازی کسب‌وکار", "اعتبار کسب‌وکار", "استودیو وب‌سایت", "مرکز واردسازی", "مرکز خروجی", "استودیوی خلاقیت", "کد QR"]) {
       await expect(sidebar.getByText(hidden, { exact: true })).toHaveCount(0);
     }

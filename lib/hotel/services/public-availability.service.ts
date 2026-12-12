@@ -72,7 +72,7 @@ export async function searchPublicHotelAvailability(input: PublicHotelSearchInpu
         held: night.held,
         outOfService: night.outOfService,
         ...(capacityByType.has(roomTypeId)
-          ? { physicalRoomCapacity: capacityByType.get(roomTypeId)!.availableRooms }
+          ? { physicalRoomCapacity: night.physicalRoomCapacity ?? capacityByType.get(roomTypeId)!.availableRooms }
           : (roomTypes.find((roomType) => roomType.id === roomTypeId)?.totalAllotment ?? 0) <= 0
             ? { physicalRoomCapacity: 0 }
             : {}),

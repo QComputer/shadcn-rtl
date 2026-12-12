@@ -936,13 +936,21 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal(manual.response.status, 200, `manual reservation for the supported amend-stay command: ${JSON.stringify(manual.data)}`);
   const manualReservationId = manual.data?.reservationId;
   assert.ok(manualReservationId);
+  await db.hotelInventory.delete({ where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${manualEnd}T00:00:00.000Z`) } } });
+  assert.equal(await db.hotelInventory.findUnique({ where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${manualEnd}T00:00:00.000Z`) } } }), null, "the extension night intentionally has no persisted inventory row");
   const amendmentPreview = await runReceptionCommand({ action: "preview-amend-stay", reservationId: manualReservationId, checkIn: manualStart, checkOut: extendedEnd }, `life-amend-preview-${suffix}`);
   assert.equal(amendmentPreview.response.status, 200);
-  const amendment = (amendmentPreview.data as unknown as { amendment?: { total: string; version: number } }).amendment;
+  const amendment = (amendmentPreview.data as unknown as { amendment?: { total: string; version: number; added: string[] } }).amendment;
   assert.ok(amendment);
+  assert.deepEqual(amendment.added, [manualEnd], "preview resolves the missing night from physical capacity without materializing inventory");
+  assert.equal(await db.hotelInventory.findUnique({ where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${manualEnd}T00:00:00.000Z`) } } }), null, "preview does not write an automatic inventory row");
   const amended = await runReceptionCommand({ action: "amend-stay", reservationId: manualReservationId, checkIn: manualStart, checkOut: extendedEnd, expectedVersion: amendment.version, expectedTotal: amendment.total }, `life-amend-${suffix}`);
   assert.equal(amended.response.status, 200);
   assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: manualReservationId } })).checkOut.toISOString().slice(0, 10), extendedEnd);
+  const extensionInventory = await db.hotelInventory.findUniqueOrThrow({ where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${manualEnd}T00:00:00.000Z`) } } });
+  assert.equal(extensionInventory.automatic, true, "apply creates the missing row as automatic inventory");
+  assert.equal(extensionInventory.booked, 1, "apply books the newly materialized inventory night atomically");
+  assert.ok(await db.hotelReservationRoom.findFirst({ where: { organizationId, reservationId: manualReservationId, date: new Date(`${manualEnd}T00:00:00.000Z`), roomId: unitId } }), "the extended night is assigned to the physical unit");
 
   stage = "lifecycle-manager-ui-check-out";
   const checkoutButton = managerItem.getByRole("button", { name: "ثبت خروج", exact: true });
@@ -1403,10 +1411,91 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   }
 
   stage = "missing-inventory-is-not-synthesized";
+  const restoreSecondForAutomaticCapacity = await setRoomOutOfService(roomIds[1], false);
+  assert.equal(restoreSecondForAutomaticCapacity.response.status, 200);
+  const maintenanceRateRange = await apiJson(`/api/organizations/${orgAId}/hotels/${propertyAId}/rate-plans/${ratePlanId}/nightly-rates`, cookie, "PUT", { from: "2027-06-12", to: "2027-06-18", nightlyRate: "275000", minNights: 1 });
+  assert.equal(maintenanceRateRange.response.status, 200);
+  assert.deepEqual(await db.hotelInventory.findMany({ where: { organizationId: orgAId, propertyId: propertyAId, roomTypeId, date: { gte: new Date("2027-06-12T00:00:00.000Z"), lt: new Date("2027-06-18T00:00:00.000Z") } } }), [], "the automatic-capacity fixture starts without any persisted inventory nights");
   const missingInventoryRange = await searchPublicHotelAvailability({ scope: { organizationId: orgAId }, propertySlug: `${prefix}-property-a`, query: { propertyId: propertyAId, window: { checkIn: "2027-06-12", checkOut: "2027-06-13" }, occupancy: { adults: 2, children: 0, childAges: [] } } }, repository);
   const missingNightOption = missingInventoryRange?.options.find((option) => option.roomType.id === roomTypeId && option.ratePlan.id === ratePlanId);
-  assert.equal(missingNightOption?.isAvailable, false, "missing inventory remains unavailable rather than inheriting adjacent configured nights");
-  assert.equal(missingNightOption?.availableRoomCount, 0);
+  assert.equal(missingNightOption?.isAvailable, true, "active physical rooms provide automatic capacity when no inventory row exists");
+  assert.equal(missingNightOption?.availableRoomCount, 2);
+  const noInventoryQuote = await db.$transaction((tx) => priceHotelStay(tx, quoteProperty, userId, { action: "quote", roomTypeId, ratePlanId, checkIn: "2027-06-12", checkOut: "2027-06-13", adults: 2, childAges: [] }, new Date("2027-01-01T00:00:00.000Z")));
+  assert.equal(noInventoryQuote.quote?.totalAmount, "275000", "quote shares automatic physical capacity without requiring an inventory row");
+
+  stage = "automatic-capacity-hold-and-tenant-isolation";
+  const automaticHoldDate = "2027-06-13";
+  const attemptAutomaticHold = (index: number) => {
+    const id = randomUUID(), now = new Date("2027-01-01T00:00:00.000Z");
+    return repository.claimInventoryAndCreateHold({ scope: { organizationId: orgAId }, propertyId: propertyAId, roomTypeId, nights: [automaticHoldDate], quantity: 1, now, hold: { id, organizationId: orgAId, propertyId: propertyAId, roomTypeId, reference: `AUTO-${index}-${id}`, checkIn: automaticHoldDate, checkOut: "2027-06-14", nights: [automaticHoldDate], quantity: 1, expiresAt: new Date("2027-01-01T00:15:00.000Z"), status: "ACTIVE", createdAt: now } });
+  };
+  const automaticHolds = await Promise.all([attemptAutomaticHold(0), attemptAutomaticHold(1), attemptAutomaticHold(2)]);
+  assert.equal(automaticHolds.filter((result) => result.isClaimed).length, 2, "concurrent holds on an uninitialized night cannot exceed the two active physical rooms");
+  assert.ok(automaticHolds.some((result) => !result.isClaimed && result.reason === "NO_INVENTORY"));
+  for (const result of automaticHolds.filter((entry) => entry.isClaimed)) assert.equal((await repository.releaseHold({ organizationId: orgAId }, result.hold!.id, new Date("2027-01-01T00:01:00.000Z"))).isReleased, true);
+  const foreignAutomaticHold = await repository.claimInventoryAndCreateHold({ scope: { organizationId: ownedOrgIds[1]! }, propertyId: propertyAId, roomTypeId, nights: [automaticHoldDate], quantity: 1, now: new Date("2027-01-01T00:00:00.000Z"), hold: { id: randomUUID(), organizationId: ownedOrgIds[1]!, propertyId: propertyAId, roomTypeId, reference: `FOREIGN-${suffix}`, checkIn: automaticHoldDate, checkOut: "2027-06-14", nights: [automaticHoldDate], quantity: 1, expiresAt: new Date("2027-01-01T00:15:00.000Z"), status: "ACTIVE", createdAt: new Date("2027-01-01T00:00:00.000Z") } });
+  assert.equal(foreignAutomaticHold.isClaimed, false, "automatic capacity never crosses the owning tenant boundary");
+  assert.equal(foreignAutomaticHold.reason, "TENANT_MISMATCH");
+  assert.deepEqual(await repository.getPhysicalRoomCapacities({ organizationId: ownedOrgIds[1]! }, propertyAId, [roomTypeId]), []);
+
+  stage = "date-scoped-maintenance-capacity";
+  const maintenancePath = `/api/organizations/${orgAId}/hotels/${propertyAId}/maintenance`;
+  await db.hotelInventory.create({ data: { organizationId: orgAId, propertyId: propertyAId, roomTypeId, date: new Date("2027-06-14T00:00:00.000Z"), allotment: 3, outOfService: 1 } });
+  const maintenanceResponse = await apiJson<{ maintenanceBlock: { id: string } }>(maintenancePath, cookie, "POST", { roomId: roomIds[0], from: "2027-06-14", to: "2027-06-15", reason: "Synthetic one-night maintenance capacity check", idempotencyKey: `capacity-maintenance-${suffix}` });
+  assert.equal(maintenanceResponse.response.status, 201, `date-scoped maintenance fixture should be created: ${JSON.stringify(maintenanceResponse.data)}`);
+  const duringMaintenance = await searchPublicHotelAvailability({ scope: { organizationId: orgAId }, propertySlug: `${prefix}-property-a`, query: { propertyId: propertyAId, window: { checkIn: "2027-06-14", checkOut: "2027-06-16" }, occupancy: { adults: 2, children: 0, childAges: [] } } }, repository);
+  const duringMaintenanceOption = duringMaintenance?.options.find((option) => option.roomType.id === roomTypeId && option.ratePlan.id === ratePlanId);
+  assert.equal(duringMaintenanceOption?.availableRoomCount, 1, "the stay uses the one-room bottleneck on its first night");
+  const outsideMaintenance = await searchPublicHotelAvailability({ scope: { organizationId: orgAId }, propertySlug: `${prefix}-property-a`, query: { propertyId: propertyAId, window: { checkIn: "2027-06-15", checkOut: "2027-06-16" }, occupancy: { adults: 2, children: 0, childAges: [] } } }, repository);
+  assert.equal(outsideMaintenance?.options.find((option) => option.roomType.id === roomTypeId)?.availableRoomCount, 2, "the exclusive maintenance end date restores the room on the next night");
+  const maintenanceNightSearch = await searchPublicHotelAvailability({ scope: { organizationId: orgAId }, propertySlug: `${prefix}-property-a`, query: { propertyId: propertyAId, window: { checkIn: "2027-06-14", checkOut: "2027-06-15" }, occupancy: { adults: 2, children: 0, childAges: [] } } }, repository);
+  const maintenanceNightOption = maintenanceNightSearch?.options.find((option) => option.roomType.id === roomTypeId && option.ratePlan.id === ratePlanId);
+  assert.equal(maintenanceNightOption?.availableRoomCount, 1, "maintenance and the corresponding aggregate out-of-service unit count only once on the overlapping night");
+  const maintenanceNightQuote = await db.$transaction((tx) => priceHotelStay(tx, quoteProperty, userId, { action: "quote", roomTypeId, ratePlanId, checkIn: "2027-06-14", checkOut: "2027-06-15", adults: 2, childAges: [] }, new Date("2027-01-01T00:00:00.000Z")));
+  assert.equal(maintenanceNightQuote.quote?.totalAmount, "275000", "quote remains available within the one remaining physical unit");
+  const maintenanceNightHolds = await Promise.all([0, 1].map((index) => {
+    const id = randomUUID(), now = new Date("2027-01-01T00:00:00.000Z");
+    return repository.claimInventoryAndCreateHold({ scope: { organizationId: orgAId }, propertyId: propertyAId, roomTypeId, nights: ["2027-06-14"], quantity: 1, now, hold: { id, organizationId: orgAId, propertyId: propertyAId, roomTypeId, reference: `MAINT-${index}-${id}`, checkIn: "2027-06-14", checkOut: "2027-06-15", nights: ["2027-06-14"], quantity: 1, expiresAt: new Date("2027-01-01T00:15:00.000Z"), status: "ACTIVE", createdAt: now } });
+  }));
+  assert.equal(maintenanceNightHolds.filter((result) => result.isClaimed).length, 1, "one-night maintenance constrains concurrent holds to one remaining room");
+  for (const result of maintenanceNightHolds.filter((entry) => entry.isClaimed)) assert.equal((await repository.releaseHold({ organizationId: orgAId }, result.hold!.id, new Date("2027-01-01T00:01:00.000Z"))).isReleased, true);
+  const releaseMaintenance = await apiJson(`/api/organizations/${orgAId}/hotels/${propertyAId}/maintenance/${maintenanceResponse.data!.maintenanceBlock.id}/release`, cookie, "POST");
+  assert.equal(releaseMaintenance.response.status, 200);
+  const afterMaintenanceRelease = await searchPublicHotelAvailability({ scope: { organizationId: orgAId }, propertySlug: `${prefix}-property-a`, query: { propertyId: propertyAId, window: { checkIn: "2027-06-14", checkOut: "2027-06-15" }, occupancy: { adults: 2, children: 0, childAges: [] } } }, repository);
+  assert.equal(afterMaintenanceRelease?.options.find((option) => option.roomType.id === roomTypeId)?.availableRoomCount, 2, "releasing maintenance restores capacity on the affected night");
+
+  stage = "concurrent-maintenance-and-hold-capacity-serialization";
+  const maintenanceRace = apiJson<{ maintenanceBlock: { id: string } }>(maintenancePath, cookie, "POST", { roomId: roomIds[1], from: "2027-06-15", to: "2027-06-16", reason: "Synthetic concurrent maintenance race", idempotencyKey: `maintenance-race-${suffix}` });
+  const raceHoldsPromise = Promise.all([0, 1].map((index) => {
+    const id = randomUUID(), now = new Date("2027-01-01T00:00:00.000Z");
+    return repository.claimInventoryAndCreateHold({ scope: { organizationId: orgAId }, propertyId: propertyAId, roomTypeId, nights: ["2027-06-15"], quantity: 1, now, hold: { id, organizationId: orgAId, propertyId: propertyAId, roomTypeId, reference: `RACE-${index}-${id}`, checkIn: "2027-06-15", checkOut: "2027-06-16", nights: ["2027-06-15"], quantity: 1, expiresAt: new Date("2027-01-01T00:15:00.000Z"), status: "ACTIVE", createdAt: now } });
+  }));
+  const [raceMaintenanceResult, raceHolds] = await Promise.all([maintenanceRace, raceHoldsPromise]);
+  const raceMaintenanceCreated = raceMaintenanceResult.response.status === 201;
+  assert.ok(raceMaintenanceCreated || raceMaintenanceResult.response.status === 409, `maintenance race must either reserve the room or conflict: ${raceMaintenanceResult.response.status}`);
+  const claimedRaceHolds = raceHolds.filter((result) => result.isClaimed);
+  assert.ok(claimedRaceHolds.length + Number(raceMaintenanceCreated) <= 2, "concurrent maintenance and holds never consume more than the two physical rooms");
+  if (raceMaintenanceCreated) assert.ok(claimedRaceHolds.length <= 1, "when maintenance wins one room, at most one concurrent hold can claim the other");
+  for (const result of claimedRaceHolds) assert.equal((await repository.releaseHold({ organizationId: orgAId }, result.hold!.id, new Date("2027-01-01T00:01:00.000Z"))).isReleased, true);
+  if (raceMaintenanceCreated) {
+    const raceBlockId = raceMaintenanceResult.data?.maintenanceBlock.id;
+    assert.ok(raceBlockId);
+    assert.equal((await apiJson(`${maintenancePath}/${raceBlockId}/release`, cookie, "POST")).response.status, 200);
+  }
+
+  stage = "maintenance-reservation-conflict-and-tenant-scope";
+  const allocatedReservation = await db.hotelReservation.create({ data: {
+    organizationId: orgAId, propertyId: propertyAId, roomTypeId, ratePlanId, reference: `MAINT-RES-${suffix}`, idempotencyKey: `maintenance-reservation-${suffix}`, status: "CONFIRMED",
+    checkIn: new Date("2027-06-16T00:00:00.000Z"), checkOut: new Date("2027-06-17T00:00:00.000Z"), cancellationPolicyKey: "fixture", cancellationPolicySnapshot: {}, totalAmount: BigInt(275000),
+  } });
+  await db.hotelReservationRoom.create({ data: { organizationId: orgAId, reservationId: allocatedReservation.id, date: new Date("2027-06-16T00:00:00.000Z"), roomTypeId, roomId: roomIds[0], rate: BigInt(275000) } });
+  await db.hotelInventory.create({ data: { organizationId: orgAId, propertyId: propertyAId, roomTypeId, date: new Date("2027-06-16T00:00:00.000Z"), allotment: 3, booked: 1 } });
+  const occupiedCapacity = await searchPublicHotelAvailability({ scope: { organizationId: orgAId }, propertySlug: `${prefix}-property-a`, query: { propertyId: propertyAId, window: { checkIn: "2027-06-16", checkOut: "2027-06-17" }, occupancy: { adults: 2, children: 0, childAges: [] } } }, repository);
+  assert.equal(occupiedCapacity?.options.find((option) => option.roomType.id === roomTypeId)?.availableRoomCount, 1, "the booked reservation consumes one unit under the physical-room ceiling");
+  const blockedMaintenance = await apiJson(maintenancePath, cookie, "POST", { roomId: roomIds[0], from: "2027-06-16", to: "2027-06-17", reason: "Must not overlap an assigned reservation", idempotencyKey: `reservation-conflict-${suffix}` });
+  assert.equal(blockedMaintenance.response.status, 409, "maintenance cannot overlap a physical-room reservation");
+  const foreignMaintenance = await apiJson(`/api/organizations/${ownedOrgIds[1]}/hotels/${propertyBId}/maintenance`, cookie, "POST", { roomId: roomIds[0], from: "2027-06-16", to: "2027-06-17", reason: "Cross-tenant attempt", idempotencyKey: `foreign-maintenance-${suffix}` });
+  assert.equal(foreignMaintenance.response.status, 403, "maintenance writes cannot cross tenant and property scope");
 
   const crossTenantOperations = await apiJson(`/api/organizations/${ownedOrgIds[1]}/hotels/${propertyBId}/operations?from=${from}&to=${to}`, cookie);
   assert.equal(crossTenantOperations.response.status, 403);

@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BED_CAPACITY, type BedConfiguration } from "@/lib/hotel/domain/types";
 import { parseCancellationTiers, type CancellationTierDraft } from "./cancellation-tier-editor";
-import { HotelRoomTypeMedia } from "./hotel-room-type-media";
 
 type Room = { id: string; code: string; floor: string | null; isOutOfService: boolean; isActive: boolean };
 type Amenity = { id: string; key: string; label: string; isActive?: boolean };
@@ -128,7 +127,7 @@ function idempotencyKey() {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function HotelOperationsWorkspace({ organizationId, propertyId, propertyName, propertyTimezone, locale, canPreviewAvailability, workspaceSection, role }: {
+export function HotelOperationsWorkspace({ organizationId, propertyId, propertyName, propertyTimezone, locale, canPreviewAvailability, workspaceSection }: {
   organizationId: string; propertyId: string; propertyName: string; propertyTimezone: string; locale: string; canPreviewAvailability: boolean;
   workspaceSection?: "types" | "units" | "rates" | "inventory";
   role?: string;
@@ -587,26 +586,23 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
 
     {(!workspaceSection || workspaceSection === "inventory") ? <section className="space-y-4 rounded-xl border bg-card p-4">
       <h2 className="text-lg font-semibold">{text.inventory}</h2>
-      <form onSubmit={initializeInventory} className="grid gap-3 sm:grid-cols-2">
+      <p className="text-sm text-muted-foreground">{locale === "fa" ? "موجودی هر شب از واحدهای فعال، رزروها و تعمیرات محاسبه می‌شود. تنظیمات دستی قبلی همچنان اعمال می‌شوند. برای خارج کردن یک واحد از فروش، بازه تعمیرات آن را در بخش واحدها ثبت کنید." : locale === "ar" ? "يُحسب التوفر لكل ليلة من الوحدات النشطة والحجوزات والصيانة، وتبقى الإعدادات اليدوية السابقة سارية. سجّل فترات الصيانة في قسم الوحدات." : "Nightly availability is calculated from active units, reservations and maintenance; existing manual settings still apply. Record maintenance periods in the units section."}</p>
+      <details className="rounded-lg border p-3">
+        <summary className="cursor-pointer text-sm font-medium">{locale === "fa" ? "تنظیمات پیشرفته موجودی دستی" : locale === "ar" ? "إعدادات المخزون اليدوية المتقدمة" : "Advanced manual inventory settings"}</summary>
+      <form onSubmit={initializeInventory} className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-sm"><span>{text.roomType}</span><select className="h-10 min-w-0 w-full rounded-md border bg-background px-3" value={inventoryTypeId} onChange={(event) => setInventoryTypeId(event.target.value)} required>{(activeData?.roomTypes ?? []).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
         <Field label={text.from} value={inventoryFrom} setValue={setInventoryFrom} type="date" required /><Field label={text.to} value={inventoryTo} setValue={setInventoryTo} type="date" required /><Field label={text.allotment} value={allotment} setValue={setAllotment} type="number" required /><Field label={text.reason} value={reason} setValue={setReason} required />
         <Button type="submit" disabled={busy || !inventoryTypeId}>{text.initialize}</Button>
       </form>
-      <form onSubmit={adjustInventory} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={adjustInventory} className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="space-y-1 text-sm"><span>{text.roomType}</span><select className="h-10 min-w-0 w-full rounded-md border bg-background px-3" value={inventoryTypeId} onChange={(event) => setInventoryTypeId(event.target.value)} required>{(activeData?.roomTypes ?? []).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
         <Field label={text.date} value={inventoryDate} setValue={setInventoryDate} type="date" required /><Field label={text.allotmentDelta} value={allotmentDelta} setValue={setAllotmentDelta} type="number" required /><Field label={text.outDelta} value={outDelta} setValue={setOutDelta} type="number" required /><Field label={text.reason} value={reason} setValue={setReason} required />
         <Button type="submit" disabled={busy || !inventoryTypeId || (Number(allotmentDelta) === 0 && Number(outDelta) === 0)}>{text.adjust}</Button>
       </form>
+      </details>
       <div className="overflow-x-auto"><table className="w-full text-right text-sm"><thead><tr><th className="p-2">{text.date}</th><th className="p-2">{text.roomType}</th><th className="p-2">{text.allotment}</th><th className="p-2">{text.booked}</th><th className="p-2">{text.held}</th><th className="p-2">{text.oos}</th><th className="p-2">{text.available}</th></tr></thead><tbody>{(activeData?.inventory ?? []).map((night) => <tr key={night.id} className="border-t"><td className="p-2" dir="ltr">{night.date}</td><td className="p-2">{activeData?.roomTypes.find((item) => item.id === night.roomTypeId)?.name ?? "—"}</td><td className="p-2">{night.allotment}</td><td className="p-2">{night.booked}</td><td className="p-2">{night.held}</td><td className="p-2">{night.outOfService}</td><td className="p-2">{night.available ?? text.availabilityUnknown}</td></tr>)}</tbody></table></div>
       {!activeData?.inventory.length ? <p className="text-sm text-muted-foreground">{text.none}</p> : null}
     </section> : null}
-    <HotelRoomTypeMedia
-      organizationId={organizationId}
-      propertyId={propertyId}
-      roomTypes={(activeData?.roomTypes ?? []).map((type) => ({ id: type.id, slug: type.slug, name: type.name }))}
-      locale={locale}
-      role={role}
-    />
   </div>;
 }
 

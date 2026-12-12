@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## 2026-12-12 Automatic room inventory and media page candidate
+
+Candidate change calculates nightly availability from active physical units, scoped bookings and scheduled maintenance when no manual inventory override exists. Existing inventory rows remain manual overrides; legacy inventory-only properties retain their existing behavior. Room-type media controls move to the property media page. Migration `20261212150000_hotel_automatic_inventory`, hosted PostgreSQL acceptance and Production deployment require separate verification; no live activation is implied.
+
 Manual room management was globally enabled in Runflare on 2026-12-12 at the owner's direction. The live Damoon request-allocation lookup no longer showed an authorization error; one checked request had no compatible room/rate, and the reception readiness view reported a missing approved rate for its selected type. No reservation was created. Training properties are hidden from dashboard property lists and switchers; their data and direct routes remain intact. Deployment of the dashboard visibility change requires separate verification.
 
 Guest-request room allocation candidate: guest request forms collect all guest names, and a manager can review scoped room/rate candidates and create a confirmed unpaid reservation with a transactionally linked receipt. Legacy requests may require staff to complete missing names. Production migration `20261212120000_hotel_guest_request_names` was applied with Prisma migrate deploy and its completed ledger entry and up-to-date status were verified. CI and application deployment/live acceptance must be verified separately; guest requests themselves still do not reserve inventory before manager confirmation.

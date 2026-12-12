@@ -5695,6 +5695,7 @@ model HotelInventory {
   /// Property-local calendar day, never an instant.
   date           DateTime @db.Date
   allotment      Int      @default(0)
+  automatic      Boolean  @default(false)
   booked         Int      @default(0)
   held           Int      @default(0)
   /// Physically unusable rooms that night (maintenance).

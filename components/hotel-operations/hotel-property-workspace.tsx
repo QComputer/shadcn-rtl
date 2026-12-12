@@ -12,6 +12,10 @@ export type HotelWorkspaceProperty = {
   environment: "OPERATIONS" | "TRAINING";
 };
 
+export function getHotelWorkspaceSelectorProperties(properties: readonly HotelWorkspaceProperty[]) {
+  return properties.filter((property) => property.environment === "OPERATIONS");
+}
+
 const copy = {
   fa: {
     dashboard: "داشبورد",
@@ -129,7 +133,7 @@ export function HotelPropertyWorkspaceHeader({
   }, [effectiveRole, expectedCapability, organization.id, organization.name, property.id, scopeKey]);
 
   const currentSelection = authorizedSelection?.scopeKey === scopeKey ? authorizedSelection.response : null;
-  const visibleProperties = currentSelection?.scope.properties ?? properties;
+  const visibleProperties = getHotelWorkspaceSelectorProperties(currentSelection?.scope.properties ?? properties);
   const currentProperty = visibleProperties.find((item) => item.id === property.id) ?? property;
   const currentPropertyLabel = currentProperty.environment === "TRAINING" ? text.training : currentProperty.name;
 

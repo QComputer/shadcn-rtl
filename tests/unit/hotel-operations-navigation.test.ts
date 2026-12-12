@@ -35,6 +35,7 @@ test("Hotel links have a dedicated capability-filtered group while shared settin
     "hotelDrafts",
     "hotelRooms",
     "hotelReservations",
+    "hotelRoomMedia",
   ]);
   assert.equal(settingsItems.includes("organizationSettings"), true);
   assert.equal(settingsItems.includes("hotelOperations"), false);

@@ -55,6 +55,11 @@ const PMS_OFFLINE_MIGRATIONS = [
   "20261204170000_hotel_offline_pos_reversal",
 ] as const;
 const STAFF_PROPERTY_ASSIGNMENT = "20261205120000_hotel_staff_property_assignment";
+const ROOM_MEDIA_MIGRATIONS = [
+  "20261208071605_hotel_publish_accommodation_media_operation",
+  "20261209090000_hotel_room_type_media",
+  "20261210090000_hotel_room_type_virtual_tour",
+] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;
   const directUrl = process.env.DIRECT_URL;
@@ -102,10 +107,10 @@ async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaP
   );
   assert.deepEqual(
     pendingNames.slice(PENDING_MIGRATIONS.length + LATER_MIGRATIONS.length),
-    [...POST_GAP_MIGRATIONS, ...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT],
-    "post-gap Hotel migrations through staff property assignment must remain in release order",
+    [...POST_GAP_MIGRATIONS, ...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT, ...ROOM_MEDIA_MIGRATIONS],
+    "post-gap Hotel migrations through room media must remain in release order",
   );
-  assert.deepEqual(lineage.afterPr192, [...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT], "post-PR192 Hotel migrations must remain in release order");
+  assert.deepEqual(lineage.afterPr192, [...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT, ...ROOM_MEDIA_MIGRATIONS], "post-PR192 Hotel migrations must remain in release order");
 
   for (const name of pendingNames) {
     assert.ok(migrationNames.includes(name), `Expected pending migration ${name} is missing from source`);

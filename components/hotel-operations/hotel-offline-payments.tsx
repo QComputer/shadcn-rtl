@@ -6,7 +6,7 @@ export type HotelOfflinePaymentEntry = {
   id: string;
   method: "CASH" | "BANK_TRANSFER" | "POS";
   status: "SUBMITTED" | "VERIFIED" | "REJECTED" | "REVERSED";
-  amountToman: string;
+  amountRial: string;
   bankReference?: string;
   terminalReference?: string;
   rejectionReason?: string;
@@ -16,11 +16,11 @@ export type HotelOfflinePaymentEntry = {
 };
 
 export type HotelOfflinePaymentSummary = {
-  totalToman: string;
+  totalRial: string;
   canRecordPos?: boolean;
   canReversePos?: boolean;
-  paidToman: string;
-  outstandingToman: string;
+  paidRial: string;
+  outstandingRial: string;
   entries: HotelOfflinePaymentEntry[];
 };
 
@@ -35,15 +35,15 @@ type PaymentLabels = {
 };
 
 const labels: Record<PaymentLocale, PaymentLabels> = {
-  fa: { title: "پرداخت‌های خارج از درگاه", total: "مبلغ کل", paid: "پرداخت تأییدشده", outstanding: "مانده", cashAmount: "مبلغ نقدی (تومان)", recordCash: "ثبت دریافت نقدی", verify: "تأیید و ثبت واریز", refresh: "تازه‌سازی", loading: "در حال دریافت پرداخت‌ها…", empty: "پرداختی ثبت نشده است.", cash: "نقدی", transfer: "واریز بانکی", submitted: "ثبت‌شده؛ تأییدنشده", verified: "تأییدشده و پرداخت‌شده", rejected: "واریز ردشده", reversed: "دریافت نقدی برگشت‌شده", rejectTransfer: "رد واریز بانکی", reverseCash: "برگشت ثبت نقدی", reversePos: "برگشت ثبت کارت‌خوان", reason: "دلیل اقدام", rejectNote: "رد واریز، فقط وضعیت این ثبت را تغییر می‌دهد و بازپرداخت بانکی انجام نمی‌دهد.", reverseNote: "برگشت، ثبت نقدی را اصلاح می‌کند و به‌معنای بازپرداخت بانکی نیست.", reversePosNote: "این اقدام فقط ثبت کارت‌خوان را در دفتر پرداخت اصلاح می‌کند. بازپرداختی انجام نمی‌شود.", posReversed: "ثبت کارت‌خوان برگشت داده شد", reasonRequired: "برای این اقدام دلیل را وارد کنید.", saved: "عملیات در سرور ثبت شد.", loadError: "دریافت اطلاعات پرداخت انجام نشد.", saveError: "نتیجه عملیات از سرور تأیید نشد. وضعیت را تازه کنید.", invalidAmount: "مبلغ باید عدد صحیح تومان و حداکثر برابر مانده باشد.", notWired: "این مؤلفه هنوز به مسیر API پرداخت‌های هتل متصل نشده است.", access: "دسترسی به عملیات پرداخت مجاز نیست.", busy: "در حال ثبت…" },
-  en: { title: "Offline payments", total: "Total amount", paid: "Verified paid", outstanding: "Outstanding", cashAmount: "Cash amount (Toman)", recordCash: "Record cash received", verify: "Verify and record transfer", refresh: "Refresh", loading: "Loading payments…", empty: "No payments recorded.", cash: "Cash", transfer: "Bank transfer", submitted: "Submitted; not verified", verified: "Verified and paid", rejected: "Transfer rejected", reversed: "Cash record reversed", rejectTransfer: "Reject bank transfer", reverseCash: "Reverse cash record", reversePos: "Reverse POS record", reason: "Reason for action", rejectNote: "Rejecting a transfer changes this record's status only; it does not issue a bank refund.", reverseNote: "Reversing adjusts this cash record; it does not issue a bank refund.", reversePosNote: "This adjusts the POS ledger entry only. It does not issue a refund.", posReversed: "POS record reversed", reasonRequired: "Enter a reason before taking this action.", saved: "The server recorded the operation.", loadError: "Could not load payment information.", saveError: "The server did not confirm the operation. Refresh the status.", invalidAmount: "Enter a whole Toman amount no greater than the outstanding balance.", notWired: "This component is not yet wired to the hotel offline-payment API route.", access: "You are not authorized to manage these payments.", busy: "Saving…" },
-  ar: { title: "المدفوعات غير الإلكترونية", total: "المبلغ الإجمالي", paid: "المدفوع المؤكد", outstanding: "المتبقي", cashAmount: "المبلغ النقدي (تومان)", recordCash: "تسجيل استلام نقدي", verify: "تأكيد التحويل وتسجيله", refresh: "تحديث", loading: "جارٍ تحميل المدفوعات…", empty: "لا توجد مدفوعات مسجلة.", cash: "نقداً", transfer: "تحويل مصرفي", submitted: "مُرسل؛ غير مؤكد", verified: "مؤكد ومدفوع", rejected: "تم رفض التحويل", reversed: "تم عكس قيد النقد", rejectTransfer: "رفض التحويل المصرفي", reverseCash: "عكس قيد النقد", reversePos: "عكس قيد نقطة البيع", reason: "سبب الإجراء", rejectNote: "يغيّر رفض التحويل حالة هذا القيد فقط؛ ولا ينفذ استرداداً مصرفياً.", reverseNote: "يصحح عكس القيد سجل النقد؛ ولا ينفذ استرداداً مصرفياً.", reversePosNote: "يصحح هذا قيد نقطة البيع فقط ولا ينفذ استردادًا.", posReversed: "تم عكس قيد نقطة البيع", reasonRequired: "أدخل سبباً قبل تنفيذ هذا الإجراء.", saved: "سجل الخادم العملية.", loadError: "تعذر تحميل معلومات الدفع.", saveError: "لم يؤكد الخادم العملية. حدّث الحالة.", invalidAmount: "أدخل مبلغاً صحيحاً بالتومان لا يتجاوز الرصيد المتبقي.", notWired: "لم يتم ربط هذا المكون بعد بمسار واجهة مدفوعات الفندق.", access: "غير مصرح لك بإدارة هذه المدفوعات.", busy: "جارٍ الحفظ…" },
+  fa: { title: "پرداخت‌های خارج از درگاه", total: "مبلغ کل", paid: "پرداخت تأییدشده", outstanding: "مانده", cashAmount: "مبلغ نقدی (ریال)", recordCash: "ثبت دریافت نقدی", verify: "تأیید و ثبت واریز", refresh: "تازه‌سازی", loading: "در حال دریافت پرداخت‌ها…", empty: "پرداختی ثبت نشده است.", cash: "نقدی", transfer: "واریز بانکی", submitted: "ثبت‌شده؛ تأییدنشده", verified: "تأییدشده و پرداخت‌شده", rejected: "واریز ردشده", reversed: "دریافت نقدی برگشت‌شده", rejectTransfer: "رد واریز بانکی", reverseCash: "برگشت ثبت نقدی", reversePos: "برگشت ثبت کارت‌خوان", reason: "دلیل اقدام", rejectNote: "رد واریز، فقط وضعیت این ثبت را تغییر می‌دهد و بازپرداخت بانکی انجام نمی‌دهد.", reverseNote: "برگشت، ثبت نقدی را اصلاح می‌کند و به‌معنای بازپرداخت بانکی نیست.", reversePosNote: "این اقدام فقط ثبت کارت‌خوان را در دفتر پرداخت اصلاح می‌کند. بازپرداختی انجام نمی‌شود.", posReversed: "ثبت کارت‌خوان برگشت داده شد", reasonRequired: "برای این اقدام دلیل را وارد کنید.", saved: "عملیات در سرور ثبت شد.", loadError: "دریافت اطلاعات پرداخت انجام نشد.", saveError: "نتیجه عملیات از سرور تأیید نشد. وضعیت را تازه کنید.", invalidAmount: "مبلغ باید عدد صحیح ریال و حداکثر برابر مانده باشد.", notWired: "این مؤلفه هنوز به مسیر API پرداخت‌های هتل متصل نشده است.", access: "دسترسی به عملیات پرداخت مجاز نیست.", busy: "در حال ثبت…" },
+  en: { title: "Offline payments", total: "Total amount", paid: "Verified paid", outstanding: "Outstanding", cashAmount: "Cash amount (Rial)", recordCash: "Record cash received", verify: "Verify and record transfer", refresh: "Refresh", loading: "Loading payments…", empty: "No payments recorded.", cash: "Cash", transfer: "Bank transfer", submitted: "Submitted; not verified", verified: "Verified and paid", rejected: "Transfer rejected", reversed: "Cash record reversed", rejectTransfer: "Reject bank transfer", reverseCash: "Reverse cash record", reversePos: "Reverse POS record", reason: "Reason for action", rejectNote: "Rejecting a transfer changes this record's status only; it does not issue a bank refund.", reverseNote: "Reversing adjusts this cash record; it does not issue a bank refund.", reversePosNote: "This adjusts the POS ledger entry only. It does not issue a refund.", posReversed: "POS record reversed", reasonRequired: "Enter a reason before taking this action.", saved: "The server recorded the operation.", loadError: "Could not load payment information.", saveError: "The server did not confirm the operation. Refresh the status.", invalidAmount: "Enter a whole Rial amount no greater than the outstanding balance.", notWired: "This component is not yet wired to the hotel offline-payment API route.", access: "You are not authorized to manage these payments.", busy: "Saving…" },
+  ar: { title: "المدفوعات غير الإلكترونية", total: "المبلغ الإجمالي", paid: "المدفوع المؤكد", outstanding: "المتبقي", cashAmount: "المبلغ النقدي (ريال إيراني)", recordCash: "تسجيل استلام نقدي", verify: "تأكيد التحويل وتسجيله", refresh: "تحديث", loading: "جارٍ تحميل المدفوعات…", empty: "لا توجد مدفوعات مسجلة.", cash: "نقداً", transfer: "تحويل مصرفي", submitted: "مُرسل؛ غير مؤكد", verified: "مؤكد ومدفوع", rejected: "تم رفض التحويل", reversed: "تم عكس قيد النقد", rejectTransfer: "رفض التحويل المصرفي", reverseCash: "عكس قيد النقد", reversePos: "عكس قيد نقطة البيع", reason: "سبب الإجراء", rejectNote: "يغيّر رفض التحويل حالة هذا القيد فقط؛ ولا ينفذ استرداداً مصرفياً.", reverseNote: "يصحح عكس القيد سجل النقد؛ ولا ينفذ استرداداً مصرفياً.", reversePosNote: "يصحح هذا قيد نقطة البيع فقط ولا ينفذ استردادًا.", posReversed: "تم عكس قيد نقطة البيع", reasonRequired: "أدخل سبباً قبل تنفيذ هذا الإجراء.", saved: "سجل الخادم العملية.", loadError: "تعذر تحميل معلومات الدفع.", saveError: "لم يؤكد الخادم العملية. حدّث الحالة.", invalidAmount: "أدخل مبلغاً صحيحاً بالريال الإيراني لا يتجاوز الرصيد المتبقي.", notWired: "لم يتم ربط هذا المكون بعد بمسار واجهة مدفوعات الفندق.", access: "غير مصرح لك بإدارة هذه المدفوعات.", busy: "جارٍ الحفظ…" },
 };
 
 const collectionLabels = {
-  fa: { amount: "مبلغ دریافتی (تومان)", pos: "کارت‌خوان", recordPos: "ثبت دریافت کارت‌خوان", terminalReference: "شماره پیگیری کارت‌خوان (اختیاری)", bankReference: "شماره پیگیری واریز" },
-  en: { amount: "Amount received (Toman)", pos: "In-person POS", recordPos: "Record POS payment received", terminalReference: "Terminal reference (optional)", bankReference: "Bank tracking code" },
-  ar: { amount: "المبلغ المستلم (تومان)", pos: "نقطة بيع حضورية", recordPos: "تسجيل استلام دفعة نقطة البيع", terminalReference: "مرجع جهاز الدفع (اختياري)", bankReference: "مرجع التحويل المصرفي" },
+  fa: { amount: "مبلغ دریافتی (ریال)", pos: "کارت‌خوان", recordPos: "ثبت دریافت کارت‌خوان", terminalReference: "شماره پیگیری کارت‌خوان (اختیاری)", bankReference: "شماره پیگیری واریز" },
+  en: { amount: "Amount received (Rial)", pos: "In-person POS", recordPos: "Record POS payment received", terminalReference: "Terminal reference (optional)", bankReference: "Bank tracking code" },
+  ar: { amount: "المبلغ المستلم (ريال إيراني)", pos: "نقطة بيع حضورية", recordPos: "تسجيل استلام دفعة نقطة البيع", terminalReference: "مرجع جهاز الدفع (اختياري)", bankReference: "مرجع التحويل المصرفي" },
 };
 
 function amount(value: unknown): string | null {
@@ -58,23 +58,23 @@ function evidenceText(value: unknown, limit: number): string | undefined {
   return text && text.length <= limit ? text : undefined;
 }
 
-/** Defensive parser for the documented GET contract; values stay decimal strings to avoid rounding Toman. */
+/** Defensive parser for the documented GET contract; values stay decimal strings to avoid rounding Rial. */
 export function parseHotelOfflinePaymentSummary(value: unknown): HotelOfflinePaymentSummary | null {
   if (!value || typeof value !== "object") return null;
   const input = value as Record<string, unknown>;
-  const totalToman = amount(input.totalToman), paidToman = amount(input.paidToman), outstandingToman = amount(input.outstandingToman);
-  if (totalToman === null || paidToman === null || outstandingToman === null || !Array.isArray(input.entries)) return null;
+  const totalRial = amount(input.totalRial), paidRial = amount(input.paidRial), outstandingRial = amount(input.outstandingRial);
+  if (totalRial === null || paidRial === null || outstandingRial === null || !Array.isArray(input.entries)) return null;
   const entries: HotelOfflinePaymentEntry[] = [];
   for (const raw of input.entries) {
     if (!raw || typeof raw !== "object") return null;
     const entry = raw as Record<string, unknown>;
-    const amountToman = amount(entry.amountToman);
-    if (typeof entry.id !== "string" || !entry.id || (entry.method !== "CASH" && entry.method !== "BANK_TRANSFER" && entry.method !== "POS") || !["SUBMITTED", "VERIFIED", "REJECTED", "REVERSED"].includes(String(entry.status)) || amountToman === null) return null;
+    const amountRial = amount(entry.amountRial);
+    if (typeof entry.id !== "string" || !entry.id || (entry.method !== "CASH" && entry.method !== "BANK_TRANSFER" && entry.method !== "POS") || !["SUBMITTED", "VERIFIED", "REJECTED", "REVERSED"].includes(String(entry.status)) || amountRial === null) return null;
     const status = entry.status as HotelOfflinePaymentEntry["status"];
     const bankReference = entry.method === "BANK_TRANSFER" ? evidenceText(entry.bankReference, 160) : undefined;
     const terminalReference = entry.method === "POS" ? evidenceText(entry.terminalReference, 160) : undefined;
     const rejectionReason = entry.method === "BANK_TRANSFER" && status === "REJECTED" ? evidenceText(entry.rejectionReason, 500) : undefined;
-    entries.push({ id: entry.id, method: entry.method, status, amountToman,
+    entries.push({ id: entry.id, method: entry.method, status, amountRial,
       ...(bankReference ? { bankReference } : {}),
       ...(terminalReference ? { terminalReference } : {}),
       ...(rejectionReason ? { rejectionReason } : {}),
@@ -82,16 +82,17 @@ export function parseHotelOfflinePaymentSummary(value: unknown): HotelOfflinePay
       ...(typeof entry.hasReceipt === "boolean" ? { hasReceipt: entry.hasReceipt } : {}),
       ...(typeof entry.verifiedAt === "string" ? { verifiedAt: entry.verifiedAt } : entry.verifiedAt === null ? { verifiedAt: null } : {}) });
   }
-  return { totalToman, paidToman, outstandingToman, entries, ...(typeof input.canRecordPos === "boolean" ? { canRecordPos: input.canRecordPos } : {}), ...(typeof input.canReversePos === "boolean" ? { canReversePos: input.canReversePos } : {}) };
+  return { totalRial, paidRial, outstandingRial, entries, ...(typeof input.canRecordPos === "boolean" ? { canRecordPos: input.canRecordPos } : {}), ...(typeof input.canReversePos === "boolean" ? { canReversePos: input.canReversePos } : {}) };
 }
 
 export function hotelOfflinePaymentEndpoint(organizationId: string, propertyId: string, reservationId: string) {
   return `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/reservations/${encodeURIComponent(reservationId)}/offline-payments`;
 }
 
-export function formatHotelToman(value: string, locale: PaymentLocale) {
-  try { return `${new Intl.NumberFormat(locale === "fa" ? "fa-IR" : locale, { maximumFractionDigits: 0 }).format(BigInt(value))} تومان`; }
-  catch { return `${value} تومان`; }
+export function formatHotelRial(value: string, locale: PaymentLocale) {
+  const unit = { fa: "ریال", en: "IRR", ar: "ريال إيراني" }[locale];
+  try { return `${new Intl.NumberFormat(locale === "fa" ? "fa-IR" : locale, { maximumFractionDigits: 0 }).format(BigInt(value))} ${unit}`; }
+  catch { return `${value} ${unit}`; }
 }
 
 function idempotencyKey() {
@@ -191,8 +192,8 @@ export function HotelOfflinePayments({ organizationId, propertyId, reservationId
 
   const recordCollection = (action: "RECORD_CASH" | "RECORD_POS") => {
     if (action === "RECORD_POS" && !summary?.canRecordPos) return;
-    if (!summary || !/^[1-9]\d*$/.test(cashAmount) || BigInt(cashAmount) > BigInt(summary.outstandingToman)) { setMessage(text.invalidAmount); return; }
-    const body: Record<string, string> = action === "RECORD_POS" ? { amountToman: cashAmount, terminalReference: terminalReference.trim() } : { amountToman: cashAmount };
+    if (!summary || !/^[1-9]\d*$/.test(cashAmount) || BigInt(cashAmount) > BigInt(summary.outstandingRial)) { setMessage(text.invalidAmount); return; }
+    const body: Record<string, string> = action === "RECORD_POS" ? { amountRial: cashAmount, terminalReference: terminalReference.trim() } : { amountRial: cashAmount };
     void send(action, body, JSON.stringify([action, body]));
   };
   const verifyTransfer = (entry: HotelOfflinePaymentEntry) => {
@@ -216,20 +217,20 @@ export function HotelOfflinePayments({ organizationId, propertyId, reservationId
     {apiWired && loading && <p role="status" className="text-sm text-muted-foreground">{text.loading}</p>}
     {apiWired && summary && <>
       <dl className="grid gap-3 sm:grid-cols-3">
-        {[ [text.total, summary.totalToman], [text.paid, summary.paidToman], [text.outstanding, summary.outstandingToman] ].map(([label, value]) => <div key={label} className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold">{formatHotelToman(value, language)}</dd></div>)}
+        {[ [text.total, summary.totalRial], [text.paid, summary.paidRial], [text.outstanding, summary.outstandingRial] ].map(([label, value]) => <div key={label} className="rounded-lg border p-3"><dt className="text-sm text-muted-foreground">{label}</dt><dd className="mt-1 font-semibold">{formatHotelRial(value, language)}</dd></div>)}
       </dl>
       <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
         <label className="grid gap-1 text-sm"><span>{summary.canRecordPos ? collection.amount : text.cashAmount}</span><input inputMode="numeric" pattern="[0-9]*" value={cashAmount} onChange={(event) => setCashAmount(event.target.value)} className="min-h-10 rounded-md border bg-background px-3" /></label>
-        <button type="button" className="min-h-10 rounded-md bg-primary px-4 text-primary-foreground disabled:opacity-50" disabled={busy || loading || BigInt(summary.outstandingToman) <= BigInt(0)} onClick={() => recordCollection("RECORD_CASH")}>{busy ? text.busy : text.recordCash}</button>
+        <button type="button" className="min-h-10 rounded-md bg-primary px-4 text-primary-foreground disabled:opacity-50" disabled={busy || loading || BigInt(summary.outstandingRial) <= BigInt(0)} onClick={() => recordCollection("RECORD_CASH")}>{busy ? text.busy : text.recordCash}</button>
         {summary.canRecordPos && <>
           <label className="grid gap-1 text-sm"><span>{collection.terminalReference}</span><input maxLength={160} value={terminalReference} onChange={(event) => setTerminalReference(event.target.value)} className="min-h-10 rounded-md border bg-background px-3" /></label>
-          <button type="button" className="min-h-10 rounded-md border px-4 disabled:opacity-50" disabled={busy || loading || BigInt(summary.outstandingToman) <= BigInt(0)} onClick={() => recordCollection("RECORD_POS")}>{collection.recordPos}</button>
+          <button type="button" className="min-h-10 rounded-md border px-4 disabled:opacity-50" disabled={busy || loading || BigInt(summary.outstandingRial) <= BigInt(0)} onClick={() => recordCollection("RECORD_POS")}>{collection.recordPos}</button>
         </>}
       </div>
       {!summary.entries.length && <p className="rounded-lg border p-4 text-sm text-muted-foreground">{text.empty}</p>}
       <ul className="space-y-2">
         {summary.entries.map((entry) => <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-          <div><p className="font-medium">{entry.method === "CASH" ? text.cash : entry.method === "POS" ? collection.pos : text.transfer} · {formatHotelToman(entry.amountToman, language)}</p><p className="text-sm text-muted-foreground">{entry.status === "VERIFIED" ? text.verified : entry.status === "REJECTED" ? text.rejected : entry.status === "REVERSED" ? (entry.method === "POS" ? text.posReversed : text.reversed) : text.submitted}</p></div>
+          <div><p className="font-medium">{entry.method === "CASH" ? text.cash : entry.method === "POS" ? collection.pos : text.transfer} · {formatHotelRial(entry.amountRial, language)}</p><p className="text-sm text-muted-foreground">{entry.status === "VERIFIED" ? text.verified : entry.status === "REJECTED" ? text.rejected : entry.status === "REVERSED" ? (entry.method === "POS" ? text.posReversed : text.reversed) : text.submitted}</p></div>
           {entry.bankReference && <p className="text-sm">{collection.bankReference} <bdi>{entry.bankReference}</bdi></p>}
           {entry.terminalReference && <p className="text-sm">{collection.terminalReference} <bdi>{entry.terminalReference}</bdi></p>}
           {entry.rejectionReason && <p className="text-sm">{text.reason} <bdi>{entry.rejectionReason}</bdi></p>}

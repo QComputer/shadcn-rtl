@@ -25,7 +25,7 @@ const organizationId = property.organizationId; const propertyId = property.id;
           select: { id: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, totalAllotment: true },
         });
         const plan = await tx.hotelRatePlan.findFirst({ where: { id: command.ratePlanId, organizationId, propertyId, roomTypeId: command.roomTypeId, isActive: true }, include: { nightlyRates: true, cancellationPolicy: true } });
-        if (!room || !plan || plan.currency !== property.currency || plan.currency !== "TOMAN") fail("Room, rate plan or currency not available", 422);
+        if (!room || !plan || plan.currency !== property.currency || plan.currency !== "IRR") fail("Room, rate plan or currency not available", 422);
         if (!Array.isArray(room!.beds) || !room!.beds.length || room!.beds.some(bed => !bed || typeof bed !== "object" ||
           !Object.hasOwn(BED_CAPACITY, String((bed as { kind?: unknown }).kind)) ||
           !Number.isSafeInteger((bed as { count?: number }).count) || Number((bed as { count?: number }).count) < 1)) fail("Room bed configuration is invalid", 422);

@@ -210,7 +210,7 @@ export async function confirmBookingHold(
     guests: command.guests,
     nightlyRates: [...command.nightlyRates],
     totalAmount: command.totalAmount,
-    currency: command.currency ?? "TOMAN",
+    currency: command.currency ?? "IRR",
     cancellationPolicySnapshot: command.policySnapshot,
     holdId: hold.id,
     ...(command.guestClaimProof ? { guestClaimProof: command.guestClaimProof } : {}),

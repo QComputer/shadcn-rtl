@@ -25,6 +25,7 @@ export async function POST(request: Request) {
       const current = await tx.hotelReservation.findFirst({ where: { id: reservation.id, organizationId: tenant.organizationId, reference: body.reference }, include: { guests: true, hold: true } });
       const guest = current?.guests.find((item) => item.isPrimary);
       if (!current || guest?.phoneHash !== phoneHash) throw new ApiError(404, "Reservation is not available");
+      if (current.currency !== "TOMAN") throw new ApiError(503, "Sandbox payment is not available for this currency");
       if (current.status !== "PENDING_PAYMENT" || current.totalAmount <= BigInt(0) || current.paidAmount > BigInt(0) || !current.hold || current.hold.expiresAt <= new Date()) throw new ApiError(409, "Reservation is not eligible for sandbox payment");
       const identity = await tx.customerIdentity.findFirst({ where: { organizationId: tenant.organizationId, phoneHash }, select: { id: true } });
       if (!identity) throw new ApiError(404, "Reservation is not available");

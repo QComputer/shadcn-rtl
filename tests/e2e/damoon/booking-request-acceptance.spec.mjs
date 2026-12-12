@@ -1330,6 +1330,7 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     expect(hotelItems).toEqual([
       "عملیات هتل", "استودیو وب‌سایت هتل", "وضعیت امروز", "درخواست‌های مهمان",
       "تنظیم درخواست مهمان", "واحدهای اقامتی", "انواع واحدهای اقامتی", "مرکز رزروها",
+      "مدیریت تصاویر اتاق‌ها و سوئیت‌ها",
     ]);
     for (const hidden of ["فعال‌سازی کسب‌وکار", "اعتبار کسب‌وکار", "استودیو وب‌سایت", "مرکز واردسازی", "مرکز خروجی", "استودیوی خلاقیت", "کد QR"]) {
       await expect(sidebar.getByText(hidden, { exact: true })).toHaveCount(0);

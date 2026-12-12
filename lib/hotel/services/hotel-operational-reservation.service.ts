@@ -306,7 +306,11 @@ export class HotelOperationalReservationService {
         const room = await tx.hotelRoom.findFirst({ where: { id: submitted.roomId, organizationId, propertyId, isActive: true, deletedAt: null, isOutOfService: false }, select: { roomTypeId: true } });
         if (!room) fail("Selected physical room is unavailable", 422);
         if (submitted.guests.some(guest => guest.isPrimary && guest.isChild)) fail("The primary guest must be an adult", 422);
-        const guests = submitted.guests.map(guest => guest.isPrimary ? { ...guest, phone: request.guestPhone } : guest);
+        // The request accepts international contact numbers, whereas the identity hash
+        // currently supports Iranian mobile numbers only. Keep other numbers on the
+        // request and omit the optional hash rather than blocking the reservation.
+        const canHashPhone = Boolean(normalizeCustomerPhone(request.guestPhone));
+        const guests = submitted.guests.map(guest => guest.isPrimary && canHashPhone ? { ...guest, phone: request.guestPhone } : guest);
         const command = manualReservation.parse({ roomId: submitted.roomId, roomTypeId: room.roomTypeId, ratePlanId: submitted.ratePlanId, checkIn: dateOnly(request.checkIn), checkOut: dateOnly(request.checkOut), adults: request.adults, childAges: request.childAges, source: "RECEPTION", guests });
         const result = await this.createManualInTransaction(tx, actor, organizationId, propertyId, property, command, key, submitted.expectedTotal);
         const updated = await tx.hotelGuestBookingRequest.updateMany({ where: { id: requestId, organizationId, propertyId, version: request.version }, data: { status: "CLOSED", version: { increment: 1 } } });

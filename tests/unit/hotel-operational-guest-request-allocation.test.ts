@@ -23,6 +23,7 @@ function fixture(options: { request?: typeof requestRow | null; room?: { roomTyp
   let receipt: { resultJson: unknown } | null = null;
   let requestState: typeof requestRow | null = options.request === undefined ? { ...requestRow } : options.request;
   let createCalls = 0;
+  const manualReservationCommands: Array<{ guests: Array<{ phone?: string }> }> = [];
   const requestQueries: Array<{ where: Record<string, unknown> }> = [];
   const roomQueries: Array<{ where: Record<string, unknown> }> = [];
   let transactionTail = Promise.resolve();
@@ -71,13 +72,14 @@ function fixture(options: { request?: typeof requestRow | null; room?: { roomTyp
     createManualInTransaction: (...args: unknown[]) => Promise<typeof reservationResult>;
   };
   internal.authorizeManual = async () => property;
-  internal.createManualInTransaction = async () => {
+  internal.createManualInTransaction = async (...args: unknown[]) => {
+    manualReservationCommands.push(args[5] as { guests: Array<{ phone?: string }> });
     createCalls++;
     receipt = { resultJson: reservationResult };
     return reservationResult;
   };
 
-  return { service, requestQueries, roomQueries, get createCalls() { return createCalls; }, get requestState() { return requestState; } };
+  return { service, requestQueries, roomQueries, manualReservationCommands, get createCalls() { return createCalls; }, get requestState() { return requestState; } };
 }
 
 test("allocation lookup scopes request reads to both organization and property", async () => {
@@ -111,6 +113,28 @@ test("allocation rejects rooms outside the requested property", async () => {
   await assert.rejects(() => f.service.allocateGuestRequest(actor, "org-a", "property-a", "request-a", allocationInput), /physical room is unavailable/i);
   assert.deepEqual(f.roomQueries, [{ where: { id: "room-a", organizationId: "org-a", propertyId: "property-a", isActive: true, deletedAt: null, isOutOfService: false } }]);
   assert.equal(f.createCalls, 0);
+});
+
+test("allocation accepts an international contact number without passing it to the Iranian-only identity hash", async () => {
+  const internationalPhone = "+14155552671";
+  const f = fixture({ request: { ...requestRow, guestPhone: internationalPhone } });
+
+  await f.service.allocateGuestRequest(actor, "org-a", "property-a", "request-a", allocationInput);
+
+  assert.equal(f.createCalls, 1);
+  assert.equal(f.requestState?.guestPhone, internationalPhone);
+  assert.equal(f.manualReservationCommands[0].guests[0].phone, undefined);
+});
+
+test("allocation transfers a valid Iranian contact number to the primary reservation guest", async () => {
+  const iranianPhone = "+989121234567";
+  const f = fixture({ request: { ...requestRow, guestPhone: iranianPhone } });
+
+  await f.service.allocateGuestRequest(actor, "org-a", "property-a", "request-a", allocationInput);
+
+  assert.equal(f.createCalls, 1);
+  assert.equal(f.requestState?.guestPhone, iranianPhone);
+  assert.equal(f.manualReservationCommands[0].guests[0].phone, iranianPhone);
 });
 
 test("raw-query SQLSTATE 40001 from a serializable allocation is returned as 409", async () => {

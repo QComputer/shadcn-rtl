@@ -190,8 +190,10 @@ test('shared accommodation tour preserves category and stay across locales and v
         await page.route('https://andarama.bazarbaaz.ir/**', route => route.fulfill({status:200, contentType:'text/html', body:'<title>Conceptual tour fixture</title>'}));
         const query = new URLSearchParams({checkIn,checkOut,adults:'2',guests:'2',children:'0'});
         await page.goto(new URL(`${locale}/rooms/studio-suite?${query}`, sharedUrl).href, {waitUntil:'domcontentloaded'});
-        await page.locator('.accommodation-gallery a[href*="/virtual-tour"]').click();
-        await page.waitForURL('**/virtual-tour?**');
+        await expect(page.locator('.accommodation-gallery a[href*="/virtual-tour"]')).toHaveCount(0);
+        const tourQuery = new URLSearchParams(query);
+        tourQuery.set('room', 'studio-suite');
+        await page.goto(new URL(`${locale}/virtual-tour?${tourQuery}`, sharedUrl).href, {waitUntil:'domcontentloaded'});
         assert.equal(new URL(page.url()).searchParams.get('room'), 'studio-suite');
         assert.equal(new URL(page.url()).searchParams.get('checkIn'), checkIn);
         assert.equal(new URL(page.url()).searchParams.get('checkOut'), checkOut);

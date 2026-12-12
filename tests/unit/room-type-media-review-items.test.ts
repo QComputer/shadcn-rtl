@@ -191,7 +191,9 @@ test("P06 a tenant with only HOTEL_WEBSITE still reaches room-type media authori
   const { client, calls } = fakeClient();
   const principal = { userId: "u1", role: "ADMIN", organizationId: "org1" };
   const scope = { organizationId: "org1", propertyId: "p1", roomTypeId: "rt1" };
-  const version = createHash("sha256").update(JSON.stringify([])).digest("hex");
+  // The gallery version folds in the stored tour URL (empty when unset), so build it the same way.
+  const { roomTypeMediaVersion } = await import("@/lib/hotel/management/room-type-media.service");
+  const version = roomTypeMediaVersion(["tour:"]);
   const result = await replaceRoomTypeMedia(principal, scope, { expectedVersion: version, items: [] }, client);
   assert.equal(result.version, version);
   assert.ok(calls.some((call) => call.table === "hotelRoomType" && call.op === "findFirst"), "scope is still resolved through the room type");

@@ -20,6 +20,8 @@ export type RoomTypeMediaItem = {
 
 export type RoomTypeMediaGallery = {
   version: string;
+  /** The room type's public Andarama tour, or null when none is configured. */
+  virtualTourUrl?: string | null;
   /** Rows exist, or a replacement was recorded — so an emptied gallery is never "unconfigured". */
   migrated: boolean;
   items: Array<RoomTypeMediaItem & { eligible: boolean }>;
@@ -94,7 +96,7 @@ export function createRoomTypeMediaApi(input: { organizationId: string; property
       const gallery = await this.read(roomTypeId);
       return (gallery.library ?? []).filter((image) => isEligibleMediaUrl(image.src, input.organizationId, image.mimeType));
     },
-    async replace(roomTypeId: string, body: { expectedVersion: string; items: RoomTypeMediaItem[] }): Promise<RoomTypeMediaGallery> {
+    async replace(roomTypeId: string, body: { expectedVersion: string; items: RoomTypeMediaItem[]; virtualTourUrl?: string | null }): Promise<RoomTypeMediaGallery> {
       return parse<RoomTypeMediaGallery>(await fetch(`${base}/${encodeURIComponent(roomTypeId)}/media`, {
         method: "PUT",
         credentials: "same-origin",

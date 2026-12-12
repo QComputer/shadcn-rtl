@@ -385,7 +385,13 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
     };
     const result = await mutate(path, editingRatePlanId ? "PATCH" : "POST", payload);
     if (result?.ratePlan?.id) setRatePlanId(result.ratePlan.id);
-    if (result) resetRatePlanForm();
+    if (result) {
+      if (!editingRatePlanId) {
+        const typeName = activeData?.roomTypes.find((item) => item.id === planTypeId)?.name ?? "";
+        setNotice(locale === "fa" ? `طرح نرخ به «${typeName}» متصل شد.` : locale === "ar" ? `تم ربط خطة السعر بـ «${typeName}».` : `Rate plan linked to ${typeName}.`);
+      }
+      resetRatePlanForm();
+    }
   }
   function startRatePlanEdit(plan: RatePlan) {
     setEditingRatePlanId(plan.id);

@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## 2026-12-12 Room media and rate visibility
+
+PR323 added room-type tours; PR324 corrected the scoped management gallery lookup and was verified on Runflare v134. The unit-type rate summary displays active plans and a seven-night preliminary inventory/policy check; final public booking eligibility and approvals remain separate. The rate form reports its selected type after creation. No booking, price, inventory or publication settings are changed by this display. Deployment and live acceptance of the summary must be verified separately.
+
 ## 2026-12-06 Damoon unit cleanup
 
 PR318 merged as `aa3d7008a4fb83d7e26617852bdedf7e50fdf45b`; its six hosted functional checks passed. Runflare reported v105 current and successful and associated its build attempt with that commit; embedded runtime revision remained unknown. The owner will perform live functional acceptance.

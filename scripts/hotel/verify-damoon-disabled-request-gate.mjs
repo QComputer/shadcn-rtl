@@ -27,6 +27,7 @@ const response = await fetch(new URL("/api/hotel/v1/requests", process.env.DAMOO
     checkOut: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10),
     occupancy: { adults: 2, children: 0 },
     contact: { fullName: "Disabled Gate Fixture", phone: "+989120000000", email: `disabled-${randomUUID()}@example.test` },
+    guestNames: ["Disabled Gate Fixture", "Disabled Gate Companion"],
   }),
 });
 assert.equal(response.status, 503, `disabled request gate must return 503; got ${response.status}`);

@@ -47,6 +47,7 @@ export async function HotelAccommodationSectionPage({
     {section === "types" ? <HotelAccommodationUnitTypes
       organizationId={context.organization.id}
       propertyId={context.property.id}
+      propertyTimezone={context.property.timezone}
       locale={context.locale}
       canManage={String(context.organization.role) !== "STAFF"}
     /> : null}

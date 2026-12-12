@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BED_CAPACITY, type BedConfiguration } from "@/lib/hotel/domain/types";
+import { summarizeUnitRateSetup } from "@/lib/hotel/dashboard/unit-rate-summary";
 import { buildUnitTypeUpdatePayload, type UnitTypeEditValues } from "./hotel-accommodation-unit-type-payload";
 import { makeHotelBedPayload, hotelBedsEqual, type HotelBedDraft } from "./hotel-bed-type-helpers";
 import { HotelAccommodationUnitBedTypeSelect, HotelAccommodationUnitTypes as BedTypeManager, useHotelBedTypeCatalog } from "./hotel-bed-type-manager";
@@ -49,14 +50,40 @@ function parseBeds(value: unknown): BedRow[] {
     return { id, kind, count, supported: bedKinds.includes(kind as BedConfiguration["kind"]) && Boolean(count), ...(bedTypeId ? { bedTypeId } : {}), ...(bedTypeName ? { bedTypeName } : {}) };
   });
 }
-export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale, canManage }: {
-  organizationId: string; propertyId: string; locale: string; canManage: boolean;
+export function HotelAccommodationUnitTypes({ organizationId, propertyId, propertyTimezone = "Asia/Tehran", locale, canManage }: {
+  organizationId: string; propertyId: string; propertyTimezone?: string; locale: string; canManage: boolean;
 }) {
   const currentLocale = locale === "en" || locale === "ar" ? locale : "fa";
   const text = useMemo(() => ({ ...copy[currentLocale], ...catalogCopy[currentLocale] }), [currentLocale]);
   const baseUrl = `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}`;
   const bedTypeCatalog = useHotelBedTypeCatalog(baseUrl, organizationId, propertyId);
   const [types, setTypes] = useState<UnitType[]>([]);
+  const [rateSummary, setRateSummary] = useState<{ scope: string; from: string; to: string; plans: Array<{ id: string; roomTypeId: string; name: string; baseNightlyRate: string; currency: string; cancellationPolicyId: string | null }>; policies: Array<{ id: string; isActive: boolean }>; inventory: Array<{ roomTypeId: string; available: number | null }> } | null>(null);
+  const [rateSummaryState, setRateSummaryState] = useState<"loading" | "ready" | "unavailable">("loading");
+  const rateCopy = {
+    fa: { title: "نرخ‌های فعال", none: "طرح نرخ فعالی ثبت نشده است", pending: "در حال دریافت وضعیت نرخ و موجودی…", unavailable: "وضعیت نرخ و موجودی در دسترس نیست.", policy: "قانون لغو فعال ندارد", noInventory: "برای همه شب‌های بازه موجودی ثبت نشده است", noCapacity: "ظرفیت قابل فروش در بخشی از بازه صفر یا نامشخص است", incomplete: "موانع یا موارد نیازمند بررسی", review: "نرخ و موجودی ثبت شده‌اند؛ قابلیت رزرو نهایی و تأییدها باید بررسی شود", range: "بررسی اولیه هفت شب از", rateLink: "مدیریت نرخ‌ها", inventoryLink: "بررسی موجودی", archived: "نوع غیرفعال یا بایگانی‌شده است" },
+    en: { title: "Active rate plans", none: "No active rate plan", pending: "Loading rates and inventory…", unavailable: "Rate and inventory status is unavailable.", policy: "No active cancellation policy", noInventory: "Inventory is missing for some nights", noCapacity: "Sellable capacity is zero or unknown for some nights", incomplete: "Issues requiring review", review: "Rates and inventory are recorded; final booking eligibility and approvals require verification", range: "Initial seven-night check from", rateLink: "Manage rates", inventoryLink: "Check inventory", archived: "This type is inactive or archived" },
+    ar: { title: "خطط الأسعار الفعالة", none: "لا توجد خطة سعر فعالة", pending: "جارٍ تحميل الأسعار والمخزون…", unavailable: "حالة الأسعار والمخزون غير متاحة.", policy: "لا توجد سياسة إلغاء فعالة", noInventory: "المخزون غير مسجل لبعض الليالي", noCapacity: "السعة القابلة للبيع صفر أو غير معروفة لبعض الليالي", incomplete: "عناصر تحتاج إلى مراجعة", review: "الأسعار والمخزون مسجلان؛ يلزم التحقق من أهلية الحجز والموافقات", range: "فحص أولي لسبع ليال من", rateLink: "إدارة الأسعار", inventoryLink: "فحص المخزون", archived: "النوع غير فعال أو مؤرشف" },
+  }[currentLocale];
+  useEffect(() => {
+    if (!canManage) return;
+    const controller = new AbortController();
+    const parts = new Intl.DateTimeFormat("en", { timeZone: propertyTimezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+    const part = (key: string) => parts.find((value) => value.type === key)?.value ?? "00";
+    const from = `${part("year")}-${part("month")}-${part("day")}`;
+    const end = new Date(`${from}T00:00:00.000Z`); end.setUTCDate(end.getUTCDate() + 7);
+    const to = end.toISOString().slice(0, 10);
+    setRateSummary(null); setRateSummaryState("loading");
+    fetch(`${baseUrl}/operations?from=${from}&to=${to}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+      .then(async (response) => { if (!response.ok) throw new Error("unavailable"); return response.json(); })
+      .then((body) => {
+        if (controller.signal.aborted) return;
+        if (body?.property?.id !== propertyId || body?.range?.from !== from || body?.range?.to !== to || !Array.isArray(body.ratePlans) || !Array.isArray(body.inventory) || !Array.isArray(body.cancellationPolicies)) throw new Error("scope");
+        setRateSummary({ scope: `${organizationId}:${propertyId}`, from, to, plans: body.ratePlans, policies: body.cancellationPolicies, inventory: body.inventory }); setRateSummaryState("ready");
+      }).catch(() => { if (!controller.signal.aborted) setRateSummaryState("unavailable"); });
+    return () => controller.abort();
+  }, [baseUrl, organizationId, propertyId, propertyTimezone, canManage]);
+
   const [categoryCatalog, setCategoryCatalog] = useState<{ organizationId: string; propertyId: string; options: HotelAccommodationCategory[]; available: boolean } | null>(null);
   const categoryCatalogMatchesScope = categoryCatalog?.organizationId === organizationId && categoryCatalog?.propertyId === propertyId;
   const categoryOptions = categoryCatalogMatchesScope ? categoryCatalog.options : [];
@@ -333,6 +360,16 @@ export function HotelAccommodationUnitTypes({ organizationId, propertyId, locale
     {!loading && !error && !types.length ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{text.none}</p> : null}
     <ul className="grid gap-3 xl:grid-cols-2">{types.map((item) => <li key={item.id} data-unit-type-id={item.id} className="space-y-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">{item.name}</h3><p className="text-sm text-muted-foreground">{categoryLabel(item)} · <bdi dir="ltr">{item.slug}</bdi></p></div><div className="flex gap-2">{item.deletedAt ? <span className="rounded-full border px-3 py-1 text-xs">{text.archivedBadge}</span> : <span className="rounded-full border px-3 py-1 text-xs">{item.isActive ? text.activeBadge : text.inactiveBadge}</span>}{canManage && !item.deletedAt ? <><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => startEdit(item)}>{text.edit}</Button><Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void archive(item)}>{text.archive}</Button></> : null}</div></div>
+      {canManage ? <div className="space-y-1 rounded-md border p-3 text-sm" data-unit-rate-summary>
+        <p className="font-medium">{rateCopy.title}</p>
+        {rateSummaryState !== "ready" || !rateSummary || rateSummary.scope !== `${organizationId}:${propertyId}` ? <p role="status">{rateSummaryState === "unavailable" ? rateCopy.unavailable : rateCopy.pending}</p> : (() => {
+          const { plans, reasons: issues } = summarizeUnitRateSetup(item, rateSummary);
+          const issueText = { inactive: rateCopy.archived, noRate: rateCopy.none, noPolicy: rateCopy.policy, missingInventory: rateCopy.noInventory, noCapacity: rateCopy.noCapacity };
+          const reasons = issues.map((issue) => issueText[issue]);
+          return <><p className="text-xs text-muted-foreground">{rateCopy.range} <bdi>{rateSummary.from} – {rateSummary.to}</bdi></p>{plans.length ? <ul>{plans.map((plan) => <li key={plan.id}>{plan.name} · <bdi>{BigInt(plan.baseNightlyRate).toLocaleString(currentLocale === "fa" ? "fa-IR" : currentLocale === "ar" ? "ar" : "en")}</bdi> {plan.currency === "TOMAN" ? (currentLocale === "fa" ? "تومان" : currentLocale === "ar" ? "تومان" : "TOMAN") : plan.currency}</li>)}</ul> : <p>{rateCopy.none}</p>}<p role="status">{reasons.length ? `${rateCopy.incomplete}: ${reasons.join("؛ ")}` : rateCopy.review}</p></>;
+        })()}
+        <p><a className="underline" href={`/${locale}/dashboard/hotel-operations/${encodeURIComponent(organizationId)}/${encodeURIComponent(propertyId)}/accommodations/rates`}>{rateCopy.rateLink}</a> · <a className="underline" href={`/${locale}/dashboard/hotel-operations/${encodeURIComponent(organizationId)}/${encodeURIComponent(propertyId)}/accommodations/inventory`}>{rateCopy.inventoryLink}</a></p>
+      </div> : null}
       <p className="text-sm">{text.adults}: {item.maxAdults} · {text.children}: {item.maxChildren} · {text.total}: {item.maxOccupancy}</p>
       {item.description ? <p className="text-sm text-muted-foreground">{item.description}</p> : null}
       {parseLocalized(item.localizedContent)[locale === "en" || locale === "ar" ? locale : "fa"] ? <p className="text-sm text-muted-foreground">{parseLocalized(item.localizedContent)[locale === "en" || locale === "ar" ? locale : "fa"]}</p> : null}

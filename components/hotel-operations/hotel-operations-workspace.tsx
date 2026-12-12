@@ -586,7 +586,7 @@ export function HotelOperationsWorkspace({ organizationId, propertyId, propertyN
 
     {(!workspaceSection || workspaceSection === "inventory") ? <section className="space-y-4 rounded-xl border bg-card p-4">
       <h2 className="text-lg font-semibold">{text.inventory}</h2>
-      <p className="text-sm text-muted-foreground">{locale === "fa" ? "موجودی هر شب از واحدهای فعال، رزروها و تعمیرات محاسبه می‌شود. برای خارج کردن یک واحد از فروش، بازه تعمیرات آن را در بخش واحدها ثبت کنید." : locale === "ar" ? "يُحسب التوفر لكل ليلة من الوحدات النشطة والحجوزات والصيانة. سجّل فترات الصيانة في قسم الوحدات." : "Nightly availability is calculated from active units, reservations and maintenance. Record maintenance periods in the units section."}</p>
+      <p className="text-sm text-muted-foreground">{locale === "fa" ? "موجودی هر شب از واحدهای فعال، رزروها و تعمیرات محاسبه می‌شود. تنظیمات دستی قبلی همچنان اعمال می‌شوند. برای خارج کردن یک واحد از فروش، بازه تعمیرات آن را در بخش واحدها ثبت کنید." : locale === "ar" ? "يُحسب التوفر لكل ليلة من الوحدات النشطة والحجوزات والصيانة، وتبقى الإعدادات اليدوية السابقة سارية. سجّل فترات الصيانة في قسم الوحدات." : "Nightly availability is calculated from active units, reservations and maintenance; existing manual settings still apply. Record maintenance periods in the units section."}</p>
       <details className="rounded-lg border p-3">
         <summary className="cursor-pointer text-sm font-medium">{locale === "fa" ? "تنظیمات پیشرفته موجودی دستی" : locale === "ar" ? "إعدادات المخزون اليدوية المتقدمة" : "Advanced manual inventory settings"}</summary>
       <form onSubmit={initializeInventory} className="mt-3 grid gap-3 sm:grid-cols-2">

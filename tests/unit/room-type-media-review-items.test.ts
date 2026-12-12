@@ -200,6 +200,30 @@ test("P06 a tenant with only HOTEL_WEBSITE still reaches room-type media authori
   assert.ok(calls.some((call) => call.table === "organizationMember"), "membership is still required");
 });
 
+test("management gallery reads the tour by room id within its tenant and property", async () => {
+  const { getRoomTypeMedia } = await import("@/lib/hotel/management/room-type-media.service");
+  const expected = { id: "rt1", propertyId: "p1", organizationId: "org1" };
+  const lookups: unknown[] = [];
+  const tx = {
+    user: { findFirst: async () => ({ role: "MANAGER" }) },
+    organizationMember: { findFirst: async () => ({ id: "membership" }) },
+    hotelRoomType: { findFirst: async (args: { where: unknown; select: { virtualTourUrl?: boolean } }) => {
+      if (!args.select.virtualTourUrl) return { id: "rt1" };
+      lookups.push(args.where);
+      assert.deepEqual(args.where, expected);
+      return { virtualTourUrl: "https://andarama.bazarbaaz.ir/t/room#scene" };
+    } },
+    hotelRoomTypeMedia: { findMany: async () => [] },
+    auditLog: { count: async () => 0 },
+    image: { findMany: async () => [] },
+  };
+  const db = { $transaction: async (fn: (value: typeof tx) => Promise<unknown>) => fn(tx) } as unknown as PrismaClient;
+  const result = await getRoomTypeMedia({ userId: "u1", role: "MANAGER", organizationId: "org1" }, { organizationId: "org1", propertyId: "p1", roomTypeId: "rt1" }, db);
+  assert.equal(result.virtualTourUrl, "https://andarama.bazarbaaz.ir/t/room#scene");
+  assert.equal(lookups.length, 1);
+  await assert.rejects(() => getRoomTypeMedia({ userId: "u1", role: "MANAGER", organizationId: "other" }, { organizationId: "org1", propertyId: "p1", roomTypeId: "rt1" }, db), (error: unknown) => error instanceof ApiError && error.status === 403);
+});
+
 // ---------------------------------------------------------------------------
 // P04 — anonymous media retrieval, tenant isolation, PRIVATE rejection.
 // ---------------------------------------------------------------------------

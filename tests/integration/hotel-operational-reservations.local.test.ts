@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -25,6 +25,16 @@ async function waitForPostgresLockWait(db: PrismaClient, queryIncludes: string) 
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw new Error(`Timed out waiting for a verified PostgreSQL lock wait: ${queryIncludes}`);
+}
+async function waitForPostgresLockWaitCount(db: PrismaClient, queryIncludes: string, expectedCount: number) {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const rows = await db.$queryRaw<Array<{ pid: number; query: string }>>`SELECT pid, query FROM pg_stat_activity WHERE datname=current_database() AND pid <> pg_backend_pid() AND wait_event_type='Lock'`;
+    const matching = new Set(rows.filter(row => row.query.includes(queryIncludes)).map(row => row.pid));
+    if (matching.size >= expectedCount) return matching.size;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  throw new Error(`Timed out waiting for ${expectedCount} PostgreSQL transactions blocked on ${queryIncludes}`);
 }
 async function waitForAdvisoryBarrierWait(db: PrismaClient, key: string) {
   const keyValue = BigInt(key);
@@ -487,6 +497,62 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED = "1";
     process.env.HOTEL_OPERATIONAL_RESERVATIONS_ENABLED = "0";
     process.env.HOTEL_GUEST_PORTAL_ENABLED = "0";
+    const allocationCheckIn = "2028-01-10", allocationCheckOut = "2028-01-12";
+    await db.hotelInventory.createMany({ data: [allocationCheckIn, "2028-01-11"].map(date => ({ organizationId: a.id, propertyId: pa.id, roomTypeId: roomA.id, date: day(date), allotment: 1 })) });
+    const allocationGuestName = `Allocation guest ${token}`;
+    const allocationRequest = await db.hotelGuestBookingRequest.create({ data: {
+      organizationId: a.id, propertyId: pa.id, trackingReferenceHash: `allocation-reference-${token}`,
+      idempotencyHash: `allocation-idempotency-${token}`, requestFingerprint: `allocation-fingerprint-${token}`,
+      status: "RECEIVED", checkIn: day(allocationCheckIn), checkOut: day(allocationCheckOut),
+      adults: 1, children: 0, childAges: [], guestName: allocationGuestName, guestNames: [allocationGuestName],
+      guestPhone: "+989123456789", guestEmail: `allocation-${token}@example.test`,
+    } });
+    const allocationRoom = receptionRooms[2];
+    const allocationOption = (await service.listGuestRequestAllocation(receptionist, a.id, pa.id, allocationRequest.id)).candidates.find(candidate => candidate.roomId === allocationRoom.id && candidate.ratePlanId === rateA.id);
+    assert.ok(allocationOption, "PostgreSQL-backed allocation lookup offers the free room and rate for this request");
+    const allocationInput = {
+      roomId: allocationRoom.id, ratePlanId: rateA.id, expectedVersion: allocationRequest.version,
+      expectedTotal: allocationOption.totalAmount, guests: [{ fullName: allocationGuestName, isPrimary: true }],
+    };
+    const allocationLockAcquired = deferred();
+    const releaseAllocationLock = deferred();
+    const allocationLockHolder = db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT "id" FROM "HotelGuestBookingRequest" WHERE "id"=${allocationRequest.id} AND "organizationId"=${a.id} AND "propertyId"=${pa.id} FOR UPDATE`;
+      allocationLockAcquired.resolve();
+      await releaseAllocationLock.promise;
+    });
+    await allocationLockAcquired.promise;
+    const concurrentAllocations = [
+      service.allocateGuestRequest(receptionist, a.id, pa.id, allocationRequest.id, allocationInput),
+      service.allocateGuestRequest(receptionist, a.id, pa.id, allocationRequest.id, allocationInput),
+    ];
+    let observedAllocationWaiters = 0;
+    let allocationWaitError: unknown;
+    try {
+      observedAllocationWaiters = await waitForPostgresLockWaitCount(db, 'FROM "HotelGuestBookingRequest"', 2);
+    } catch (error) {
+      allocationWaitError = error;
+    } finally {
+      releaseAllocationLock.resolve();
+      await allocationLockHolder;
+    }
+    const allocationOutcomes = await Promise.allSettled(concurrentAllocations);
+    if (allocationWaitError) throw allocationWaitError;
+    assert.ok(observedAllocationWaiters >= 2, "both allocation transactions reached and waited on the PostgreSQL request row lock");
+    const allocated = allocationOutcomes.flatMap(outcome => outcome.status === "fulfilled" ? [outcome.value as ManualResult] : []);
+    assert.ok(allocated.length >= 1, `at least one concurrent allocation succeeds: ${allocationOutcomes.map(outcome => outcome.status === "rejected" ? String(outcome.reason) : "fulfilled").join(" | ")}`);
+    assert.ok(allocated.every(result => result.reservationId === allocated[0].reservationId), "concurrent calls resolve to the same request reservation");
+    for (const outcome of allocationOutcomes) if (outcome.status === "rejected") {
+      const error = outcome.reason as { status?: number; code?: string; name?: string; message?: string };
+      const diagnostic = `name=${error?.name ?? typeof outcome.reason}, code=${error?.code ?? "none"}, message=${(error?.message ?? String(outcome.reason)).slice(0, 300)}`;
+      assert.equal(error?.status, 409, `serialization conflict is returned as a safe conflict (${diagnostic})`);
+    }
+    const allocationRequestAfter = await db.hotelGuestBookingRequest.findFirstOrThrow({ where: { id: allocationRequest.id, organizationId: a.id, propertyId: pa.id } });
+    assert.equal(allocationRequestAfter.status, "CLOSED");
+    assert.equal(allocationRequestAfter.version, allocationRequest.version + 1);
+    assert.equal(await db.hotelReservation.count({ where: { id: allocated[0].reservationId, organizationId: a.id, propertyId: pa.id } }), 1);
+    const allocationKey = `guest-request:${createHash("sha256").update(JSON.stringify([a.id, pa.id, allocationRequest.id])).digest("hex")}`;
+    assert.equal(await db.hotelInventoryIdempotency.count({ where: { organizationId: a.id, operationScope: "HOTEL_MANUAL_RESERVATION", idempotencyKey: allocationKey } }), 1, "exactly one durable request-allocation receipt is committed");
     const manualCommand = { roomId: receptionRooms[2].id, roomTypeId: roomA.id, ratePlanId: rateA.id, ...stay, source: "WALK_IN" as const, guests };
     await assert.rejects(() => service.createManual(guestA, a.id, pa.id, manualCommand, `manual-customer-${token}`), /reception role required/i);
     await assert.rejects(() => service.createManual(foreignReceptionist, a.id, pa.id, manualCommand, `manual-foreign-${token}`), /forbidden/i);

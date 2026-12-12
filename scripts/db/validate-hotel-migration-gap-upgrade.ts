@@ -59,6 +59,7 @@ const ROOM_MEDIA_MIGRATIONS = [
   "20261208071605_hotel_publish_accommodation_media_operation",
   "20261209090000_hotel_room_type_media",
   "20261210090000_hotel_room_type_virtual_tour",
+  "20261212120000_hotel_guest_request_names",
 ] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;
@@ -108,7 +109,7 @@ async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaP
   assert.deepEqual(
     pendingNames.slice(PENDING_MIGRATIONS.length + LATER_MIGRATIONS.length),
     [...POST_GAP_MIGRATIONS, ...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT, ...ROOM_MEDIA_MIGRATIONS],
-    "post-gap Hotel migrations through room media must remain in release order",
+    "post-gap Hotel migrations through guest request names must remain in release order",
   );
   assert.deepEqual(lineage.afterPr192, [...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT, ...ROOM_MEDIA_MIGRATIONS], "post-PR192 Hotel migrations must remain in release order");
 

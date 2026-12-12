@@ -95,6 +95,7 @@ const details = {
   checkOut: "2026-12-16",
   occupancy: { adults: 2, children: 1, childAges: [7] },
   contact: { fullName: "Synthetic Guest", phone: "09120000000", email: "guest@example.test" },
+  guestNames: ["Synthetic Guest", "Synthetic Companion", "Synthetic Child"],
   specialRequests: "Synthetic note",
 };
 
@@ -110,6 +111,13 @@ test("coordination requires an explicit kind and calendar dates and rejects room
   assert.equal(hotelGuestBookingRequestSchema.safeParse({ ...details, checkIn: "2026-02-30" }).success, false);
   assert.equal(hotelGuestBookingRequestSchema.safeParse({ ...details, roomType: "suite", ratePlan: "standard" }).success, false);
   assert.equal(hotelGuestBookingRequestSchema.safeParse({ ...details, kind: undefined, roomType: "suite", ratePlan: "standard" }).success, true);
+});
+
+test("coordination requires one non-empty name per guest with the contact as the first name", () => {
+  assert.equal(hotelGuestBookingRequestSchema.safeParse({ ...details, guestNames: undefined }).success, false);
+  assert.equal(hotelGuestBookingRequestSchema.safeParse({ ...details, guestNames: ["Synthetic Guest", "Synthetic Companion"] }).success, false);
+  assert.equal(hotelGuestBookingRequestSchema.safeParse({ ...details, guestNames: ["Synthetic Guest", "", "Synthetic Child"] }).success, false);
+  assert.equal(hotelGuestBookingRequestSchema.safeParse({ ...details, guestNames: ["Different Primary", "Synthetic Companion", "Synthetic Child"] }).success, false);
 });
 
 test("coordination persists once without publication or availability, with private scoped tracking", async () => {
@@ -131,6 +139,7 @@ test("coordination persists once without publication or availability, with priva
   assert.equal(rows[0].roomTypeSlug, null);
   assert.equal(rows[0].ratePlanCode, null);
   assert.equal(rows[0].preferredCategory, "studio-suite");
+  assert.deepEqual(rows[0].guestNames, details.guestNames);
   assert.equal(rows[0].availabilityHint, "UNKNOWN");
   assert.notEqual(rows[0].trackingReferenceHash, results[0].reference);
   assert.deepEqual(await readHotelGuestBookingRequestStatus(results[0].reference, "damoon.example"), {

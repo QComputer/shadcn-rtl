@@ -12,6 +12,7 @@ type GuestRequest = {
   adults: number;
   children: number;
   childAges: number[];
+  guestNames?: string[];
   preferredCategory: string | null;
   roomTypeSlug: string | null;
   ratePlanCode: string | null;
@@ -24,6 +25,10 @@ type GuestRequest = {
   version: number;
   createdAt: string;
 };
+type AllocationCandidate = { roomId: string; roomCode: string; roomTypeId: string; roomTypeName: string; ratePlanId: string; ratePlanName: string; totalAmount: string };
+type AllocationExclusion = { roomCode: string; roomTypeName: string; reason: "OCCUPIED" | "MAINTENANCE" | "RATE_OR_INVENTORY" };
+type AllocationResult = { candidates: AllocationCandidate[]; reservation: null | { reservationId: string; reference: string; totalAmount: string }; exclusions?: AllocationExclusion[] };
+type AllocationGuest = { fullName: string; isPrimary: boolean; isChild: boolean; age?: number };
 
 const labels = {
   fa: {
@@ -35,6 +40,12 @@ const labels = {
   ar: {
     title: "طلبات الإقامة", refresh: "تحديث", autoRefresh: "يتم التحقق من الطلبات الجديدة كل ٦٠ ثانية ما دامت الصفحة مفتوحة.", all: "كل الحالات", searchLabel: "اسم الضيف أو رقم الهاتف", searchPlaceholder: "ابحث بالاسم أو رقم الهاتف", searchButton: "بحث", clearSearch: "مسح البحث", loading: "جارٍ تحميل الطلبات…", empty: "لا توجد طلبات إقامة بعد.", emptyFiltered: "لا توجد طلبات بهذه الحالة.", error: "تعذر تحميل الطلبات.", saveError: "لم تُحفظ الحالة. حدّث القائمة ثم أعد المحاولة.", retry: "إعادة المحاولة", guest: "الضيف", receivedAt: "وقت الاستلام", dates: "الوصول / المغادرة", party: "الضيوف", room: "تفضيل الغرفة", note: "طلب الضيف", availability: "عند الإرسال", status: "الحالة", update: "تغيير الحالة", more: "تحميل الطلبات الأقدم", received: "تم الاستلام", review: "قيد المراجعة", offered: "تم تقديم خيار", unavailable: "غير متاح", declined: "مرفوض", closed: "مغلق", checkAvailability: "إعادة التحقق من التوفر", checking: "جارٍ التحقق…", available: "كان متاحاً عند إرسال الطلب", noAvailability: "لم يكن متاحاً عند إرسال الطلب", unknown: "لم يتم التحقق", refreshAvailabilityError: "تعذر التحقق من التوفر. حاول مرة أخرى.",
   },
+} as const;
+
+const allocationText = {
+  fa: { open: "تخصیص اتاق و نرخ", view: "مشاهده نتیجه تخصیص", loading: "در حال دریافت گزینه‌ها…", error: "دریافت گزینه‌های تخصیص ناموفق بود.", empty: "اتاق و نرخ سازگاری برای این درخواست پیدا نشد.", room: "اتاق فیزیکی", rate: "نرخ", guests: "نام همه مهمانان", adult: "بزرگسال", child: "کودک", name: "نام کامل", select: "انتخاب اتاق و نرخ", confirm: "تأیید رزرو قطعی پرداخت‌نشده", notice: "این اقدام یک رزرو قطعیِ پرداخت‌نشده ایجاد و به‌صورت پایدار ثبت می‌کند.", saving: "در حال ایجاد رزرو…", saveError: "نتیجه ثبت رزرو مشخص نیست؛ برای بررسی وضعیت، نتیجه تخصیص را دوباره باز کنید.", assigned: "رزرو برای این درخواست ایجاد شد", reference: "شماره رزرو", primary: "مهمان اصلی", total: "مبلغ کل", toman: "تومان", exclusions: "اتاق‌های پیشنهادداده‌نشده", occupied: "اتاق در این بازه اشغال است", maintenance: "اتاق در تعمیرات برنامه‌ریزی‌شده است", rateInventory: "نرخ یا موجودی برای این بازه در دسترس نیست" },
+  en: { open: "Assign room and rate", view: "View allocation result", loading: "Loading candidates…", error: "Could not load allocation candidates.", empty: "No compatible room and rate candidates were found.", room: "Physical room", rate: "Rate", guests: "Names of all guests", adult: "Adult", child: "Child", name: "Full name", select: "Select room and rate", confirm: "Confirm unpaid reservation", notice: "This creates a confirmed, unpaid reservation and saves the result permanently.", saving: "Creating reservation…", saveError: "Reservation status is unclear. Reopen the allocation result to check its status.", assigned: "Reservation created for this request", reference: "Reservation reference", primary: "Primary guest", total: "Total", toman: "toman", exclusions: "Rooms excluded from suggestions", occupied: "Room is occupied for these dates", maintenance: "Room has scheduled maintenance", rateInventory: "Rate or inventory is unavailable for these dates" },
+  ar: { open: "تخصيص الغرفة والسعر", view: "عرض نتيجة التخصيص", loading: "جارٍ تحميل الخيارات…", error: "تعذر تحميل خيارات التخصيص.", empty: "لم يتم العثور على غرفة وسعر مناسبين لهذا الطلب.", room: "الغرفة الفعلية", rate: "السعر", guests: "أسماء جميع الضيوف", adult: "بالغ", child: "طفل", name: "الاسم الكامل", select: "اختيار الغرفة والسعر", confirm: "تأكيد حجز نهائي غير مدفوع", notice: "ينشئ هذا الإجراء حجزاً نهائياً غير مدفوع ويحفظ النتيجة بشكل دائم.", saving: "جارٍ إنشاء الحجز…", saveError: "حالة الحجز غير واضحة. أعد فتح نتيجة التخصيص للتحقق من الحالة.", assigned: "تم إنشاء الحجز لهذا الطلب", reference: "مرجع الحجز", primary: "الضيف الرئيسي", total: "الإجمالي", toman: "تومان", exclusions: "الغرف المستبعدة من الاقتراحات", occupied: "الغرفة مشغولة خلال هذه التواريخ", maintenance: "توجد صيانة مجدولة للغرفة", rateInventory: "السعر أو المخزون غير متاح خلال هذه التواريخ" },
 } as const;
 
 const statuses: RequestStatus[] = ["RECEIVED", "IN_REVIEW", "OPTION_OFFERED", "UNAVAILABLE", "DECLINED", "CLOSED"];
@@ -87,6 +98,13 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
   const [copyFeedback, setCopyFeedback] = useState<{ id: string; ok: boolean } | null>(null);
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [noteFeedback, setNoteFeedback] = useState<Record<string, "saved" | "error" | "conflict">>({});
+  const [allocationData, setAllocationData] = useState<Record<string, AllocationResult>>({});
+  const [allocationLoading, setAllocationLoading] = useState<string | null>(null);
+  const [allocationError, setAllocationError] = useState<Record<string, string>>({});
+  const [allocationSelection, setAllocationSelection] = useState<Record<string, string>>({});
+  const [allocationGuests, setAllocationGuests] = useState<Record<string, AllocationGuest[]>>({});
+  const [allocationSaving, setAllocationSaving] = useState<string | null>(null);
+  const [allocationCreated, setAllocationCreated] = useState<Record<string, { reservationId: string; reference: string; totalAmount: string }>>({});
   const statusActionText = language === "fa" ? { saving: "در حال ذخیره وضعیت…", updated: "وضعیت درخواست به {status} تغییر کرد." } : language === "ar" ? { saving: "جارٍ حفظ الحالة…", updated: "تم تحديث حالة الطلب إلى {status}." } : { saving: "Saving status…", updated: "Request status updated to {status}." };
   const noteText = language === "fa" ? { save: "ذخیره یادداشت", saving: "در حال ذخیره…", saved: "ذخیره شد", unsaved: "تغییرات ذخیره‌نشده", error: "ذخیره ناموفق بود؛ متن حفظ شد.", conflict: "درخواست تغییر کرده است؛ پس از نگهداری متن، فهرست را تازه کنید." } : language === "ar" ? { save: "حفظ الملاحظة", saving: "جارٍ الحفظ…", saved: "تم الحفظ", unsaved: "تغييرات غير محفوظة", error: "تعذر الحفظ؛ تم الاحتفاظ بالنص.", conflict: "تغير الطلب؛ احتفظ بالنص ثم حدّث القائمة." } : { save: "Save note", saving: "Saving…", saved: "Saved", unsaved: "Unsaved changes", error: "Could not save; your text is preserved.", conflict: "This request changed; keep your text and refresh the list." };
   const latestLoadId = useRef(0);
@@ -203,6 +221,49 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
     finally { setBusyId(null); }
   };
 
+  const loadAllocation = async (request: GuestRequest) => {
+    if (!guardNavigation()) return;
+    setAllocationLoading(request.id); setAllocationError((current) => ({ ...current, [request.id]: "" }));
+    try {
+      const response = await fetch(`${base}/${encodeURIComponent(request.id)}/allocation`, { credentials: "same-origin", cache: "no-store" });
+      const result = await response.json().catch(() => null) as AllocationResult | null;
+      if (!response.ok || !Array.isArray(result?.candidates)) throw new Error();
+      setAllocationData((current) => ({ ...current, [request.id]: result! }));
+      setAllocationSelection((current) => current[request.id] ? current : ({ ...current, [request.id]: result!.candidates[0] ? `${result!.candidates[0].roomId}:${result!.candidates[0].ratePlanId}` : "" }));
+      if (!allocationGuests[request.id]) {
+        const submittedNames = request.guestNames?.length ? request.guestNames : null;
+        const guests: AllocationGuest[] = [
+          ...Array.from({ length: request.adults }, (_, index) => ({ fullName: submittedNames?.[index] || (index === 0 ? request.guestName : ""), isPrimary: index === 0, isChild: false })),
+          ...Array.from({ length: request.children }, (_, index) => ({ fullName: submittedNames?.[request.adults + index] || "", isPrimary: false, isChild: true, ...(request.childAges[index] !== undefined ? { age: request.childAges[index] } : {}) })),
+        ];
+        setAllocationGuests((current) => ({ ...current, [request.id]: guests }));
+      }
+    } catch { setAllocationError((current) => ({ ...current, [request.id]: allocationText[language].error })); }
+    finally { setAllocationLoading(null); }
+  };
+
+  const confirmAllocation = async (request: GuestRequest) => {
+    const state = allocationData[request.id];
+    const guests = allocationGuests[request.id] || [];
+    const candidate = state?.candidates.find((item) => `${item.roomId}:${item.ratePlanId}` === allocationSelection[request.id]);
+    if (!candidate || guests.length !== request.adults + request.children || guests.some((guest) => !guest.fullName.trim()) || !guests.some((guest) => guest.isPrimary)) return;
+    if (!guardNavigation()) return;
+    setAllocationSaving(request.id); setAllocationError((current) => ({ ...current, [request.id]: "" }));
+    try {
+      const response = await fetch(`${base}/${encodeURIComponent(request.id)}/allocation`, {
+        method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ roomId: candidate.roomId, ratePlanId: candidate.ratePlanId, expectedVersion: request.version, expectedTotal: candidate.totalAmount, guests: guests.map((guest) => ({ ...guest, fullName: guest.fullName.trim() })) }),
+      });
+      const result = await response.json().catch(() => null) as { reservationId?: string; reference?: string; totalAmount?: string } | null;
+      if (!response.ok || !result?.reservationId || !result.reference || typeof result.totalAmount !== "string") throw new Error();
+      const created = { reservationId: result.reservationId, reference: result.reference, totalAmount: result.totalAmount };
+      setAllocationCreated((current) => ({ ...current, [request.id]: created }));
+      setAllocationData((current) => ({ ...current, [request.id]: { ...(current[request.id] || { candidates: [], reservation: null }), reservation: created } }));
+      setRequests((current) => current.map((item) => item.id === request.id ? { ...item, status: "CLOSED" } : item));
+    } catch { setAllocationError((current) => ({ ...current, [request.id]: allocationText[language].saveError })); }
+    finally { setAllocationSaving(null); }
+  };
+
   const date = (value: string) => {
     const parsed = new Date(value);
     return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat(language === "fa" ? "fa-IR" : language === "ar" ? "ar" : "en", { dateStyle: "medium", timeZone: "UTC" }).format(parsed);
@@ -294,6 +355,7 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
         };
         const category = request.preferredCategory ? categoryLabels[request.preferredCategory]?.[language] ?? request.preferredCategory : null;
         const availabilityText = request.availabilityHint === "AVAILABLE" ? text.available : request.availabilityHint === "UNAVAILABLE" ? text.noAvailability : text.unknown;
+        const allocationOpen = needsAction(request.status) || request.status === "OPTION_OFFERED";
         return <article key={request.id} className={`space-y-3 rounded-lg border p-4 ${needsAction(request.status) ? "border-amber-500 bg-amber-50/40 dark:bg-amber-950/20" : ""}`}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div><h3 className="font-semibold">{request.guestName}</h3><a className="text-sm underline" href={`tel:${encodeURIComponent(request.guestPhone)}`} dir="ltr">{request.guestPhone}</a> <button type="button" className="min-h-11 rounded-md border px-3 text-sm" onClick={() => void copyPhone(request)}>{copyLabels.copy}</button>{copyFeedback?.id === request.id && <span className="ms-2 text-sm" role="status">{copyFeedback.ok ? copyLabels.copied : copyLabels.failed}</span>}{request.guestEmail && <p className="text-sm" dir="ltr">{request.guestEmail}</p>}<p className="mt-1 text-xs text-muted-foreground"><span>{text.receivedAt}: </span><time dateTime={request.createdAt}>{receivedAt(request.createdAt)}</time></p></div>
@@ -301,10 +363,31 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
           </div>
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div><dt className="font-medium">{text.dates}</dt><dd>{date(request.checkIn)} – {date(request.checkOut)}</dd></div>
-            <div><dt className="font-medium">{text.party}</dt><dd>{request.adults} + {request.children}{request.childAges.length ? ` (${request.childAges.join(", ")})` : ""}</dd></div>
+            <div><dt className="font-medium">{text.party}</dt><dd>{request.adults} + {request.children}{request.childAges.length ? ` (${request.childAges.join(", ")})` : ""}</dd>{request.guestNames?.some((name) => name.trim()) && <ul className="mt-1 list-inside list-disc">{request.guestNames.map((name, index) => name.trim() && <li key={`${request.id}-guest-name-${index}`}>{name} <span className="text-muted-foreground">({index < request.adults ? (language === "fa" ? "بزرگسال" : language === "ar" ? "بالغ" : "Adult") : (language === "fa" ? "کودک" : language === "ar" ? "طفل" : "Child")})</span></li>)}</ul>}</div>
             <div><dt className="font-medium">{text.room}</dt><dd>{coordination ? category || "—" : [request.roomTypeSlug, request.ratePlanCode].filter(Boolean).join(" · ") || "—"}</dd></div>
             {!coordination && <div><dt className="font-medium">{text.availability}</dt><dd>{availabilityText} <button type="button" className="ms-2 underline" disabled={busyId === request.id} onClick={() => void recheckAvailability(request)}>{busyId === request.id ? text.checking : text.checkAvailability}</button></dd></div>}
           </dl>
+          {(allocationOpen || request.status === "CLOSED" || allocationCreated[request.id] || allocationData[request.id]?.reservation) && <div className="space-y-3 rounded-md border p-3">
+            {(allocationOpen || request.status === "CLOSED") && <button type="button" className="min-h-11 rounded-md border px-3 text-sm" disabled={Boolean(busyId) || allocationLoading === request.id || allocationSaving === request.id} onClick={() => void loadAllocation(request)}>{allocationLoading === request.id ? allocationText[language].loading : allocationOpen ? allocationText[language].open : allocationText[language].view}</button>}
+            {allocationLoading === request.id && <p role="status" className="text-sm">{allocationText[language].loading}</p>}
+            {(allocationError[request.id] || allocationData[request.id]?.reservation || allocationCreated[request.id]) && <div role={allocationError[request.id] ? "alert" : "status"} className="text-sm">
+              {allocationError[request.id] || ((allocationData[request.id]?.reservation || allocationCreated[request.id]) && <>{allocationText[language].assigned}: <strong>{allocationText[language].reference}: {(allocationCreated[request.id] || allocationData[request.id]?.reservation)?.reference}</strong> · {allocationText[language].total}: <strong>{(allocationCreated[request.id] || allocationData[request.id]?.reservation)?.totalAmount} {allocationText[language].toman}</strong></>)}
+            </div>}
+            {allocationData[request.id] && !allocationData[request.id].reservation && allocationOpen && <>
+              {!!allocationData[request.id].exclusions?.length && <div className="space-y-1 text-sm"><p className="font-medium">{allocationText[language].exclusions}</p><ul className="list-inside list-disc">{allocationData[request.id].exclusions!.map((excluded, index) => <li key={`${excluded.roomCode}-${index}`}>{excluded.roomCode} · {excluded.roomTypeName}: {excluded.reason === "OCCUPIED" ? allocationText[language].occupied : excluded.reason === "MAINTENANCE" ? allocationText[language].maintenance : allocationText[language].rateInventory}</li>)}</ul></div>}
+              {allocationData[request.id].candidates.length === 0 ? <p className="text-sm text-muted-foreground">{allocationText[language].empty}</p> : <>
+                <label className="grid gap-1 text-sm"><span className="font-medium">{allocationText[language].select}</span><select className="min-h-11 rounded-md border bg-background px-3 py-2" value={allocationSelection[request.id] || ""} disabled={Boolean(busyId) || allocationSaving === request.id} onChange={(event) => setAllocationSelection((current) => ({ ...current, [request.id]: event.target.value }))}>
+                  {allocationData[request.id].candidates.map((candidate) => <option key={`${candidate.roomId}:${candidate.ratePlanId}`} value={`${candidate.roomId}:${candidate.ratePlanId}`}>{allocationText[language].room}: {candidate.roomCode} · {candidate.roomTypeName} — {allocationText[language].rate}: {candidate.ratePlanName} — {allocationText[language].total}: {candidate.totalAmount} {allocationText[language].toman}</option>)}
+                </select></label>
+                {(() => { const selected = allocationData[request.id].candidates.find((item) => `${item.roomId}:${item.ratePlanId}` === allocationSelection[request.id]); return selected && <p className="text-sm font-medium">{allocationText[language].total}: {selected.totalAmount} {allocationText[language].toman}</p>; })()}
+                <fieldset className="space-y-2"><legend className="text-sm font-medium">{allocationText[language].guests}</legend>
+                  {(allocationGuests[request.id] || []).map((guest, index) => <label key={`${request.id}-guest-${index}`} className="grid gap-1 text-sm"><span>{guest.isChild ? `${allocationText[language].child}${guest.age === undefined ? "" : ` (${guest.age})`}` : allocationText[language].adult}{guest.isPrimary ? ` — ${allocationText[language].primary}` : ""} · {allocationText[language].name}</span><input className="min-h-11 rounded-md border bg-background px-3 py-2" required maxLength={160} value={guest.fullName} disabled={Boolean(busyId) || allocationSaving === request.id} onChange={(event) => setAllocationGuests((current) => ({ ...current, [request.id]: (current[request.id] || []).map((item, itemIndex) => itemIndex === index ? { ...item, fullName: event.target.value } : item) }))} /></label>)}
+                </fieldset>
+                <p className="text-sm text-muted-foreground">{allocationText[language].notice}</p>
+                <button type="button" className="min-h-11 rounded-md border border-primary px-3 text-sm font-medium" disabled={Boolean(busyId) || allocationSaving === request.id || !allocationData[request.id].candidates.some((item) => `${item.roomId}:${item.ratePlanId}` === allocationSelection[request.id]) || !(allocationGuests[request.id] || []).length || (allocationGuests[request.id] || []).some((guest) => !guest.fullName.trim())} onClick={() => void confirmAllocation(request)}>{allocationSaving === request.id ? allocationText[language].saving : allocationText[language].confirm}</button>
+              </>}
+            </>}
+          </div>}
           {request.guestNote && <p className="rounded-md bg-muted p-3 text-sm"><strong>{text.note}: </strong>{request.guestNote}</p>}
           {needsAction(request.status) && <p className="text-sm font-medium">{language === "fa" ? "در انتظار پیگیری — زمان از دریافت" : language === "ar" ? "بانتظار المتابعة — الوقت منذ الاستلام" : "Awaiting attention — time since received"}: {(() => { if (!now) return "—"; const minutes = Math.max(0, Math.floor((now - new Date(request.createdAt).getTime()) / 60_000)); const unit = minutes >= 1440 ? "day" : minutes >= 60 ? "hour" : "minute"; const amount = unit === "day" ? Math.floor(minutes / 1440) : unit === "hour" ? Math.floor(minutes / 60) : minutes; return Number.isFinite(amount) ? new Intl.RelativeTimeFormat(language === "fa" ? "fa-IR" : language, { numeric: "always" }).format(-amount, unit) : "—"; })()}</p>}
           <label className="grid gap-1 text-sm"><span className="font-medium">{coordination ? (language === "fa" ? "یادداشت داخلی پذیرش (برای مهمان نمایش داده نمی‌شود)" : language === "ar" ? "ملاحظة داخلية للاستقبال (لا تظهر للضيف)" : "Internal reception note (not shown to guest)") : (language === "fa" ? "پیام پذیرش برای مهمان" : language === "ar" ? "رسالة الاستقبال إلى الضيف" : "Reception message to guest")}</span><textarea className="min-h-20 rounded-md border bg-background p-3" maxLength={500} disabled={busyId === request.id} value={messages[request.id] ?? request.managerMessage ?? ""} onChange={(event) => { const value = event.target.value; if (value === (request.managerMessage ?? "")) dirtyMessages.current.delete(request.id); else dirtyMessages.current.add(request.id); setMessages((current) => ({ ...current, [request.id]: value })); }} /></label>

@@ -24,6 +24,7 @@ function fingerprint(input: HotelGuestBookingRequestInput) {
     checkIn: input.checkIn,
     checkOut: input.checkOut,
     occupancy: { adults: input.occupancy.adults, children: input.occupancy.children, childAges: input.occupancy.childAges ?? [] },
+    guestNames: input.guestNames.map(name => name.trim()),
     contact: { fullName: input.contact.fullName.trim(), phone: input.contact.phone.trim(), email: input.contact.email?.trim().toLowerCase() ?? "" },
     specialRequests: input.specialRequests?.trim() ?? "",
   }));
@@ -67,6 +68,7 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
     children: input.occupancy.children ?? 0,
     childAges: input.occupancy.childAges ?? [],
     guestName: input.contact.fullName.trim(),
+    guestNames: input.guestNames.map(name => name.trim()),
     guestPhone: input.contact.phone.trim(),
     guestEmail: input.contact.email?.trim().toLowerCase() || null,
     guestNote: input.specialRequests?.trim() || null,

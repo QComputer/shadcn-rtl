@@ -6285,6 +6285,7 @@ model HotelGuestBookingRequest {
   availabilityHint      String   @default("UNKNOWN")
   managerMessage        String?  @db.VarChar(500)
   guestName             String
+  guestNames            String[] @default([])
   guestPhone            String
   guestEmail            String?
   guestNote             String?  @db.VarChar(500)

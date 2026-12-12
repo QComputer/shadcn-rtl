@@ -280,7 +280,7 @@ export function buildHoldPayload({ property, range, adults, children, childAges,
   return payload;
 }
 
-export function requestAttemptFingerprint({ property, range, adults, children, childAges, option, contact, specialRequests }) {
+export function requestAttemptFingerprint({ property, range, adults, children, childAges, option, contact, guestNames, specialRequests }) {
   return JSON.stringify({
     property,
     roomType: option?.roomType?.slug || "",
@@ -291,11 +291,12 @@ export function requestAttemptFingerprint({ property, range, adults, children, c
     children,
     childAges: Array.isArray(childAges) ? childAges : [],
     contact: { fullName: contact?.fullName || "", phone: contact?.phone || "", email: contact?.email || "" },
+    guestNames: Array.isArray(guestNames) ? guestNames : [],
     specialRequests: String(specialRequests || "").trim(),
   });
 }
 
-export function buildGuestRequestPayload({ property, range, adults, children, childAges, option, contact, specialRequests }) {
+export function buildGuestRequestPayload({ property, range, adults, children, childAges, option, contact, guestNames, specialRequests }) {
   return {
     property,
     roomType: option.roomType.slug,
@@ -304,6 +305,7 @@ export function buildGuestRequestPayload({ property, range, adults, children, ch
     checkOut: range.checkOut,
     occupancy: { adults, children, childAges },
     contact,
+    guestNames: Array.isArray(guestNames) ? guestNames : [contact.fullName],
     ...(String(specialRequests || "").trim() ? { specialRequests: String(specialRequests).trim() } : {}),
   };
 }

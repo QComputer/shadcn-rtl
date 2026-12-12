@@ -125,6 +125,7 @@ const hotelGuestRequestFields = z.object({
   checkIn: stayDateSchema,
   checkOut: stayDateSchema,
   occupancy: occupancySchema,
+  guestNames: z.array(z.string().trim().min(2).max(120)).min(1).max(50),
   contact: z.object({
     fullName: z.string().trim().min(2).max(120),
     phone: z.string().trim().min(8).max(24).regex(/^[+\d][\d\s\-()]{7,23}$/),
@@ -149,6 +150,9 @@ export const hotelGuestBookingRequestSchema = z.union([
   if (value.checkOut <= value.checkIn) {
     ctx.addIssue({ code: "custom", path: ["checkOut"], message: "checkOut must be after checkIn" });
     return;
+  }
+  if (value.guestNames.length !== value.occupancy.adults + (value.occupancy.children ?? 0) || value.guestNames[0] !== value.contact.fullName) {
+    ctx.addIssue({ code: "custom", path: ["guestNames"], message: "Enter the full name of every guest, starting with the contact" });
   }
   const nights = (Date.parse(`${value.checkOut}T00:00:00Z`) - Date.parse(`${value.checkIn}T00:00:00Z`)) / 86_400_000;
   if (!Number.isInteger(nights) || nights < 1 || nights > MAX_HOTEL_STAY_NIGHTS) {

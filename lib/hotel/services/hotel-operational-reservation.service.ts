@@ -316,7 +316,9 @@ export class HotelOperationalReservationService {
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 });
     } catch (error) {
       if (isMissingHotelMaintenanceTableError(error)) throw new ApiError(503, HOTEL_MAINTENANCE_SCHEMA_NOT_READY);
-      if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2002" || error.code === "P2034")) fail("Room or inventory changed while saving; refresh and choose another room", 409);
+      if (error instanceof Prisma.PrismaClientKnownRequestError && (
+        error.code === "P2002" || error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001")
+      )) fail("Room or inventory changed while saving; refresh and choose another room", 409);
       throw error;
     }
   }

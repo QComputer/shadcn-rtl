@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { HotelOperationalReservationService } from "../../lib/hotel/services/hotel-operational-reservation.service";
 
 const actor = { userId: "manager-1", role: "MANAGER" as const, organizationId: "org-a" };
@@ -111,6 +111,24 @@ test("allocation rejects rooms outside the requested property", async () => {
   await assert.rejects(() => f.service.allocateGuestRequest(actor, "org-a", "property-a", "request-a", allocationInput), /physical room is unavailable/i);
   assert.deepEqual(f.roomQueries, [{ where: { id: "room-a", organizationId: "org-a", propertyId: "property-a", isActive: true, deletedAt: null, isOutOfService: false } }]);
   assert.equal(f.createCalls, 0);
+});
+
+test("raw-query SQLSTATE 40001 from a serializable allocation is returned as 409", async () => {
+  const serializationFailure = new Prisma.PrismaClientKnownRequestError("Raw query failed", {
+    code: "P2010", clientVersion: "test", meta: { code: "40001" },
+  });
+  const service = new HotelOperationalReservationService({
+    $transaction: async () => { throw serializationFailure; },
+  } as unknown as PrismaClient);
+  (service as unknown as { authorizeManual: (...args: unknown[]) => Promise<typeof property> }).authorizeManual = async () => property;
+
+  await assert.rejects(
+    () => service.allocateGuestRequest(actor, "org-a", "property-a", "request-a", allocationInput),
+    (error: unknown) => {
+      assert.equal((error as { status?: number }).status, 409);
+      return true;
+    },
+  );
 });
 
 test("concurrent allocations serialize and create at most one reservation for a guest request", async () => {

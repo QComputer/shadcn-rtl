@@ -51,6 +51,7 @@ test("shared guest request payload carries the selected stay without hold or pay
       totalRate: "5000000",
     },
     contact: { fullName: "Guest Example", phone: "+989123456789", email: "guest@example.test" },
+    guestNames: ["Guest Example", "Adult Companion", "Child Example"],
     specialRequests: "  Late arrival  ",
   };
 
@@ -62,6 +63,7 @@ test("shared guest request payload carries the selected stay without hold or pay
     checkOut: "2026-11-22",
     occupancy: { adults: 2, children: 1, childAges: [8] },
     contact: stay.contact,
+    guestNames: stay.guestNames,
     specialRequests: "Late arrival",
   });
   assert.equal("acceptedTotalRate" in buildGuestRequestPayload(stay), false);
@@ -164,6 +166,8 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
     await page.locator("[data-coordination-name]").waitFor();
     assert.match(await page.locator("[data-booking-flow]").innerText(), /فقط درخواست هماهنگی/);
     await page.locator("[data-coordination-name]").fill("Synthetic Guest");
+    await page.locator("[data-request-adult-name='0']").fill("Synthetic Adult Companion");
+    await page.locator("[data-request-child-name='0']").fill("Synthetic Child");
     await page.locator("[data-coordination-phone]").fill("+989123456789");
     await page.locator("[data-coordination-email]").fill("synthetic@example.test");
     await Promise.all([
@@ -179,6 +183,7 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
       checkOut: "2027-01-11",
       occupancy: { adults: 2, children: 1, childAges: [7] },
       contact: { fullName: "Synthetic Guest", phone: "+989123456789", email: "synthetic@example.test" },
+      guestNames: ["Synthetic Guest", "Synthetic Adult Companion", "Synthetic Child"],
     });
     assert.deepEqual(reservationOperations, [], "request-only route must not call availability, hold, reservation, or payment endpoints");
   } finally {

@@ -195,6 +195,13 @@ async function chooseStayDates(page, checkIn, checkOut) {
   await expect(page.locator("#booking-calendar")).not.toBeVisible();
 }
 
+async function fillCoordinationCompanions(page, guestNames) {
+  const companions = guestNames.slice(1);
+  const inputs = page.locator("[data-request-adult-name], [data-request-child-name]");
+  expect(await inputs.count()).toBe(companions.length);
+  for (const [index, name] of companions.entries()) await inputs.nth(index).fill(name);
+}
+
 const faPayload = (checkIn, checkOut) => ({
   property: propertySlug,
   roomType: roomTypeSlug,
@@ -281,6 +288,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(page.locator("[data-booking-flow] .booking-step")).toContainText(copy.fa.notBooking);
 
     await page.locator("[data-coordination-name]").fill(payload.contact.fullName);
+    await fillCoordinationCompanions(page, payload.guestNames);
     await page.locator("[data-coordination-phone]").fill(payload.contact.phone);
     await page.locator("[data-coordination-email]").fill(payload.contact.email);
     await page.locator("[data-coordination-note]").fill(payload.specialRequests);
@@ -298,6 +306,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     expect(reference.length).toBeGreaterThanOrEqual(40);
     expect(replayPayload.kind).toBe("coordination");
     expect(replayPayload.occupancy).toEqual({ adults: 2, children: 1, childAges: [8] });
+    expect(replayPayload.guestNames).toEqual(payload.guestNames);
     for (const unapprovedField of ["roomType", "ratePlan", "price", "totalRate", "payment"]) expect(unapprovedField in replayPayload).toBe(false);
 
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toBeVisible();
@@ -395,6 +404,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await guestPage.locator(".booking-form .booking-submit[type=submit]").click();
     await expect(guestPage.locator("[data-booking-flow] .booking-step--coordination")).toBeVisible();
     await guestPage.locator("[data-coordination-name]").fill(payload.contact.fullName);
+    await fillCoordinationCompanions(guestPage, payload.guestNames);
     await guestPage.locator("[data-coordination-phone]").fill(payload.contact.phone);
     await guestPage.locator("[data-coordination-email]").fill(payload.contact.email);
 
@@ -535,6 +545,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
       checkIn,
       checkOut,
       occupancy: { adults: 2, children: 1, childAges: [8] },
+      guestNames: [contact.fullName, "Synthetic Adult Companion", "Synthetic Child Guest"],
       contact,
       specialRequests: "Synthetic retry acceptance",
     };
@@ -552,6 +563,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await page.locator('[data-child-age="0"]').fill("8");
     await page.locator(".booking-form .booking-submit[type=submit]").click();
     await page.locator("[data-coordination-name]").fill(contact.fullName);
+    await fillCoordinationCompanions(page, payload.guestNames);
     await page.locator("[data-coordination-phone]").fill(contact.phone);
     await page.locator("[data-coordination-email]").fill(contact.email);
     await page.locator("[data-coordination-note]").fill(payload.specialRequests);
@@ -580,6 +592,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     expect(committedResponse.reference).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(committedResponse.bookingConfirmed).toBe(false);
     expect(committedResponse.inventoryReserved).toBe(false);
+    expect(submittedPayload.guestNames).toEqual(payload.guestNames);
 
     const storageKey = "damoon-coordination-request-v1";
     const persistedAfterFailure = await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key) || "null"), storageKey);
@@ -611,6 +624,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(page.locator('[data-child-age="0"]')).toHaveValue("8");
     await expect(page.locator('[data-date-value="checkIn"]')).not.toContainText("انتخاب تاریخ");
     await page.locator("[data-coordination-name]").fill(contact.fullName);
+    await fillCoordinationCompanions(page, payload.guestNames);
     await page.locator("[data-coordination-phone]").fill(contact.phone);
     await page.locator("[data-coordination-email]").fill(contact.email);
     await page.locator("[data-coordination-note]").fill(payload.specialRequests);
@@ -675,6 +689,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
       await page.locator("[data-adult-count]").selectOption("2");
       await page.locator(".booking-form .booking-submit[type=submit]").click();
       await page.locator("[data-coordination-name]").fill("Synthetic Retry Guest");
+      await fillCoordinationCompanions(page, ["Synthetic Retry Guest", "Synthetic Retry Companion"]);
       await page.locator("[data-coordination-phone]").fill("+989121112233");
       await page.locator("[data-coordination-email]").fill(`retry-${locale}-${randomUUID()}@example.test`);
       await page.route("**/api/hotel/v1/requests", (route) => route.abort("failed"));
@@ -1036,6 +1051,7 @@ test('inventory-free request reaches reception and tracks without creating a boo
     }
     await page.goto(`${standaloneUrl.origin}/en/contact?${query}`, {waitUntil:'domcontentloaded'});
     await page.locator('[data-coordination-request] [name=fullName]').fill(guestName);
+    await page.locator('[data-request-adult-name]').fill('CI coordination companion');
     await page.locator('[data-coordination-request] [name=phone]').fill('+989121234567');
     const requestPromise = page.waitForRequest(req => req.url().endsWith('/api/hotel/v1/requests') && req.method() === 'POST');
     const responsePromise = page.waitForResponse(res => res.url().endsWith('/api/hotel/v1/requests') && res.request().method() === 'POST');
@@ -1046,6 +1062,7 @@ test('inventory-free request reaches reception and tracks without creating a boo
     const received = await response.json();
     expect(received.reference).toBeTruthy();
     expect(sent.postDataJSON().preferredCategory).toBe('studio-suite');
+    expect(sent.postDataJSON().guestNames).toEqual([guestName, 'CI coordination companion']);
     const replay = await postRequest(page, sent.postDataJSON(), sent.headers()['idempotency-key']);
     expect(replay.status()).toBe(200);
     expect((await replay.json()).reference).toBe(received.reference);

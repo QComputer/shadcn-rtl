@@ -542,7 +542,11 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     const allocated = allocationOutcomes.flatMap(outcome => outcome.status === "fulfilled" ? [outcome.value as ManualResult] : []);
     assert.ok(allocated.length >= 1, `at least one concurrent allocation succeeds: ${allocationOutcomes.map(outcome => outcome.status === "rejected" ? String(outcome.reason) : "fulfilled").join(" | ")}`);
     assert.ok(allocated.every(result => result.reservationId === allocated[0].reservationId), "concurrent calls resolve to the same request reservation");
-    for (const outcome of allocationOutcomes) if (outcome.status === "rejected") assert.equal((outcome.reason as { status?: number }).status, 409, "serialization conflict is returned as a safe conflict");
+    for (const outcome of allocationOutcomes) if (outcome.status === "rejected") {
+      const error = outcome.reason as { status?: number; code?: string; name?: string; message?: string };
+      const diagnostic = `name=${error?.name ?? typeof outcome.reason}, code=${error?.code ?? "none"}, message=${(error?.message ?? String(outcome.reason)).slice(0, 300)}`;
+      assert.equal(error?.status, 409, `serialization conflict is returned as a safe conflict (${diagnostic})`);
+    }
     const allocationRequestAfter = await db.hotelGuestBookingRequest.findFirstOrThrow({ where: { id: allocationRequest.id, organizationId: a.id, propertyId: pa.id } });
     assert.equal(allocationRequestAfter.status, "CLOSED");
     assert.equal(allocationRequestAfter.version, allocationRequest.version + 1);

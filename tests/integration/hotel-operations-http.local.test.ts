@@ -936,13 +936,21 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal(manual.response.status, 200, `manual reservation for the supported amend-stay command: ${JSON.stringify(manual.data)}`);
   const manualReservationId = manual.data?.reservationId;
   assert.ok(manualReservationId);
+  await db.hotelInventory.delete({ where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${manualEnd}T00:00:00.000Z`) } } });
+  assert.equal(await db.hotelInventory.findUnique({ where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${manualEnd}T00:00:00.000Z`) } } }), null, "the extension night intentionally has no persisted inventory row");
   const amendmentPreview = await runReceptionCommand({ action: "preview-amend-stay", reservationId: manualReservationId, checkIn: manualStart, checkOut: extendedEnd }, `life-amend-preview-${suffix}`);
   assert.equal(amendmentPreview.response.status, 200);
-  const amendment = (amendmentPreview.data as unknown as { amendment?: { total: string; version: number } }).amendment;
+  const amendment = (amendmentPreview.data as unknown as { amendment?: { total: string; version: number; added: string[] } }).amendment;
   assert.ok(amendment);
+  assert.deepEqual(amendment.added, [manualEnd], "preview resolves the missing night from physical capacity without materializing inventory");
+  assert.equal(await db.hotelInventory.findUnique({ where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${manualEnd}T00:00:00.000Z`) } } }), null, "preview does not write an automatic inventory row");
   const amended = await runReceptionCommand({ action: "amend-stay", reservationId: manualReservationId, checkIn: manualStart, checkOut: extendedEnd, expectedVersion: amendment.version, expectedTotal: amendment.total }, `life-amend-${suffix}`);
   assert.equal(amended.response.status, 200);
   assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: manualReservationId } })).checkOut.toISOString().slice(0, 10), extendedEnd);
+  const extensionInventory = await db.hotelInventory.findUniqueOrThrow({ where: { roomTypeId_date: { roomTypeId: roomType.id, date: new Date(`${manualEnd}T00:00:00.000Z`) } } });
+  assert.equal(extensionInventory.automatic, true, "apply creates the missing row as automatic inventory");
+  assert.equal(extensionInventory.booked, 1, "apply books the newly materialized inventory night atomically");
+  assert.ok(await db.hotelReservationRoom.findFirst({ where: { organizationId, reservationId: manualReservationId, date: new Date(`${manualEnd}T00:00:00.000Z`), roomId: unitId } }), "the extended night is assigned to the physical unit");
 
   stage = "lifecycle-manager-ui-check-out";
   const checkoutButton = managerItem.getByRole("button", { name: "ثبت خروج", exact: true });

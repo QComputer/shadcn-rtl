@@ -1053,7 +1053,6 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.equal(propertyResult.response.status, 201);
   assert.ok(propertyResult.data?.property.id);
   propertyAId = propertyResult.data!.property.id;
-  const propertyAName = propertyResult.data!.property.name;
   const demoProperty = await db.hotelProperty.create({ data: { organizationId: orgAId, organizationSlug: "damoon-hotel", slug: "damoon-demo", name: `${prefix} Demo property`, timezone: "Asia/Tehran" } });
   demoPropertyId = demoProperty.id;
   const operationsStaff = await db.organizationMember.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: orgAId, userId: staffUserId } } });
@@ -1454,9 +1453,9 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     throw error;
   }
   const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
-  const demoTab = propertyTabs.getByRole("link", { name: "Demo", exact: true });
-  assert.equal(await demoTab.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}`, "the authorized Training tab preserves the current Operations section");
-  await demoTab.click();
+  assert.equal(await propertyTabs.count(), 0, "Training properties are not exposed in the property selector when only one Operations property is visible");
+  assert.equal(await page.getByRole("link", { name: "Demo", exact: true }).count(), 0, "the Training property has no Demo selector link");
+  await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}`, { waitUntil: "domcontentloaded" });
   await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${demoPropertyId}`, { timeout: 30_000 });
   await page.getByRole("status").filter({ hasText: "This training workspace is separate from real Hotel operations." }).waitFor({ state: "visible", timeout: 30_000 });
   stage = "browser-training-category-management-and-unit-type-create-edit-archive";
@@ -1694,11 +1693,11 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   assert.ok(archivedLegacyType?.deletedAt);
 
   stage = "operations-workspace-return";
-  const operationalTab = page.getByRole("navigation", { name: "Choose property" }).getByRole("link", { name: propertyAName, exact: true });
+  const propertySelector = page.getByRole("navigation", { name: "Choose property" });
+  assert.equal(await propertySelector.count(), 0, "the Training workspace does not expose a property selector back to Operations");
   const operationalOverviewPath = `/en/dashboard/hotel-operations/${orgAId}/${propertyAId}`;
   const operationalTypePath = `${operationalOverviewPath}/accommodations/types`;
-  assert.equal(await operationalTab.getAttribute("href"), operationalTypePath, "switching properties retains the accommodation types section");
-  await operationalTab.click();
+  await page.goto(`${baseUrl}${operationalTypePath}`, { waitUntil: "domcontentloaded" });
   await page.waitForURL((url) => url.pathname === operationalTypePath, { timeout: 30_000 });
   await page.getByRole("heading", { name: "Accommodation Unit Types", level: 1 }).waitFor({ state: "visible", timeout: 30_000 });
   await page.getByRole("link", { name: "Hotel operations", exact: true }).click();

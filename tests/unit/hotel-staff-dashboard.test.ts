@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HotelStaffReceptionShortcut } from "@/components/hotel-operations/hotel-staff-dashboard";
+import { getHotelStaffDashboardOperationalProperties, HotelStaffReceptionShortcut } from "@/components/hotel-operations/hotel-staff-dashboard";
+import { getHotelWorkspaceSelectorProperties } from "@/components/hotel-operations/hotel-property-workspace";
 import { getDashboardRouteAccessDecision, isDashboardNavigationItemVisible } from "@/lib/dashboard/navigation-policy";
 import { readHotelStaffDashboardProperties, selectHotelStaffDashboardProperty } from "@/lib/hotel/dashboard/staff-properties";
 
@@ -39,6 +40,18 @@ test("property selection is explicit and cannot produce an aggregate or arbitrar
   assert.equal(selectHotelStaffDashboardProperty(parsed.scope.properties, "unknown-property"), null);
   assert.equal(selectHotelStaffDashboardProperty(parsed.scope.properties, "training-property")?.environment, "TRAINING");
   assert.equal(selectHotelStaffDashboardProperty(parsed.scope.properties, "operations-property")?.environment, "OPERATIONS");
+});
+
+test("Hotel workspace selectors and staff dashboard hide Training properties, including an all-Training empty state", () => {
+  const parsed = readHotelStaffDashboardProperties(response, organizationId);
+  assert.ok(parsed);
+  const staffVisible = getHotelStaffDashboardOperationalProperties(parsed.scope.properties);
+  assert.deepEqual(staffVisible.map(({ id }) => id), ["operations-property"]);
+  assert.deepEqual(getHotelStaffDashboardOperationalProperties([parsed.scope.properties[1]]), []);
+
+  const workspaceProperties = parsed.scope.properties.map(({ id, name, environment }) => ({ id, name, environment }));
+  assert.deepEqual(getHotelWorkspaceSelectorProperties(workspaceProperties).map(({ id }) => id), ["operations-property"]);
+  assert.deepEqual(getHotelWorkspaceSelectorProperties([workspaceProperties[1]]), []);
 });
 
 test("staff reception shortcut is localized and points only to the selected property queue", () => {

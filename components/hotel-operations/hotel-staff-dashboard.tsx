@@ -21,7 +21,7 @@ const copy = {
     operations: "عملیات",
     training: "آموزشی",
     reception: "رفتن به صف پذیرش",
-    empty: "ملک فعالی برای مشاهده در دسترس نیست.",
+    empty: "ملک عملیاتی فعالی برای مشاهده در دسترس نیست.",
     error: "اطلاعات ملک بارگذاری نشد یا دسترسی این نشست معتبر نیست.",
     retry: "تلاش دوباره",
   },
@@ -35,7 +35,7 @@ const copy = {
     operations: "Operations",
     training: "Training",
     reception: "Open reception queue",
-    empty: "No active properties are available to view.",
+    empty: "No active operational properties are available to view.",
     error: "Property access could not be loaded or is no longer valid for this session.",
     retry: "Try again",
   },
@@ -49,13 +49,17 @@ const copy = {
     operations: "تشغيل",
     training: "تدريب",
     reception: "فتح قائمة الاستقبال",
-    empty: "لا توجد عقارات نشطة متاحة للعرض.",
+    empty: "لا توجد عقارات تشغيلية نشطة متاحة للعرض.",
     error: "تعذر تحميل صلاحية العقار أو لم تعد صالحة لهذه الجلسة.",
     retry: "حاول مرة أخرى",
   },
 } as const;
 
 type StaffDashboardProperty = HotelStaffDashboardPropertiesResponse["scope"]["properties"][number];
+
+export function getHotelStaffDashboardOperationalProperties(properties: readonly StaffDashboardProperty[]) {
+  return properties.filter((property) => property.environment === "OPERATIONS");
+}
 
 export function HotelStaffReceptionShortcut({ organizationId, property, locale }: {
   organizationId: string;
@@ -122,7 +126,7 @@ export function HotelStaffDashboard({ organizationId, locale }: { organizationId
   }, [organizationId, attempt]);
 
   const currentResponse = organizationId && response?.scope.organization.id === organizationId ? response : null;
-  const properties = currentResponse?.scope.properties ?? [];
+  const properties = getHotelStaffDashboardOperationalProperties(currentResponse?.scope.properties ?? []);
   const selectedId = selectedForOrganizationId === organizationId ? selectedPropertyId : "";
   const property = selectHotelStaffDashboardProperty(properties, selectedId);
   const isLoading = Boolean(organizationId) && (loading || loadedOrganizationId !== organizationId);
@@ -154,7 +158,7 @@ export function HotelStaffDashboard({ organizationId, locale }: { organizationId
             }}
           >
             <option value="">{text.choose}</option>
-            {properties.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.environment === "TRAINING" ? text.training : text.operations}</option>)}
+            {properties.map((item) => <option key={item.id} value={item.id}>{item.name} · {text.operations}</option>)}
           </select>
         </label>
         {!selectedId ? <p className="text-sm text-muted-foreground">{text.choose}</p> : null}

@@ -1357,9 +1357,8 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     await expect(page.getByText("اعلان مرورگر برای مدیران فروشگاه", { exact: true })).toHaveCount(0);
 
     const propertyTabs = page.getByRole("navigation", { name: "انتخاب ملک", exact: true });
-    await expect(propertyTabs.getByRole("link", { name: "دمو", exact: true })).toBeVisible();
-    await expect(propertyTabs.getByRole("link", { name: operationsProperty.name, exact: true })).toBeVisible();
-    await expect(propertyTabs.getByRole("link", { name: "دمو", exact: true })).toHaveAttribute("href", new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodations/units$`));
+    await expect(propertyTabs).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "دمو", exact: true })).toHaveCount(0);
 
     const breadcrumb = page.getByRole("navigation", { name: "مسیر صفحه", exact: true });
     await expect(breadcrumb).toContainText(selector.scope.organization.name);
@@ -1400,9 +1399,9 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     expect(sourceWrites[2]).toEqual({ path: `${sourceDraftPath}/source-confirmation`, body: { version: 3, fields: ["maxAdults"] } });
     await expect(panel).toContainText("این نامزد منبع به‌عنوان تأیید مدیر ثبت شد");
 
-    await propertyTabs.getByRole("link", { name: "دمو", exact: true }).click();
+    await page.goto(`${appOrigin}/fa/dashboard/hotel-operations/${organizationId}/${trainingProperty.id}/accommodations/units`, { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/accommodations/units$`));
-    await expect(page.getByRole("navigation", { name: "انتخاب ملک", exact: true }).getByRole("link", { name: "دمو", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("navigation", { name: "انتخاب ملک", exact: true })).toHaveCount(0);
     await expect(page.getByText("این فضای آموزشی از عملیات واقعی هتل جداست.", { exact: true })).toBeVisible();
 
     await page.goto(`${appOrigin}/fa/dashboard/hotel-operations/${organizationId}/${trainingProperty.id}/rooms`, { waitUntil: "domcontentloaded" });
@@ -1415,8 +1414,8 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
 
     await sidebar.getByRole("link", { name: "مرکز رزروها", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${trainingProperty.id}/reservations$`));
-    await expect(page.getByRole("navigation", { name: "انتخاب ملک", exact: true }).getByRole("link", { name: "دمو", exact: true })).toHaveAttribute("aria-current", "page");
-    await page.getByRole("navigation", { name: "انتخاب ملک", exact: true }).getByRole("link", { name: operationsProperty.name, exact: true }).click();
+    await expect(page.getByRole("navigation", { name: "انتخاب ملک", exact: true })).toHaveCount(0);
+    await page.goto(`${appOrigin}/fa/dashboard/hotel-operations/${organizationId}/${operationsProperty.id}/reservations`, { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(new RegExp(`/hotel-operations/${organizationId}/${operationsProperty.id}/reservations$`));
   } finally {
     await context.close();

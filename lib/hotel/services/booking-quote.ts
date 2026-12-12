@@ -1,4 +1,5 @@
 import "server-only";
+import { physicalNightCapacities } from "./automatic-inventory";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api-guards";
@@ -37,15 +38,14 @@ const organizationId = property.organizationId; const propertyId = property.id;
         if (!resolution.isResolved || !Number.isSafeInteger(resolution.total)) fail(resolution.reason ?? "Unsupported total", 422);
         const nights = enumerateStayNights(command.checkIn, command.checkOut);
         const inventory = await tx.hotelInventory.findMany({ where: { organizationId, propertyId, roomTypeId: room!.id, date: { in: nights.map(date) } } });
-        const [physicalRoomCount, availablePhysicalRoomCount] = await Promise.all([
-          tx.hotelRoom.count({ where: { organizationId, propertyId, roomTypeId: room!.id } }),
-          tx.hotelRoom.count({ where: { organizationId, propertyId, roomTypeId: room!.id, isActive: true, deletedAt: null, isOutOfService: false } }),
-        ]);
-        // Physical rooms are the hard cap when modeled. Inventory-only room types must be explicitly
-        // configured (totalAllotment) so unverified/draft rows cannot become sellable by stray inventory.
-        if (physicalRoomCount === 0 && room!.totalAllotment <= 0) return command.action === "search" ? { available: false, remaining: 0 } : fail("No inventory");
-        const physicalCap = physicalRoomCount > 0 ? availablePhysicalRoomCount : null;
-        const remaining = inventory.length === nights.length ? Math.min(...inventory.map(row => sellableUnitsForNight({ scope: { kind: "ROOM_TYPE", roomTypeId: room!.id }, date: dateOnly(row.date), allotment: row.allotment, booked: row.booked, held: row.held, outOfService: row.outOfService, closedToArrival: row.closedToArrival, closedToDeparture: row.closedToDeparture }, physicalCap))) : 0;
+        const byNight = new Map(inventory.map(row => [dateOnly(row.date), row]));
+        const physical = await physicalNightCapacities(tx, organizationId, propertyId, room!.id, nights);
+        if (physical.configured === 0 && room!.totalAllotment <= 0) return command.action === "search" ? { available: false, remaining: 0 } : fail("No inventory");
+        const remaining = Math.min(...nights.map(night => {
+          const row = byNight.get(night); const cap = physical.configured ? (physical.capacity.get(night) ?? 0) : null;
+          if (!row && !physical.configured) return 0;
+          return sellableUnitsForNight({ scope: { kind: "ROOM_TYPE", roomTypeId: room!.id }, date: night, allotment: !row || row.automatic ? (cap ?? 0) : row.allotment, booked: row?.booked ?? 0, held: row?.held ?? 0, outOfService: row?.outOfService ?? 0, closedToArrival: row?.closedToArrival ?? false, closedToDeparture: row?.closedToDeparture ?? false }, cap);
+        }));
         if (command.action === "search") return { available: remaining > 0, remaining };
           if (!remaining && options.requireAvailability !== false) fail("No inventory");
           const policy = plan!.cancellationPolicy;

@@ -1,3 +1,4 @@
+import { physicalNightCapacities } from "@/lib/hotel/services/automatic-inventory";
 import { Prisma, type PrismaClient, type UserRole } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -271,7 +272,7 @@ export class HotelManagementService {
         },
       }),
       this.db.hotelRatePlan.findMany({ where: { organizationId: scope.organizationId, propertyId, isActive: true }, orderBy: [{ roomTypeId: "asc" }, { code: "asc" }], select: { id: true, roomTypeId: true, code: true, name: true, currency: true, baseNightlyRate: true, minNights: true, maxNights: true, isRefundable: true, validFrom: true, validTo: true, cancellationPolicyId: true, nightlyRates: { where: { from: { lt: range.to }, to: { gt: range.from } }, orderBy: [{ from: "asc" }, { to: "asc" }], select: { id: true, from: true, to: true, nightlyRate: true, minNights: true, maxNights: true } } } }),
-      this.db.hotelInventory.findMany({ where: { organizationId: scope.organizationId, propertyId, roomType: { isActive: true, deletedAt: null }, date: { gte: range.from, lt: range.to } }, orderBy: [{ date: "asc" }, { roomTypeId: "asc" }], select: { id: true, roomTypeId: true, date: true, allotment: true, booked: true, held: true, outOfService: true, closedToArrival: true, closedToDeparture: true } }),
+      this.db.hotelInventory.findMany({ where: { organizationId: scope.organizationId, propertyId, roomType: { isActive: true, deletedAt: null }, date: { gte: range.from, lt: range.to } }, orderBy: [{ date: "asc" }, { roomTypeId: "asc" }], select: { id: true, roomTypeId: true, date: true, allotment: true, automatic: true, booked: true, held: true, outOfService: true, closedToArrival: true, closedToDeparture: true } }),
       this.db.hotelCancellationPolicy.findMany({ where: { organizationId: scope.organizationId, propertyId }, orderBy: [{ isActive: "desc" }, { name: "asc" }], select: { id: true, key: true, name: true, freeCancellationCutoffHours: true, fullCancellationRetention: true, cancellationTiers: true, isActive: true, version: true } }),
       this.db.$queryRaw<Array<{ roomTypeId: string; configuredRooms: number; availableRooms: number }>>(Prisma.sql`SELECT "roomTypeId", COUNT(*)::int AS "configuredRooms", COUNT(*) FILTER (WHERE "isActive"=true AND "deletedAt" IS NULL AND "isOutOfService"=false)::int AS "availableRooms" FROM "HotelRoom" WHERE "organizationId"=${scope.organizationId} AND "propertyId"=${propertyId} GROUP BY "roomTypeId"`),
       this.db.hotelReservation.findMany({ where: { organizationId: scope.organizationId, propertyId, status: { in: ["CONFIRMED", "CHECKED_IN"] }, checkIn: { lt: range.to }, checkOut: { gt: range.from } }, orderBy: [{ checkIn: "asc" }, { reference: "asc" }], select: { reference: true, status: true, nights: { where: { date: { gte: range.from, lt: range.to } }, select: { date: true, roomId: true } } } }),
@@ -309,15 +310,19 @@ export class HotelManagementService {
       manualRoomManagementEnabled: process.env.HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED === "1",
       maintenanceBlocks: maintenanceBlocks?.map((block) => ({ id: block.id, roomId: block.roomId, roomCode: block.room.code, from: block.from.toISOString().slice(0, 10), to: block.to.toISOString().slice(0, 10), reason: block.reason })) ?? null,
       ratePlans: ratePlans.map((plan) => ({ ...plan, baseNightlyRate: plan.baseNightlyRate.toString(), validFrom: plan.validFrom?.toISOString().slice(0, 10) ?? null, validTo: plan.validTo?.toISOString().slice(0, 10) ?? null, nightlyRates: plan.nightlyRates.map((rate) => ({ ...rate, from: rate.from.toISOString().slice(0, 10), to: rate.to.toISOString().slice(0, 10), nightlyRate: rate.nightlyRate?.toString() ?? null })) })),
-      inventory: inventory.map((night) => {
-        const physical = physicalCapacities.find((capacity) => capacity.roomTypeId === night.roomTypeId);
-        const stockRemaining = night.allotment - night.booked - night.held - night.outOfService;
-        const roomType = roomTypes.find((type) => type.id === night.roomTypeId);
-        const date = night.date.toISOString().slice(0, 10);
-        const blockedRoomIds = new Set((maintenanceBlocks ?? []).filter((block) => block.from.toISOString().slice(0, 10) <= date && block.to.toISOString().slice(0, 10) > date && roomType?.rooms.some((room) => room.id === block.roomId && !room.isOutOfService)).map((block) => block.roomId));
-        const roomRemaining = physical ? physical.availableRooms - blockedRoomIds.size - night.booked - night.held : (roomType?.totalAllotment ?? 0) > 0 ? Number.POSITIVE_INFINITY : 0;
-        return { ...night, date, available: maintenanceReady ? Math.max(0, Math.min(stockRemaining, roomRemaining)) : null };
-      }),
+      inventory: roomTypes.flatMap((roomType) => Array.from({ length: nightCount }, (_, index) => {
+        const dateValue = new Date(range.from.getTime() + index * 86_400_000); const date = dateValue.toISOString().slice(0, 10);
+        const night = inventory.find(row => row.roomTypeId === roomType.id && row.date.getTime() === dateValue.getTime());
+        const physical = physicalCapacities.find(capacity => capacity.roomTypeId === roomType.id);
+        const blockedRoomIds = new Set((maintenanceBlocks ?? []).filter(block => block.from <= dateValue && block.to > dateValue && roomType.rooms.some(room => room.id === block.roomId && !room.isOutOfService)).map(block => block.roomId));
+        const roomCapacity = physical ? Math.max(0, physical.availableRooms - blockedRoomIds.size) : 0;
+        const isAutomatic = !night || night.automatic;
+        const allotment = isAutomatic && physical ? roomCapacity : night?.allotment ?? 0;
+        const booked = night?.booked ?? 0, held = night?.held ?? 0, outOfService = night?.outOfService ?? 0;
+        const stockRemaining = allotment - booked - held - outOfService;
+        const roomRemaining = physical ? roomCapacity - booked - held : roomType.totalAllotment > 0 ? Number.POSITIVE_INFINITY : 0;
+        return { id: night?.id ?? `auto:${roomType.id}:${date}`, roomTypeId: roomType.id, date, allotment, automatic: isAutomatic, booked, held, outOfService, closedToArrival: night?.closedToArrival ?? false, closedToDeparture: night?.closedToDeparture ?? false, available: maintenanceReady ? Math.max(0, Math.min(stockRemaining, roomRemaining)) : null };
+      })),
       cancellationPolicies: cancellationPolicies.map((policy) => ({ ...policy, fullCancellationRetention: policy.fullCancellationRetention / 10000 })),
     };
   }
@@ -382,14 +387,23 @@ export class HotelManagementService {
         if (replay.requestFingerprint !== fingerprint) throw new HotelManagementConflictError("Idempotency key was reused with different maintenance details");
         return replay;
       }
+      const initialRoom = await tx.hotelRoom.findFirst({ where: { id: input.roomId, organizationId: scope.organizationId, propertyId: input.propertyId, isActive: true, deletedAt: null }, select: { roomTypeId: true } });
+      if (!initialRoom) throw new HotelManagementAuthorizationError("Room is outside the active property scope");
+      await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${initialRoom.roomTypeId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${input.propertyId} FOR UPDATE`);
       await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "HotelRoom" WHERE "id"=${input.roomId} AND "organizationId"=${scope.organizationId} AND "propertyId"=${input.propertyId} FOR UPDATE`);
-      const room = await tx.hotelRoom.findFirst({ where: { id: input.roomId, organizationId: scope.organizationId, propertyId: input.propertyId, isActive: true, deletedAt: null }, select: { id: true } });
+      const room = await tx.hotelRoom.findFirst({ where: { id: input.roomId, organizationId: scope.organizationId, propertyId: input.propertyId, roomTypeId: initialRoom.roomTypeId, isActive: true, deletedAt: null }, select: { id: true, isOutOfService: true } });
       if (!room) throw new HotelManagementAuthorizationError("Room is outside the active property scope");
       const [allocation, overlap] = await Promise.all([
         tx.hotelReservationRoom.findFirst({ where: { organizationId: scope.organizationId, roomId: input.roomId, date: { gte: from, lt: to }, reservation: { status: { in: ["HELD", "PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"] } } }, select: { date: true } }),
         tx.hotelRoomMaintenanceBlock.findFirst({ where: { organizationId: scope.organizationId, roomId: input.roomId, releasedAt: null, from: { lt: to }, to: { gt: from } }, select: { id: true } }),
       ]);
       if (allocation || overlap) throw new HotelManagementConflictError("ROOM_MAINTENANCE_CONFLICT");
+      if (!room.isOutOfService) {
+        const dates = Array.from({ length: nights }, (_, index) => new Date(from.getTime() + index * 86_400_000).toISOString().slice(0, 10));
+        const capacities = await physicalNightCapacities(tx, scope.organizationId, input.propertyId, initialRoom.roomTypeId, dates);
+        const inventory = await tx.hotelInventory.findMany({ where: { organizationId: scope.organizationId, propertyId: input.propertyId, roomTypeId: initialRoom.roomTypeId, date: { gte: from, lt: to } }, select: { date: true, booked: true, held: true } });
+        if (inventory.some(row => row.booked + row.held > (capacities.capacity.get(row.date.toISOString().slice(0, 10)) ?? 0) - 1)) throw new HotelManagementConflictError("ROOM_MAINTENANCE_CONFLICT");
+      }
       return tx.hotelRoomMaintenanceBlock.create({ data: { organizationId: scope.organizationId, propertyId: input.propertyId, roomId: input.roomId, from, to, reason, createdBy: principal.userId, idempotencyKey, requestFingerprint: fingerprint } });
     }, { maxWait: 10_000, timeout: 20_000 });
   }
@@ -1147,7 +1161,7 @@ export class HotelManagementService {
       if (!row) throw new HotelManagementValidationError("Inventory night does not exist");
       const nextAllotment = row.allotment + delta, nextOutOfService = row.outOfService + outDelta;
       if (nextAllotment < 0 || nextOutOfService < 0 || nextAllotment < row.booked + row.held + nextOutOfService) throw new HotelManagementValidationError("Adjustment would invalidate committed inventory");
-      const updated = await tx.hotelInventory.update({ where: { id: row.id }, data: { allotment: { increment: delta }, outOfService: { increment: outDelta } } });
+      const updated = await tx.hotelInventory.update({ where: { id: row.id }, data: { allotment: { increment: delta }, outOfService: { increment: outDelta }, automatic: false } });
       await tx.hotelInventoryAdjustment.create({ data: { organizationId: scope.organizationId, propertyId: input.propertyId, roomTypeId: input.roomTypeId, date: input.date, allotmentDelta: delta, outOfServiceDelta: outDelta, reason: input.reason, createdByUserId: input.createdByUserId } });
       return updated;
     });
@@ -1173,7 +1187,7 @@ export class HotelManagementService {
       if (!row) throw new HotelManagementValidationError("Inventory night does not exist");
       const nextAllotment = row.allotment + delta, nextOutOfService = row.outOfService + outDelta;
       if (nextAllotment < 0 || nextOutOfService < 0 || nextAllotment < row.booked + row.held + nextOutOfService) throw new HotelManagementValidationError("Adjustment would invalidate committed inventory");
-      const updated = await tx.hotelInventory.update({ where: { id: row.id }, data: { allotment: { increment: delta }, outOfService: { increment: outDelta } } });
+      const updated = await tx.hotelInventory.update({ where: { id: row.id }, data: { allotment: { increment: delta }, outOfService: { increment: outDelta }, automatic: false } });
       await tx.hotelInventoryAdjustment.create({ data: { organizationId: scope.organizationId, propertyId: input.propertyId, roomTypeId: input.roomTypeId, date: input.date, allotmentDelta: delta, outOfServiceDelta: outDelta, reason: input.reason, createdByUserId: principal.userId } });
       await tx.$executeRaw(Prisma.sql`UPDATE "HotelInventoryIdempotency" SET "status"='COMPLETED',"resultJson"=${JSON.stringify(updated)}::jsonb,"completedAt"=CURRENT_TIMESTAMP WHERE "id"=${record.id}`);
       return updated;

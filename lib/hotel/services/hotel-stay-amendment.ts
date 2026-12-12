@@ -6,6 +6,7 @@ import { propertyCalendarDate } from "../domain/property-calendar";
 import { planStayAmendment, stayDatesBetween } from "../domain/stay-amendment";
 import { priceHotelStay, type HotelPricingProperty } from "./booking-quote";
 import { HOTEL_MAINTENANCE_SCHEMA_NOT_READY, isMissingHotelMaintenanceTableError } from "./hotel-maintenance-schema";
+import { ensureAutomaticInventory, physicalNightCapacities } from "./automatic-inventory";
 
 type Tx = Prisma.TransactionClient;
 type Reservation = Prisma.HotelReservationGetPayload<{ include: { nights: true; hold: true } }>;
@@ -16,7 +17,7 @@ const day = (date: string) => new Date(`${date}T00:00:00.000Z`);
 const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
 const fail = (message: string, status = 409): never => { throw new ApiError(status, message); };
 
-type LockedInventory = { id: string; date: Date; allotment: number; booked: number; held: number; outOfService: number; closedToArrival: boolean; closedToDeparture: boolean };
+type LockedInventory = { id: string; date: Date; allotment: number; automatic: boolean; booked: number; held: number; outOfService: number; closedToArrival: boolean; closedToDeparture: boolean };
 
 /** Called inside the existing authorized, idempotent transaction with the reservation row locked. */
 export async function amendManualHotelStay(tx: Tx, input: {
@@ -78,13 +79,29 @@ export async function amendManualHotelStay(tx: Tx, input: {
     throw error;
   }
   const allDates = [...new Set([...oldDates, ...p.dates])].sort();
-  const inventory = await tx.$queryRaw<LockedInventory[]>(Prisma.sql`SELECT "id","date","allotment","booked","held","outOfService","closedToArrival","closedToDeparture" FROM "HotelInventory" WHERE "organizationId"=${organizationId} AND "propertyId"=${propertyId} AND "roomTypeId"=${roomTypeId} AND "date" IN (${Prisma.join(allDates.map(day))}) ORDER BY "date" FOR UPDATE`);
+  let nightlyPhysical: Awaited<ReturnType<typeof physicalNightCapacities>>;
+  try { nightlyPhysical = await physicalNightCapacities(tx, organizationId, propertyId, roomTypeId, p.added); }
+  catch (error) {
+    if (isMissingHotelMaintenanceTableError(error)) fail(HOTEL_MAINTENANCE_SCHEMA_NOT_READY, 503);
+    throw error;
+  }
+  // Preview remains read-only. Apply creates missing automatic rows under the room-type
+  // lock already held above, before acquiring the date-ordered inventory locks.
+  if (command.action === "amend-stay" && p.added.length) {
+    await ensureAutomaticInventory(tx, organizationId, propertyId, roomTypeId, p.added, nightlyPhysical.configured);
+  }
+  const inventory = await tx.$queryRaw<LockedInventory[]>(Prisma.sql`SELECT "id","date","allotment","automatic","booked","held","outOfService","closedToArrival","closedToDeparture" FROM "HotelInventory" WHERE "organizationId"=${organizationId} AND "propertyId"=${propertyId} AND "roomTypeId"=${roomTypeId} AND "date" IN (${Prisma.join(allDates.map(day))}) ORDER BY "date" FOR UPDATE`);
   const byDate = new Map(inventory.map(row => [dateOnly(row.date), row]));
   if ([...oldDates].some(date => !byDate.has(date) || byDate.get(date)!.booked < 1)) fail("STAY_AMENDMENT_INTEGRITY");
-  const physicalCap = await tx.hotelRoom.count({ where: { ...scope, roomTypeId, isActive: true, deletedAt: null, isOutOfService: false } });
   for (const date of p.added) {
     const row = byDate.get(date);
-    if (!row || sellableUnitsForNight({ ...row, date, scope: { kind: "ROOM_TYPE", roomTypeId } }, physicalCap) < 1) fail("No room inventory is available for these dates");
+    const physicalCap = nightlyPhysical.configured ? (nightlyPhysical.capacity.get(date) ?? 0) : undefined;
+    // Missing rows count as automatic physical capacity in preview, but are never
+    // persisted there. Apply has materialized them above while holding the type lock.
+    if (!row && !nightlyPhysical.configured) fail("No room inventory is available for these dates");
+    const allotment = row?.automatic && nightlyPhysical.configured ? physicalCap! : row?.allotment ?? physicalCap!;
+    const inventoryNight = row ?? { booked: 0, held: 0, outOfService: 0, closedToArrival: false, closedToDeparture: false };
+    if (sellableUnitsForNight({ ...inventoryNight, allotment, date, scope: { kind: "ROOM_TYPE", roomTypeId }, ...(nightlyPhysical.configured ? { physicalRoomCapacity: physicalCap! } : {}) }) < 1) fail("No room inventory is available for these dates");
   }
   const amendment = { checkIn: command.checkIn, checkOut: command.checkOut, previousCheckIn: oldCheckIn, previousCheckOut: oldCheckOut, previousTotal: r.totalAmount.toString(), total: p.total.toString(), currency: r.currency, version: r.version, added: p.added, removed: p.removed };
   if (command.action === "preview-amend-stay") return amendment;

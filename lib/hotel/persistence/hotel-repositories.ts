@@ -50,6 +50,7 @@ export type PersistedInventoryNight = {
   readonly booked: number
   readonly held: number
   readonly outOfService: number
+  readonly physicalRoomCapacity?: number
   readonly closedToArrival: boolean
   readonly closedToDeparture: boolean
 };

@@ -1454,9 +1454,9 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
     throw error;
   }
   const propertyTabs = page.getByRole("navigation", { name: "Choose property" });
-  const demoTab = propertyTabs.getByRole("link", { name: "Demo", exact: true });
-  assert.equal(await demoTab.getAttribute("href"), `/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}`, "the authorized Training tab preserves the current Operations section");
-  await demoTab.click();
+  assert.equal(await propertyTabs.count(), 0, "Training properties are not exposed in the property selector when only one Operations property is visible");
+  assert.equal(await page.getByRole("link", { name: "Demo", exact: true }).count(), 0, "the Training property has no Demo selector link");
+  await page.goto(`${baseUrl}/en/dashboard/hotel-operations/${encodeURIComponent(orgAId)}/${encodeURIComponent(demoPropertyId)}`, { waitUntil: "domcontentloaded" });
   await page.waitForURL((url) => url.pathname === `/en/dashboard/hotel-operations/${orgAId}/${demoPropertyId}`, { timeout: 30_000 });
   await page.getByRole("status").filter({ hasText: "This training workspace is separate from real Hotel operations." }).waitFor({ state: "visible", timeout: 30_000 });
   stage = "browser-training-category-management-and-unit-type-create-edit-archive";

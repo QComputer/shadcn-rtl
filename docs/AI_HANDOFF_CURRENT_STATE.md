@@ -1,6 +1,6 @@
 # AI Handoff — Current Project State
 
-Guest-request room allocation candidate: guest request forms collect all guest names, and a manager can review scoped room/rate candidates and create a confirmed unpaid reservation with a transactionally linked receipt. Legacy requests may require staff to complete missing names. Production requires additive migration `20261212120000_hotel_guest_request_names` before application deployment. CI, migration and live acceptance must be verified separately; guest requests themselves still do not reserve inventory before manager confirmation.
+Guest-request room allocation candidate: guest request forms collect all guest names, and a manager can review scoped room/rate candidates and create a confirmed unpaid reservation with a transactionally linked receipt. Legacy requests may require staff to complete missing names. Production migration `20261212120000_hotel_guest_request_names` was applied with Prisma migrate deploy and its completed ledger entry and up-to-date status were verified. CI and application deployment/live acceptance must be verified separately; guest requests themselves still do not reserve inventory before manager confirmation.
 
 ## 2026-12-12 Room media and rate visibility
 

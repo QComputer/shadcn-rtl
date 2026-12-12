@@ -505,7 +505,7 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
       idempotencyHash: `allocation-idempotency-${token}`, requestFingerprint: `allocation-fingerprint-${token}`,
       status: "RECEIVED", checkIn: day(allocationCheckIn), checkOut: day(allocationCheckOut),
       adults: 1, children: 0, childAges: [], guestName: allocationGuestName, guestNames: [allocationGuestName],
-      guestPhone: "+15555550123", guestEmail: `allocation-${token}@example.test`,
+      guestPhone: "+989123456789", guestEmail: `allocation-${token}@example.test`,
     } });
     const allocationRoom = receptionRooms[2];
     const allocationOption = (await service.listGuestRequestAllocation(receptionist, a.id, pa.id, allocationRequest.id)).candidates.find(candidate => candidate.roomId === allocationRoom.id && candidate.ratePlanId === rateA.id);

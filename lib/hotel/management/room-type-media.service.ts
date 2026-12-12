@@ -51,7 +51,7 @@ async function authorize(tx: Tx, principal: Principal, scope: Scope) {
 
 async function read(tx: Tx, scope: Scope, options?: { includeLibrary?: boolean }) {
   const rows = await tx.hotelRoomTypeMedia.findMany({ where: scope, orderBy: [{ slot: "asc" }, { sortOrder: "asc" }, { id: "asc" }], include: { image: { select: imageSelect } } });
-  const room = await tx.hotelRoomType.findFirst({ where: scope, select: { virtualTourUrl: true } });
+  const room = await tx.hotelRoomType.findFirst({ where: { id: scope.roomTypeId, propertyId: scope.propertyId, organizationId: scope.organizationId }, select: { virtualTourUrl: true } });
   const virtualTourUrl = room?.virtualTourUrl ?? null;
   // The tour URL is part of the gallery version, so a stale editor conflicts on a tour-only
   // change exactly as it does on a media change.

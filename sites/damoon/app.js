@@ -72,8 +72,11 @@ function updateThemeButton(theme) {
 
 function languageSwitcher() {
   const choices = [["fa", "فارسی"], ["en", "English"], ["ar", "العربية"]];
-  const current = choices.find(([code]) => code === locale) || choices[0];
-  return `<details class="language-switcher"><summary aria-label="${safeText(locale === "en" ? "Language" : locale === "ar" ? "اللغة" : "زبان سایت")}"><span>${current[0].toUpperCase()}</span><span aria-hidden="true">⌄</span></summary><div class="language-switcher__options">${choices.map(([code, label]) => `<a href="${safeText(languageHref(code))}" lang="${code}" hreflang="${code}"${locale === code ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</div></details>`;
+  const targetCode = ({ fa: "en", en: "ar", ar: "fa" })[locale] || "en";
+  const target = choices.find(([code]) => code === targetCode) || choices[1];
+  const orderedChoices = [target, ...choices.filter(([code]) => code !== targetCode)];
+  const label = locale === "en" ? `Change language to ${target[1]}` : locale === "ar" ? `تغيير اللغة إلى ${target[1]}` : `تغییر زبان به ${target[1]}`;
+  return `<details class="language-switcher"><summary aria-label="${safeText(label)}"><span lang="${target[0]}">${target[1]}</span><span aria-hidden="true">⌄</span></summary><div class="language-switcher__options">${orderedChoices.map(([code, name]) => `<a href="${safeText(languageHref(code))}" lang="${code}" hreflang="${code}"${locale === code ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</div></details>`;
 }
 
 function header(path) {
@@ -102,11 +105,10 @@ function header(path) {
             </div>
             <button class="theme-toggle" type="button" data-theme-toggle aria-label="${safeText(ui.switchToDark)}" aria-pressed="false"><span aria-hidden="true">◐</span></button>
           </div>
-          ${link("/contact", ui.contactHotel, "button button--small button--outline")}
           <button class="menu-toggle" type="button" aria-label="${safeText(ui.openMenu)}" aria-expanded="false" aria-controls="mobile-menu" data-menu-toggle><span></span><span></span></button>
         </div>
       </div>
-      <nav id="mobile-menu" class="mobile-menu" aria-label="${safeText(ui.mobileMenu)}" hidden>${nav}${link("/contact", ui.contactHotel, "mobile-menu__cta")}</nav>
+      <nav id="mobile-menu" class="mobile-menu" aria-label="${safeText(ui.mobileMenu)}" hidden>${nav}</nav>
     </header>`;
 }
 

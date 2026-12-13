@@ -272,7 +272,8 @@ button { color: inherit; }
 .brand-choice { min-width: 28px; min-height: 28px; display: grid; place-items: center; padding: 0 6px; border: 0; border-radius: calc(var(--radius) - 2px); color: var(--muted); background: transparent; cursor: pointer; font-size: 11px; font-weight: 700; }
 .brand-choice:hover { color: var(--ink); }
 .brand-choice.is-selected { color: var(--damoon-action-text); background: var(--damoon-action); }
-.theme-controls .theme-toggle { border-radius: var(--radius); }
+.theme-controls .theme-toggle { width: 36px; min-width: 36px; height: 36px; border-radius: var(--radius); }
+.theme-controls .theme-toggle svg { width: 18px; height: 18px; }
 .brand__logo { width: clamp(132px, 12vw, 168px); height: 56px; object-fit: contain; object-position: start center; }
 .site-footer__logo { width: 144px; height: 48px; object-fit: contain; object-position: start center; }
 .brand__text { display: none; }

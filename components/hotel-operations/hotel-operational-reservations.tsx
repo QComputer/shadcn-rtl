@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { HotelOfflinePayments } from "@/components/hotel-operations/hotel-offline-payments";
@@ -32,14 +31,6 @@ const professionalCopy = {
   en: { search: "Search guest, companion, reference or room", limit: "Search is limited to loaded reservations.", guests: "Guests on this reservation", primary: "Primary guest", child: "Child", adult: "Adult", age: "Age", history: "Recent recorded reception events", historyLimit: "Events from the latest 200 property records; not a complete audit history.", none: "No recorded events in this window.", noShow: "Mark no-show", confirm: "Mark no-show and release all reserved nights? Financial amounts and records will not change.", actions: { CREATE_MANUAL_RESERVATION: "Manual reservation", reserve: "Reservation created", "confirm-reservation": "Confirmed", "assign-room": "Room assigned", "move-room": "Room moved", "amend-stay": "Stay amended", "check-in": "Checked in", "check-out": "Checked out", cancel: "Cancelled", "mark-no-show": "No-show", expire: "Expired" } },
   ar: { search: "البحث عن الضيف أو المرافق أو المرجع أو الغرفة", limit: "البحث ضمن الحجوزات المحملة فقط.", guests: "ضيوف هذا الحجز", primary: "الضيف الرئيسي", child: "طفل", adult: "بالغ", age: "العمر", history: "أحدث أحداث الاستقبال المسجلة", historyLimit: "الأحداث من أحدث 200 سجل للمنشأة؛ ليست سجلاً تدقيقياً كاملاً.", none: "لا توجد أحداث مسجلة في هذه الفترة.", noShow: "تسجيل عدم الحضور", confirm: "تسجيل عدم الحضور وتحرير كل الليالي المحجوزة؟ لن تتغير المبالغ والسجلات المالية.", actions: { CREATE_MANUAL_RESERVATION: "حجز يدوي", reserve: "إنشاء حجز", "confirm-reservation": "تأكيد الحجز", "assign-room": "تخصيص الغرفة", "move-room": "نقل الغرفة", "amend-stay": "تعديل الإقامة", "check-in": "تسجيل الوصول", "check-out": "تسجيل المغادرة", cancel: "إلغاء", "mark-no-show": "عدم الحضور", expire: "انتهاء الصلاحية" } },
 } as const;
-const demoCatalog = [
-  { slug: "demo-single", fa: "اتاق یک‌نفره", en: "Single room", ar: "غرفة مفردة" },
-  { slug: "demo-double", fa: "اتاق دونفره", en: "Double room", ar: "غرفة مزدوجة" },
-  { slug: "demo-suite-3", fa: "سوئیت سه‌نفره", en: "Three-person suite", ar: "جناح لثلاثة أشخاص" },
-  { slug: "demo-suite-4", fa: "سوئیت چهارنفره", en: "Four-person suite", ar: "جناح لأربعة أشخاص" },
-  { slug: "demo-suite-5", fa: "سوئیت پنج‌نفره", en: "Five-person suite", ar: "جناح لخمسة أشخاص" },
-] as const;
-
 const labels = {
   fa: { title: "رزروهای هتل", centerTitle: "مرکز رزرواسیون", dates: "تاریخ ورود", checkout: "تاریخ خروج", room: "نوع اتاق", plan: "طرح نرخ", adults: "بزرگسالان", kids: "کودکان", age: "سن کودک", guests: "نام مهمانان", guest: "نام کامل مهمان", quote: "دریافت قیمت", quoteRequest: "قیمت‌گذاری این درخواست", hold: "نگه‌داری موقت", reserve: "ثبت رزرو", reservations: "رزروها", refresh: "بارگذاری دوباره", empty: "رزروی وجود ندارد.", reference: "کد پیگیری", status: "وضعیت", total: "مبلغ", paid: "پرداخت‌شده", refunded: "بازپرداخت‌شده", assign: "تخصیص اتاق", roomSelect: "اتاق فیزیکی", checkIn: "ثبت ورود", checkOut: "ثبت خروج", cancel: "لغو رزرو", loading: "در حال بارگذاری…", working: "در حال انجام…", paymentPending: "در انتظار پرداخت؛ پرداخت هنوز تأیید نشده است.", error: "انجام عملیات ناموفق بود.", guestError: "نام همه مهمانان را وارد کنید.", holdExpires: "انقضای نگه‌داری", nights: "شب‌ها", noRooms: "نوع اتاقی برای رزرو تنظیم نشده است؛ لطفاً با پذیرش تماس بگیرید.", noRates: "نرخ تأییدشده‌ای برای این اتاق ثبت نشده است.", noInventory: "برای این تاریخ‌ها ظرفیت قابل رزرو وجود ندارد.", noPolicy: "قانون لغو برای این نرخ تنظیم نشده است؛ پذیرش باید آن را تکمیل کند.", manualTitle: "ثبت رزرو حضوری", manualSource: "روش دریافت", walkIn: "مراجعه حضوری", phoneSource: "تلفنی", receptionSource: "پذیرش", phone: "شماره تماس مهمان اصلی (اختیاری)", createManual: "ثبت رزرو و تخصیص اتاق", manualInfo: "رزرو با نرخ فعال ثبت می‌شود. پرداختی ثبت نمی‌شود و وضعیت پرداخت‌نشده باقی می‌ماند.", savedManual: "رزرو پذیرش ثبت شد و اتاق تخصیص یافت.", noPhysicalRooms: "اتاق فیزیکی فعالی برای این نوع اتاق موجود نیست.", source: "مبدأ", demo: "رزرو نمایشی", simulatedPayment: "پرداخت شبیه‌سازی‌شده", simulatedSuccess: "موفق (شبیه‌سازی)", simulatedPending: "در انتظار شبیه‌سازی", search: "جست‌وجو با نام مهمان یا کد رزرو", filterStatus: "فیلتر وضعیت", filterKind: "نوع رزرو", all: "همه", operational: "عملیاتی", details: "جزئیات", selectedDetails: "جزئیات رزرو انتخاب‌شده", noMatch: "رزروی با این فیلترها پیدا نشد.", demoKind: "نمایشی", statusLabels: { HELD: "نگه‌داشته‌شده", PENDING_PAYMENT: "در انتظار پرداخت", CONFIRMED: "تأییدشده", CHECKED_IN: "ورود ثبت‌شده", CHECKED_OUT: "خروج ثبت‌شده", CANCELLED: "لغوشده", EXPIRED: "منقضی‌شده", NO_SHOW: "عدم مراجعه", REFUNDED: "بازپرداخت‌شده" } },
   en: { title: "Hotel reservations", centerTitle: "Reservation center", dates: "Check-in", checkout: "Check-out", room: "Room type", plan: "Rate plan", adults: "Adults", kids: "Children", age: "Child age", guests: "Guest names", guest: "Guest full name", quote: "Get quote", quoteRequest: "Quote this request", hold: "Place temporary hold", reserve: "Create reservation", reservations: "Reservations", refresh: "Refresh", empty: "No reservations.", reference: "Reference", status: "Status", total: "Total", paid: "Paid", refunded: "Refunded", assign: "Assign room", roomSelect: "Physical room", checkIn: "Check in", checkOut: "Check out", cancel: "Cancel reservation", loading: "Loading…", working: "Working…", paymentPending: "Payment pending; payment has not been confirmed.", error: "The action failed.", guestError: "Enter every guest name.", holdExpires: "Hold expires", nights: "Nights", noRooms: "No room type is configured. Contact reception.", noRates: "No confirmed rate is configured for this room.", noInventory: "No reservable inventory is available for these dates.", noPolicy: "No cancellation policy is configured for this rate. Reception must complete it.", manualTitle: "Manual reception reservation", manualSource: "Source", walkIn: "Walk-in", phoneSource: "Phone", receptionSource: "Reception", phone: "Primary guest phone (optional)", createManual: "Create reservation and assign room", manualInfo: "The active rate is used. No payment is recorded; payment remains unpaid.", savedManual: "Reception reservation saved and room assigned.", noPhysicalRooms: "No active physical room is configured for this room type.", source: "Source", demo: "Demo reservation", simulatedPayment: "Simulated payment", simulatedSuccess: "Succeeded (simulated)", simulatedPending: "Pending simulation", search: "Search guest or reference", filterStatus: "Filter by status", filterKind: "Reservation type", all: "All", operational: "Operational", details: "Details", selectedDetails: "Selected reservation details", noMatch: "No reservations match these filters.", demoKind: "Demo", statusLabels: { HELD: "Held", PENDING_PAYMENT: "Payment pending", CONFIRMED: "Confirmed", CHECKED_IN: "Checked in", CHECKED_OUT: "Checked out", CANCELLED: "Cancelled", EXPIRED: "Expired", NO_SHOW: "No-show", REFUNDED: "Refunded" } },
@@ -53,7 +44,6 @@ function formatStayDate(value: string, locale: string) {
 }
 
 export function HotelOperationalReservations({ organizationId, propertyId, locale, mode = "reception", canConfigure = false, canOperate = true, initialStay, requestId, centerMode = false, staffReceptionOnly = false, propertyTimezone = "Asia/Tehran" }: { organizationId: string; propertyId: string; locale: string; mode?: "guest" | "reception"; canConfigure?: boolean; canOperate?: boolean; initialStay?: { checkIn: string; checkOut: string; adults: number; childAges: Array<number | null> }; requestId?: string; centerMode?: boolean; staffReceptionOnly?: boolean; propertyTimezone?: string }) {
-  const router = useRouter();
   const searchInputId = useId();
   const t = labels[locale as keyof typeof labels] ?? labels.fa;
   const endpoint = useMemo(() => `/api/organizations/${encodeURIComponent(organizationId)}/hotels/${encodeURIComponent(propertyId)}/reservations`, [organizationId, propertyId]);
@@ -72,8 +62,6 @@ export function HotelOperationalReservations({ organizationId, propertyId, local
   const [manualSource, setManualSource] = useState<"WALK_IN" | "PHONE" | "RECEPTION">("WALK_IN");
   const [primaryPhone, setPrimaryPhone] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
-  const [demoSetup, setDemoSetup] = useState<{ available: boolean; configured: boolean; canConfigure: boolean; propertyId: string | null; categories?: Array<{ slug: string; quantity: number; nightlyRate: string }>; totalUnits?: number } | null>(null);
-  const [demoRates, setDemoRates] = useState<Record<string, string>>(Object.fromEntries(demoCatalog.map(category => [category.slug, "125000"])));
   const [quote, setQuote] = useState<{ id: string; totalAmount: string | number; currency: string } | null>(null);
   const [hold, setHold] = useState<{ id: string; expiresAt: string } | null>(null);
   const [selectedRooms, setSelectedRooms] = useState<Record<string, string>>({});
@@ -111,16 +99,6 @@ export function HotelOperationalReservations({ organizationId, propertyId, local
     return () => { active = false; };
   }, [load, locale, t.error]);
 
-  useEffect(() => {
-    if (mode !== "reception") return;
-    let active = true;
-    void fetch("/api/hotel/v1/demo-bookings/provision", { cache: "no-store", credentials: "same-origin" })
-      .then(async response => response.ok ? response.json() : null)
-      .then(value => { if (active && value?.available === true) { setDemoSetup(value); if (Array.isArray(value.categories)) setDemoRates(current => Object.fromEntries(demoCatalog.map(category => [category.slug, value.categories.find((item: { slug: string }) => item.slug === category.slug)?.nightlyRate || current[category.slug] || "125000"]))); } })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [mode, organizationId]);
-
   const post = useCallback(async <T,>(payload: Record<string, unknown>): Promise<T> => {
     const body = JSON.stringify(payload);
     const key = retryKeys.current.get(body) ?? idempotencyKey();
@@ -146,17 +124,6 @@ export function HotelOperationalReservations({ organizationId, propertyId, local
     retryKeys.current.delete(body);
     return result;
   }, [endpoint, t.error]);
-
-  const provisionDemo = async () => {
-    setBusy(true); setError("");
-    try {
-      const response = await fetch("/api/hotel/v1/demo-bookings/provision", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ catalogVersion: "DAMOON_31_UNIT_V1", rates: Object.fromEntries(demoCatalog.map(category => [category.slug, Number(demoRates[category.slug])])) }) });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.propertyId) throw new Error(result?.error || t.error);
-      router.push(`/${locale}/hotel-reservations/${encodeURIComponent(organizationId)}/${encodeURIComponent(result.propertyId)}`);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : t.error); }
-    finally { setBusy(false); }
-  };
 
   async function run(action: () => Promise<unknown>, reload = false) {
     setBusy(true); setError(""); setStatusMessage("");
@@ -217,14 +184,6 @@ export function HotelOperationalReservations({ organizationId, propertyId, local
     : canOperate && snapshot?.manualRoomManagementEnabled === true && snapshot.maintenanceAvailable !== false;
   const showReservationInputs = !centerMode || mode !== "reception" || (canManageReservations && snapshot?.manualRoomManagementEnabled === true);
   return <section className="min-w-0 max-w-full space-y-5 rounded-xl border bg-card p-4 sm:p-6 [overflow-wrap:anywhere]" dir={rtl ? "rtl" : "ltr"} aria-label={centerMode ? t.centerTitle : t.title}>
-    {demoSetup?.available ? <aside className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950" aria-label={locale === "fa" ? "نمایش رزرو دامون" : locale === "ar" ? "عرض حجز دامون" : "Damoon booking demo"}>
-      <p className="font-semibold">{locale === "fa" ? "نمایش رزرو دامون · اطلاعات و موجودی ساختگی" : locale === "ar" ? "عرض حجز دامون · بيانات وتوفر اصطناعيان" : "Damoon booking demo · synthetic data and inventory"}</p>
-      <p className="text-sm">{locale === "fa" ? `کاتالوگ پیشنهادی: ${demoSetup.totalUnits ?? 31} واحد آزمایشی؛ قیمت‌ها ساختگی‌اند.` : locale === "ar" ? `الكتالوج التجريبي: ${demoSetup.totalUnits ?? 31} وحدة؛ الأسعار اصطناعية.` : `Proposed catalog: ${demoSetup.totalUnits ?? 31} synthetic units; all rates are simulated.`}</p>
-      {demoSetup.categories?.length ? <ul className="grid gap-1 text-xs sm:grid-cols-2 xl:grid-cols-3">{demoSetup.categories.map(category => { const label = demoCatalog.find(item => item.slug === category.slug); return <li key={category.slug}>{locale === "fa" ? label?.fa : locale === "ar" ? label?.ar : label?.en}: {category.quantity} · {Number(category.nightlyRate).toLocaleString(locale === "fa" ? "fa-IR" : locale === "ar" ? "ar" : "en-US")} {locale === "fa" ? "تومان نمونه/شب" : locale === "ar" ? "تومان تجريبي/ليلة" : "sample Toman/night"}</li>; })}</ul> : null}
-      {demoSetup.configured && demoSetup.propertyId ? <Button type="button" variant="outline" onClick={() => router.push(`/${locale}/hotel-reservations/${encodeURIComponent(organizationId)}/${encodeURIComponent(demoSetup.propertyId!)}`)}>{locale === "fa" ? "بازکردن پذیرش رزروهای نمایشی" : locale === "ar" ? "فتح استقبال الحجوزات التجريبية" : "Open demo reception reservations"}</Button> : null}
-      {demoSetup.canConfigure ? <><div className="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-3">{demoCatalog.map(category => <label key={category.slug} className="space-y-1 text-sm"><span>{locale === "fa" ? category.fa : locale === "ar" ? category.ar : category.en} · {locale === "fa" ? "نرخ نمونه هر شب (تومان ساختگی)" : locale === "ar" ? "سعر الليلة التجريبي (تومان اصطناعي)" : "Synthetic sample rate per night (Toman)"}</span><Input aria-label={`${locale === "fa" ? category.fa : locale === "ar" ? category.ar : category.en} synthetic nightly rate`} type="number" min={1} max={100000000} step={1000} value={demoRates[category.slug] ?? "125000"} onChange={event => setDemoRates(current => ({ ...current, [category.slug]: event.target.value }))} /></label>)}</div><Button type="button" disabled={busy || demoCatalog.some(category => !Number.isSafeInteger(Number(demoRates[category.slug])) || Number(demoRates[category.slug]) < 1 || Number(demoRates[category.slug]) > 100000000)} onClick={() => void provisionDemo()}>{busy ? t.working : demoSetup.configured ? locale === "fa" ? "به‌روزرسانی کاتالوگ نمایشی" : locale === "ar" ? "تحديث كتالوج العرض التجريبي" : "Update demo catalog" : locale === "fa" ? "آماده‌سازی کاتالوگ ۳۱ واحد نمایشی" : locale === "ar" ? "إعداد كتالوج العرض من ٣١ وحدة" : "Set up 31-unit demo catalog"}</Button></> : null}
-      <p className="text-xs">{locale === "fa" ? "این بخش موجودی عملیاتی را تغییر نمی‌دهد و هیچ پرداختی دریافت نمی‌کند." : locale === "ar" ? "لا يغير هذا القسم التوفر التشغيلي ولا يحصل أي دفعة." : "This does not change operational inventory or collect payments."}</p>
-    </aside> : null}
     <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-semibold">{centerMode ? t.centerTitle : t.title}</h1><Button type="button" variant="outline" disabled={busy} onClick={() => void run(load)}>{t.refresh}</Button></header>
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     {snapshot?.demoBooking && snapshot.maintenanceAvailable === false ? <p role="status" aria-live="polite" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">{locale === "fa" ? "اطلاعات نگهداری اتاق در پایگاه‌داده آماده نیست؛ تخصیص، رزرو حضوری و ثبت ورود تا آماده‌شدن جدول نگهداری متوقف است." : locale === "ar" ? "بيانات صيانة الغرف غير جاهزة في قاعدة البيانات؛ تم إيقاف التخصيص والحجوزات الحضورية وتسجيل الوصول حتى تجهيز جدول الصيانة." : "Room-maintenance data is unavailable; assignment, manual reservations and check-in are blocked until the maintenance table is ready."}</p> : null}

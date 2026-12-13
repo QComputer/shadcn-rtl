@@ -6,6 +6,7 @@ import type { HotelGuestBookingRequestInput } from "@/lib/hotel/validation/hotel
 import { resolveHotelTenantForHost } from "@/lib/hotel/services/hotel-publication.service";
 import { searchPublishedHotelAvailability } from "@/lib/hotel/services/public-availability.service";
 import { isApprovedHotelPublicationAvailable } from "@/lib/hotel/services/public-publication-gate";
+import { recordGuestRequestNotifications, pushGuestRequestNotifications } from "@/lib/hotel/guest-request-notifications.server";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -74,6 +75,8 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
     guestNote: input.specialRequests?.trim() || null,
   };
 
+  let notificationRecipients: string[] = [];
+  let notificationPropertyId = "";
   try {
     if (coordination) {
       await prisma.$transaction(async (tx) => {
@@ -88,6 +91,8 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
         await tx.hotelGuestBookingRequest.create({
           data: { ...data, propertyId: property.id, preferredCategory: input.preferredCategory },
         });
+        notificationPropertyId = property.id;
+        notificationRecipients = await recordGuestRequestNotifications(tx, tenant.organizationId);
       });
     } else {
       if (!isApprovedHotelPublicationAvailable()) throw new ApiError(503, "Hotel availability is not operationally enabled");
@@ -101,14 +106,13 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
       const option = availability?.options.find((candidate) => candidate.roomType.slug === input.roomType && candidate.ratePlan.code === input.ratePlan && candidate.isAvailable);
       if (!availability || !option) throw new ApiError(409, "The selected room is not currently listed as available. Check the dates and request again.");
 
-      await prisma.hotelGuestBookingRequest.create({
-        data: {
-          ...data,
-          propertyId: availability.property.id,
-          roomTypeSlug: option.roomType.slug,
-          ratePlanCode: option.ratePlan.code,
-          availabilityHint: "AVAILABLE",
-        },
+      await prisma.$transaction(async (tx) => {
+        await tx.hotelGuestBookingRequest.create({ data: {
+          ...data, propertyId: availability.property.id, roomTypeSlug: option.roomType.slug,
+          ratePlanCode: option.ratePlan.code, availabilityHint: "AVAILABLE",
+        } });
+        notificationPropertyId = availability.property.id;
+        notificationRecipients = await recordGuestRequestNotifications(tx, tenant.organizationId);
       });
     }
   } catch (error) {
@@ -119,6 +123,7 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
     return replay(concurrent);
   }
 
+  await pushGuestRequestNotifications(tenant.organizationId, notificationPropertyId, notificationRecipients).catch(() => undefined);
   return { reference, status: "RECEIVED" as const, availabilityHint: coordination ? undefined : "AVAILABLE", replay: false };
 }
 

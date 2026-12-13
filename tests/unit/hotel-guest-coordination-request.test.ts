@@ -22,6 +22,8 @@ let propertyEnabled = true;
 let publicationEnabled = false;
 let availabilityChecks = 0;
 let createAttempts = 0;
+const notifications: Array<{ organizationId: string; targetUserId: string }> = [];
+const pushCalls: Array<{ organizationId: string; customerId: string }> = [];
 const bookingRequests = {
   async findFirst({ where }: { where: Partial<Row> }) {
     return rows.find((row) => Object.entries(where).every(([key, value]) => row[key as keyof Row] === value)) ?? null;
@@ -41,6 +43,8 @@ mock.module("@/lib/db-runtime", { namedExports: { prisma: {
   async $transaction(action: (tx: unknown) => Promise<void>) {
     return action({
       hotelGuestBookingRequest: bookingRequests,
+      organizationMember: { async findMany({ where }: { where: { organizationId: string } }) { return [{ userId: `${where.organizationId}-manager` }]; } },
+      notification: { async createMany({ data }: { data: Array<{ organizationId: string; targetUserId: string }> }) { notifications.push(...data); } },
       async $queryRaw(query: Prisma.Sql) {
         assert.match(query.sql, /"isActive" AND "deletedAt" IS NULL AND "operationalMode" = 'REQUEST_ONLY'\s+FOR SHARE/);
         assert.match(query.sql, /"organizationId" = \? AND "slug" = \?/);
@@ -52,6 +56,11 @@ mock.module("@/lib/db-runtime", { namedExports: { prisma: {
     });
   },
 } } });
+mock.module("@/lib/services/web-push-foundation.service", { namedExports: {
+  getWebPushRuntimeConfig: () => ({ realSendEnabled: true }),
+  webPushFoundationService: { async sendToCustomer(input: { organizationId: string; customerId: string }) { pushCalls.push(input); return { subscriptionCount: 1, successCount: 1, failureCount: 0, skipped: false }; } },
+} });
+mock.module("@/lib/notifications/delivery-attempt-recorder", { namedExports: { deliveryAttemptRecorder: { async record() {} } } });
 mock.module("@/lib/hotel/services/hotel-publication.service", { namedExports: {
   async resolveHotelTenantForHost(host: string | null) {
     if (host === "damoon.example") return { organizationId: "org-damoon" };
@@ -124,6 +133,8 @@ test("coordination persists once without publication or availability, with priva
   const { submitHotelGuestBookingRequest, readHotelGuestBookingRequestStatus } = service;
   const key = "coordination-key-0001";
   const priorCreateAttempts = createAttempts;
+  const priorNotifications = notifications.length;
+  const priorPushes = pushCalls.length;
   const results = await Promise.all([
     submitHotelGuestBookingRequest(input, requestHeaders(), key),
     submitHotelGuestBookingRequest(input, requestHeaders(), key),
@@ -132,6 +143,8 @@ test("coordination persists once without publication or availability, with priva
   assert.match(results[0].reference, /^[A-Za-z0-9_-]{43}$/);
   assert.deepEqual(results.map(({ replay }) => replay).sort(), [false, true]);
   assert.equal(createAttempts - priorCreateAttempts, 2, "both requests raced to create and the unique constraint recovered one replay");
+  assert.deepEqual(notifications.slice(priorNotifications).map(({ organizationId, targetUserId }) => ({ organizationId, targetUserId })), [{ organizationId: "org-damoon", targetUserId: "org-damoon-manager" }]);
+  assert.deepEqual(pushCalls.slice(priorPushes).map(({ organizationId, customerId }) => ({ organizationId, customerId })), [{ organizationId: "org-damoon", customerId: "org-damoon-manager" }]);
   assert.equal(results[0].availabilityHint, undefined);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].organizationId, "org-damoon");
@@ -152,6 +165,8 @@ test("coordination persists once without publication or availability, with priva
   const changedCategory = hotelGuestBookingRequestSchema.parse({ ...details, preferredCategory: "standard-room" });
   await assert.rejects(submitHotelGuestBookingRequest(changedCategory, requestHeaders(), key), hasStatus(409));
   assert.equal(availabilityChecks, 0);
+  assert.equal(notifications.length - priorNotifications, 1);
+  assert.equal(pushCalls.length - priorPushes, 1);
 });
 
 test("the same idempotency key is isolated by tenant for create and tracking", async () => {

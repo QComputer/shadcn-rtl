@@ -51,6 +51,38 @@ describe("tenant-branded PWA service worker", () => {
   });
 });
 
+describe("push notification click navigation", () => {
+  it("reuses an open dashboard window and navigates it to the notification target", async () => {
+    const listeners = new Map<string, (event: any) => void>();
+    const calls: string[] = [];
+    const existingClient = {
+      url: "https://example.test/fa/dashboard/overview",
+      navigate: async (url: string) => { calls.push(`navigate:${url}`); return null; },
+      focus: async () => { calls.push("focus"); return null; },
+    };
+    const worker = {
+      registration: { scope: "https://example.test/" },
+      location: { origin: "https://example.test" },
+      clients: {
+        matchAll: async () => [existingClient],
+        openWindow: async (url: string) => { calls.push(`open:${url}`); return null; },
+      },
+      addEventListener: (name: string, callback: (event: any) => void) => listeners.set(name, callback),
+    };
+    runInNewContext(source, { self: worker, URL });
+
+    let completion: Promise<unknown> | undefined;
+    listeners.get("notificationclick")?.({
+      notification: { close: () => undefined, data: { url: "/dashboard/notifications" } },
+      waitUntil: (promise: Promise<unknown>) => { completion = promise; },
+    });
+
+    assert.ok(completion, "notification click work is kept alive");
+    await completion;
+    assert.deepEqual(calls, ["navigate:https://example.test/dashboard/notifications", "focus"]);
+  });
+});
+
 
 describe("path tenant notification identity", () => {
   type NotificationOptions = Record<string, unknown>;

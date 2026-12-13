@@ -1,7 +1,7 @@
 export const BUSINESS_SHOWCASE_SAMPLES = [
-  { id: "aka-shoes", name: "آکاشوز", category: "فروشگاه", description: "کاتالوگ کفش، مشاهدهٔ محصولات و انتخاب مدل دلخواه.", href: "https://www.akashoes.ir/", previewPath: "/aka-shoes" },
+  { id: "aka-shoes", name: "آکاشوز", category: "فروشگاه", description: "کاتالوگ کفش، مشاهدهٔ محصولات و انتخاب مدل دلخواه.", href: "https://www.akashoes.ir/", previewPath: "https://www.akashoes.ir/" },
   { id: "cafe-leo", name: "کافه لئو", category: "کافه", description: "منوی آنلاین کافه لئو در بازارباز، بدون نیاز به دامنهٔ اختصاصی.", href: "https://bazarbaaz.ir/fa/cafe-leo", previewPath: "/cafe-leo" },
-  { id: "restaurant-13", name: "رستوران سیزده", category: "رستوران", description: "معرفی رستوران و دسترسی آسان به منوی آنلاین.", href: "https://bazarbaaz.ir/fa/italiano-13", previewPath: "/italiano-13" },
+  { id: "restaurant-13", name: "رستوران سیزده", category: "رستوران", description: "معرفی رستوران و دسترسی آسان به منوی آنلاین.", href: "https://bazarbaaz.ir/fa/italiano-13", previewPath: "https://fastfood13.ir/" },
   { id: "damoon-hotel", name: "هتل دامون", category: "هتل", description: "وب‌سایت زندهٔ هتل دامون؛ مشاهدهٔ اتاق‌ها و امکانات.", href: "https://damoon-hotel.ir/", previewPath: "https://damoon-hotel.ir/" },
 ] as const;
 

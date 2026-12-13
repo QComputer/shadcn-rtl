@@ -155,7 +155,7 @@ export function BazarBaazHomepage({ locale }: { locale: string }) {
                       src={sample.previewPath.startsWith("/") ? `/${lang}${sample.previewPath}` : sample.previewPath}
                       title={`${sample.name} — ${copy.viewSample}`}
                       loading="lazy"
-                      sandbox="allow-scripts allow-forms"
+                      sandbox={sample.previewPath.startsWith("https://") ? "allow-scripts allow-forms allow-same-origin" : "allow-scripts allow-forms"}
                       referrerPolicy="strict-origin-when-cross-origin"
                       tabIndex={-1}
                       aria-hidden="true"

@@ -152,7 +152,7 @@ function withHomepageShowcaseFrameSource(response: NextResponse, pathname: strin
     (normalizedHost === "bazarbaaz.ir" || normalizedHost === "www.bazarbaaz.ir") &&
     /^\/(?:fa|en|ar)\/?$/.test(pathname)
   ) {
-    response.headers.set("Content-Security-Policy", "frame-src 'self' https://damoon-hotel.ir https://www.damoon-hotel.ir");
+    response.headers.set("Content-Security-Policy", "frame-src 'self' https://damoon-hotel.ir https://www.damoon-hotel.ir https://akashoes.ir https://www.akashoes.ir https://fastfood13.ir https://www.fastfood13.ir");
   }
   return response;
 }

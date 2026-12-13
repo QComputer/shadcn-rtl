@@ -62,6 +62,23 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      ...["/", "/:locale"].flatMap((source) => [
+        {
+          source,
+          has: [{ type: "host" as const, value: "^(?:www\\.)?(?:akashoes\\.ir|fastfood13\\.ir)$" }],
+          headers: [
+            { key: "X-Frame-Options", value: "ALLOW-FROM https://bazarbaaz.ir" },
+            { key: "Content-Security-Policy", value: "frame-ancestors https://bazarbaaz.ir https://www.bazarbaaz.ir" },
+          ],
+        },
+        {
+          source,
+          has: [{ type: "host" as const, value: "^(?:www\\.)?damoon-hotel\\.ir$" }],
+          headers: [
+            { key: "X-Frame-Options", value: "ALLOW-FROM https://bazarbaaz.ir" },
+          ],
+        },
+      ]),
       {
         source: "/damoon-front/:path*",
         headers: [{ key: "Content-Security-Policy", value: "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; frame-src https://andarama.bazarbaaz.ir; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'" }],

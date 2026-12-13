@@ -746,6 +746,7 @@ export class HotelManagementService {
     const draftWhere: Prisma.HotelDraftAccommodationWhereInput = {
       organizationId: scope.organizationId,
       propertyId,
+      promotedRoomId: null,
       ...(options.includeArchived ? {} : { archivedAt: null }),
       ...(options.unitTypeId ? { roomTypeId: options.unitTypeId } : {}),
       ...(options.floor ? { floor: { contains: options.floor, mode: "insensitive" } } : {}),
@@ -867,7 +868,7 @@ export class HotelManagementService {
     const hasMoreRowsInStorage = drafts.length > options.limit || rooms.length > options.limit;
     if (options.review === "ALL") {
       const nextPosition = page.at(-1);
-      return { contractVersion: 1 as const, scope: { organizationId: scope.organizationId, propertyId }, items: page, nextCursor: nextPosition ? encodeAccommodationCursor({ createdAt: nextPosition.createdAt, id: nextPosition.id, kind: nextPosition.kind }) : null };
+      return { contractVersion: 1 as const, scope: { organizationId: scope.organizationId, propertyId }, items: page, nextCursor: hasMoreMatchesInBuffer && nextPosition ? encodeAccommodationCursor({ createdAt: nextPosition.createdAt, id: nextPosition.id, kind: nextPosition.kind }) : null };
     }
     let nextScan: AccommodationCursor["scan"] | undefined;
     if (hasMoreRowsInStorage || hasMoreMatchesInBuffer) {

@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## Hotel dashboard entry — 2026-12-13
+
+The dashboard routes a session with exactly one authorized operational hotel property directly to its hotel overview. Within the property workspace the overview links to hotel operations and redundant operations and Website Studio sidebar entries are hidden. Other access and tenant checks remain in place. Production deployment requires separate verification.
+
 ## Hotel unit listing and reception — 2026-12-13
 
 Unit listing pagination excludes promoted drafts before pagination and only offers another page when results remain. On Production the manager reception selector displayed all 13 current listed in-service rooms with their matching rate plans across four types; date-specific conflicts and availability remain checked at booking time. The pagination fix requires deployment verification. No physical rooms were recreated or booking records altered by this change.

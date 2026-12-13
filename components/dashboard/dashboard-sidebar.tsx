@@ -387,6 +387,7 @@ function getVisibleNavGroups(role: DashboardRole, capabilities: readonly string[
   return NAVIGATION_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => {
+      if (hasHotelPropertyScope && (item.key === "hotelOperations" || item.key === "hotelWebsite")) return false
       const propertyDestination = ["hotelToday", "hotelGuestRequests", "hotelRequestSettings", "hotelDrafts", "hotelRooms", "hotelReservations", "hotelRoomMedia"].includes(item.key)
       return (!propertyDestination || hasHotelPropertyScope) && isVisibleForRole(item, role, capabilities, organizationVertical)
     }),
@@ -460,8 +461,9 @@ function SidebarContent({
                 {group.items.map((item) => {
                   const Icon = item.icon
                   const isHotelItem = item.key.startsWith("hotel") && item.key !== "hotelStaffOverview"
-                  const href = isHotelItem ? hotelWorkspaceSidebarHref(pathname, locale, item.key, item.href) : getDashboardHref(locale, item.href)
-                  const isActive = isHotelItem ? isHotelWorkspaceSidebarItemActive(pathname, locale, item.key) : isActivePath(pathname, locale, item.href)
+                  const isHotelOverview = item.href === "" && Boolean(hotelScope) && role !== "STAFF"
+                  const href = isHotelOverview ? hotelWorkspaceSidebarHref(pathname, locale, "hotelOperations", "/hotel-operations") : isHotelItem ? hotelWorkspaceSidebarHref(pathname, locale, item.key, item.href) : getDashboardHref(locale, item.href)
+                  const isActive = isHotelOverview ? isHotelWorkspaceSidebarItemActive(pathname, locale, "hotelOperations") : isHotelItem ? isHotelWorkspaceSidebarItemActive(pathname, locale, item.key) : isActivePath(pathname, locale, item.href)
 
                   return (
                     <Link

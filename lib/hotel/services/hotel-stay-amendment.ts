@@ -28,7 +28,7 @@ export async function amendManualHotelStay(tx: Tx, input: {
   const scope = { organizationId, propertyId };
   if (property.id !== propertyId || property.organizationId !== organizationId) fail("Forbidden", 403);
   if (r.status !== "CONFIRMED" && r.status !== "CHECKED_IN") fail("Invalid reception transition");
-  if (r.paidAmount !== BigInt(0) || r.refundedAmount !== BigInt(0) || r.paymentMethod !== null || r.currency !== property.currency || r.currency !== "IRR") fail("STAY_AMENDMENT_PAYMENT_ACTIVITY");
+  if (r.paidAmount !== BigInt(0) || r.refundedAmount !== BigInt(0) || r.paymentMethod !== null || r.currency !== property.currency || !["IRR", "TOMAN"].includes(r.currency)) fail("STAY_AMENDMENT_PAYMENT_ACTIVITY");
   const [allocations, offline, requests] = await Promise.all([
     tx.hotelPaymentAllocation.count({ where: { organizationId, hotelReservationId: r.id } }),
     tx.hotelOfflinePayment.count({ where: { organizationId, reservationId: r.id } }),

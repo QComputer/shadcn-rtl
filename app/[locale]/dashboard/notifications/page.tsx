@@ -59,7 +59,7 @@ type InboxCopy = {
 const fallbackCopy: Record<string, InboxCopy> = {
   fa: {
     title: "اعلان‌ها",
-    subtitle: "پیام‌های داخل برنامه و اعلان‌های باشگاه مشتریان را ببینید.",
+    subtitle: "اعلان‌های سازمانی را ببینید و برای کارکنان، مدیران و ادمین‌ها بفرستید.",
     inbox: "صندوق اعلان‌ها",
     unread: "خوانده‌نشده",
     read: "خوانده‌شده",
@@ -70,21 +70,21 @@ const fallbackCopy: Record<string, InboxCopy> = {
     emptyTitle: "اعلانی وجود ندارد",
     emptyDescription: "پیام‌های داخل برنامه اینجا نمایش داده می‌شوند.",
     errorTitle: "بارگذاری اعلان‌ها ناموفق بود",
-    sendTitle: "ارسال اعلان داخل برنامه",
-    sendDescription: "برای اعضای فعال باشگاه مشتریان همین سازمان اعلان داخل برنامه بسازید.",
+    sendTitle: "ارسال اعلان به تیم",
+    sendDescription: "اعلان داخل برنامه برای اعضای فعال سازمان ثبت می‌شود؛ پوش برای کسانی می‌رود که اعلان مرورگر را فعال کرده‌اند.",
     message: "متن پیام",
     messagePlaceholder: "متن اعلان را بنویسید...",
     dryRun: "پیش‌نمایش تعداد گیرندگان",
-    send: "ارسال داخل برنامه",
+    send: "ارسال اعلان به تیم",
     sending: "در حال ارسال...",
     sent: "اعلان ثبت شد",
     recipients: "گیرنده",
-    noOrganization: "برای ارسال اعلان، عضویت مدیریتی فعال لازم است.",
-    inAppOnly: "این فاز فقط اعلان داخل برنامه می‌سازد و پیام خارجی ارسال نمی‌کند.",
+    noOrganization: "برای ارسال اعلان، عضویت فعال در سازمان لازم است.",
+    inAppOnly: "اعلان درون‌برنامه‌ای برای همه اعضای عملیاتی ثبت می‌شود؛ پوش فقط به دستگاه‌های مشترک‌شده می‌رسد.",
   },
   en: {
     title: "Notifications",
-    subtitle: "Read in-app messages and customer club notifications.",
+    subtitle: "Read organization alerts and send them to staff, managers, and admins.",
     inbox: "Notification inbox",
     unread: "Unread",
     read: "Read",
@@ -95,21 +95,21 @@ const fallbackCopy: Record<string, InboxCopy> = {
     emptyTitle: "No notifications",
     emptyDescription: "In-app messages will appear here.",
     errorTitle: "Notifications could not be loaded",
-    sendTitle: "Send in-app notification",
-    sendDescription: "Create an in-app notification for active customer club members in this organization.",
+    sendTitle: "Notify the team",
+    sendDescription: "Active organization members receive an in-app alert; browser push goes to members who enabled it.",
     message: "Message",
     messagePlaceholder: "Write the notification message...",
     dryRun: "Preview recipients",
-    send: "Send in app",
+    send: "Send team notification",
     sending: "Sending...",
     sent: "Notification created",
     recipients: "recipients",
-    noOrganization: "An active management membership is required to send notifications.",
-    inAppOnly: "This phase only creates in-app notifications and does not send external messages.",
+    noOrganization: "An active organization membership is required to send notifications.",
+    inAppOnly: "In-app alerts go to active operational members; push goes only to subscribed devices.",
   },
   ar: {
     title: "الإشعارات",
-    subtitle: "اقرأ الرسائل داخل التطبيق وإشعارات نادي العملاء.",
+    subtitle: "إشعارات المؤسسة وإرسالها إلى الموظفين والمديرين والمسؤولين.",
     inbox: "صندوق الإشعارات",
     unread: "غير مقروء",
     read: "مقروء",
@@ -120,12 +120,12 @@ const fallbackCopy: Record<string, InboxCopy> = {
     emptyTitle: "لا توجد إشعارات",
     emptyDescription: "ستظهر الرسائل داخل التطبيق هنا.",
     errorTitle: "تعذر تحميل الإشعارات",
-    sendTitle: "إرسال إشعار داخل التطبيق",
-    sendDescription: "إنشاء إشعار داخل التطبيق لأعضاء نادي العملاء النشطين في هذه المؤسسة.",
+    sendTitle: "إشعار الفريق",
+    sendDescription: "يتلقى الأعضاء النشطون إشعارًا داخل التطبيق، ويصل إشعار المتصفح لمن فعّله.",
     message: "نص الرسالة",
     messagePlaceholder: "اكتب نص الإشعار...",
     dryRun: "معاينة عدد المستلمين",
-    send: "إرسال داخل التطبيق",
+    send: "إرسال إشعار للفريق",
     sending: "جار الإرسال...",
     sent: "تم إنشاء الإشعار",
     recipients: "مستلم",
@@ -166,7 +166,7 @@ export default function DashboardNotificationsPage({ params }: { params: Promise
     setCopy(inboxCopy && typeof inboxCopy === "object" ? (inboxCopy as InboxCopy) : fallbackCopy[locale] ?? fallbackCopy.fa)
   }, [locale])
 
-  const canSend = membership?.role === "ADMIN" || membership?.role === "MANAGER"
+  const canSend = membership?.role === "ADMIN" || membership?.role === "MANAGER" || membership?.role === "STAFF"
 
   const fetchNotifications = useCallback(async (signal?: AbortSignal) => {
     setError(null)
@@ -248,7 +248,11 @@ export default function DashboardNotificationsPage({ params }: { params: Promise
       })
       if (!response.ok) throw new Error(await readError(response, "Failed to send notification"))
       const data = await response.json()
-      setSendResult(`${dryRun ? copy.dryRun : copy.sent}: ${formatCount(data.recipientCount ?? data.created ?? 0, locale)} ${copy.recipients}`)
+      const baseResult = `${dryRun ? copy.dryRun : copy.sent}: ${formatCount(data.recipientCount ?? data.created ?? 0, locale)} ${copy.recipients}`
+      const pushResult = dryRun
+        ? `${locale === "en" ? "push-ready devices" : locale === "ar" ? "أجهزة جاهزة للإشعار" : "دستگاه آمادهٔ پوش"}: ${formatCount(data.pushSubscriptionCount ?? 0, locale)}`
+        : `${locale === "en" ? "push delivered" : locale === "ar" ? "تم تسليم إشعار المتصفح" : "پوش تحویل‌شده"}: ${formatCount(data.pushSuccessCount ?? 0, locale)} · ${locale === "en" ? "failed" : locale === "ar" ? "فشل" : "ناموفق"}: ${formatCount(data.pushFailureCount ?? 0, locale)}`
+      setSendResult(`${baseResult} · ${pushResult}`)
       if (!dryRun) {
         setMessage("")
         await fetchNotifications()

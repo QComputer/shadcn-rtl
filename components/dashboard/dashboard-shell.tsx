@@ -139,8 +139,8 @@ export function DashboardShell({ children, locale }: DashboardShellProps) {
   })
   const isHotelManagementRoute = /\/dashboard\/hotel-(operations|website|staff)(?:\/|$)/.test(pathname)
   const isNotificationsRoute = /\/dashboard\/notifications\/?$/.test(pathname)
-  const canManageHotelPush = user?.role === "SUPER_ADMIN" || (organizationMembership?.isActive && ["ADMIN", "MANAGER"].includes(organizationMembership.role))
-  const showHotelPush = isHotelOnlyWorkspace && isNotificationsRoute && canManageHotelPush
+  const canReceiveDashboardPush = user?.role === "SUPER_ADMIN" || (organizationMembership?.isActive && ["ADMIN", "MANAGER", "STAFF"].includes(organizationMembership.role))
+  const showHotelPush = isHotelOnlyWorkspace && isNotificationsRoute && canReceiveDashboardPush
   const copy = getDashboardShellCopy(locale)
 
   // The server preview page independently authenticates and authorizes its

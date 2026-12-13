@@ -832,7 +832,7 @@
   },
   "notificationInbox": {
     "title": "Notifications",
-    "subtitle": "Read in-app messages and customer club notifications.",
+    "subtitle": "Read organization alerts and send them to staff, managers, and admins.",
     "inbox": "Notification inbox",
     "unread": "Unread",
     "read": "Read",
@@ -843,17 +843,17 @@
     "emptyTitle": "No notifications",
     "emptyDescription": "In-app messages will appear here.",
     "errorTitle": "Notifications could not be loaded",
-    "sendTitle": "Send in-app notification",
-    "sendDescription": "Create an in-app notification for active customer club members in this organization.",
+    "sendTitle": "Notify the team",
+    "sendDescription": "Active organization members receive an in-app alert; browser push goes to members who enabled it.",
     "message": "Message",
     "messagePlaceholder": "Write the notification message...",
     "dryRun": "Preview recipients",
-    "send": "Send in app",
+    "send": "Send team notification",
     "sending": "Sending...",
     "sent": "Notification created",
     "recipients": "recipients",
-    "noOrganization": "An active management membership is required to send notifications.",
-    "inAppOnly": "This phase only creates in-app notifications and does not send external messages."
+    "noOrganization": "An active organization membership is required to send notifications.",
+    "inAppOnly": "In-app alerts go to active operational members; push goes only to subscribed devices."
   },
   "calendar": {
     "today": "Today",

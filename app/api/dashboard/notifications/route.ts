@@ -9,11 +9,12 @@ import {
   requireOrgAccess,
 } from "@/lib/api-guards";
 import { writeAuditLog } from "@/lib/audit-log";
+import { webPushFoundationService } from "@/lib/services/web-push-foundation.service";
 
 const createInAppNotificationSchema = z.object({
   organizationId: z.string().min(1),
   message: z.string().trim().min(1).max(500),
-  type: z.string().trim().min(1).max(80).default("CUSTOMER_CLUB_IN_APP"),
+  type: z.string().trim().min(1).max(80).default("ORG_STAFF_BROADCAST"),
   dryRun: z.boolean().optional().default(false),
 });
 
@@ -63,25 +64,28 @@ export async function POST(request: NextRequest) {
     const session = await requireAuthSession();
     const body = createInAppNotificationSchema.parse(await request.json());
     const organizationId = await requireCurrentOrganizationId(session, body.organizationId);
-    await requireOrgAccess(session, organizationId, ["ADMIN", "MANAGER"]);
+    await requireOrgAccess(session, organizationId, ["ADMIN", "MANAGER", "STAFF"]);
 
-    const recipients = await prisma.customerClubMembership.findMany({
+    const recipients = await prisma.organizationMember.findMany({
       where: {
         organizationId,
-        status: "ACTIVE",
-        customer: {
+        isActive: true,
+        role: { in: ["ADMIN", "MANAGER", "STAFF"] },
+        user: {
           isActive: true,
           deletedAt: null,
         },
       },
       select: {
-        customerId: true,
+        userId: true,
       },
-      distinct: ["customerId"],
     });
 
     if (body.dryRun) {
-      return NextResponse.json({ dryRun: true, recipientCount: recipients.length, created: 0 });
+      const subscriptionCount = await prisma.pushSubscription.count({
+        where: { organizationId, customerId: { in: recipients.map(({ userId }) => userId) }, isActive: true },
+      });
+      return NextResponse.json({ dryRun: true, recipientCount: recipients.length, created: 0, pushSubscriptionCount: subscriptionCount });
     }
 
     if (recipients.length === 0) {
@@ -90,7 +94,7 @@ export async function POST(request: NextRequest) {
 
     const result = await prisma.notification.createMany({
       data: recipients.map((recipient) => ({
-        targetUserId: recipient.customerId,
+        targetUserId: recipient.userId,
         organizationId,
         createdByUserId: session.user.id,
         context: body.message,
@@ -98,21 +102,48 @@ export async function POST(request: NextRequest) {
       })),
     });
 
+    let pushSuccessCount = 0;
+    let pushFailureCount = 0;
+    let pushSubscriptionCount = 0;
+    for (const recipient of recipients) {
+      try {
+        const result = await webPushFoundationService.sendToCustomer({
+          organizationId,
+          customerId: recipient.userId,
+          actorUserId: session.user.id,
+          title: "اعلان جدید سازمان",
+          body: body.message,
+          targetUrl: "/dashboard/notifications",
+          preferenceKind: "transactional",
+          dryRun: false,
+        });
+        pushSuccessCount += result.successCount;
+        pushFailureCount += result.failureCount;
+        pushSubscriptionCount += result.subscriptionCount;
+      } catch {
+        // In-app notifications are already saved; a push failure must not undo them.
+        pushFailureCount += 1;
+      }
+    }
+
     await writeAuditLog({
       action: "CREATE",
       entityType: "Notification",
       entityId: organizationId,
-      description: "In-app customer club notification created",
+      description: "Organization staff notification sent",
       newValue: {
         type: body.type,
         recipientCount: result.count,
+        pushSuccessCount,
+        pushFailureCount,
+        pushSubscriptionCount,
         dryRun: false,
       },
       userId: session.user.id,
       organizationId,
     });
 
-    return NextResponse.json({ recipientCount: recipients.length, created: result.count }, { status: 201 });
+    return NextResponse.json({ recipientCount: recipients.length, created: result.count, pushSuccessCount, pushFailureCount, pushSubscriptionCount }, { status: 201 });
   } catch (error) {
     if (error instanceof ApiError) return jsonError(error);
     return jsonError(error, "Failed to create in-app notification");

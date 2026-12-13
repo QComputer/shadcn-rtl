@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
         organizationId,
         isActive: true,
         role: { in: ["ADMIN", "MANAGER", "STAFF"] },
+        userId: { not: session.user.id },
         user: {
           isActive: true,
           deletedAt: null,

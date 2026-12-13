@@ -58,6 +58,7 @@ function getDashboardShellCopy(locale: SupportedLocale) {
 
 function DashboardNotificationPoller() {
   const stopPollingRef = useRef(false)
+  const toastedNotificationIdsRef = useRef(new Set<string>())
 
   useEffect(() => {
     stopPollingRef.current = false
@@ -68,7 +69,7 @@ function DashboardNotificationPoller() {
       }
 
       try {
-        const response = await fetch(appPath("/api/dashboard/notifications"), {
+        const response = await fetch(appPath("/api/dashboard/notifications?limit=100"), {
           cache: "no-store",
         })
 
@@ -87,12 +88,14 @@ function DashboardNotificationPoller() {
         }
 
         const notifications = Array.isArray(data.notifications) ? data.notifications : []
+        const newNotifications = notifications.filter((notification) => !toastedNotificationIdsRef.current.has(notification.id))
 
-        if (data.trigger && notifications.length > 0) {
+        if (data.trigger && newNotifications.length > 0) {
+          for (const notification of newNotifications) toastedNotificationIdsRef.current.add(notification.id)
           const audio = new Audio(appPath("/Alarm10.wav"))
           audio.play().catch(() => undefined)
 
-          for (const notification of notifications) {
+          for (const notification of newNotifications) {
             if (notification.context) {
               toast.success(notification.context, {
                 position: "top-center",
@@ -106,11 +109,7 @@ function DashboardNotificationPoller() {
             }
           }
 
-          await fetch(appPath("/api/dashboard/notifications"), {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ids: notifications.map((notification) => notification.id) }),
-          }).catch(() => undefined)
+          window.dispatchEvent(new Event("dashboard:notifications-updated"))
         }
       } catch {
         // Keep dashboard rendering stable; notification polling will retry later.

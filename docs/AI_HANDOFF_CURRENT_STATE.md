@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## Dashboard team notification inbox — 2026-12-13
+
+Dashboard announcement fixes on main `2a722314`: broadcasts target active organization ADMIN, MANAGER and STAFF members, skip the sender, and attempt Web Push for subscribed devices. The inbox previously loaded only on entry/manual refresh while the global poller marked toast notifications read immediately. The pending follow-up raises the live poller limit, deduplicates toast per mounted session, updates an open inbox on arrival and leaves read state to explicit user action; it also excludes staff order creators from their own in-app and push alerts. Verify production after the follow-up merge; no migration is required.
+
 ## Hotel guest request notifications — 2026-12-13
 
 New guest requests create tenant-scoped in-app notifications for active organization administrators and managers in the request transaction; Web Push is attempted after commit for subscribed recipients and outcomes are recorded. Push is best effort, with no automatic retry after a process failure. Hotel managers can enable browser push on the notifications page. The 31-unit demo catalog panel is removed from reception. Production configuration, deployment and device delivery require verification.

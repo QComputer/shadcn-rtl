@@ -561,7 +561,7 @@ it("enforces persisted Hotel membership on signed sessions", { skip: !membership
   assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 404, "authorized management reaches the ledger lookup");
 
   if (posAcceptance) {
-    const record = { action: "RECORD_POS", amountToman: "20", terminalReference: "synthetic-terminal" };
+    const record = { action: "RECORD_POS", amountRial: "20", terminalReference: "synthetic-terminal" };
     const posHeaders = { "idempotency-key": `pos-${suffix}` };
     assert.equal((await apiJson(financePath, staffCookie, "POST", record, posHeaders)).response.status, 403);
     const accepted = await apiJson<{ outcome: string; entry: { method: string; status: string } }>(financePath, managerCookie, "POST", record, posHeaders);
@@ -796,7 +796,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   await guestReservationItem.getByRole("button", { name: /نقدی در هتل/ }).waitFor({ state: "visible" });
   await guestReservationItem.getByRole("button", { name: /واریز بانکی/ }).waitFor({ state: "visible" });
   assert.equal(await guestReservationItem.getByRole("button", { name: /کارت.?خوان|POS|نقطه بيع/ }).count(), 0, "guest payment choices exclude in-person POS while Manager settlement remains available");
-  const staffPosDenied = await apiJson(offlinePath(reservationId), staffCookie, "POST", { action: "RECORD_POS", amountToman: "1", terminalReference: `staff-denied-${suffix}` }, { "idempotency-key": `life-staff-pos-${suffix}` });
+  const staffPosDenied = await apiJson(offlinePath(reservationId), staffCookie, "POST", { action: "RECORD_POS", amountRial: "1", terminalReference: `staff-denied-${suffix}` }, { "idempotency-key": `life-staff-pos-${suffix}` });
   assert.equal(staffPosDenied.response.status, 403, "persisted STAFF may not record financial settlement");
   assert.equal(await db.hotelOfflinePayment.count({ where: { organizationId, reservationId } }), 0, "STAFF denial creates no ledger entry");
   const prematureStaffConfirm = await apiJson(reservationPath, staffCookie, "POST", { action: "confirm-reservation", reservationId }, { "idempotency-key": `life-staff-confirm-${suffix}` });
@@ -814,7 +814,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal(guestBalance.body.transferInstructions, instructionsText);
   const transferResponse = await request(offlinePath(reservationId), hostA, originA, {
     method: "POST", headers: { cookie: customerCookie, "content-type": "application/json", "idempotency-key": `life-transfer-${suffix}` },
-    body: JSON.stringify({ action: "SUBMIT_BANK_TRANSFER", amountToman: "2500", bankReference: `synthetic-transfer-${suffix}` }),
+    body: JSON.stringify({ action: "SUBMIT_BANK_TRANSFER", amountRial: "2500", bankReference: `synthetic-transfer-${suffix}` }),
   });
   const transfer = { status: transferResponse.status, body: await transferResponse.json() as Record<string, unknown> };
   assert.equal(transfer.status, 200, `guest transfer submission: ${JSON.stringify(transfer.body)}`);
@@ -1009,7 +1009,7 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.ok(trainingManual.data?.reservationId);
   const trainingLedger = `${trainingPath}/${trainingManual.data.reservationId}/offline-payments`;
   const paid = await apiJson<{ entry: { id: string } }>(trainingLedger, managerCookie, "POST", {
-    action: "RECORD_CASH", amountToman: "3000",
+    action: "RECORD_CASH", amountRial: "3000",
   }, { "idempotency-key": `training-cash-${suffix}` });
   assert.equal(paid.response.status, 200);
   assert.ok(paid.data?.entry.id);
@@ -2177,10 +2177,10 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await page.getByRole("button", { name: "Check availability and rates" }).click();
   const previewPanel = page.getByRole("region", { name: "Guest availability preview (owner only)" });
   await previewPanel.getByText(`${prefix} Standard`, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
-  const nightlyPriceLines = previewPanel.getByText("Nightly rates: 275000 TOMAN", { exact: true });
+  const nightlyPriceLines = previewPanel.getByText("Nightly rates: 275000 IRR", { exact: true });
   await nightlyPriceLines.first().waitFor({ state: "visible" });
   assert.equal(await nightlyPriceLines.count(), 2, "each stay night shows the actual configured rate");
-  await previewPanel.getByText("Stay total: 550000 TOMAN", { exact: true }).waitFor({ state: "visible" });
+  await previewPanel.getByText("Stay total: 550000 IRR", { exact: true }).waitFor({ state: "visible" });
 
   let occupancyRequestUrl = "";
   const capturePreviewRequest = (request: import("playwright").Request) => { if (request.url().includes("/availability-preview?")) occupancyRequestUrl = request.url(); };

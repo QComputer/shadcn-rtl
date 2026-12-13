@@ -7,9 +7,9 @@ import {
   type HotelOfflinePaymentEntry,
 } from "../../components/hotel-operations/hotel-offline-payments";
 
-const base = { totalToman: "900", paidToman: "300", outstandingToman: "600" };
-const submittedTransfer: HotelOfflinePaymentEntry = { id: "transfer-1", method: "BANK_TRANSFER", status: "SUBMITTED", amountToman: "100" };
-const verifiedCash: HotelOfflinePaymentEntry = { id: "cash-1", method: "CASH", status: "VERIFIED", amountToman: "200" };
+const base = { totalRial: "900", paidRial: "300", outstandingRial: "600" };
+const submittedTransfer: HotelOfflinePaymentEntry = { id: "transfer-1", method: "BANK_TRANSFER", status: "SUBMITTED", amountRial: "100" };
+const verifiedCash: HotelOfflinePaymentEntry = { id: "cash-1", method: "CASH", status: "VERIFIED", amountRial: "200" };
 
 test("summary accepts and preserves distinct rejected and reversed statuses", () => {
   const summary = parseHotelOfflinePaymentSummary({ ...base, entries: [
@@ -45,7 +45,7 @@ test("mutation confirmation requires matching method and final status", () => {
 });
 
 test("POS summaries preserve the exact amount, reference and server permission", () => {
-  const entry = { id: "pos-1", method: "POS", status: "VERIFIED", amountToman: "200", terminalReference: "fixture-terminal" };
+  const entry = { id: "pos-1", method: "POS", status: "VERIFIED", amountRial: "200", terminalReference: "fixture-terminal" };
   assert.deepEqual(parseHotelOfflinePaymentSummary({ ...base, canRecordPos: true, entries: [entry] }), {
     ...base, canRecordPos: true, entries: [entry],
   });

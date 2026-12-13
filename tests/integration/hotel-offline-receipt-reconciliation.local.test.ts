@@ -72,7 +72,7 @@ test("private receipt reconciliation preserves exact DB keys and deletes only ag
       const reservation = await db.hotelReservation.create({ data: {
         id: `receipt-reconcile-${label}-${token}`, organizationId: org.id, propertyId: property.id, roomTypeId: room.id, ratePlanId: rate.id,
         reference: `receipt-reconcile-ref-${label}-${token}`, status: "PENDING_PAYMENT", checkIn: new Date("2027-12-10T00:00:00Z"), checkOut: new Date("2027-12-11T00:00:00Z"),
-        currency: "TOMAN", totalAmount: BigInt(100_000), cancellationPolicyKey: "reconcile-test", cancellationPolicySnapshot: { key: "reconcile-test" }, idempotencyKey: `receipt-reconcile-res-${label}-${token}`,
+        currency: "IRR", totalAmount: BigInt(100_000), cancellationPolicyKey: "reconcile-test", cancellationPolicySnapshot: { key: "reconcile-test" }, idempotencyKey: `receipt-reconcile-res-${label}-${token}`,
       } }); reservationIds.push(reservation.id);
       return reservation;
     };
@@ -86,8 +86,8 @@ test("private receipt reconciliation preserves exact DB keys and deletes only ag
     await ageAsset(orgA.id, referencedKey);
     await ageAsset(orgA.id, orphanKey);
     await ageAsset(orgB.id, foreignKey);
-    await db.hotelOfflinePayment.create({ data: { organizationId: orgA.id, reservationId: reservationA.id, method: "BANK_TRANSFER", status: "SUBMITTED", amountToman: BigInt(50_000), recordedByUserId: user.id, bankReference: `receipt-reference-${token}`, receiptKey: referencedKey } });
-    await db.hotelOfflinePayment.create({ data: { organizationId: orgB.id, reservationId: reservationB.id, method: "BANK_TRANSFER", status: "SUBMITTED", amountToman: BigInt(50_000), recordedByUserId: user.id, bankReference: `receipt-reference-b-${token}`, receiptKey: foreignKey } });
+    await db.hotelOfflinePayment.create({ data: { organizationId: orgA.id, reservationId: reservationA.id, method: "BANK_TRANSFER", status: "SUBMITTED", amountRial: BigInt(50_000), recordedByUserId: user.id, bankReference: `receipt-reference-${token}`, receiptKey: referencedKey } });
+    await db.hotelOfflinePayment.create({ data: { organizationId: orgB.id, reservationId: reservationB.id, method: "BANK_TRANSFER", status: "SUBMITTED", amountRial: BigInt(50_000), recordedByUserId: user.id, bankReference: `receipt-reference-b-${token}`, receiptKey: foreignKey } });
 
     const args = [`--organization-id=${orgA.id}`, "--older-than-hours=24", "--limit=100"];
     const run = async (apply: boolean, breakDatabaseConnection = false) => execFileAsync(process.execPath, ["node_modules/tsx/dist/cli.mjs", "--require=./scripts/e2e/register-server-only.cjs", "scripts/hotel/reconcile-orphaned-payment-receipts.mts", ...args, ...(apply ? ["--apply"] : [])], {

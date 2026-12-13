@@ -330,7 +330,7 @@ test("authenticated Damoon guest lifecycle reaches reception check-out with tena
     const staffCallback = `/fa/hotel-reservations/${organizationId}/${propertyId}`;
     await login(staffPage, appOrigin, env.DAMOON_MANAGER_USERNAME, env.DAMOON_MANAGER_PASSWORD, staffCallback);
 
-    const cash = await api(staffPage, paymentPath(reservation.id), { method: "POST", key: key("cash-record"), body: { action: "RECORD_CASH", amountToman: String(reservation.totalAmount) } });
+    const cash = await api(staffPage, paymentPath(reservation.id), { method: "POST", key: key("cash-record"), body: { action: "RECORD_CASH", amountRial: String(reservation.totalAmount) } });
     expect(cash.status, JSON.stringify(cash.body)).toBe(200);
     expect(cash.body.outcome).toBe("APPLIED");
     expect(cash.body.entry?.method).toBe("CASH");

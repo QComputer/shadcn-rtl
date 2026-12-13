@@ -9,9 +9,9 @@ import {
 } from "../../components/hotel-operations/hotel-guest-offline-payment";
 
 const summary = {
-  totalToman: "900",
-  paidToman: "300",
-  outstandingToman: "600",
+  totalRial: "900",
+  paidRial: "300",
+  outstandingRial: "600",
 };
 
 test("guest offline payment shows optional transfer reference and rejection reason in FA/EN/AR", () => {
@@ -21,7 +21,7 @@ test("guest offline payment shows optional transfer reference and rejection reas
       id: "transfer-1",
       method: "BANK_TRANSFER",
       status: "REJECTED",
-      amountToman: "100",
+      amountRial: "100",
       bankReference: "TR-12345",
       rejectionReason: "Reference did not match the transfer record.",
     }],
@@ -51,7 +51,7 @@ test("legacy and nullable guest payment fields remain valid and render no fabric
       id: "legacy-transfer",
       method: "BANK_TRANSFER",
       status: "SUBMITTED",
-      amountToman: "100",
+      amountRial: "100",
       bankReference: null,
       rejectionReason: null,
     }],
@@ -62,7 +62,7 @@ test("legacy and nullable guest payment fields remain valid and render no fabric
 
   const legacy = parseHotelGuestOfflinePaymentSummary({
     ...summary,
-    entries: [{ id: "legacy", method: "BANK_TRANSFER", status: "SUBMITTED", amountToman: "100" }],
+    entries: [{ id: "legacy", method: "BANK_TRANSFER", status: "SUBMITTED", amountRial: "100" }],
   });
   assert.ok(legacy);
   assert.equal(legacy.entries[0].bankReference, undefined);

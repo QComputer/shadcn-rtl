@@ -22,7 +22,7 @@ let ratePlanId = "";
 let policyId = "";
 let adminId = "";
 const key = `http-response-loss-${Date.now()}`;
-const payload = { property: "approved-hotel", roomType: "standard", ratePlan: "flex", checkIn, checkOut, occupancy: { adults: 2, children: 0 }, guests: [{ fullName: "Synthetic Guest", isPrimary: true }], contact: { fullName: "Synthetic Guest", phone: "09120000000" }, acceptedCancellationPolicyKey: "flex", acceptedCancellationPolicyVersion: 1, acceptedTotalRate: "260000", acceptedCurrency: "TOMAN" };
+const payload = { property: "approved-hotel", roomType: "standard", ratePlan: "flex", checkIn, checkOut, occupancy: { adults: 2, children: 0 }, guests: [{ fullName: "Synthetic Guest", isPrimary: true }], contact: { fullName: "Synthetic Guest", phone: "09120000000" }, acceptedCancellationPolicyKey: "flex", acceptedCancellationPolicyVersion: 1, acceptedTotalRate: "260000", acceptedCurrency: "IRR" };
 const request = () => new NextRequest(`https://${host}/api/hotel/v1/holds`, { method: "POST", headers: { host, "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify(payload) });
 
 before(async () => {

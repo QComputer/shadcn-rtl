@@ -13,14 +13,14 @@ let posReversalAvailable = false;
 let posAvailable = false;
 let reservationStatus = "PENDING_PAYMENT";
 let instructions: string | null = null;
-let serviceResult: unknown = { outcome: "APPLIED", entry: { id: "entry-1", method: "CASH", status: "VERIFIED", amountToman: BigInt(125) } };
+let serviceResult: unknown = { outcome: "APPLIED", entry: { id: "entry-1", method: "CASH", status: "VERIFIED", amountRial: BigInt(9000001) } };
 const calls: Array<{ name: string; args: unknown[] }> = [];
 
 class TestApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 
 const prisma = {
   hotelReservation: {
-    findFirst: async (args: unknown) => { calls.push({ name: "reservation.findFirst", args: [args] }); return reservationExists ? { totalAmount: BigInt(500), paidAmount: BigInt(125), guestCustomerId: "guest-1", status: reservationStatus } : null; },
+    findFirst: async (args: unknown) => { calls.push({ name: "reservation.findFirst", args: [args] }); return reservationExists ? { totalAmount: BigInt(9000376), paidAmount: BigInt(9000001), guestCustomerId: "guest-1", status: reservationStatus, currency: "IRR" } : null; },
   },
   customerIdentity: {
     findFirst: async (args: unknown) => { calls.push({ name: "customerIdentity.findFirst", args: [args] }); return customerIdentityActive ? { id: "identity-1" } : null; },
@@ -100,10 +100,10 @@ function reset() {
   posAvailable = false;
   reservationStatus = "PENDING_PAYMENT";
   instructions = null;
-  serviceResult = { outcome: "APPLIED", entry: { id: "entry-1", method: "CASH", status: "VERIFIED", amountToman: BigInt(125) } };
+  serviceResult = { outcome: "APPLIED", entry: { id: "entry-1", method: "CASH", status: "VERIFIED", amountRial: BigInt(9000001) } };
   calls.length = 0;
 }
-function request(body: unknown = { action: "RECORD_CASH", amountToman: "125" }, origin = "https://app.example") {
+function request(body: unknown = { action: "RECORD_CASH", amountRial: "9000001" }, origin = "https://app.example") {
   return new NextRequest("https://app.example/api/offline-payments", {
     method: "POST",
     headers: { origin, "content-type": "application/json", "idempotency-key": "cash-key-0001" },
@@ -158,11 +158,11 @@ test("role matrix allows staff cash recording and guest transfer submission but 
 
   session = { user: { id: "guest-1", role: "CUSTOMER", organizationId: "org-1" }, customerContext: { organizationId: "org-1" } };
   calls.length = 0;
-  const guestTransfer = await POST(request({ action: "SUBMIT_BANK_TRANSFER", amountToman: "125", bankReference: "trace-1" }), params);
+  const guestTransfer = await POST(request({ action: "SUBMIT_BANK_TRANSFER", amountRial: "9000001", bankReference: "trace-1" }), params);
   assert.equal(guestTransfer.status, 200);
   assert.equal(calls.some((call) => call.name === "submitBankTransfer"), true);
   calls.length = 0;
-  const receiptOnly = await POST(request({ action: "SUBMIT_BANK_TRANSFER", amountToman: "125", bankReference: null, receiptPending: true }), params);
+  const receiptOnly = await POST(request({ action: "SUBMIT_BANK_TRANSFER", amountRial: "9000001", bankReference: null, receiptPending: true }), params);
   assert.equal(receiptOnly.status, 200);
   const submitted = calls.find((call) => call.name === "submitBankTransfer")?.args[0] as { bankReference: string | null; receiptPending: boolean };
   assert.equal(submitted.bankReference, null);
@@ -182,13 +182,13 @@ test("role matrix allows staff cash recording and guest transfer submission but 
 
 test("GET serializes money and does not expose database failures", async () => {
   reset();
-  rawEntries = [{ id: "entry-1", method: "CASH", status: "VERIFIED", amountToman: BigInt(125), createdAt: new Date("2026-11-14T10:00:00.000Z"), verifiedAt: null }];
+  rawEntries = [{ id: "entry-1", method: "CASH", status: "VERIFIED", amountToman: BigInt(9000001), createdAt: new Date("2026-11-14T10:00:00.000Z"), verifiedAt: null }];
   const response = await GET(new NextRequest("https://app.example/api/offline-payments"), params);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(await response.json(), {
-    totalToman: "500", paidToman: "125", outstandingToman: "375",
-    entries: [{ id: "entry-1", method: "CASH", status: "VERIFIED", amountToman: "125", createdAt: "2026-11-14T10:00:00.000Z", verifiedAt: null }],
+    totalRial: "9000376", paidRial: "9000001", outstandingRial: "375",
+    entries: [{ id: "entry-1", method: "CASH", status: "VERIFIED", amountRial: "9000001", createdAt: "2026-11-14T10:00:00.000Z", verifiedAt: null }],
   });
 
   session = { user: { id: "other-guest", role: "CUSTOMER", organizationId: "org-1" }, customerContext: { organizationId: "org-1" } };
@@ -208,18 +208,18 @@ test("GET serializes money and does not expose database failures", async () => {
 
 test("POS collection requires management and a compatible ledger schema", async () => {
   reset();
-  const command = { action: "RECORD_POS", amountToman: "125", terminalReference: " POS-fixture " };
+  const command = { action: "RECORD_POS", amountRial: "9000001", terminalReference: " POS-fixture " };
   assert.equal((await POST(request(command), params)).status, 403);
   session = { user: { id: "manager-1", role: "MANAGER", organizationId: "org-1" } };
   assert.equal((await POST(request(command), params)).status, 503);
   assert.equal(calls.some(({ name }) => name === "recordPos"), false);
   posAvailable = true;
-  serviceResult = { outcome: "APPLIED", entry: { id: "pos-entry", method: "POS", status: "VERIFIED", amountToman: BigInt(125) } };
+  serviceResult = { outcome: "APPLIED", entry: { id: "pos-entry", method: "POS", status: "VERIFIED", amountRial: BigInt(9000001) } };
   assert.equal((await POST(request(command), params)).status, 200);
-  const input = calls.find(({ name }) => name === "recordPos")?.args[0] as { actor: { permissions: string[] }; terminalReference: string; amountToman: bigint };
+  const input = calls.find(({ name }) => name === "recordPos")?.args[0] as { actor: { permissions: string[] }; terminalReference: string; amountRial: bigint };
   assert.deepEqual(input.actor.permissions, ["hotel:offline-payment:record-pos"]);
   assert.equal(input.terminalReference, "POS-fixture");
-  assert.equal(input.amountToman, BigInt(125));
+  assert.equal(input.amountRial, BigInt(9000001));
 });
 
 test("POS correction is restricted to management and fails closed before its migration", async () => {
@@ -231,10 +231,10 @@ test("POS correction is restricted to management and fails closed before its mig
   assert.equal((await POST(request(reversal), params)).status, 503);
   assert.equal(calls.some(({ name }) => name === "reversePos"), false);
   posReversalAvailable = true;
-  serviceResult = { outcome: "REPLAY", entry: { id: "pos-entry", method: "POS", status: "REVERSED", amountToman: BigInt(125) } };
+  serviceResult = { outcome: "REPLAY", entry: { id: "pos-entry", method: "POS", status: "REVERSED", amountRial: BigInt(9000001) } };
   const response = await POST(request(reversal), params);
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).entry.amountToman, "125");
+  assert.equal((await response.json()).entry.amountRial, "9000001");
   const input = calls.find(({ name }) => name === "reversePos")?.args[0] as { actor: { permissions: string[] }; ledgerEntryId: string; reason: string };
   assert.deepEqual(input.actor.permissions, ["hotel:offline-payment:reverse-pos"]);
   assert.equal(input.ledgerEntryId, reversal.ledgerEntryId);

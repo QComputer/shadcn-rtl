@@ -349,8 +349,8 @@ test("request-only Hotel stay coordination works through authenticated browser a
       roomTypeId: org.id === orgA.id ? roomA.id : roomB.id,
       date: new Date(`${date}T00:00:00.000Z`), allotment: 4,
     }))) });
-    assert.equal(planA.currency, "TOMAN");
-    assert.equal(planB.currency, "TOMAN");
+    assert.equal(planA.currency, "IRR");
+    assert.equal(planB.currency, "IRR");
     inventoryBefore = await operationalState(db, ownedOrgIds);
 
     resultStage = "isolated-server";
@@ -473,7 +473,7 @@ test("request-only Hotel stay coordination works through authenticated browser a
       assert.equal(snapshot.checkOut, "2027-12-12");
       assert.equal(snapshot.adults, 1);
       assert.equal(snapshot.totalAmount, "250000");
-      assert.equal(snapshot.currency, "TOMAN");
+      assert.equal(snapshot.currency, "IRR");
       assert.equal(snapshot.policyVersion, 5);
       assert.equal(snapshot.propertyId, propertyA.id);
       assert.equal(snapshot.actorUserId, customer.id);

@@ -145,7 +145,7 @@ describe("H3-C1 PostgreSQL booking engine", () => {
       id: "h3c1-reservation-a", organizationId, propertyId, roomTypeId, ratePlanId: ratePlan.id,
       reference: "h3c1-res-a", idempotencyKey: "h3c1-retry-key", status: "PENDING_PAYMENT" as const,
       checkIn: extraDates[0], checkOut: "2027-02-13", nights: extraDates, guests: [{ fullName: "Synthetic guest", isPrimary: true }],
-      nightlyRates: [100, 100, 100], totalAmount: 300, currency: "TOMAN", cancellationPolicySnapshot: null,
+      nightlyRates: [100, 100, 100], totalAmount: 300, currency: "IRR", cancellationPolicySnapshot: null,
       createdAt: new Date("2027-02-01T00:00:00Z"), updatedAt: new Date("2027-02-01T00:00:00Z"),
     };
     await repo.createReservation(record);

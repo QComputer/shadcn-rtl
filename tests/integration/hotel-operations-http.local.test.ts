@@ -555,9 +555,9 @@ it("enforces persisted Hotel membership on signed sessions", { skip: !membership
   const headers = { "idempotency-key": `verify-${suffix}` };
   assert.equal((await apiJson(financePath, staffCookie, "POST", verifyTransfer, headers)).response.status, 403);
   await db.organizationMember.update({ where: targetMembership, data: { role: "ADMIN" } });
-  const managerFinance = await apiJson<{ totalToman: string }>(financePath, managerCookie);
+  const managerFinance = await apiJson<{ totalRial: string }>(financePath, managerCookie);
   assert.equal(managerFinance.response.status, 200);
-  assert.equal(managerFinance.data?.totalToman, "100");
+  assert.equal(managerFinance.data?.totalRial, "100");
   assert.equal((await apiJson(financePath, managerCookie, "POST", verifyTransfer, headers)).response.status, 404, "authorized management reaches the ledger lookup");
 
   if (posAcceptance) {
@@ -572,10 +572,10 @@ it("enforces persisted Hotel membership on signed sessions", { skip: !membership
     const retry = await apiJson<{ outcome: string }>(financePath, managerCookie, "POST", record, posHeaders);
     assert.equal(retry.response.status, 200);
     assert.equal(retry.data?.outcome, "REPLAY");
-    const balance = await apiJson<{ paidToman: string; outstandingToman: string; canRecordPos: boolean; entries: Array<{ terminalReference?: string }> }>(financePath, managerCookie);
+    const balance = await apiJson<{ paidRial: string; outstandingRial: string; canRecordPos: boolean; entries: Array<{ terminalReference?: string }> }>(financePath, managerCookie);
     assert.equal(balance.response.status, 200);
     assert.equal(balance.data?.canRecordPos, true);
-    assert.deepEqual([balance.data?.paidToman, balance.data?.outstandingToman], ["20", "80"]);
+    assert.deepEqual([balance.data?.paidRial, balance.data?.outstandingRial], ["20", "80"]);
     assert.equal(balance.data?.entries[0]?.terminalReference, "synthetic-terminal");
   }
 
@@ -872,14 +872,14 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   await paymentWidget.getByRole("button", { name: "تأیید و ثبت واریز", exact: true }).click();
   assert.equal((await verifyResponse).status(), 200, "Manager verifies the submitted transfer through the UI");
   await waitForTotals("2500", "7500");
-  await paymentWidget.getByLabel("مبلغ دریافتی (تومان)").fill("2500");
+  await paymentWidget.getByLabel("مبلغ دریافتی (ریال)").fill("2500");
   const cashResponse = waitForOfflinePost();
   await paymentWidget.getByRole("button", { name: "ثبت دریافت نقدی", exact: true }).click();
   assert.equal((await cashResponse).status(), 200, "Manager records cash through the UI");
   await waitForTotals("5000", "5000");
 
   stage = "lifecycle-manager-ui-pos-deposit-and-confirm";
-  await paymentWidget.getByLabel("مبلغ دریافتی (تومان)").fill("2500");
+  await paymentWidget.getByLabel("مبلغ دریافتی (ریال)").fill("2500");
   await paymentWidget.getByLabel("شماره پیگیری کارت‌خوان (اختیاری)").fill(`synthetic-terminal-deposit-${suffix}`);
   const depositPosResponse = waitForOfflinePost();
   await paymentWidget.getByRole("button", { name: "ثبت دریافت کارت‌خوان", exact: true }).click();
@@ -915,15 +915,15 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
   assert.equal(checkedIn.status, "CHECKED_IN");
 
   stage = "lifecycle-manager-ui-pos-remainder-after-check-in";
-  await paymentWidget.getByLabel("مبلغ دریافتی (تومان)").fill("2500");
+  await paymentWidget.getByLabel("مبلغ دریافتی (ریال)").fill("2500");
   await paymentWidget.getByLabel("شماره پیگیری کارت‌خوان (اختیاری)").fill(`synthetic-terminal-remainder-${suffix}`);
   const finalPosResponse = waitForOfflinePost();
   await paymentWidget.getByRole("button", { name: "ثبت دریافت کارت‌خوان", exact: true }).click();
   assert.equal((await finalPosResponse).status(), 200, "Manager settles the remaining POS balance through the UI after check-in");
   await waitForTotals("10000", "0");
-  const settledLedger = await apiJson<{ totalToman: string; paidToman: string; outstandingToman: string; entries: Array<{ method: string; status: string }> }>(offlinePath(reservationId), managerCookie);
+  const settledLedger = await apiJson<{ totalRial: string; paidRial: string; outstandingRial: string; entries: Array<{ method: string; status: string }> }>(offlinePath(reservationId), managerCookie);
   assert.equal(settledLedger.response.status, 200);
-  assert.deepEqual([settledLedger.data?.totalToman, settledLedger.data?.paidToman, settledLedger.data?.outstandingToman], ["10000", "10000", "0"]);
+  assert.deepEqual([settledLedger.data?.totalRial, settledLedger.data?.paidRial, settledLedger.data?.outstandingRial], ["10000", "10000", "0"]);
   assert.deepEqual(settledLedger.data?.entries.map((entry) => [entry.method, entry.status]).sort(), [["BANK_TRANSFER", "VERIFIED"], ["CASH", "VERIFIED"], ["POS", "VERIFIED"], ["POS", "VERIFIED"]]);
   assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationId } })).status, "CHECKED_IN", "post-arrival settlement does not rewrite lifecycle status");
 
@@ -1032,8 +1032,8 @@ it("completes one isolated guest-to-reception PMS lifecycle across inventory and
     action: "REVERSE_CASH", ledgerEntryId: paid.data?.entry.id, reason: "Synthetic Training correction",
   }, { "idempotency-key": `training-cash-reversal-${suffix}` });
   assert.equal(reversed.response.status, 200);
-  const corrected = await apiJson<{ outstandingToman: string }>(trainingLedger, managerCookie);
-  assert.equal(corrected.data?.outstandingToman, "10000");
+  const corrected = await apiJson<{ outstandingRial: string }>(trainingLedger, managerCookie);
+  assert.equal(corrected.data?.outstandingRial, "10000");
   assert.equal(await db.hotelOfflinePaymentAuditEvent.count({ where: { organizationId, ledgerEntryId: paid.data?.entry.id } }), 2);
   assert.equal((await db.hotelProperty.findUniqueOrThrow({ where: { id: training.id } })).operationalMode, "DISABLED");
 

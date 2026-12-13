@@ -318,12 +318,12 @@ export default function SettingsPage({ params }: { params: Promise<{ locale: str
       {error && <div className="p-4 bg-destructive/10 border border-destructive text-destructive rounded-lg">{error}</div>}
 
       <Tabs defaultValue="profile" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-2 md:grid-cols-5">
-          <TabsTrigger value="profile" className="gap-2"><User className="h-4 w-4" />پروفایل</TabsTrigger>
-          <TabsTrigger value="security" className="gap-2"><Lock className="h-4 w-4" />امنیت</TabsTrigger>
-          <TabsTrigger value="appearance" className="gap-2"><Palette className="h-4 w-4" />ظاهر</TabsTrigger>
-          <TabsTrigger value="business-hours" className="gap-2"><Clock className="h-4 w-4" />ساعات کاری</TabsTrigger>
-          <TabsTrigger value="notifications" className="gap-2"><Bell className="h-4 w-4" />اعلان‌ها</TabsTrigger>
+        <TabsList className="h-auto w-full grid-cols-2 gap-1 md:h-10 md:grid-cols-5">
+          <TabsTrigger value="profile" className="min-w-0 gap-2 px-2 text-xs sm:text-sm"><User className="h-4 w-4 shrink-0" />پروفایل</TabsTrigger>
+          <TabsTrigger value="security" className="min-w-0 gap-2 px-2 text-xs sm:text-sm"><Lock className="h-4 w-4 shrink-0" />امنیت</TabsTrigger>
+          <TabsTrigger value="appearance" className="min-w-0 gap-2 px-2 text-xs sm:text-sm"><Palette className="h-4 w-4 shrink-0" />ظاهر</TabsTrigger>
+          <TabsTrigger value="business-hours" className="min-w-0 gap-2 px-2 text-xs sm:text-sm"><Clock className="h-4 w-4 shrink-0" />ساعات کاری</TabsTrigger>
+          <TabsTrigger value="notifications" className="col-span-2 mx-auto w-full max-w-[50%] min-w-0 gap-2 px-2 text-xs sm:text-sm md:col-span-1 md:mx-0 md:max-w-none"><Bell className="h-4 w-4 shrink-0" />اعلان‌ها</TabsTrigger>
         </TabsList>
 
         <TabsContent value="profile">

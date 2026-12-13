@@ -261,7 +261,7 @@ export function HotelRoomTypeMedia({ organizationId, propertyId, roomTypes, loca
   const ready = loadedRoomTypeId === roomTypeId && version !== null;
 
   return (
-    <section className="space-y-4 rounded-xl border bg-card p-4" aria-labelledby="room-type-media-heading" data-room-type-media-editor>
+    <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4" aria-labelledby="room-type-media-heading" data-room-type-media-editor>
       <header className="space-y-1">
         <h2 id="room-type-media-heading" className="text-lg font-semibold">{ui.heading}</h2>
         <p className="text-sm text-muted-foreground">{ui.intro}</p>
@@ -269,14 +269,14 @@ export function HotelRoomTypeMedia({ organizationId, propertyId, roomTypes, loca
       {!canEdit ? <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="status">{ui.unauthorized}</p> : null}
       {roomTypes.length === 0 ? <p className="text-sm text-muted-foreground">{ui.noRooms}</p> : null}
       <span hidden data-room-type-media-version={version ?? ""} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="space-y-1 text-sm"><span>{ui.roomType}</span>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <label className="block min-w-0 space-y-1 text-sm"><span>{ui.roomType}</span>
           <select className="h-10 w-full min-w-0 rounded-md border bg-background px-3" data-room-type-media-room-type value={roomTypeId} onChange={(event) => setRoomTypeId(event.currentTarget.value)} disabled={busy}>
             {roomTypes.length === 0 ? <option value="">{ui.selectRoom}</option> : null}
             {roomTypes.map((room) => <option key={room.id} value={room.id}>{room.name} · {room.slug}</option>)}
           </select>
         </label>
-        <label className="space-y-1 text-sm"><span>{ui.altLocale}</span>
+        <label className="block min-w-0 space-y-1 text-sm"><span>{ui.altLocale}</span>
           <select className="h-10 w-full min-w-0 rounded-md border bg-background px-3" value={altLocale} onChange={(event) => setAltLocale(event.currentTarget.value as EditorLocale)}>
             {(Object.keys(localeNames) as EditorLocale[]).map((key) => <option key={key} value={key}>{localeNames[key]}</option>)}
           </select>
@@ -323,9 +323,9 @@ export function HotelRoomTypeMedia({ organizationId, propertyId, roomTypes, loca
         </details>
       ) : null}
 
-      <ul className="space-y-3">
+      <ul className="min-w-0 space-y-3">
         {items.map((item, index) => (
-          <li key={`${item.slot}:${index}`} className="space-y-2 rounded-lg border p-3" data-room-type-media-item={`${item.slot}:${item.sortOrder}`}>
+          <li key={`${item.slot}:${index}`} className="min-w-0 space-y-2 rounded-lg border p-3" data-room-type-media-item={`${item.slot}:${item.sortOrder}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-medium">{slotLabels[altLocale][item.slot]}{item.slot === "GALLERY" ? ` · ${item.sortOrder + 1}` : ""}</span>
               <div className="flex flex-wrap items-center gap-2">
@@ -336,15 +336,15 @@ export function HotelRoomTypeMedia({ organizationId, propertyId, roomTypes, loca
                 <Button type="button" variant="ghost" size="sm" className="text-red-700" onClick={() => removeItem(index)} disabled={busy || !canEdit}>{ui.remove}</Button>
               </div>
             </div>
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="flex min-w-0 flex-wrap items-end gap-3">
               <ImagePreview image={images.find((image) => image.imageId === item.imageId)} alt={ui.previewAlt} organizationId={organizationId} />
-              <label className="space-y-1 text-sm"><span>{ui.upload}</span>
-                <Input type="file" accept="image/*" data-room-type-media-item-upload onChange={(event) => void handleUpload(event, index, item.slot)} disabled={busy || !canEdit} />
+              <label className="block min-w-0 w-full space-y-1 text-sm sm:w-auto"><span>{ui.upload}</span>
+                <Input className="w-full min-w-0" type="file" accept="image/*" data-room-type-media-item-upload onChange={(event) => void handleUpload(event, index, item.slot)} disabled={busy || !canEdit} />
               </label>
               {library.length ? (
-                <label className="space-y-1 text-sm"><span>{ui.chooseImage}</span>
-                  <select className="h-10 min-w-0 rounded-md border bg-background px-3" value={item.imageId} data-room-type-media-select onChange={(event) => updateItem(index, { imageId: event.currentTarget.value })} disabled={busy || !canEdit}>
-                    {item.imageId && !library.some((image) => image.imageId === item.imageId) ? <option value={item.imageId}>{images.find((image) => image.imageId === item.imageId)?.filename ?? item.imageId}</option> : null}
+                <label className="block min-w-0 w-full space-y-1 text-sm sm:w-auto"><span>{ui.chooseImage}</span>
+                  <select className="h-10 w-full max-w-full min-w-0 rounded-md border bg-background px-3" value={item.imageId} data-room-type-media-select onChange={(event) => updateItem(index, { imageId: event.currentTarget.value })} disabled={busy || !canEdit}>
+                    {item.imageId && !library.some((image) => image.imageId === item.imageId) ? <option value={item.imageId}>{images.find((image) => image.imageId === item.imageId)?.filename ?? ui.previewAlt}</option> : null}
                     {library.map((image) => <option key={image.imageId} value={image.imageId}>{image.filename}</option>)}
                   </select>
                 </label>

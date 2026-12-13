@@ -99,15 +99,26 @@ const damoonContentSecurityPolicy = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-function withDamoonPublicHeaders(response: NextResponse): NextResponse {
+const damoonShowcaseContentSecurityPolicy = damoonContentSecurityPolicy.replace(
+  "frame-ancestors 'none'",
+  "frame-ancestors https://bazarbaaz.ir https://www.bazarbaaz.ir",
+);
+
+function withDamoonPublicHeaders(response: NextResponse, allowShowcaseEmbed = false): NextResponse {
   withSecurityHeaders(response);
   response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
   response.headers.set("Cache-Control", "private, no-store, max-age=0");
-  response.headers.set("Content-Security-Policy", damoonContentSecurityPolicy);
+  response.headers.set("Content-Security-Policy", allowShowcaseEmbed ? damoonShowcaseContentSecurityPolicy : damoonContentSecurityPolicy);
+  if (allowShowcaseEmbed) response.headers.delete("X-Frame-Options");
   return response;
 }
 
+function isDamoonShowcaseHomepagePath(pathname: string): boolean {
+  return /^\/(?:fa|en|ar)?\/?$/.test(pathname);
+}
+
 function damoonPublicResponse(request: NextRequest, route: DamoonPublicRoute): NextResponse {
+  const allowShowcaseEmbed = route.kind === "rewrite" && isDamoonShowcaseHomepagePath(request.nextUrl.pathname);
   if (route.kind === "redirect") {
     const target = damoonPublicHomeUrl(request.headers.get("host") || request.nextUrl.host, request.nextUrl.search);
     return withDamoonPublicHeaders(NextResponse.redirect(target, 308));
@@ -132,7 +143,18 @@ function damoonPublicResponse(request: NextRequest, route: DamoonPublicRoute): N
   const target = request.nextUrl.clone();
   target.pathname = route.pathname;
   const requestHeaders = sanitizedProxyBoundaryHeaders(request);
-  return withDamoonPublicHeaders(NextResponse.rewrite(target, { request: { headers: requestHeaders } }));
+  return withDamoonPublicHeaders(NextResponse.rewrite(target, { request: { headers: requestHeaders } }), allowShowcaseEmbed);
+}
+
+function withHomepageShowcaseFrameSource(response: NextResponse, pathname: string, host: string): NextResponse {
+  const normalizedHost = normalizeDomainHost(host);
+  if (
+    (normalizedHost === "bazarbaaz.ir" || normalizedHost === "www.bazarbaaz.ir") &&
+    /^\/(?:fa|en|ar)\/?$/.test(pathname)
+  ) {
+    response.headers.set("Content-Security-Policy", "frame-src 'self' https://damoon-hotel.ir https://www.damoon-hotel.ir");
+  }
+  return response;
 }
 
 export function sanitizedProxyBoundaryHeaders(request: NextRequest) {
@@ -791,7 +813,7 @@ export async function proxy(request: NextRequest) {
     });
   }
 
-  return withSecurityHeaders(response);
+  return withHomepageShowcaseFrameSource(withSecurityHeaders(response), pathname, normalizedHost);
 }
 
 // Export config for Next.js 16 matcher

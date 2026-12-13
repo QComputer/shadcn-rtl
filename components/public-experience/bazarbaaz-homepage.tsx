@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpLeft, CalendarDays, Check, CircleCheck, Store, UsersRound } from "lucide-react";
 import { BazarbaazLogo } from "@/components/brand/BazarbaazLogo";
@@ -94,7 +93,7 @@ export function BazarBaazHomepage({ locale }: { locale: string }) {
           </nav>
           <div className="flex shrink-0 items-center gap-2">
             <DashboardEntryLink locale={lang} />
-            <Link href={startHref} className={`${actionClass} bg-primary text-primary-foreground hover:opacity-90`}>{copy.start}<ArrowLeft className="ms-2 h-4 w-4" aria-hidden="true" /></Link>
+            <div className="hidden sm:block"><Link href={startHref} className={`${actionClass} bg-primary text-primary-foreground hover:opacity-90`}>{copy.start}<ArrowLeft className="ms-2 h-4 w-4" aria-hidden="true" /></Link></div>
           </div>
         </div>
         <nav aria-label={lang === "fa" ? "ناوبری اصلی" : lang === "ar" ? "التنقل الرئيسي" : "Main navigation"} className="container mx-auto flex gap-5 overflow-x-auto px-4 pb-3 text-sm font-medium text-muted-foreground md:hidden">
@@ -148,20 +147,29 @@ export function BazarBaazHomepage({ locale }: { locale: string }) {
               <div><p className="text-sm font-bold text-primary">{copy.showcaseEyebrow}</p><h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{copy.showcaseTitle}</h2></div>
               <Link href={startHref} className={`${actionClass} hover:bg-accent`}>{copy.start}<ArrowLeft className="ms-2 h-4 w-4" aria-hidden="true" /></Link>
             </div>
-            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
               {showcaseSamples.map((sample) => (
                 <article key={sample.id} className="overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:shadow-lg">
-                  <Link href={sample.href} aria-label={`${sample.name}: ${copy.viewSample}`} className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-                      <Image src={sample.image} alt={sample.alt} fill sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="object-cover transition duration-500 group-hover:scale-105" />
+                  <div className="group relative aspect-[16/10] overflow-hidden bg-muted">
+                    <iframe
+                      src={sample.previewPath.startsWith("/") ? `/${lang}${sample.previewPath}` : sample.previewPath}
+                      title={`${sample.name} — ${copy.viewSample}`}
+                      loading="lazy"
+                      sandbox="allow-scripts allow-forms"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full border-0 bg-background"
+                    />
+                    <Link href={sample.href} target="_blank" rel="noreferrer" aria-label={`${sample.name}: ${copy.viewSample}`} className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <span className="absolute bottom-3 start-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold backdrop-blur">{sample.category}</span>
-                    </div>
-                    <div className="p-5">
-                      <h3 className="text-lg font-extrabold">{sample.name}</h3>
-                      <p className="mt-2 text-sm leading-6 text-muted-foreground">{sample.description}</p>
-                      <span className="mt-4 inline-flex items-center text-sm font-bold text-primary">{copy.viewSample}<ArrowLeft className="ms-1.5 h-4 w-4" aria-hidden="true" /></span>
-                    </div>
-                  </Link>
+                    </Link>
+                  </div>
+                  <div className="p-5">
+                    <h3 className="text-lg font-extrabold">{sample.name}</h3>
+                    <p className="mt-2 text-sm leading-6 text-muted-foreground">{sample.description}</p>
+                    <Link href={sample.href} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center text-sm font-bold text-primary">{copy.viewSample}<ArrowLeft className="ms-1.5 h-4 w-4" aria-hidden="true" /></Link>
+                  </div>
                 </article>
               ))}
             </div>

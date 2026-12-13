@@ -21,20 +21,20 @@ export function HotelOperationsOverview({ locale, organizationId, propertyId, pr
         <p className="text-sm"><span className="text-muted-foreground">{text.property}: </span><bdi>{propertyName}</bdi></p>
       </div>
     </div>
-    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
-      <Link href={hotelWorkspaceSectionHref(locale, organizationId, propertyId, "today")} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <CalendarDays className="h-4 w-4" aria-hidden="true" />
-        {text.today}
-        <Arrow className="h-4 w-4" aria-hidden="true" />
+    <div className="flex w-full min-w-0 flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-2">
+      <Link href={hotelWorkspaceSectionHref(locale, organizationId, propertyId, "today")} className="inline-flex min-h-11 w-full min-w-0 flex-wrap items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto">
+        <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 break-words">{text.today}</span>
+        <Arrow className="h-4 w-4 shrink-0" aria-hidden="true" />
       </Link>
-      <Link href={hotelWorkspaceSectionHref(locale, organizationId, propertyId, "reservations")} className="inline-flex min-h-11 items-center gap-2 rounded-md border bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <ClipboardList className="h-4 w-4" aria-hidden="true" />
-        {text.reservations}
-        <Arrow className="h-4 w-4" aria-hidden="true" />
+      <Link href={hotelWorkspaceSectionHref(locale, organizationId, propertyId, "reservations")} className="inline-flex min-h-11 w-full min-w-0 flex-wrap items-center gap-2 rounded-md border bg-background px-4 py-2 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto">
+        <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 break-words">{text.reservations}</span>
+        <Arrow className="h-4 w-4 shrink-0" aria-hidden="true" />
       </Link>
-      <Link href={`/${locale}/hotel/${encodeURIComponent(organizationId)}/${encodeURIComponent(propertyId)}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        {text.guestPage}
-        <Arrow className="h-4 w-4" aria-hidden="true" />
+      <Link href={`/${locale}/hotel/${encodeURIComponent(organizationId)}/${encodeURIComponent(propertyId)}`} className="inline-flex min-h-11 w-full min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto">
+        <span className="min-w-0 break-words">{text.guestPage}</span>
+        <Arrow className="h-4 w-4 shrink-0" aria-hidden="true" />
       </Link>
     </div>
   </section>;

@@ -171,12 +171,12 @@ export function HotelPropertyWorkspaceHeader({
         })}
       </nav>}
 
-      {accommodationSection ? <nav aria-label={language === "fa" ? "بخش‌های مدیریت اقامتگاه" : language === "ar" ? "أقسام إدارة الإقامة" : "Accommodation management sections"} className="flex max-w-full gap-2 overflow-x-auto pb-1">
+      {accommodationSection ? <nav aria-label={language === "fa" ? "بخش‌های مدیریت اقامتگاه" : language === "ar" ? "أقسام إدارة الإقامة" : "Accommodation management sections"} className="grid min-w-0 max-w-full grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         {(["accommodationTypes", "accommodationUnits", "accommodationRates", "accommodationInventory"] as const).map((item) => <Link
           key={item}
           href={hotelWorkspaceSectionHref(locale, organization.id, property.id, item)}
           aria-current={item === accommodationSection ? "page" : undefined}
-          className={`inline-flex min-h-11 shrink-0 items-center rounded-md border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${item === accommodationSection ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"}`}
+          className={`inline-flex min-h-11 min-w-0 items-center justify-center whitespace-normal rounded-md border px-2 py-2 text-center text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4 ${item === accommodationSection ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"}`}
         >{text[item]}</Link>)}
       </nav> : null}
 

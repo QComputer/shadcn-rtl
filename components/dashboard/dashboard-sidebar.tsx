@@ -524,7 +524,7 @@ export function DashboardSidebarWithDict({
             <Menu className="h-4 w-4" aria-hidden="true" />
           </Button>
         </SheetTrigger>
-        <SheetContent side={isRtl ? "right" : "left"} className="w-80 max-w-[85vw] p-0">
+        <SheetContent side={isRtl ? "right" : "left"} className={`w-80 max-w-[85vw] p-0 [&>button]:top-4 [&>button]:z-10 ${isRtl ? "[&>button]:left-4" : "[&>button]:right-4"}`}>
           <SheetHeader className="sr-only">
             <SheetTitle>{copy.sectionLabel}</SheetTitle>
           </SheetHeader>

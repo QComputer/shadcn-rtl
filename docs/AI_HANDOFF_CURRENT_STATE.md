@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## Hotel booking readiness — 2026-12-13
+
+The unit list distinguishes operational blockers from date-specific availability; the unit-type rate summary explains its preliminary seven-night readiness check. These indicators do not confirm a reservation. The rial-pricing migration and nine Damoon rate plans were verified in Production, and the deployed rate dashboard displayed IRR. Production rollout of this readiness update requires separate verification.
+
 ## Hotel rial pricing candidate — 2026-12-13
 
 Hotel rates and new bookings use integer IRR; existing TOMAN rate plans and property deposits require the additive `20261213090000_hotel_rial_pricing` migration. Historical booking and payment snapshots retain their original currency. Hotel offline-payment APIs use explicit rial amounts. Online and sandbox payment integration is not enabled for IRR. Production migration, CI, deployment and operational rate entry require separate verification.

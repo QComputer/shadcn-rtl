@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { HotelAccommodationUnitActions } from "@/components/hotel-operations/hotel-accommodation-unit-actions";
 import { hotelWorkspaceSectionHref } from "@/lib/hotel/dashboard/workspace-navigation";
+import { unitReadinessIssues } from "@/lib/hotel/dashboard/unit-operational-readiness";
 
 type AccommodationUnitType = {
   id: string; version: number; category: string | null; slug: string; name: string; description: string | null;
@@ -29,6 +30,12 @@ type UnitItem = {
 };
 type Item = DraftItem | UnitItem;
 type Envelope = { contractVersion: 1; scope: { organizationId: string; propertyId: string }; items: Item[]; nextCursor: string | null };
+
+const readinessLabels = {
+  fa: { draft: "آماده رزرو نیست: پیش‌نویس هنوز واحد فیزیکی نهایی نیست.", ok: "وضعیت عملیاتی: فعال و در سرویس", blocked: "مانع عملیاتی", inactive: "واحد غیرفعال است", archived: "واحد بایگانی شده است", out: "واحد خارج از سرویس است", type: "نوع واحد غیرفعال یا بایگانی شده است", note: "نرخ، ظرفیت و خالی بودن این واحد برای تاریخ مورد نظر جداگانه هنگام رزرو بررسی می‌شوند." },
+  en: { draft: "Not ready for booking: this draft is not a finalized physical unit.", ok: "Operational status: active and in service", blocked: "Operational blocker", inactive: "Unit is inactive", archived: "Unit is archived", out: "Unit is out of service", type: "Unit type is inactive or archived", note: "Rate, availability and whether this unit is free are checked separately for the requested dates." },
+  ar: { draft: "غير جاهز للحجز: المسودة ليست وحدة فعلية نهائية.", ok: "الحالة التشغيلية: نشطة وفي الخدمة", blocked: "عائق تشغيلي", inactive: "الوحدة غير نشطة", archived: "الوحدة مؤرشفة", out: "الوحدة خارج الخدمة", type: "نوع الوحدة غير نشط أو مؤرشف", note: "يتم التحقق من السعر والتوفر وشغور الوحدة بشكل منفصل للتواريخ المطلوبة." },
+};
 
 const labels = {
   fa: {
@@ -260,6 +267,7 @@ export function HotelAccommodationUnits({ organizationId, propertyId, locale, ca
     {!loading && !error && items.length === 0 ? <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{nextCursor ? text.emptyMore : text.empty}</p> : null}
     <ul className="grid gap-3 xl:grid-cols-2">
       {items.map((item) => item.kind === "DRAFT" ? <li key={`draft:${item.id}`} className="space-y-3 rounded-lg border p-4">
+        <p className="rounded-md border border-amber-500/40 p-2 text-sm">{readinessLabels[locale === "fa" || locale === "ar" ? locale : "en"].draft}</p>
         <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">{item.temporaryCode}</h3><p className="text-sm text-muted-foreground">{text.draft} · {item.category || text.typeUnknown}{typeNames.get(item.roomTypeId ?? "") ? ` · ${typeNames.get(item.roomTypeId ?? "")}` : ""}{item.floor ? ` · ${text.floor}: ${item.floor}` : ""}</p>{item.source ? <p className="text-xs text-muted-foreground">{item.source.sourceCode} · {displaySourceState(item.source.verificationState, text)}{item.source.confirmedFields.length ? ` · ${text.confirmed}: ${item.source.confirmedFields.join(", ")}` : ""}</p> : null}</div><div className="flex flex-wrap gap-2">{item.source?.reviewState === "REQUIRED" ? <span className="rounded-full border border-amber-500/50 px-3 py-1 text-xs">{text.reviewRequired}</span> : item.source?.reviewState === "RESOLVED" ? <span className="rounded-full border border-green-600/40 px-3 py-1 text-xs">{text.reviewResolved}</span> : <span className="rounded-full border px-3 py-1 text-xs">{text.reviewNotRequired}</span>}</div></div>
         <p className="text-sm">{text.guests}: {item.maxAdults ?? text.unknown} {text.adults} · {item.maxChildren ?? text.unknown} {text.children} · {item.maxOccupancy ?? text.unknown} {text.total}</p>
         {item.estimatedMinGuests !== null || item.estimatedMaxGuests !== null ? <p className="text-xs text-muted-foreground">{text.estimates}: {item.estimatedMinGuests ?? text.unknown}–{item.estimatedMaxGuests ?? text.unknown}</p> : null}
@@ -268,6 +276,7 @@ export function HotelAccommodationUnits({ organizationId, propertyId, locale, ca
         {item.archivedAt ? <span className="inline-flex rounded-full border px-3 py-1 text-xs">{text.archivedBadge}</span> : null}
         <HotelAccommodationUnitActions key={`${item.id}:${item.version}`} item={item} types={types} baseUrl={baseUrl} typesHref={typesHref} typesUnavailable={typesUnavailable} locale={locale} canManage={canManage} onSaved={() => void load(null, true)} />
       </li> : <li key={`unit:${item.id}`} className="space-y-3 rounded-lg border p-4">
+        {(() => { const copy = readinessLabels[locale === "fa" || locale === "ar" ? locale : "en"]; const reasons = unitReadinessIssues(item).map((issue) => copy[issue]); return <div className="rounded-md border p-2 text-sm"><p>{reasons.length ? `${copy.blocked}: ${reasons.join("؛ ")}` : copy.ok}</p><p className="text-xs text-muted-foreground">{copy.note}</p></div>; })()}
         <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">{item.code}</h3><p className="text-sm text-muted-foreground">{item.unitType.name} · {text.unit}{item.floor ? ` · ${text.floor}: ${item.floor}` : ""}</p></div><div className="flex flex-wrap gap-2">{item.isOutOfService ? <span className="rounded-full border border-amber-500/50 px-3 py-1 text-xs">{text.outBadge}</span> : <span className="rounded-full border border-green-600/40 px-3 py-1 text-xs">{text.inBadge}</span>}{!item.isActive ? <span className="rounded-full border px-3 py-1 text-xs">{text.inactiveBadge}</span> : null}{item.deletedAt ? <span className="rounded-full border px-3 py-1 text-xs">{text.archivedBadge}</span> : null}</div></div>
         <p className="text-sm">{text.guests}: {item.unitType.maxAdults} {text.adults} · {item.unitType.maxChildren} {text.children} · {item.unitType.maxOccupancy} {text.total}</p>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground"><span>{text.size}: {item.effectiveSizeSqm ?? item.unitType.sizeSqm ?? text.unknown}{(item.effectiveSizeSqm ?? item.unitType.sizeSqm) ? " m²" : ""} · {item.sizeSqmState === "OVERRIDDEN" ? text.overridden : item.sizeSqmState === "INHERITED" ? text.inherited : text.unknown}</span><span>{text.beds}: {Array.isArray(item.unitType.beds) && item.unitType.beds.length ? item.unitType.beds.map((bed) => { const entry = bed as { kind?: unknown; count?: unknown; bedTypeName?: unknown }; return `${String(entry.count ?? "?")} × ${String(entry.bedTypeName ?? entry.kind ?? "?")}`; }).join(", ") : text.unknown}</span></div>

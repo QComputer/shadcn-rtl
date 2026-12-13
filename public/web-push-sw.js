@@ -183,8 +183,24 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       const absoluteTargetUrl = new URL(targetUrl, self.location.origin).href;
-      const matchingClient = clients.find((client) => client.url === absoluteTargetUrl);
+      const sameOriginClients = clients.filter((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin;
+        } catch {
+          return false;
+        }
+      });
+      const matchingClient = sameOriginClients.find((client) => client.url === absoluteTargetUrl);
       if (matchingClient) return matchingClient.focus();
+
+      const dashboardClient = sameOriginClients.find((client) => new URL(client.url).pathname.includes("/dashboard/"));
+      const existingClient = dashboardClient || sameOriginClients[0];
+      if (existingClient) {
+        if (typeof existingClient.navigate === "function") {
+          return existingClient.navigate(absoluteTargetUrl).then((navigatedClient) => (navigatedClient || existingClient).focus());
+        }
+        return existingClient.focus();
+      }
       return self.clients.openWindow(targetUrl);
     }),
   );

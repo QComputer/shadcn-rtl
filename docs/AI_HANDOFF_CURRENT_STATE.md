@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## Hotel guest request notifications — 2026-12-13
+
+New guest requests create tenant-scoped in-app notifications for active organization administrators and managers in the request transaction; Web Push is attempted after commit for subscribed recipients and outcomes are recorded. Push is best effort, with no automatic retry after a process failure. Hotel managers can enable browser push on the notifications page. The 31-unit demo catalog panel is removed from reception. Production configuration, deployment and device delivery require verification.
+
 ## Hotel dashboard entry — 2026-12-13
 
 The dashboard routes a session with exactly one authorized operational hotel property directly to its hotel overview. Within the property workspace the overview links to hotel operations and redundant operations and Website Studio sidebar entries are hidden. Other access and tenant checks remain in place. Production deployment requires separate verification.

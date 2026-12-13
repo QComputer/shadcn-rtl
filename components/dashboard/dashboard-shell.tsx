@@ -132,12 +132,15 @@ function DashboardNotificationPoller() {
 export function DashboardShell({ children, locale }: DashboardShellProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const pathname = usePathname()
-  const { organizationMembership } = useAuth()
+  const { organizationMembership, user } = useAuth()
   const isHotelOnlyWorkspace = isHotelOnlyOrganizationContext({
     vertical: organizationMembership?.organizationVertical,
     capabilities: organizationMembership?.organizationCapabilities,
   })
   const isHotelManagementRoute = /\/dashboard\/hotel-(operations|website|staff)(?:\/|$)/.test(pathname)
+  const isNotificationsRoute = /\/dashboard\/notifications\/?$/.test(pathname)
+  const canManageHotelPush = user?.role === "SUPER_ADMIN" || (organizationMembership?.isActive && ["ADMIN", "MANAGER"].includes(organizationMembership.role))
+  const showHotelPush = isHotelOnlyWorkspace && isNotificationsRoute && canManageHotelPush
   const copy = getDashboardShellCopy(locale)
 
   // The server preview page independently authenticates and authorizes its
@@ -181,6 +184,8 @@ export function DashboardShell({ children, locale }: DashboardShellProps) {
                 <DashboardBreadcrumb locale={locale} />
                 {!isHotelOnlyWorkspace && !isHotelManagementRoute && <div className="mt-4"><DashboardPushOptIn /></div>}
               </div>
+
+              {showHotelPush && <div className="px-4 pt-4 lg:px-6"><DashboardPushOptIn /></div>}
 
               <main
                 id="dashboard-main-content"

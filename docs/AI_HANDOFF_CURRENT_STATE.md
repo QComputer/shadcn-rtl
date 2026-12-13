@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## Hotel unit listing and reception — 2026-12-13
+
+Unit listing pagination excludes promoted drafts before pagination and only offers another page when results remain. On Production the manager reception selector displayed all 13 current listed in-service rooms with their matching rate plans across four types; date-specific conflicts and availability remain checked at booking time. The pagination fix requires deployment verification. No physical rooms were recreated or booking records altered by this change.
+
 ## Hotel booking readiness — 2026-12-13
 
 The unit list distinguishes operational blockers from date-specific availability; the unit-type rate summary explains its preliminary seven-night readiness check. These indicators do not confirm a reservation. The rial-pricing migration and nine Damoon rate plans were verified in Production, and the deployed rate dashboard displayed IRR. Production rollout of this readiness update requires separate verification.

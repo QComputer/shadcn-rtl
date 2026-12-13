@@ -2156,7 +2156,7 @@ it("persists Hotel operations changes, reloads the scoped operations view, and d
   await uiRateForm.getByLabel("Room type").selectOption({ label: uiName });
   await uiRateForm.getByLabel("Rate plan code").fill(`ui-rate-${suffix.slice(0, 8)}`);
   await uiRateForm.getByLabel("Rate plan name").fill(`${prefix} UI flexible`);
-  await uiRateForm.getByLabel("Base nightly rate (Toman)").fill("325000");
+  await uiRateForm.getByLabel("Base nightly rate (Iranian rial)").fill("325000");
   await uiRateForm.getByLabel("Cancellation policies").selectOption(persistedPolicy.id);
   await uiRateForm.getByRole("button", { name: "Create rate plan" }).click();
   await page.locator("ul li").filter({ hasText: new RegExp(`${prefix} UI flexible`) }).waitFor({ state: "visible", timeout: 30_000 });

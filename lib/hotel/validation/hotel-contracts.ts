@@ -28,7 +28,7 @@ export const propertySlugSchema = z
 
 export const roomTypeSlugSchema = propertySlugSchema;
 
-const integerToman = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const integerRial = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 
 export const hotelAmenityKeySchema = z.enum([
   "wifi",
@@ -95,7 +95,7 @@ export const availabilitySearchSchema = z
     roomTypes: z.array(roomTypeSlugSchema).max(50).optional(),
     ratePlan: z.string().max(64).optional(),
     amenities: z.array(hotelAmenityKeySchema).max(20).optional(),
-    maxNightlyRate: integerToman.optional(),
+    maxNightlyRate: integerRial.optional(),
   })
   .superRefine((value, ctx) => {
     if (value.checkOut <= value.checkIn) {

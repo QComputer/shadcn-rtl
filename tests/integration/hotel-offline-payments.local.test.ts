@@ -86,7 +86,7 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     const createReservation = (input: { organizationId: string; propertyId: string; roomTypeId: string; ratePlanId: string; guestCustomerId: string | null; label: string }) => db.hotelReservation.create({ data: {
       id: `offline-${input.label}-${token}`, organizationId: input.organizationId, propertyId: input.propertyId, roomTypeId: input.roomTypeId,
       ratePlanId: input.ratePlanId, reference: `offline-ref-${input.label}-${token}`, status: "PENDING_PAYMENT", checkIn: day("2027-12-10"),
-      checkOut: day("2027-12-12"), currency: "TOMAN", totalAmount: BigInt(1000000), cancellationPolicyKey: "offline-test",
+      checkOut: day("2027-12-12"), currency: "IRR", totalAmount: BigInt(1000000), cancellationPolicyKey: "offline-test",
       cancellationPolicySnapshot: { key: "offline-test" }, guestCustomerId: input.guestCustomerId,
       idempotencyKey: `offline-res-${input.label}-${token}`,
     } });
@@ -105,15 +105,15 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     const mixed = await createReservation({ organizationId: orgA.id, propertyId: propertyA.id, roomTypeId: roomA.id, ratePlanId: rateA.id, guestCustomerId: guestCustomerA.id, label: "mixed-offline" });
     reservationIds.push(mixed.id);
     const posCollector: OfflinePaymentActor = { organizationId: orgA.id, userId: staffA.id, permissions: ["hotel:offline-payment:record-pos"] };
-    const transfer = await service.submitBankTransfer({ actor: submitter, reservationId: mixed.id, amountToman: BigInt(250000), idempotencyKey: `mixed-transfer-${token}`, bankReference: `mixed-bank-${token}` });
+    const transfer = await service.submitBankTransfer({ actor: submitter, reservationId: mixed.id, amountRial: BigInt(250000), idempotencyKey: `mixed-transfer-${token}`, bankReference: `mixed-bank-${token}` });
     assert.equal(transfer.outcome, "APPLIED");
     assert.equal(transfer.entry.status, "SUBMITTED");
     assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: mixed.id } })).paidAmount, BigInt(0));
     const approval = { actor: verifier, reservationId: mixed.id, ledgerEntryId: transfer.entry.id, idempotencyKey: `mixed-approval-${token}` };
     assert.equal((await service.verifyBankTransfer(approval)).outcome, "APPLIED");
     assert.equal((await service.verifyBankTransfer(approval)).outcome, "REPLAY");
-    assert.equal((await service.recordCash({ actor: cashCollector, reservationId: mixed.id, amountToman: BigInt(150000), idempotencyKey: `mixed-cash-${token}` })).outcome, "APPLIED");
-    const pos = { actor: posCollector, reservationId: mixed.id, amountToman: BigInt(300000), terminalReference: `mixed-terminal-${token}`, idempotencyKey: `mixed-pos-${token}` };
+    assert.equal((await service.recordCash({ actor: cashCollector, reservationId: mixed.id, amountRial: BigInt(150000), idempotencyKey: `mixed-cash-${token}` })).outcome, "APPLIED");
+    const pos = { actor: posCollector, reservationId: mixed.id, amountRial: BigInt(300000), terminalReference: `mixed-terminal-${token}`, idempotencyKey: `mixed-pos-${token}` };
     assert.equal((await service.recordPos({ ...pos, actor: cashCollector })).outcome, "UNAUTHORIZED");
     const recordedPos = await service.recordPos(pos);
     assert.equal(recordedPos.outcome, "APPLIED");
@@ -125,7 +125,7 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     const partial = await db.hotelReservation.findUniqueOrThrow({ where: { id: mixed.id } });
     assert.equal(partial.paidAmount, BigInt(700000));
     assert.equal(partial.totalAmount - partial.paidAmount, BigInt(300000));
-    assert.equal((await service.recordPos({ ...pos, amountToman: BigInt(300001), idempotencyKey: `mixed-overpayment-${token}` })).outcome, "OVERPAYMENT");
+    assert.equal((await service.recordPos({ ...pos, amountRial: BigInt(300001), idempotencyKey: `mixed-overpayment-${token}` })).outcome, "OVERPAYMENT");
     assert.equal((await service.recordPos({ ...pos, terminalReference: undefined, idempotencyKey: `mixed-final-${token}` })).outcome, "APPLIED");
     const settled = await db.hotelReservation.findUniqueOrThrow({ where: { id: mixed.id } });
     assert.equal(settled.paidAmount, settled.totalAmount);
@@ -154,35 +154,35 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     assert.equal(correctedBalance.status, settled.status);
     const correctionAudit = await db.hotelOfflinePaymentAuditEvent.findMany({
       where: { organizationId: orgA.id, ledgerEntryId: recordedPos.entry.id },
-      select: { eventType: true, reason: true, actorUserId: true, amountToman: true },
+      select: { eventType: true, reason: true, actorUserId: true, amountRial: true },
     });
     assert.equal(correctionAudit.length, 2);
     assert.ok(correctionAudit.some((event) => event.eventType === "POS_RECORDED"));
     assert.deepEqual(correctionAudit.find((event) => event.eventType === "POS_REVERSED"), {
-      eventType: "POS_REVERSED", reason: correction.reason, actorUserId: posReverser.userId, amountToman: BigInt(300000),
+      eventType: "POS_REVERSED", reason: correction.reason, actorUserId: posReverser.userId, amountRial: BigInt(300000),
     });
 
-    const cash = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountToman: BigInt(200000), idempotencyKey: `cash-${token}` });
+    const cash = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountRial: BigInt(200000), idempotencyKey: `cash-${token}` });
     assert.equal(cash.outcome, "APPLIED");
     if (cash.outcome !== "APPLIED") return;
     assert.equal(await db.hotelOfflinePaymentAuditEvent.count({ where: { organizationId: orgA.id, ledgerEntryId: cash.entry.id, eventType: "CASH_RECORDED" } }), 1);
-    const cashReplay = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountToman: BigInt(200000), idempotencyKey: `cash-${token}` });
+    const cashReplay = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountRial: BigInt(200000), idempotencyKey: `cash-${token}` });
     assert.equal(cashReplay.outcome, "REPLAY");
     assert.equal(await db.hotelOfflinePaymentAuditEvent.count({ where: { organizationId: orgA.id, ledgerEntryId: cash.entry.id, eventType: "CASH_RECORDED" } }), 1, "replay does not duplicate the append-only cash event");
-    const cashConflict = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountToman: BigInt(100000), idempotencyKey: `cash-${token}` });
+    const cashConflict = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountRial: BigInt(100000), idempotencyKey: `cash-${token}` });
     assert.equal(cashConflict.outcome, "IDEMPOTENCY_CONFLICT");
-    const submitted = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: BigInt(300000), idempotencyKey: `transfer-${token}`, bankReference: `synthetic-${token}` });
+    const submitted = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountRial: BigInt(300000), idempotencyKey: `transfer-${token}`, bankReference: `synthetic-${token}` });
     assert.equal(submitted.outcome, "APPLIED");
     if (submitted.outcome !== "APPLIED") return;
     assert.equal(submitted.entry.status, "SUBMITTED");
-    const receiptFlagConflict = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: BigInt(300000), idempotencyKey: `transfer-${token}`, bankReference: `synthetic-${token}`, receiptPending: true });
+    const receiptFlagConflict = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountRial: BigInt(300000), idempotencyKey: `transfer-${token}`, bankReference: `synthetic-${token}`, receiptPending: true });
     assert.equal(receiptFlagConflict.outcome, "IDEMPOTENCY_CONFLICT", "receiptPending participates in the durable request fingerprint");
     assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } })).paidAmount, BigInt(200000));
-    const sequentialDuplicateReference = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: BigInt(25000), idempotencyKey: `transfer-duplicate-reference-${token}`, bankReference: ` SYNTHETIC-${token.toUpperCase()} ` });
+    const sequentialDuplicateReference = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountRial: BigInt(25000), idempotencyKey: `transfer-duplicate-reference-${token}`, bankReference: ` SYNTHETIC-${token.toUpperCase()} ` });
     assert.equal(sequentialDuplicateReference.outcome, "PAYMENT_NOT_PENDING", "a previously claimed normalized bank reference cannot be submitted again");
     const [referenceRaceA, referenceRaceB] = await Promise.all([
-      service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: BigInt(50000), idempotencyKey: `transfer-reference-race-a-${token}`, bankReference: ` concurrent-${token} ` }),
-      service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: BigInt(50000), idempotencyKey: `transfer-reference-race-b-${token}`, bankReference: `CONCURRENT-${token.toUpperCase()}` }),
+      service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountRial: BigInt(50000), idempotencyKey: `transfer-reference-race-a-${token}`, bankReference: ` concurrent-${token} ` }),
+      service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountRial: BigInt(50000), idempotencyKey: `transfer-reference-race-b-${token}`, bankReference: `CONCURRENT-${token.toUpperCase()}` }),
     ]);
     assert.equal([referenceRaceA, referenceRaceB].filter((result) => result.outcome === "APPLIED").length, 1);
     assert.equal([referenceRaceA, referenceRaceB].filter((result) => result.outcome === "PAYMENT_NOT_PENDING").length, 1, "concurrent normalized references cannot both be claimed in one tenant");
@@ -198,17 +198,17 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } })).paidAmount, BigInt(500000));
     assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } })).status, "PENDING_PAYMENT");
     const [concurrentA, concurrentB] = await Promise.all([
-      service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountToman: BigInt(400000), idempotencyKey: `partial-a-${token}` }),
-      service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountToman: BigInt(200000), idempotencyKey: `partial-b-${token}` }),
+      service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountRial: BigInt(400000), idempotencyKey: `partial-a-${token}` }),
+      service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountRial: BigInt(200000), idempotencyKey: `partial-b-${token}` }),
     ]);
     assert.equal([concurrentA, concurrentB].filter((result) => result.outcome === "APPLIED").length, 1);
     assert.equal([concurrentA, concurrentB].filter((result) => result.outcome === "OVERPAYMENT").length, 1);
     const finalReservation = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } });
     assert.ok(finalReservation.paidAmount <= finalReservation.totalAmount);
     assert.equal(finalReservation.status, "PENDING_PAYMENT");
-    const missingReceiptFlag = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: BigInt(50000), idempotencyKey: `receipt-no-flag-${token}`, bankReference: null });
+    const missingReceiptFlag = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountRial: BigInt(50000), idempotencyKey: `receipt-no-flag-${token}`, bankReference: null });
     assert.equal(missingReceiptFlag.outcome, "INVALID_INPUT", "reference-free claims require explicit receiptPending");
-    const receiptOnly = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: BigInt(50000), idempotencyKey: `receipt-pending-${token}`, bankReference: null, receiptPending: true });
+    const receiptOnly = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountRial: BigInt(50000), idempotencyKey: `receipt-pending-${token}`, bankReference: null, receiptPending: true });
     assert.equal(receiptOnly.outcome, "APPLIED");
     if (receiptOnly.outcome !== "APPLIED") return;
     assert.equal(receiptOnly.entry.status, "SUBMITTED");
@@ -223,7 +223,7 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     assert.equal(verifyWithReceipt.outcome === "APPLIED" && verifyWithReceipt.entry.receiptAttached, true, "verification can rely on the receipt on that exact ledger row");
     assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } })).paidAmount, finalReservation.paidAmount + BigInt(50000));
 
-    const transferToReject = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: BigInt(10000), idempotencyKey: `reject-transfer-${token}`, bankReference: `reject-${token}` });
+    const transferToReject = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountRial: BigInt(10000), idempotencyKey: `reject-transfer-${token}`, bankReference: `reject-${token}` });
     assert.equal(transferToReject.outcome, "APPLIED");
     if (transferToReject.outcome !== "APPLIED") return;
     const paidBeforeReject = (await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } })).paidAmount;
@@ -234,19 +234,19 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     const rejectionEvents = await db.hotelOfflinePaymentAuditEvent.findMany({ where: { organizationId: orgA.id, ledgerEntryId: transferToReject.entry.id, eventType: "BANK_TRANSFER_REJECTED" } });
     assert.equal(rejectionEvents.length, 1);
     assert.equal(rejectionEvents[0]?.actorUserId, staffA.id);
-    assert.equal(rejectionEvents[0]?.amountToman, BigInt(10000));
+    assert.equal(rejectionEvents[0]?.amountRial, BigInt(10000));
     assert.equal(rejectionEvents[0]?.reason, "Receipt amount does not match");
     assert.equal((await service.verifyBankTransfer({ actor: verifier, reservationId: reservationA.id, ledgerEntryId: transferToReject.entry.id, idempotencyKey: `verify-rejected-${token}` })).outcome, "PAYMENT_NOT_PENDING");
     assert.equal((await service.rejectBankTransfer({ actor: rejector, reservationId: reservationA.id, ledgerEntryId: transferToReject.entry.id, idempotencyKey: `reject-${token}`, reason: "Receipt amount does not match" })).outcome, "REPLAY");
     assert.equal((await service.rejectBankTransfer({ actor: rejector, reservationId: reservationA.id, ledgerEntryId: transferToReject.entry.id, idempotencyKey: `reject-${token}`, reason: "Another reason" })).outcome, "IDEMPOTENCY_CONFLICT");
     const beforeResubmission = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } });
-    const corrected = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountToman: BigInt(10000), idempotencyKey: `resubmit-transfer-${token}`, bankReference: `reject-${token}` });
+    const corrected = await service.submitBankTransfer({ actor: submitter, reservationId: reservationA.id, amountRial: BigInt(10000), idempotencyKey: `resubmit-transfer-${token}`, bankReference: `reject-${token}` });
     assert.equal(corrected.outcome, "APPLIED");
     assert.equal(corrected.entry.status, "SUBMITTED");
     assert.notEqual(corrected.entry.id, transferToReject.entry.id);
     assert.equal((await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } })).paidAmount, beforeResubmission.paidAmount);
 
-    const cashToReverse = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountToman: BigInt(10000), idempotencyKey: `cash-reverse-source-${token}` });
+    const cashToReverse = await service.recordCash({ actor: cashCollector, reservationId: reservationA.id, amountRial: BigInt(10000), idempotencyKey: `cash-reverse-source-${token}` });
     assert.equal(cashToReverse.outcome, "APPLIED");
     if (cashToReverse.outcome !== "APPLIED") return;
     const beforeReverse = await db.hotelReservation.findUniqueOrThrow({ where: { id: reservationA.id } });
@@ -261,14 +261,14 @@ test("offline Hotel payments use tenant locks, staff authorization and partial v
     const reversalEvents = await db.hotelOfflinePaymentAuditEvent.findMany({ where: { organizationId: orgA.id, ledgerEntryId: cashToReverse.entry.id, eventType: "CASH_REVERSED" } });
     assert.equal(reversalEvents.length, 1);
     assert.equal(reversalEvents[0]?.actorUserId, staffA.id);
-    assert.equal(reversalEvents[0]?.amountToman, BigInt(10000));
+    assert.equal(reversalEvents[0]?.amountRial, BigInt(10000));
     assert.equal(reversalEvents[0]?.reason, "Duplicate till entry");
     assert.equal((await service.reverseCash({ actor: reverser, reservationId: reservationA.id, ledgerEntryId: cashToReverse.entry.id, idempotencyKey: `reverse-${token}`, reason: "Duplicate till entry" })).outcome, "REPLAY");
     assert.equal((await service.reverseCash({ actor: reverser, reservationId: reservationA.id, ledgerEntryId: cashToReverse.entry.id, idempotencyKey: `reverse-again-${token}`, reason: "Again" })).outcome, "PAYMENT_NOT_PENDING");
-    assert.equal((await service.recordCash({ actor: foreignCollector, reservationId: reservationA.id, amountToman: BigInt(1), idempotencyKey: `foreign-${token}` })).outcome, "NOT_FOUND");
-    assert.equal((await service.submitBankTransfer({ actor: foreignGuest, reservationId: reservationA.id, amountToman: BigInt(1), idempotencyKey: `foreign-guest-${token}`, bankReference: `foreign-${token}` })).outcome, "UNAUTHORIZED");
+    assert.equal((await service.recordCash({ actor: foreignCollector, reservationId: reservationA.id, amountRial: BigInt(1), idempotencyKey: `foreign-${token}` })).outcome, "NOT_FOUND");
+    assert.equal((await service.submitBankTransfer({ actor: foreignGuest, reservationId: reservationA.id, amountRial: BigInt(1), idempotencyKey: `foreign-guest-${token}`, bankReference: `foreign-${token}` })).outcome, "UNAUTHORIZED");
 
-    const cashBeforeCancelRace = await service.recordCash({ actor: cashCollector, reservationId: cancellationReservation.id, amountToman: BigInt(10000), idempotencyKey: `cancel-race-source-${token}` });
+    const cashBeforeCancelRace = await service.recordCash({ actor: cashCollector, reservationId: cancellationReservation.id, amountRial: BigInt(10000), idempotencyKey: `cancel-race-source-${token}` });
     assert.equal(cashBeforeCancelRace.outcome, "APPLIED");
     if (cashBeforeCancelRace.outcome !== "APPLIED") return;
     let cancellationCommitted = false;

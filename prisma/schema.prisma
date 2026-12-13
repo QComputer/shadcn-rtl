@@ -5210,7 +5210,7 @@ model HotelProperty {
   localizedContent Json?
   /// IANA zone, e.g. "Asia/Tehran". Defines the property-local calendar.
   timezone       String  @default("Asia/Tehran")
-  currency       String  @default("TOMAN")
+  currency       String  @default("IRR")
   /// "HH:mm" property-local. checkOutTime < checkInTime is NORMAL for hotels.
   checkInTime    String  @default("14:00")
   checkOutTime   String  @default("11:00")
@@ -5611,7 +5611,7 @@ model HotelRatePlan {
   name           String
   description    String?
   localizedContent Json?
-  currency       String  @default("TOMAN")
+  currency       String  @default("IRR")
   baseNightlyRate BigInt
   mealPlan       String  @default("none")
   minNights      Int     @default(1)
@@ -5941,7 +5941,7 @@ model HotelBookingHold {
   expiresAt      DateTime
   status         String   @default("ACTIVE")
   ratePlanId     String?
-  currency       String   @default("TOMAN")
+  currency       String   @default("IRR")
   totalAmount    BigInt?
   nightlyRates   Json?
   cancellationPolicySnapshot Json?
@@ -5995,7 +5995,7 @@ model HotelReservation {
   adults         Int?
   children       Int?
   childAges      Int[]    @default([])
-  currency       String   @default("TOMAN")
+  currency       String   @default("IRR")
   totalAmount    BigInt
   paidAmount     BigInt   @default(0)
   /// Guest-selected collection method; this does not imply any payment was made.
@@ -6098,7 +6098,7 @@ model HotelOfflinePayment {
   reservationId   String
   method           HotelOfflinePaymentMethod
   status           HotelOfflinePaymentStatus
-  amountToman      BigInt
+  amountRial       BigInt @map("amountToman")
   recordedByUserId String
   bankReference    String? @db.VarChar(160)
   receiptKey       String?
@@ -6121,7 +6121,7 @@ model HotelOfflinePaymentAuditEvent {
   ledgerEntryId      String
   eventType          HotelOfflinePaymentAuditEventType
   actorUserId        String
-  amountToman        BigInt
+  amountRial         BigInt @map("amountToman")
   reason             String? @db.VarChar(500)
   idempotencyKey     String
   requestFingerprint String

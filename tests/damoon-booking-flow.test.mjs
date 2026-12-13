@@ -186,3 +186,12 @@ test("policySummary exposes full cancellation terms including tiers, cutoff/rete
   assert.equal(createIdempotencyKey().startsWith("damoon-"), true);
   assert.match(formatMoney(250000, "TOMAN", "en"), /250,000/);
 });
+
+test("formatMoney labels rial amounts in FA, EN, and AR without changing their value", () => {
+  assert.equal(formatMoney("1250001", "IRR", "fa"), "۱٬۲۵۰٬۰۰۱ ریال");
+  assert.equal(formatMoney("1250001", "IRR", "en"), "1,250,001 IRR");
+  assert.equal(formatMoney("1250001", "IRR", "ar"), `${new Intl.NumberFormat("ar").format(1250001)} ريال إيراني`);
+  assert.equal(formatMoney("1250001", null, "en"), "1,250,001 IRR");
+  assert.equal(formatMoney("9007199254740993", "IRR", "en"), "9,007,199,254,740,993 IRR");
+  assert.equal(formatMoney(125000n, "TOMAN", "en"), "125,000 Toman");
+});

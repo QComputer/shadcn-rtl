@@ -17,7 +17,7 @@ type RawLedger = {
   reservationId: string;
   method: string;
   status: string;
-  amountToman: bigint;
+  amountRial: bigint;
   idempotencyKey: string | null;
   recordedByUserId: string;
   verifiedByUserId: string | null;
@@ -56,7 +56,7 @@ function fingerprint(command: OfflinePaymentCommand) {
     ? { type: command.type, organizationId: command.organizationId, reservationId: command.reservationId, ledgerEntryId: command.ledgerEntryId, actorUserId: command.actorUserId }
     : command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" || command.type === "REVERSE_POS"
       ? { type: command.type, organizationId: command.organizationId, reservationId: command.reservationId, ledgerEntryId: command.ledgerEntryId, actorUserId: command.actorUserId, reason: command.reason }
-      : { type: command.type, organizationId: command.organizationId, reservationId: command.reservationId, actorUserId: command.actorUserId, amountToman: command.amountToman.toString(), ...(command.type === "SUBMIT_BANK_TRANSFER" ? { bankReference: command.bankReference, receiptPending: command.receiptPending } : command.type === "RECORD_POS" ? { terminalReference: command.terminalReference } : {}) };
+      : { type: command.type, organizationId: command.organizationId, reservationId: command.reservationId, actorUserId: command.actorUserId, amountRial: command.amountRial.toString(), ...(command.type === "SUBMIT_BANK_TRANSFER" ? { bankReference: command.bankReference, receiptPending: command.receiptPending } : command.type === "RECORD_POS" ? { terminalReference: command.terminalReference } : {}) };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 
@@ -80,7 +80,7 @@ function mapEntry(row: RawLedger): OfflinePaymentLedgerEntry | null {
     reservationId: row.reservationId,
     method: row.method,
     status: row.status as OfflinePaymentLedgerEntry["status"],
-    amountToman: row.amountToman,
+    amountRial: row.amountRial,
     idempotencyKey: row.idempotencyKey,
     recordedByUserId: row.recordedByUserId,
     ...(row.verifiedByUserId ? { verifiedByUserId: row.verifiedByUserId } : {}),
@@ -105,7 +105,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
   async applyOfflinePaymentCommand(command: OfflinePaymentCommand): Promise<OfflinePaymentCommandResult> {
     if (!command.organizationId.trim() || !command.reservationId.trim() || !command.actorUserId.trim() || !command.idempotencyKey.trim()) return { outcome: "INVALID_INPUT" };
     if (command.idempotencyKey.length > 200) return { outcome: "INVALID_INPUT" };
-    if ((command.type === "RECORD_CASH" || command.type === "RECORD_POS" || command.type === "SUBMIT_BANK_TRANSFER") && command.amountToman <= BigInt(0)) return { outcome: "INVALID_AMOUNT" };
+    if ((command.type === "RECORD_CASH" || command.type === "RECORD_POS" || command.type === "SUBMIT_BANK_TRANSFER") && command.amountRial <= BigInt(0)) return { outcome: "INVALID_AMOUNT" };
     if (command.type === "RECORD_POS" && command.terminalReference.length > 160) return { outcome: "INVALID_INPUT" };
     if (command.type === "SUBMIT_BANK_TRANSFER" && ((!command.bankReference.trim() && !command.receiptPending) || command.bankReference.length > 160)) return { outcome: "INVALID_INPUT" };
     if ((command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" || command.type === "REVERSE_POS") && (!command.ledgerEntryId.trim() || !command.reason.trim() || command.reason.trim().length > 500)) return { outcome: "INVALID_INPUT" };
@@ -150,7 +150,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
       if (!await this.isAuthorized(tx, command, replayReservation[0].guestCustomerId)) return { outcome: "UNAUTHORIZED" };
       const replayRows = await tx.$queryRaw<RawLedger[]>(Prisma.sql`
         SELECT p."id", p."organizationId", p."reservationId", p."method"::text AS "method", p."status"::text AS "status",
-          p."amountToman", (SELECT c."idempotencyKey" FROM ${IDEMPOTENCY_TABLE} c WHERE c."ledgerEntryId" = p."id" AND c."operation"::text IN ('RECORD_CASH', 'RECORD_POS', 'SUBMIT_BANK_TRANSFER') LIMIT 1) AS "idempotencyKey",
+          p."amountToman" AS "amountRial", (SELECT c."idempotencyKey" FROM ${IDEMPOTENCY_TABLE} c WHERE c."ledgerEntryId" = p."id" AND c."operation"::text IN ('RECORD_CASH', 'RECORD_POS', 'SUBMIT_BANK_TRANSFER') LIMIT 1) AS "idempotencyKey",
           p."recordedByUserId", p."verifiedByUserId", p."bankReference", p."receiptKey", p."createdAt", p."verifiedAt"
         FROM ${TABLE} p
         WHERE p."id" = ${idempotency.ledgerEntryId} AND p."organizationId" = ${command.organizationId}
@@ -173,7 +173,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
 
     // A lock on the reservation serializes this gate with cancellation and
     // expiry transitions. Ordinary collection never acts as reconciliation.
-    if (!(["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT"] as string[]).includes(reservation.status) || reservation.currency !== "TOMAN") {
+    if (!(["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT"] as string[]).includes(reservation.status) || reservation.currency !== "IRR") {
       await this.removePlaceholder(tx, command);
       return { outcome: "PAYMENT_NOT_PENDING" };
     }
@@ -186,7 +186,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
     if (command.type === "VERIFY_BANK_TRANSFER") {
       const candidateRows = await tx.$queryRaw<RawLedger[]>(Prisma.sql`
         SELECT p."id", p."organizationId", p."reservationId", p."method"::text AS "method", p."status"::text AS "status",
-          p."amountToman", (SELECT c."idempotencyKey" FROM ${IDEMPOTENCY_TABLE} c WHERE c."ledgerEntryId" = p."id" AND c."operation"::text IN ('RECORD_CASH', 'RECORD_POS', 'SUBMIT_BANK_TRANSFER') LIMIT 1) AS "idempotencyKey",
+          p."amountToman" AS "amountRial", (SELECT c."idempotencyKey" FROM ${IDEMPOTENCY_TABLE} c WHERE c."ledgerEntryId" = p."id" AND c."operation"::text IN ('RECORD_CASH', 'RECORD_POS', 'SUBMIT_BANK_TRANSFER') LIMIT 1) AS "idempotencyKey",
           p."recordedByUserId", p."verifiedByUserId", p."bankReference", p."receiptKey", p."createdAt", p."verifiedAt"
         FROM ${TABLE} p
         WHERE p."id" = ${command.ledgerEntryId} AND p."organizationId" = ${command.organizationId}
@@ -206,7 +206,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
         await this.removePlaceholder(tx, command);
         return { outcome: "PAYMENT_NOT_PENDING" };
       }
-      if (reservation.paidAmount + candidate.amountToman > reservation.totalAmount) {
+      if (reservation.paidAmount + candidate.amountRial > reservation.totalAmount) {
         await this.removePlaceholder(tx, command);
         return { outcome: "OVERPAYMENT" };
       }
@@ -223,13 +223,13 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
       }
       const updatedBalance = await tx.$executeRaw(Prisma.sql`
         UPDATE "HotelReservation"
-        SET "paidAmount" = "paidAmount" + ${candidate.amountToman}, "updatedAt" = ${command.now}
+        SET "paidAmount" = "paidAmount" + ${candidate.amountRial}, "updatedAt" = ${command.now}
         WHERE "id" = ${command.reservationId} AND "organizationId" = ${command.organizationId}
-          AND "paidAmount" + ${candidate.amountToman} <= "totalAmount"
+          AND "paidAmount" + ${candidate.amountRial} <= "totalAmount"
       `);
       if (updatedBalance !== 1) throw new Error("Locked reservation balance changed during offline transfer verification.");
       await this.completeIdempotency(tx, command, candidate.id);
-      await this.appendAuditEvent(tx, command, candidate.id, candidate.amountToman, requestFingerprint);
+      await this.appendAuditEvent(tx, command, candidate.id, candidate.amountRial, requestFingerprint);
       const verified = { ...candidate, status: "VERIFIED", verifiedByUserId: command.actorUserId, verifiedAt: command.now };
       const entry = mapEntry(verified);
       return entry ? { outcome: "APPLIED", entry } : { outcome: "NOT_FOUND" };
@@ -238,7 +238,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
     if (command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" || command.type === "REVERSE_POS") {
       const candidateRows = await tx.$queryRaw<RawLedger[]>(Prisma.sql`
         SELECT p."id", p."organizationId", p."reservationId", p."method"::text AS "method", p."status"::text AS "status",
-          p."amountToman", (SELECT c."idempotencyKey" FROM ${IDEMPOTENCY_TABLE} c WHERE c."ledgerEntryId" = p."id" AND c."operation"::text IN ('RECORD_CASH', 'RECORD_POS', 'SUBMIT_BANK_TRANSFER') LIMIT 1) AS "idempotencyKey",
+          p."amountToman" AS "amountRial", (SELECT c."idempotencyKey" FROM ${IDEMPOTENCY_TABLE} c WHERE c."ledgerEntryId" = p."id" AND c."operation"::text IN ('RECORD_CASH', 'RECORD_POS', 'SUBMIT_BANK_TRANSFER') LIMIT 1) AS "idempotencyKey",
           p."recordedByUserId", p."verifiedByUserId", p."bankReference", p."receiptKey", p."createdAt", p."verifiedAt"
         FROM ${TABLE} p
         WHERE p."id" = ${command.ledgerEntryId} AND p."organizationId" = ${command.organizationId}
@@ -268,7 +268,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
           return { outcome: "PAYMENT_NOT_PENDING" };
         }
         await this.completeIdempotency(tx, command, candidate.id);
-        await this.appendAuditEvent(tx, command, candidate.id, candidate.amountToman, requestFingerprint);
+        await this.appendAuditEvent(tx, command, candidate.id, candidate.amountRial, requestFingerprint);
         const rejected = mapEntry({ ...candidate, status: "REJECTED" });
         return rejected ? { outcome: "APPLIED", entry: rejected } : { outcome: "NOT_FOUND" };
       }
@@ -278,7 +278,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
         await this.removePlaceholder(tx, command);
         return { outcome: "PAYMENT_NOT_PENDING" };
       }
-      if (reservation.paidAmount < candidate.amountToman) {
+      if (reservation.paidAmount < candidate.amountRial) {
         await this.removePlaceholder(tx, command);
         return { outcome: "BALANCE_MISMATCH" };
       }
@@ -295,13 +295,13 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
       }
       const balanceChanged = await tx.$executeRaw(Prisma.sql`
         UPDATE "HotelReservation"
-        SET "paidAmount" = "paidAmount" - ${candidate.amountToman}, "updatedAt" = ${command.now}
+        SET "paidAmount" = "paidAmount" - ${candidate.amountRial}, "updatedAt" = ${command.now}
         WHERE "id" = ${command.reservationId} AND "organizationId" = ${command.organizationId}
-          AND "paidAmount" >= ${candidate.amountToman}
+          AND "paidAmount" >= ${candidate.amountRial}
       `);
       if (balanceChanged !== 1) throw new Error("Locked reservation balance changed during offline payment reversal.");
       await this.completeIdempotency(tx, command, candidate.id);
-      await this.appendAuditEvent(tx, command, candidate.id, candidate.amountToman, requestFingerprint);
+      await this.appendAuditEvent(tx, command, candidate.id, candidate.amountRial, requestFingerprint);
       const reversed = mapEntry({ ...candidate, status: "REVERSED" });
       return reversed ? { outcome: "APPLIED", entry: reversed } : { outcome: "NOT_FOUND" };
     }
@@ -331,7 +331,7 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
       }
     }
 
-    if (reservation.paidAmount + command.amountToman > reservation.totalAmount) {
+    if (reservation.paidAmount + command.amountRial > reservation.totalAmount) {
       await this.removePlaceholder(tx, command);
       return { outcome: "OVERPAYMENT" };
     }
@@ -346,25 +346,25 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
          "recordedByUserId", "verifiedByUserId", "bankReference", "createdAt", "verifiedAt")
       VALUES (
         ${ledgerId}, ${command.organizationId}, ${command.reservationId}, ${method}::"HotelOfflinePaymentMethod",
-        ${status}::"HotelOfflinePaymentStatus", ${command.amountToman},
+        ${status}::"HotelOfflinePaymentStatus", ${command.amountRial},
         ${command.actorUserId}, ${received ? command.actorUserId : null},
         ${reference || null}, ${command.now}, ${received ? command.now : null}
       )
       RETURNING "id", "organizationId", "reservationId", "method"::text AS "method", "status"::text AS "status",
-        "amountToman", "recordedByUserId", "verifiedByUserId", "bankReference", "receiptKey", "createdAt", "verifiedAt"
+        "amountToman" AS "amountRial", "recordedByUserId", "verifiedByUserId", "bankReference", "receiptKey", "createdAt", "verifiedAt"
     `);
     const ledger = insertedRows[0];
     if (received) {
       const updated = await tx.$executeRaw(Prisma.sql`
         UPDATE "HotelReservation"
-        SET "paidAmount" = "paidAmount" + ${command.amountToman}, "updatedAt" = ${command.now}
+        SET "paidAmount" = "paidAmount" + ${command.amountRial}, "updatedAt" = ${command.now}
         WHERE "id" = ${command.reservationId} AND "organizationId" = ${command.organizationId}
-          AND "paidAmount" + ${command.amountToman} <= "totalAmount"
+          AND "paidAmount" + ${command.amountRial} <= "totalAmount"
       `);
       if (updated !== 1) throw new Error("Locked reservation balance changed during in-person collection.");
     }
     await this.completeIdempotency(tx, command, ledgerId);
-    await this.appendAuditEvent(tx, command, ledgerId, command.amountToman, requestFingerprint);
+    await this.appendAuditEvent(tx, command, ledgerId, command.amountRial, requestFingerprint);
     const entry = mapEntry({ ...ledger, idempotencyKey: command.idempotencyKey });
     return entry ? { outcome: "APPLIED", entry } : { outcome: "NOT_FOUND" };
   }
@@ -406,14 +406,14 @@ export class PrismaHotelOfflinePaymentRepository implements HotelOfflinePaymentR
     if (changed !== 1) throw new Error("Offline payment idempotency completion lost its locked row.");
   }
 
-  private async appendAuditEvent(tx: Tx, command: OfflinePaymentCommand, ledgerEntryId: string, amountToman: bigint, requestFingerprint: string) {
+  private async appendAuditEvent(tx: Tx, command: OfflinePaymentCommand, ledgerEntryId: string, amountRial: bigint, requestFingerprint: string) {
     await tx.hotelOfflinePaymentAuditEvent.create({ data: {
       id: randomUUID(),
       organizationId: command.organizationId,
       ledgerEntryId,
       eventType: auditEventType(command),
       actorUserId: command.actorUserId,
-      amountToman,
+      amountRial,
       ...(command.type === "REJECT_BANK_TRANSFER" || command.type === "REVERSE_CASH" || command.type === "REVERSE_POS" ? { reason: command.reason } : {}),
       idempotencyKey: command.idempotencyKey,
       requestFingerprint,

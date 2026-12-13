@@ -22,7 +22,7 @@ import { isDamoonDemoOrganizationSlug } from "./damoon-demo-booking";
 import { distinctGroupRooms, orderGroupRooms, validGroupReference, GROUP_PAGE_SIZE, MAX_GROUP_ROOMS } from "../domain/group-reservations";
 
 const id = z.string().trim().min(1).max(200);
-const MAX_TOMAN = BigInt(Number.MAX_SAFE_INTEGER);
+const MAX_RIAL = BigInt(Number.MAX_SAFE_INTEGER);
 const stay = { roomTypeId: id, ratePlanId: id, checkIn: z.iso.date(), checkOut: z.iso.date(), adults: z.number().int().min(1).max(30), childAges: z.array(z.number().int().min(0).max(17)).max(20) };
 const confirmationAmount = z.union([z.number().int().safe().nonnegative(), z.string().regex(/^\d{1,16}$/)]).nullable().optional();
 const manualReservation = z.object({
@@ -36,7 +36,7 @@ const groupReservation = z.object({
   checkIn: z.iso.date(), checkOut: z.iso.date(),
   rooms: z.array(manualReservation.omit({ checkIn: true, checkOut: true })).min(2).max(MAX_GROUP_ROOMS),
 }).strict();
-const groupMember = z.object({ reservationId: id, reference: id, totalAmount: z.string().regex(/^\d+$/), currency: z.literal("TOMAN") });
+const groupMember = z.object({ reservationId: id, reference: id, totalAmount: z.string().regex(/^\d+$/), currency: z.literal("IRR") });
 const groupReceipt = z.object({ groupReference: z.string().refine(validGroupReference), name: z.string(), checkIn: z.iso.date(), checkOut: z.iso.date(), members: z.array(groupMember).min(2).max(MAX_GROUP_ROOMS) });
 const GROUP_RESERVATIONS = "HOTEL_MANUAL_GROUP_RESERVATION";
 export const hotelOperationalCommand = z.discriminatedUnion("action", [
@@ -107,7 +107,7 @@ export class HotelOperationalReservationService {
       if (new Set(methods).size !== methods.length) fail("Duplicate payment method", 400);
       const rawMinimum = parsed.minimumVerifiedDepositAmount;
       const minimum = rawMinimum == null ? null : BigInt(rawMinimum);
-      if (minimum !== null && (minimum <= BigInt(0) || minimum > MAX_TOMAN)) fail("Minimum deposit is outside the supported Toman range", 400);
+      if (minimum !== null && (minimum <= BigInt(0) || minimum > MAX_RIAL)) fail("Minimum deposit is outside the supported rial range", 400);
       if (parsed.manualConfirmationPolicy === "CASH_ON_ARRIVAL" && (!methods.includes("CASH") || minimum !== null)) fail("Cash-on-arrival policy requires CASH and no minimum deposit", 400);
       if (parsed.manualConfirmationPolicy === "MINIMUM_VERIFIED_DEPOSIT" && (!methods.length || minimum === null)) fail("Minimum-deposit policy requires allowed methods and a positive minimum", 400);
       if (parsed.manualConfirmationPolicy === "DISABLED" && minimum !== null) fail("Disabled confirmation policy cannot set a minimum deposit", 400);
@@ -604,7 +604,7 @@ export class HotelOperationalReservationService {
             if (reservation.paymentMethod === "BANK_TRANSFER" && reservation.paidAmount < reservation.totalAmount) fail("Bank transfer confirmation requires a verified full payment");
           } else if (property!.manualConfirmationPolicy === "MINIMUM_VERIFIED_DEPOSIT") {
             const minimum = property!.minimumVerifiedDepositAmount;
-            if (minimum === null || minimum <= BigInt(0) || minimum > MAX_TOMAN || reservation.paidAmount < minimum) fail("Minimum verified deposit has not been received");
+            if (minimum === null || minimum <= BigInt(0) || minimum > MAX_RIAL || reservation.paidAmount < minimum) fail("Minimum verified deposit has not been received");
           } else {
             fail("Manual confirmation is disabled for this property", 403);
           }

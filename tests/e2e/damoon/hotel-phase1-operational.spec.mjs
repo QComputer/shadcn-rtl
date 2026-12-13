@@ -330,7 +330,7 @@ test("authenticated Damoon guest lifecycle reaches reception check-out with tena
     const staffCallback = `/fa/hotel-reservations/${organizationId}/${propertyId}`;
     await login(staffPage, appOrigin, env.DAMOON_MANAGER_USERNAME, env.DAMOON_MANAGER_PASSWORD, staffCallback);
 
-    const cash = await api(staffPage, paymentPath(reservation.id), { method: "POST", key: key("cash-record"), body: { action: "RECORD_CASH", amountToman: String(reservation.totalAmount) } });
+    const cash = await api(staffPage, paymentPath(reservation.id), { method: "POST", key: key("cash-record"), body: { action: "RECORD_CASH", amountRial: String(reservation.totalAmount) } });
     expect(cash.status, JSON.stringify(cash.body)).toBe(200);
     expect(cash.body.outcome).toBe("APPLIED");
     expect(cash.body.entry?.method).toBe("CASH");
@@ -548,8 +548,8 @@ test("nullable room board falls back to unavailable state without crashing hotel
     const physicalRooms = page.getByRole("heading", { name: "اتاق‌های فیزیکی", exact: true }).locator("..");
     await expect(physicalRooms.getByLabel("کد اتاق", { exact: true })).toBeEditable();
     const rates = page.getByRole("heading", { name: "نرخ‌ها", exact: true }).locator("..");
-    await rates.getByLabel("نرخ پایه (تومان)", { exact: true }).fill("125000");
-    await expect(rates.getByLabel("نرخ پایه (تومان)", { exact: true })).toHaveValue("125000");
+    await rates.getByLabel("نرخ پایه (ریال)", { exact: true }).fill("1250001");
+    await expect(rates.getByLabel("نرخ پایه (ریال)", { exact: true })).toHaveValue("1250001");
     await expect(page.getByRole("heading", { name: "ظرفیت شبانه", exact: true })).toBeVisible();
     expect(browserErrors).toEqual([]);
   } finally {

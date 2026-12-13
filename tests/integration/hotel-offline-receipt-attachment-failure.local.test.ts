@@ -98,13 +98,13 @@ test("receipt upload keeps a post-write database failure private and unattached"
     const reservation = await db.hotelReservation.create({ data: {
       id: `receipt-${token}`, organizationId: org.id, propertyId, roomTypeId, ratePlanId,
       reference: `receipt-ref-${token}`, status: "PENDING_PAYMENT", checkIn: new Date("2027-12-10T00:00:00Z"),
-      checkOut: new Date("2027-12-11T00:00:00Z"), currency: "TOMAN", totalAmount: BigInt(100_000),
+      checkOut: new Date("2027-12-11T00:00:00Z"), currency: "IRR", totalAmount: BigInt(100_000),
       cancellationPolicyKey: "receipt-test", cancellationPolicySnapshot: { key: "receipt-test" }, guestCustomerId: guest.id,
       idempotencyKey: `receipt-res-${token}`,
     } });
     reservationId = reservation.id;
     const payment = await db.hotelOfflinePayment.create({ data: {
-      organizationId: org.id, reservationId, method: "BANK_TRANSFER", status: "SUBMITTED", amountToman: BigInt(50_000),
+      organizationId: org.id, reservationId, method: "BANK_TRANSFER", status: "SUBMITTED", amountRial: BigInt(50_000),
       recordedByUserId: user.id, bankReference: `receipt-bank-${token}`,
     } });
 
@@ -146,7 +146,7 @@ test("receipt upload keeps a post-write database failure private and unattached"
     assert.deepEqual((await storage.readHotelPaymentReceipt(org.id, retriedPayment.receiptKey!)).buffer, png);
 
     const committedPayment = await db.hotelOfflinePayment.create({ data: {
-      organizationId: org.id, reservationId, method: "BANK_TRANSFER", status: "SUBMITTED", amountToman: BigInt(25_000),
+      organizationId: org.id, reservationId, method: "BANK_TRANSFER", status: "SUBMITTED", amountRial: BigInt(25_000),
       recordedByUserId: user.id, bankReference: `receipt-ambiguous-${token}`,
     } });
     const { prisma: applicationPrisma } = await import("../../lib/db-runtime");

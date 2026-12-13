@@ -195,7 +195,7 @@ describe("hotel ownership claim isolated browser", { concurrency: false }, () =>
       await bookingCtx.route("**/*",route=>[tenantUrl,baseUrl].includes(new URL(route.request().url()).origin)?route.continue():route.abort());
       const bookingPage=await bookingCtx.newPage(); await bookingPage.goto(`${tenantUrl}/api/auth/csrf`);
       const booking=await bookingPage.evaluate(async ({phone})=>{
-        const payload={property:"fixture-hotel",roomType:"room",ratePlan:"flex",checkIn:"2027-10-10",checkOut:"2027-10-12",occupancy:{adults:2,children:0},guests:[{fullName:"Synthetic Guest",isPrimary:true}],contact:{fullName:"Synthetic Guest",phone},acceptedCancellationPolicyKey:"flex",acceptedCancellationPolicyVersion:1,acceptedTotalRate:"200",acceptedCurrency:"TOMAN"};
+        const payload={property:"fixture-hotel",roomType:"room",ratePlan:"flex",checkIn:"2027-10-10",checkOut:"2027-10-12",occupancy:{adults:2,children:0},guests:[{fullName:"Synthetic Guest",isPrimary:true}],contact:{fullName:"Synthetic Guest",phone},acceptedCancellationPolicyKey:"flex",acceptedCancellationPolicyVersion:1,acceptedTotalRate:"200",acceptedCurrency:"IRR"};
         const key=crypto.randomUUID();
         const hold=await fetch("/api/hotel/v1/holds",{method:"POST",headers:{"content-type":"application/json","idempotency-key":key},body:JSON.stringify(payload)});
         const held=await hold.json(); if(!hold.ok) return {status:hold.status,stage:"hold",error:held.error};

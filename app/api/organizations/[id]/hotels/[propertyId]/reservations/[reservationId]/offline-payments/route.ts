@@ -11,13 +11,13 @@ import { readHotelTransferInstructions } from "@/lib/hotel/offline-payments/tran
 import { readBoundedJson } from "@/lib/security/bounded-json";
 
 const command = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("RECORD_CASH"), amountToman: z.string().regex(/^[1-9][0-9]{0,14}$/) }).strict(),
-  z.object({ action: z.literal("RECORD_POS"), amountToman: z.string().regex(/^[1-9][0-9]{0,14}$/), terminalReference: z.string().trim().max(160).optional() }).strict(),
+  z.object({ action: z.literal("RECORD_CASH"), amountRial: z.string().regex(/^[1-9][0-9]{0,14}$/) }).strict(),
+  z.object({ action: z.literal("RECORD_POS"), amountRial: z.string().regex(/^[1-9][0-9]{0,14}$/), terminalReference: z.string().trim().max(160).optional() }).strict(),
   z.object({ action: z.literal("VERIFY_BANK_TRANSFER"), ledgerEntryId: z.string().min(1).max(200) }).strict(),
   z.object({ action: z.literal("REJECT_BANK_TRANSFER"), ledgerEntryId: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict(),
   z.object({ action: z.literal("REVERSE_CASH"), ledgerEntryId: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict(),
   z.object({ action: z.literal("REVERSE_POS"), ledgerEntryId: z.string().min(1).max(200), reason: z.string().trim().min(1).max(500) }).strict(),
-  z.object({ action: z.literal("SUBMIT_BANK_TRANSFER"), amountToman: z.string().regex(/^[1-9][0-9]{0,14}$/), bankReference: z.string().trim().max(160).nullable().optional(), receiptPending: z.boolean().optional() }).strict(),
+  z.object({ action: z.literal("SUBMIT_BANK_TRANSFER"), amountRial: z.string().regex(/^[1-9][0-9]{0,14}$/), bankReference: z.string().trim().max(160).nullable().optional(), receiptPending: z.boolean().optional() }).strict(),
 ]);
 type Params = { params: Promise<{ id: string; propertyId: string; reservationId: string }> };
 
@@ -62,8 +62,9 @@ async function readPosCapabilities() {
 export async function GET(request: NextRequest, params: Params) {
   try {
     const scope = await authorize(request, params);
-    const reservation = await prisma.hotelReservation.findFirst({ where: { id: scope.reservationId, organizationId: scope.organizationId, propertyId: scope.propertyId }, select: { totalAmount: true, paidAmount: true, guestCustomerId: true, status: true } });
+    const reservation = await prisma.hotelReservation.findFirst({ where: { id: scope.reservationId, organizationId: scope.organizationId, propertyId: scope.propertyId }, select: { totalAmount: true, paidAmount: true, guestCustomerId: true, status: true, currency: true } });
     if (!reservation) throw new ApiError(404, "Reservation not found");
+    if (reservation.currency !== "IRR") throw new ApiError(409, "Legacy currency reservation is not available for rial payments");
     if (scope.role === "CUSTOMER" && (!reservation.guestCustomerId || !await prisma.customerIdentity.findFirst({ where: { organizationId: scope.organizationId, userId: scope.userId, guestCustomerId: reservation.guestCustomerId, status: "ACTIVE" }, select: { id: true } }))) throw new ApiError(404, "Reservation not found");
     const canReviewEvidence = isManagement(scope.role) || scope.role === "CUSTOMER";
     const canShowInstructions = scope.role === "CUSTOMER" && reservation.paidAmount < reservation.totalAmount &&
@@ -82,14 +83,14 @@ export async function GET(request: NextRequest, params: Params) {
       ORDER BY p."createdAt" DESC LIMIT 100
     `);
     return NextResponse.json({
-      totalToman: reservation.totalAmount.toString(),
-      paidToman: reservation.paidAmount.toString(),
-      outstandingToman: (reservation.totalAmount > reservation.paidAmount ? reservation.totalAmount - reservation.paidAmount : BigInt(0)).toString(),
+      totalRial: reservation.totalAmount.toString(),
+      paidRial: reservation.paidAmount.toString(),
+      outstandingRial: (reservation.totalAmount > reservation.paidAmount ? reservation.totalAmount - reservation.paidAmount : BigInt(0)).toString(),
       ...(isManagement(scope.role) ? await readPosCapabilities() : {}),
       ...(canShowInstructions ? { transferInstructions: await readHotelTransferInstructions(prisma, scope) } : {}),
-      entries: entries.map(({ reference, rejectionReason, ...entry }) => ({
+      entries: entries.map(({ reference, rejectionReason, amountToman, ...entry }) => ({
         ...entry,
-        amountToman: entry.amountToman.toString(),
+        amountRial: amountToman.toString(),
         ...(canReviewEvidence && entry.method === "BANK_TRANSFER" && reference ? { bankReference: reference } : {}),
         ...(isManagement(scope.role) && entry.method === "POS" && reference ? { terminalReference: reference } : {}),
         ...(canReviewEvidence && entry.status === "REJECTED" && rejectionReason ? { rejectionReason } : {}),
@@ -133,22 +134,23 @@ export async function POST(request: NextRequest, params: Params) {
     };
     const result = await executePayment(service, input, body);
     if (result.outcome !== "APPLIED" && result.outcome !== "REPLAY") throw new ApiError(result.outcome === "NOT_FOUND" ? 404 : result.outcome === "UNAUTHORIZED" ? 403 : 409, result.outcome);
-    return NextResponse.json({ outcome: result.outcome, entry: { ...result.entry, amountToman: result.entry.amountToman.toString() } }, { headers: { "Cache-Control": "private, no-store" } });
+    const { amountRial, ...entry } = result.entry;
+    return NextResponse.json({ outcome: result.outcome, entry: { ...entry, amountRial: amountRial.toString() } }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return jsonError(error); }
 }
 
 function executePayment(
   service: ReturnType<typeof createHotelOfflinePaymentService>,
-  input: Omit<Parameters<typeof service.recordCash>[0], "amountToman">,
+  input: Omit<Parameters<typeof service.recordCash>[0], "amountRial">,
   body: z.infer<typeof command>,
 ) {
   switch (body.action) {
-    case "RECORD_CASH": return service.recordCash({ ...input, amountToman: BigInt(body.amountToman) });
-    case "RECORD_POS": return service.recordPos({ ...input, amountToman: BigInt(body.amountToman), terminalReference: body.terminalReference });
+    case "RECORD_CASH": return service.recordCash({ ...input, amountRial: BigInt(body.amountRial) });
+    case "RECORD_POS": return service.recordPos({ ...input, amountRial: BigInt(body.amountRial), terminalReference: body.terminalReference });
     case "VERIFY_BANK_TRANSFER": return service.verifyBankTransfer({ ...input, ledgerEntryId: body.ledgerEntryId });
     case "REJECT_BANK_TRANSFER": return service.rejectBankTransfer({ ...input, ledgerEntryId: body.ledgerEntryId, reason: body.reason });
     case "REVERSE_CASH": return service.reverseCash({ ...input, ledgerEntryId: body.ledgerEntryId, reason: body.reason });
     case "REVERSE_POS": return service.reversePos({ ...input, ledgerEntryId: body.ledgerEntryId, reason: body.reason });
-    case "SUBMIT_BANK_TRANSFER": return service.submitBankTransfer({ ...input, amountToman: BigInt(body.amountToman), bankReference: body.bankReference, receiptPending: body.receiptPending });
+    case "SUBMIT_BANK_TRANSFER": return service.submitBankTransfer({ ...input, amountRial: BigInt(body.amountRial), bankReference: body.bankReference, receiptPending: body.receiptPending });
   }
 }

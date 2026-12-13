@@ -72,7 +72,7 @@ test("Hotel reservation atomically consumes its scoped hold on disposable Postgr
       id: `reservation-${label}-${token}`, organizationId: orgA.id, propertyId: pA.id, reference: holdId,
       idempotencyKey: `idem-${label}-${token}`, roomTypeId: rtA.id, ratePlanId: rpA.id, status: "PENDING_PAYMENT",
       checkIn: nights[0], checkOut: "2027-12-12", nights, guests: [{ fullName: `Guest ${token}`, isPrimary: true }],
-      nightlyRates: [125000, 130000], totalAmount: 255000, currency: "TOMAN", cancellationPolicySnapshot: null,
+      nightlyRates: [125000, 130000], totalAmount: 255000, currency: "IRR", cancellationPolicySnapshot: null,
       holdId, createdAt: now, updatedAt: now, ...patch,
     });
     const repo = new PrismaHotelRepositories(db);

@@ -191,10 +191,16 @@ export function recommendationForOption(recommendations, option) {
 }
 
 export function formatMoney(amount, currency, locale) {
-  const n = typeof amount === "bigint" ? Number(amount) : Number(amount);
-  if (!Number.isFinite(n)) return "";
-  const formatted = new Intl.NumberFormat(locale || "fa", { maximumFractionDigits: 0 }).format(n);
-  if (currency === "TOMAN" || !currency) return locale === "fa" ? `${formatted} تومان` : locale === "ar" ? `${formatted} تومان` : `${formatted} Toman`;
+  const value = typeof amount === "bigint" ? amount
+    : typeof amount === "string" && /^-?\d+$/.test(amount) ? BigInt(amount)
+    : Number(amount);
+  if (typeof value !== "bigint" && !Number.isFinite(value)) return "";
+  const formatted = new Intl.NumberFormat(locale || "fa", { maximumFractionDigits: 0 }).format(value);
+  if (currency === "IRR" || !currency) {
+    const unit = !locale || locale === "fa" ? "ریال" : locale === "ar" ? "ريال إيراني" : "IRR";
+    return `${formatted} ${unit}`;
+  }
+  if (currency === "TOMAN") return locale === "fa" ? `${formatted} تومان` : locale === "ar" ? `${formatted} تومان` : `${formatted} Toman`;
   return `${formatted} ${currency}`;
 }
 

@@ -243,7 +243,7 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     const fullTransferReservation = await service.execute(guestA, a.id, pa.id, { action: "reserve", quoteId: fullTransferQuote.id, holdId: fullTransferHold.hold!.id, guests }, `reserve-${token}-full-transfer`) as OperationalResult;
     await service.execute(guestA, a.id, pa.id, { action: "select-payment-method", reservationId: fullTransferReservation.reservation!.id, method: "BANK_TRANSFER" }, `select-transfer-full-${token}`);
     const fullAmount = (await db.hotelReservation.findUniqueOrThrow({ where: { id: fullTransferReservation.reservation!.id } })).totalAmount;
-    await db.hotelOfflinePayment.create({ data: { id: `verified-full-${token}`, organizationId: a.id, reservationId: fullTransferReservation.reservation!.id, method: "BANK_TRANSFER", status: "VERIFIED", amountToman: fullAmount, recordedByUserId: customer.id, verifiedByUserId: staff.id, verifiedAt: now(), bankReference: `verified-full-${token}` } });
+    await db.hotelOfflinePayment.create({ data: { id: `verified-full-${token}`, organizationId: a.id, reservationId: fullTransferReservation.reservation!.id, method: "BANK_TRANSFER", status: "VERIFIED", amountRial: fullAmount, recordedByUserId: customer.id, verifiedByUserId: staff.id, verifiedAt: now(), bankReference: `verified-full-${token}` } });
     await db.hotelReservation.update({ where: { id: fullTransferReservation.reservation!.id }, data: { paidAmount: fullAmount } });
     const fullTransferConfirmation = await service.execute(receptionist, a.id, pa.id, { action: "confirm-reservation", reservationId: fullTransferReservation.reservation!.id }, `confirm-transfer-full-${token}`) as OperationalResult;
     assert.equal(fullTransferConfirmation.reservation?.status, "CONFIRMED", "cash-on-arrival policy also allows bank transfer after verified full payment");
@@ -293,7 +293,7 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
     const depositReservation = await service.execute(guestA, a.id, pa.id, { action: "reserve", quoteId: depositQuote.id, holdId: depositHold.hold!.id, guests }, `reserve-${token}-minimum-deposit`) as OperationalResult;
     await service.execute(guestA, a.id, pa.id, { action: "select-payment-method", reservationId: depositReservation.reservation!.id, method: "BANK_TRANSFER" }, `select-transfer-${token}`);
     const payments = createHotelOfflinePaymentService({ repository: createPrismaHotelOfflinePaymentRepository(db), now });
-    const transfer = await payments.submitBankTransfer({ actor: { organizationId: a.id, userId: customer.id, permissions: ["hotel:offline-payment:submit-transfer"] }, reservationId: depositReservation.reservation!.id, amountToman: BigInt(50_000), bankReference: `unverified-${token}`, idempotencyKey: `submit-deposit-${token}` });
+    const transfer = await payments.submitBankTransfer({ actor: { organizationId: a.id, userId: customer.id, permissions: ["hotel:offline-payment:submit-transfer"] }, reservationId: depositReservation.reservation!.id, amountRial: BigInt(50_000), bankReference: `unverified-${token}`, idempotencyKey: `submit-deposit-${token}` });
     assert.equal(transfer.outcome, "APPLIED");
     if (transfer.outcome !== "APPLIED") throw new Error("Transfer fixture was not submitted");
     await assert.rejects(() => service.execute(receptionist, a.id, pa.id, { action: "confirm-reservation", reservationId: depositReservation.reservation!.id }, `confirm-unverified-${token}`), /minimum verified deposit/i);
@@ -308,7 +308,7 @@ test("operational reservations enforce tenant ownership, atomic inventory claims
       const created = await service.execute(guestA, a.id, pa.id, { action: "reserve", quoteId: q.id, holdId: h.hold!.id, guests }, `reserve-${token}-${suffix}`) as OperationalResult;
       const id = created.reservation!.id;
       await service.execute(guestA, a.id, pa.id, { action: "select-payment-method", reservationId: id, method: "BANK_TRANSFER" }, `select-${token}-${suffix}`);
-      const submitted = await payments.submitBankTransfer({ actor: { organizationId: a.id, userId: customer.id, permissions: ["hotel:offline-payment:submit-transfer"] }, reservationId: id, amountToman: BigInt(10_000), bankReference: `race-${token}-${suffix}`, idempotencyKey: `submit-${token}-${suffix}` });
+      const submitted = await payments.submitBankTransfer({ actor: { organizationId: a.id, userId: customer.id, permissions: ["hotel:offline-payment:submit-transfer"] }, reservationId: id, amountRial: BigInt(10_000), bankReference: `race-${token}-${suffix}`, idempotencyKey: `submit-${token}-${suffix}` });
       assert.equal(submitted.outcome, "APPLIED");
       if (submitted.outcome !== "APPLIED") throw new Error("Race transfer fixture was not submitted");
       return { id, entryId: submitted.entry.id };

@@ -18,7 +18,7 @@ import {
   formatMoney,
   holdAttemptFingerprint,
   localizedAmenityLabel,
-  parseTomanAmount,
+  parseTomanAmount as parseBudgetAmount,
   parseChildAges,
   policySummary,
   recommendationForOption,
@@ -63,9 +63,9 @@ const comparisonCopy = {
   ar: { comparisonDetails: "تفاصيل الإقامة", comparisonCapacity: "السعة", maximumGuests: "حتى {count} ضيوف", maximumAdults: "حتى {count} بالغين", maximumChildren: "حتى {count} أطفال", amenities: "المرافق", mealPlan: "الوجبات", averageNightlyPrice: "المتوسط لكل ليلة", moreAmenities: "+ {count} أخرى", roomDetails: "تفاصيل هذه الفئة", compareOption: "مقارنة", compareOptionForRoom: "مقارنة {room}", compareTitle: "مقارنة خيارات الإقامة", compareHint: "قارن حتى ثلاثة خيارات باستخدام تفاصيل هذا البحث.", compareOneMore: "اختر خياراً آخر للمقارنة ({count}/{limit}).", compareSelected: "تم اختيار {count} خيارات. التوصيات إرشادية وليست ضماناً.", compareClear: "مسح المقارنة", compareChooseOption: "اختيار هذا الخيار", compareRecommendation: "اقتراح فئة الإقامة", recommendedRoomCategory: "فئة الإقامة المقترحة", rankLabel: "الترتيب", recommendationAdvisory: "هذا الترتيب إرشادي ولا يؤكد التوفر أو الحجز.", compareTotal: "السعر الإجمالي", compareCancellation: "شروط الإلغاء", compareUnavailable: "هذه المعلومة غير متوفرة لهذا الخيار", compareNotRecommended: "لا توجد توصية مرتبة لهذا الخيار" },
 };
 const searchPreferenceCopy = {
-  fa: { title: "ترجیحات اختیاری", maxNightlyRate: "حداکثر میانگین قیمت هر شب (تومان)", requiredAmenities: "امکانات ضروری", helper: "گزینه‌هایی نمایش داده می‌شوند که همهٔ امکانات انتخاب‌شده را داشته باشند و از سقف قیمت بیشتر نباشند.", noMatches: "گزینه‌ای با این ترجیحات پیدا نشد.", clearAndSearch: "پاک‌کردن ترجیحات و جست‌وجوی دوباره", invalidBudget: "برای سقف قیمت، عدد صحیح و معتبر وارد کنید." },
-  en: { title: "Optional preferences", maxNightlyRate: "Maximum average nightly price (Toman)", requiredAmenities: "Must-have amenities", helper: "Only options with every selected amenity and an average nightly price within your limit are shown.", noMatches: "No options matched these preferences.", clearAndSearch: "Clear preferences and search again", invalidBudget: "Enter a valid whole number for the nightly price limit." },
-  ar: { title: "تفضيلات اختيارية", maxNightlyRate: "الحد الأقصى لمتوسط السعر لكل ليلة (تومان)", requiredAmenities: "المرافق المطلوبة", helper: "تظهر الخيارات التي تشمل جميع المرافق المحددة ولا يتجاوز متوسط سعرها الليلي الحد الذي اخترته.", noMatches: "لم يتم العثور على خيارات تطابق هذه التفضيلات.", clearAndSearch: "مسح التفضيلات وإعادة البحث", invalidBudget: "أدخل رقماً صحيحاً صالحاً للحد الأقصى للسعر الليلي." },
+  fa: { title: "ترجیحات اختیاری", maxNightlyRate: "حداکثر میانگین قیمت هر شب (ریال)", requiredAmenities: "امکانات ضروری", helper: "گزینه‌هایی نمایش داده می‌شوند که همهٔ امکانات انتخاب‌شده را داشته باشند و از سقف قیمت بیشتر نباشند.", noMatches: "گزینه‌ای با این ترجیحات پیدا نشد.", clearAndSearch: "پاک‌کردن ترجیحات و جست‌وجوی دوباره", invalidBudget: "برای سقف قیمت، عدد صحیح و معتبر وارد کنید." },
+  en: { title: "Optional preferences", maxNightlyRate: "Maximum average nightly price (IRR)", requiredAmenities: "Must-have amenities", helper: "Only options with every selected amenity and an average nightly price within your limit are shown.", noMatches: "No options matched these preferences.", clearAndSearch: "Clear preferences and search again", invalidBudget: "Enter a valid whole number for the nightly price limit." },
+  ar: { title: "تفضيلات اختيارية", maxNightlyRate: "الحد الأقصى لمتوسط السعر لكل ليلة (ريال إيراني)", requiredAmenities: "المرافق المطلوبة", helper: "تظهر الخيارات التي تشمل جميع المرافق المحددة ولا يتجاوز متوسط سعرها الليلي الحد الذي اخترته.", noMatches: "لم يتم العثور على خيارات تطابق هذه التفضيلات.", clearAndSearch: "مسح التفضيلات وإعادة البحث", invalidBudget: "أدخل رقماً صحيحاً صالحاً للحد الأقصى للسعر الليلي." },
 };
 const accountReservationCopy = {
   fa: { start: "رزرو در حساب مشتری", reserveGuest: "ادامه به‌عنوان مهمان", signIn: "ورود امن به حساب هتل", guestsTitle: "نام همهٔ مهمانان اقامت", guest: (index) => `نام مهمان ${formattedCount(index, "fa")}`, child: (index) => `نام کودک ${formattedCount(index, "fa")}`, quote: "بررسی قیمت نهایی", quotePending: "در حال بررسی قیمت نهایی…", accountUnavailable: "رزرو حساب کاربری اکنون در دسترس نیست. اگر مایلید، جداگانه مسیر مهمان را ادامه دهید.", namesRequired: "نام تمام مهمانان را وارد کنید.", quoteChanged: "قیمت یا شرایط تغییر کرده است. قیمت نهایی را دوباره بررسی کنید.", reviewTitle: "بازبینی قیمت نهایی", stayDates: "تاریخ اقامت", party: "ترکیب مهمانان", adultsCount: "{count} بزرگسال", adultsCountOther: "{count} بزرگسال", childrenCount: "{count} کودک", childrenCountOther: "{count} کودک", childAges: "سن کودکان", roomCategory: "گروه اقامتی", ratePlan: "طرح قیمت", averageNightly: "میانگین هر شب بر پایهٔ قیمت نهایی", accepted: "قیمت و شرایط لغو را بررسی کردم و ادامه می‌دهم.", confirm: "ثبت اقامت در حساب", confirming: "در حال ثبت اقامت در حساب…", pendingTitle: "اقامت در حساب ثبت شد؛ در انتظار پرداخت", pendingText: "این اقامت در وضعیت انتظار پرداخت است؛ هنوز پرداخت یا تأیید نهایی ثبت نشده است.", dashboard: "دیدن اقامت‌های حساب", edit: "ویرایش نام مهمانان", reserveFailed: "ثبت اقامت در حساب انجام نشد. شرایط را دوباره بررسی کنید." },
@@ -204,7 +204,11 @@ function formatAverageNightlyQuote(amount, nights, currency, locale) {
     if (cents > BigInt(Number.MAX_SAFE_INTEGER) * 100n) return "";
     const numeric = Number(cents) / 100;
     const formatted = new Intl.NumberFormat(locale || "fa", { maximumFractionDigits: 2 }).format(numeric);
-    if (currency === "TOMAN" || !currency) return locale === "fa" ? `${formatted} تومان` : locale === "ar" ? `${formatted} تومان` : `${formatted} Toman`;
+    if (currency === "IRR" || !currency) {
+      const unit = !locale || locale === "fa" ? "ریال" : locale === "ar" ? "ريال إيراني" : "IRR";
+      return `${formatted} ${unit}`;
+    }
+    if (currency === "TOMAN") return locale === "fa" ? `${formatted} تومان` : locale === "ar" ? `${formatted} تومان` : `${formatted} Toman`;
     return `${formatted} ${currency}`;
   } catch { return ""; }
 }
@@ -343,7 +347,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     let target;
     try { target = new URL(detailUrl, window.location.href); } catch { return; }
     if (target.origin !== window.location.origin || !/^\/(?:fa\/|en\/|ar\/)?rooms\/[a-z0-9-]+\/?$/.test(target.pathname)) return;
-    const budget = parseTomanAmount(slot.querySelector("[data-max-nightly-rate]")?.value || "");
+    const budget = parseBudgetAmount(slot.querySelector("[data-max-nightly-rate]")?.value || "");
     if (!budget.ok) return;
     const amenities = [...slot.querySelectorAll("[data-required-amenity]:checked")]
       .map(input => input.value)
@@ -1388,7 +1392,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       return;
     }
     const budgetInput = slot.querySelector("[data-max-nightly-rate]");
-    const budget = budgetInput ? parseTomanAmount(budgetInput.value) : { ok: true, value: null };
+    const budget = budgetInput ? parseBudgetAmount(budgetInput.value) : { ok: true, value: null };
     if (!budget.ok) {
       setMessage(searchPreferencesText.invalidBudget, true);
       budgetInput?.focus();

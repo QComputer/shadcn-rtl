@@ -99,7 +99,7 @@ test("offline payment PostgreSQL mutations roll back ledger, balance, audit and 
     const reservation = await db.hotelReservation.create({ data: {
       id: `rollback-${token}`, organizationId: orgId, propertyId, roomTypeId, ratePlanId,
       reference: `rollback-ref-${token}`, status: "PENDING_PAYMENT", checkIn: new Date("2027-12-10T00:00:00.000Z"),
-      checkOut: new Date("2027-12-12T00:00:00.000Z"), currency: "TOMAN", totalAmount: BigInt(1_000_000),
+      checkOut: new Date("2027-12-12T00:00:00.000Z"), currency: "IRR", totalAmount: BigInt(1_000_000),
       cancellationPolicyKey: "rollback-test", cancellationPolicySnapshot: { key: "rollback-test" }, guestCustomerId: guestId,
       idempotencyKey: `rollback-res-${token}`,
     } });
@@ -113,15 +113,15 @@ test("offline payment PostgreSQL mutations roll back ledger, balance, audit and 
 
     const cashKey = `rollback-cash-${token}`;
     await installFailure("CASH_RECORDED");
-    await assert.rejects(service.recordCash({ actor: collector, reservationId, amountToman: BigInt(100_000), idempotencyKey: cashKey }), /injected offline payment rollback failure/);
+    await assert.rejects(service.recordCash({ actor: collector, reservationId, amountRial: BigInt(100_000), idempotencyKey: cashKey }), /injected offline payment rollback failure/);
     await removeFailure();
     await assertFailedAttemptWasAtomic(cashKey, null, 0, BigInt(0));
-    const cashRetry = await service.recordCash({ actor: collector, reservationId, amountToman: BigInt(100_000), idempotencyKey: cashKey });
+    const cashRetry = await service.recordCash({ actor: collector, reservationId, amountRial: BigInt(100_000), idempotencyKey: cashKey });
     assert.equal(cashRetry.outcome, "APPLIED");
     if (cashRetry.outcome !== "APPLIED") return;
-    assert.equal((await service.recordCash({ actor: collector, reservationId, amountToman: BigInt(100_000), idempotencyKey: cashKey })).outcome, "REPLAY");
+    assert.equal((await service.recordCash({ actor: collector, reservationId, amountRial: BigInt(100_000), idempotencyKey: cashKey })).outcome, "REPLAY");
 
-    const transfer = await service.submitBankTransfer({ actor: submitter, reservationId, amountToman: BigInt(50_000), idempotencyKey: `rollback-transfer-${token}`, bankReference: `rollback-bank-${token}` });
+    const transfer = await service.submitBankTransfer({ actor: submitter, reservationId, amountRial: BigInt(50_000), idempotencyKey: `rollback-transfer-${token}`, bankReference: `rollback-bank-${token}` });
     assert.equal(transfer.outcome, "APPLIED");
     if (transfer.outcome !== "APPLIED") return;
     const verifyKey = `rollback-verify-${token}`;
@@ -134,7 +134,7 @@ test("offline payment PostgreSQL mutations roll back ledger, balance, audit and 
     assert.equal(verifyRetry.outcome, "APPLIED");
     assert.equal((await service.verifyBankTransfer({ actor: verifier, reservationId, ledgerEntryId: transfer.entry.id, idempotencyKey: verifyKey })).outcome, "REPLAY");
 
-    const rejectedTransfer = await service.submitBankTransfer({ actor: submitter, reservationId, amountToman: BigInt(25_000), idempotencyKey: `rollback-reject-source-${token}`, bankReference: `rollback-reject-bank-${token}` });
+    const rejectedTransfer = await service.submitBankTransfer({ actor: submitter, reservationId, amountRial: BigInt(25_000), idempotencyKey: `rollback-reject-source-${token}`, bankReference: `rollback-reject-bank-${token}` });
     assert.equal(rejectedTransfer.outcome, "APPLIED");
     if (rejectedTransfer.outcome !== "APPLIED") return;
     const rejectKey = `rollback-reject-${token}`;
@@ -150,7 +150,7 @@ test("offline payment PostgreSQL mutations roll back ledger, balance, audit and 
     assert.equal(rejectRetry.outcome, "APPLIED");
     assert.equal((await service.rejectBankTransfer({ actor: rejector, reservationId, ledgerEntryId: rejectedTransfer.entry.id, idempotencyKey: rejectKey, reason: "Injected rollback case" })).outcome, "REPLAY");
 
-    const reversalSource = await service.recordCash({ actor: collector, reservationId, amountToman: BigInt(30_000), idempotencyKey: `rollback-reverse-source-${token}` });
+    const reversalSource = await service.recordCash({ actor: collector, reservationId, amountRial: BigInt(30_000), idempotencyKey: `rollback-reverse-source-${token}` });
     assert.equal(reversalSource.outcome, "APPLIED");
     if (reversalSource.outcome !== "APPLIED") return;
     const reverseKey = `rollback-reverse-${token}`;

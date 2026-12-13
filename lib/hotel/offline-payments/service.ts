@@ -35,7 +35,7 @@ export type OfflinePaymentCommand =
       readonly reservationId: string;
       readonly actorUserId: string;
       readonly idempotencyKey: string;
-      readonly amountToman: bigint;
+      readonly amountRial: bigint;
       readonly now: Date;
     }
   | {
@@ -44,7 +44,7 @@ export type OfflinePaymentCommand =
       readonly reservationId: string;
       readonly actorUserId: string;
       readonly idempotencyKey: string;
-      readonly amountToman: bigint;
+      readonly amountRial: bigint;
       readonly terminalReference: string;
       readonly now: Date;
     }
@@ -54,7 +54,7 @@ export type OfflinePaymentCommand =
       readonly reservationId: string;
       readonly actorUserId: string;
       readonly idempotencyKey: string;
-      readonly amountToman: bigint;
+      readonly amountRial: bigint;
       readonly bankReference: string;
       readonly receiptPending: boolean;
       readonly now: Date;
@@ -87,7 +87,7 @@ export type OfflinePaymentLedgerEntry = {
   readonly reservationId: string;
   readonly method: OfflinePaymentMethod;
   readonly status: OfflinePaymentStatus;
-  readonly amountToman: bigint;
+  readonly amountRial: bigint;
   readonly idempotencyKey: string;
   readonly recordedByUserId: string;
   readonly verifiedByUserId?: string;
@@ -118,9 +118,9 @@ export interface HotelOfflinePaymentRepository {
 type OfflinePaymentReversalInput = { actor: OfflinePaymentActor; reservationId: string; ledgerEntryId: string; idempotencyKey: string; reason: string };
 
 export interface HotelOfflinePaymentService {
-  recordCash(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountToman: bigint }): Promise<OfflinePaymentCommandResult>;
-  recordPos(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountToman: bigint; terminalReference?: string | null }): Promise<OfflinePaymentCommandResult>;
-  submitBankTransfer(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountToman: bigint; bankReference?: string | null; receiptPending?: boolean }): Promise<OfflinePaymentCommandResult>;
+  recordCash(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountRial: bigint }): Promise<OfflinePaymentCommandResult>;
+  recordPos(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountRial: bigint; terminalReference?: string | null }): Promise<OfflinePaymentCommandResult>;
+  submitBankTransfer(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountRial: bigint; bankReference?: string | null; receiptPending?: boolean }): Promise<OfflinePaymentCommandResult>;
   verifyBankTransfer(input: { actor: OfflinePaymentActor; reservationId: string; ledgerEntryId: string; idempotencyKey: string }): Promise<OfflinePaymentCommandResult>;
   rejectBankTransfer(input: { actor: OfflinePaymentActor; reservationId: string; ledgerEntryId: string; idempotencyKey: string; reason: string }): Promise<OfflinePaymentCommandResult>;
   reverseCash(input: OfflinePaymentReversalInput): Promise<OfflinePaymentCommandResult>;
@@ -143,10 +143,10 @@ function hasPermission(actor: OfflinePaymentActor, permission: OfflinePaymentAct
   return Boolean(actor.organizationId.trim() && actor.userId.trim() && actor.permissions.includes(permission));
 }
 
-function validateCommon(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountToman?: bigint }) {
+function validateCommon(input: { actor: OfflinePaymentActor; reservationId: string; idempotencyKey: string; amountRial?: bigint }) {
   if (!input.actor.organizationId.trim() || !input.actor.userId.trim()) return "INVALID_ACTOR" as const;
   if (!input.reservationId.trim() || !input.idempotencyKey.trim() || input.idempotencyKey.length > 200) return "INVALID_INPUT" as const;
-  if (input.amountToman !== undefined && input.amountToman <= BigInt(0)) return "INVALID_AMOUNT" as const;
+  if (input.amountRial !== undefined && input.amountRial <= BigInt(0)) return "INVALID_AMOUNT" as const;
   return null;
 }
 
@@ -175,7 +175,7 @@ export function createHotelOfflinePaymentService(deps: {
       return deps.repository.applyOfflinePaymentCommand({
         type: "RECORD_CASH", organizationId: input.actor.organizationId,
         reservationId: input.reservationId, actorUserId: input.actor.userId,
-        idempotencyKey: input.idempotencyKey, amountToman: input.amountToman, now: deps.now(),
+        idempotencyKey: input.idempotencyKey, amountRial: input.amountRial, now: deps.now(),
       });
     },
     async recordPos(input) {
@@ -187,7 +187,7 @@ export function createHotelOfflinePaymentService(deps: {
       return deps.repository.applyOfflinePaymentCommand({
         type: "RECORD_POS", organizationId: input.actor.organizationId,
         reservationId: input.reservationId, actorUserId: input.actor.userId,
-        idempotencyKey: input.idempotencyKey, amountToman: input.amountToman, terminalReference, now: deps.now(),
+        idempotencyKey: input.idempotencyKey, amountRial: input.amountRial, terminalReference, now: deps.now(),
       });
     },
     async submitBankTransfer(input) {
@@ -200,7 +200,7 @@ export function createHotelOfflinePaymentService(deps: {
       return deps.repository.applyOfflinePaymentCommand({
         type: "SUBMIT_BANK_TRANSFER", organizationId: input.actor.organizationId,
         reservationId: input.reservationId, actorUserId: input.actor.userId,
-        idempotencyKey: input.idempotencyKey, amountToman: input.amountToman,
+        idempotencyKey: input.idempotencyKey, amountRial: input.amountRial,
         bankReference, receiptPending, now: deps.now(),
       });
     },

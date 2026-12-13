@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## Hotel rial pricing candidate — 2026-12-13
+
+Hotel rates and new bookings use integer IRR; existing TOMAN rate plans and property deposits require the additive `20261213090000_hotel_rial_pricing` migration. Historical booking and payment snapshots retain their original currency. Hotel offline-payment APIs use explicit rial amounts. Online and sandbox payment integration is not enabled for IRR. Production migration, CI, deployment and operational rate entry require separate verification.
+
 ## 2026-12-12 Automatic room inventory and media page candidate
 
 Candidate change calculates nightly availability from active physical units, scoped bookings and scheduled maintenance when no manual inventory override exists. Existing inventory rows remain manual overrides; legacy inventory-only properties retain their existing behavior. Room-type media controls move to the property media page. Migration `20261212150000_hotel_automatic_inventory`, hosted PostgreSQL acceptance and Production deployment require separate verification; no live activation is implied.

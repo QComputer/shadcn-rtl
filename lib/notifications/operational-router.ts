@@ -53,6 +53,7 @@ export class OperationalNotificationRouter {
 
     const recipientIds = operationalMembers
       .filter((member) => OPERATIONAL_ROLES.includes(member.role as UserRole))
+      .filter((member) => member.userId !== actorUserId)
       .map((member) => member.userId)
 
     if (recipientIds.length === 0) {
@@ -98,7 +99,7 @@ export class OperationalNotificationRouter {
       newValue: {
         orderNumber: order.orderNumber,
         recipientCount: recipientIds.length,
-        recipientRoles: operationalMembers.map((m) => m.role),
+        recipientRoles: operationalMembers.filter((member) => recipientIds.includes(member.userId)).map((member) => member.role),
       },
       userId: actorUserId || undefined,
       organizationId,
@@ -130,6 +131,7 @@ export class OperationalNotificationRouter {
 
     const recipientIds = operationalMembers
       .filter((member) => OPERATIONAL_ROLES.includes(member.role as UserRole))
+      .filter((member) => member.userId !== actorUserId)
       .map((member) => member.userId)
 
     const subscriptions = await prisma.pushSubscription.findMany({

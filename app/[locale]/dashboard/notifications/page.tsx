@@ -200,6 +200,14 @@ export default function DashboardNotificationsPage({ params }: { params: Promise
     return () => controller.abort()
   }, [copy.errorTitle, fetchNotifications])
 
+  useEffect(() => {
+    const handleNotificationUpdate = () => {
+      fetchNotifications().catch((err) => setError(err instanceof Error ? err.message : copy.errorTitle))
+    }
+    window.addEventListener("dashboard:notifications-updated", handleNotificationUpdate)
+    return () => window.removeEventListener("dashboard:notifications-updated", handleNotificationUpdate)
+  }, [copy.errorTitle, fetchNotifications])
+
   const unreadCount = useMemo(() => notifications.filter((notification) => !notification.seen).length, [notifications])
 
   const refresh = async () => {

@@ -149,24 +149,12 @@ export function BazarBaazHomepage({ locale }: { locale: string }) {
             </div>
             <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
               {showcaseSamples.map((sample) => (
-                <article key={sample.id} className="overflow-hidden rounded-2xl border bg-card shadow-sm transition hover:shadow-lg">
-                  <div className="group relative aspect-[16/10] overflow-hidden bg-muted">
-                    <iframe
-                      src={sample.previewPath.startsWith("/") ? `/${lang}${sample.previewPath}` : sample.previewPath}
-                      title={`${sample.name} — ${copy.viewSample}`}
-                      loading="lazy"
-                      sandbox={sample.previewPath.startsWith("https://") ? "allow-scripts allow-forms allow-same-origin" : "allow-scripts allow-forms"}
-                      referrerPolicy="strict-origin-when-cross-origin"
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 h-full w-full border-0 bg-background"
-                    />
-                    <Link href={sample.href} target="_blank" rel="noreferrer" aria-label={`${sample.name}: ${copy.viewSample}`} className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                      <span className="absolute bottom-3 start-3 rounded-full bg-background/90 px-3 py-1 text-xs font-semibold backdrop-blur">{sample.category}</span>
-                    </Link>
-                  </div>
-                  <div className="p-5">
+                <article key={sample.id} className="rounded-2xl border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
+                  <div className="flex items-center justify-between gap-3">
                     <h3 className="text-lg font-extrabold">{sample.name}</h3>
+                    <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{sample.category}</span>
+                  </div>
+                  <div className="mt-2">
                     <p className="mt-2 text-sm leading-6 text-muted-foreground">{sample.description}</p>
                     <Link href={sample.href} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center text-sm font-bold text-primary">{copy.viewSample}<ArrowLeft className="ms-1.5 h-4 w-4" aria-hidden="true" /></Link>
                   </div>

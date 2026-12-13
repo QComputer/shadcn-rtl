@@ -72,11 +72,9 @@ function updateThemeButton(theme) {
 
 function languageSwitcher() {
   const choices = [["fa", "فارسی"], ["en", "English"], ["ar", "العربية"]];
-  const targetCode = ({ fa: "en", en: "ar", ar: "fa" })[locale] || "en";
-  const target = choices.find(([code]) => code === targetCode) || choices[1];
-  const orderedChoices = [target, ...choices.filter(([code]) => code !== targetCode)];
-  const label = locale === "en" ? `Change language to ${target[1]}` : locale === "ar" ? `تغيير اللغة إلى ${target[1]}` : `تغییر زبان به ${target[1]}`;
-  return `<details class="language-switcher"><summary aria-label="${safeText(label)}"><span lang="${target[0]}">${target[1]}</span><span aria-hidden="true">⌄</span></summary><div class="language-switcher__options">${orderedChoices.map(([code, name]) => `<a href="${safeText(languageHref(code))}" lang="${code}" hreflang="${code}"${locale === code ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</div></details>`;
+  const current = choices.find(([code]) => code === locale) || choices[0];
+  const label = locale === "en" ? `Site language: ${current[1]}` : locale === "ar" ? `لغة الموقع: ${current[1]}` : `زبان سایت: ${current[1]}`;
+  return `<details class="language-switcher"><summary aria-label="${safeText(label)}"><span lang="${current[0]}">${current[1]}</span><span aria-hidden="true">⌄</span></summary><div class="language-switcher__options">${choices.map(([code, name]) => `<a href="${safeText(languageHref(code))}" lang="${code}" hreflang="${code}"${locale === code ? ' aria-current="page"' : ""}>${name}</a>`).join("")}</div></details>`;
 }
 
 function header(path) {

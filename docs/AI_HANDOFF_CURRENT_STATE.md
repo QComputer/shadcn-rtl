@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## Bazarbaaz live homepage samples — 2026-12-14
+
+Main commits `08966a10046352fcf3c2dbd2393eb69a0bc33ee9` and `1f41f21d431c25117aba75972850c2337b7bdf8d` replace the homepage sample placeholders with live site previews and add Hotel Damoon. RunFlare service `bb-docker-trial` reported v149 active for more than five minutes after the latest deployment. Live browser verification on `https://bazarbaaz.ir/fa#examples` confirmed the homepage displays four sample cards and their live iframe content: Aka Shoes, Cafe Leo, Restaurant 13 and Hotel Damoon. GitHub TypeScript and Hotel Expired Holds PostgreSQL Acceptance workflows passed for `1f41f21d431c25117aba75972850c2337b7bdf8d` (runs `49159211491`, `49159211522`).
+
 ## Dashboard team notification inbox — 2026-12-13
 
 Dashboard announcement fixes on main `2a722314`: broadcasts target active organization ADMIN, MANAGER and STAFF members, skip the sender, and attempt Web Push for subscribed devices. The inbox previously loaded only on entry/manual refresh while the global poller marked toast notifications read immediately. The pending follow-up raises the live poller limit, deduplicates toast per mounted session, updates an open inbox on arrival and leaves read state to explicit user action; it also excludes staff order creators from their own in-app and push alerts. Verify production after the follow-up merge; no migration is required.

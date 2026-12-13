@@ -2,7 +2,7 @@
 
 ## Bazarbaaz live homepage samples — 2026-12-14
 
-Main commits `08966a10046352fcf3c2dbd2393eb69a0bc33ee9` and `1f41f21d431c25117aba75972850c2337b7bdf8d` replace the homepage sample placeholders with live site previews and add Hotel Damoon. RunFlare service `bb-docker-trial` reported v149 active for more than five minutes after the latest deployment. Live browser verification on `https://bazarbaaz.ir/fa#examples` confirmed the homepage displays four sample cards and their live iframe content: Aka Shoes, Cafe Leo, Restaurant 13 and Hotel Damoon. GitHub TypeScript and Hotel Expired Holds PostgreSQL Acceptance workflows passed for `1f41f21d431c25117aba75972850c2337b7bdf8d` (runs `49159211491`, `49159211522`).
+Commits `08966a10046352fcf3c2dbd2393eb69a0bc33ee9` and `1f41f21d431c25117aba75972850c2337b7bdf8d` added four live samples, including Hotel Damoon. Commit `89f8294e` puts the selected live site in the hero iframe, removes lower card iframes, and includes all four samples in autoplay. RunFlare `bb-docker-trial` v151 was active for over five minutes at verification. Live browser checks confirmed one hero iframe rendered Aka Shoes, Cafe Leo, Restaurant 13 and Hotel Damoon when selected; the four lower cards retained links and no iframes. CI was not rerun for this UI correction. The preceding sample-preview commits passed TypeScript and Hotel Expired Holds PostgreSQL Acceptance workflows (`49159211491`, `49159211522`).
 
 ## Dashboard team notification inbox — 2026-12-13
 

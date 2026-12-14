@@ -29,21 +29,21 @@ export const site = {
 };
 
 export const accommodationCategories = [
-  { slug: "single", title: "اتاق یک‌نفره", count: 3, description: "گروه اتاق یک‌نفره برای هماهنگی درخواست؛ عنوان گروه به‌تنهایی ظرفیت یا چیدمان واحد را تأیید نمی‌کند.", image: "/assets/room-concept-1.webp" },
-  { slug: "double", title: "اتاق دونفره", count: 17, description: "گروه اتاق دونفره برای هماهنگی درخواست؛ عنوان گروه به‌تنهایی ظرفیت یا چیدمان واحد را تأیید نمی‌کند.", image: "/assets/room-concept-2.webp" },
-  { slug: "suite-3-person", title: "سوئیت سه‌نفره", count: 6, description: "گروه سوئیت سه‌نفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },
-  { slug: "suite-4-person", title: "سوئیت چهارنفره", count: 3, description: "گروه سوئیت چهارنفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", image: "/assets/room-concept-2.webp" },
-  { slug: "suite-5-person", title: "سوئیت پنج‌نفره", count: 2, description: "گروه سوئیت پنج‌نفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },
+  { slug: "single", title: "اتاق یک‌نفره", count: 3, description: "گروه اتاق یک‌نفره برای هماهنگی درخواست؛ عنوان گروه به‌تنهایی ظرفیت یا چیدمان واحد را تأیید نمی‌کند.", image: "/damoon-front/assets/room-concept-1.webp" },
+  { slug: "double", title: "اتاق دونفره", count: 17, description: "گروه اتاق دونفره برای هماهنگی درخواست؛ عنوان گروه به‌تنهایی ظرفیت یا چیدمان واحد را تأیید نمی‌کند.", image: "/damoon-front/assets/room-concept-2.webp" },
+  { slug: "suite-3-person", title: "سوئیت سه‌نفره", count: 6, description: "گروه سوئیت سه‌نفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-3.webp" },
+  { slug: "suite-4-person", title: "سوئیت چهارنفره", count: 3, description: "گروه سوئیت چهارنفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-2.webp" },
+  { slug: "suite-5-person", title: "سوئیت پنج‌نفره", count: 2, description: "گروه سوئیت پنج‌نفره برای هماهنگی درخواست؛ ظرفیت و جزئیات واقعی را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-3.webp" },
 ];
 
 export const rooms = [
   ...accommodationCategories,
-  { slug: "twin", title: "اتاق دوتخته توئین", count: 8, description: "برای اطلاع از چیدمان و امکانات هر واحد با پذیرش هماهنگ کنید.", image: "/assets/room-concept-2.webp" },
-  { slug: "royal-apartment", title: "آپارتمان رویال", description: "برای اطلاع از جزئیات، ظرفیت و امکانات با پذیرش هماهنگ کنید.", image: "/assets/room-concept-2.webp" },
-  { slug: "vip-suite", title: "سوئیت یک‌خوابه ویژه", description: "سوئیت یک‌خوابه ویژه؛ جزئیات واحد، ظرفیت و امکانات را از پذیرش بپرسید.", image: "/assets/room-concept-2.webp" },
-  { slug: "standard-room", title: "گروه اتاق استاندارد", description: "پیوند قدیمی گروه اتاق استاندارد برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/assets/room-concept-1.webp" },
-  { slug: "studio-suite", title: "گروه سوئیت استودیو", description: "پیوند قدیمی گروه سوئیت استودیو برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },
-  { slug: "suite", title: "گروه سوئیت", description: "پیوند قدیمی گروه سوئیت برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/assets/room-concept-3.webp" },
+  { slug: "twin", title: "اتاق دوتخته توئین", count: 8, description: "برای اطلاع از چیدمان و امکانات هر واحد با پذیرش هماهنگ کنید.", image: "/damoon-front/assets/room-concept-2.webp" },
+  { slug: "royal-apartment", title: "آپارتمان رویال", description: "برای اطلاع از جزئیات، ظرفیت و امکانات با پذیرش هماهنگ کنید.", image: "/damoon-front/assets/room-concept-2.webp" },
+  { slug: "vip-suite", title: "سوئیت یک‌خوابه ویژه", description: "سوئیت یک‌خوابه ویژه؛ جزئیات واحد، ظرفیت و امکانات را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-2.webp" },
+  { slug: "standard-room", title: "گروه اتاق استاندارد", description: "پیوند قدیمی گروه اتاق استاندارد برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-1.webp" },
+  { slug: "studio-suite", title: "گروه سوئیت استودیو", description: "پیوند قدیمی گروه سوئیت استودیو برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-3.webp" },
+  { slug: "suite", title: "گروه سوئیت", description: "پیوند قدیمی گروه سوئیت برای هماهنگی درخواست؛ جزئیات واحد و ظرفیت را از پذیرش بپرسید.", image: "/damoon-front/assets/room-concept-3.webp" },
 ];
 
 const accommodationAliases = {
@@ -59,12 +59,12 @@ export const legacyAccommodationPaths = Object.fromEntries(
 );
 
 export const gallery = [
-  { src: "/assets/architecture-concept.webp", alt: "تصویرسازی مفهومی معماری برای چیدمان صفحه" },
-  { src: "/assets/lobby-concept.webp", alt: "تصویرسازی مفهومی فضای لابی، نه عکس هتل" },
-  { src: "/assets/room-concept-1.webp", alt: "تصویرسازی مفهومی اتاق، نه عکس هتل" },
-  { src: "/assets/room-concept-2.webp", alt: "تصویرسازی مفهومی فضای اقامت، نه عکس هتل" },
-  { src: "/assets/room-concept-3.webp", alt: "تصویرسازی مفهومی سوئیت، نه عکس هتل" },
-  { src: "/assets/gallery-concept-1.webp", alt: "تصویر مفهومی برای نمایش گالری سایت" },
+  { src: "/damoon-front/assets/architecture-concept.webp", alt: "تصویرسازی مفهومی معماری برای چیدمان صفحه" },
+  { src: "/damoon-front/assets/lobby-concept.webp", alt: "تصویرسازی مفهومی فضای لابی، نه عکس هتل" },
+  { src: "/damoon-front/assets/room-concept-1.webp", alt: "تصویرسازی مفهومی اتاق، نه عکس هتل" },
+  { src: "/damoon-front/assets/room-concept-2.webp", alt: "تصویرسازی مفهومی فضای اقامت، نه عکس هتل" },
+  { src: "/damoon-front/assets/room-concept-3.webp", alt: "تصویرسازی مفهومی سوئیت، نه عکس هتل" },
+  { src: "/damoon-front/assets/gallery-concept-1.webp", alt: "تصویر مفهومی برای نمایش گالری سایت" },
 ];
 
 export const pages = {
@@ -72,13 +72,13 @@ export const pages = {
     title: "اقامت و مهمان‌نوازی در شهرکرد",
     intro: "به هتل دامون خوش آمدید",
     text: "هتل دامون در شهرکرد با ۳۱ واحد اقامتی پذیرای مهمانان است. گروه‌های اقامتی را ببینید و برای برنامه‌ریزی سفر با پذیرش هماهنگ کنید.",
-    image: "/assets/architecture-concept.webp",
+    image: "/damoon-front/assets/architecture-concept.webp",
     actions: [["/rooms", "دیدن اتاق‌ها"], ["/contact", "تماس و هماهنگی"]],
     sections: [
-      { heading: "فضای اقامت شما", text: "انواع اتاق و سوئیت را ببینید و برای جزئیات هر واحد با پذیرش هماهنگ کنید.", link: "/rooms", label: "آشنایی با اتاق‌ها", image: "/assets/room-concept-2.webp", note: "تصویر مفهومی؛ عکس واقعی نیست." },
+      { heading: "فضای اقامت شما", text: "انواع اتاق و سوئیت را ببینید و برای جزئیات هر واحد با پذیرش هماهنگ کنید.", link: "/rooms", label: "آشنایی با اتاق‌ها", image: "/damoon-front/assets/room-concept-2.webp", note: "تصویر مفهومی؛ عکس واقعی نیست." },
       { heading: "آسایش مهمانان", text: "برای آگاهی از خدمات قابل استفاده در طول اقامت، با پذیرش هماهنگ کنید.", link: "/facilities", label: "اطلاعات خدمات مهمانان" },
       { heading: "زمان برنامه‌ریزی اقامت", text: "پذیرش از ساعت ۱۴:۰۰ و خروج تا ساعت ۱۲:۰۰ است. برای هماهنگی سفر با پذیرش در تماس باشید.", link: "/policies", label: "اطلاعات اقامت" },
-      { heading: "تورهای تعاملی", text: "تورهای تعاملی لابی، سوئیت یک‌خوابه ویژه و واحد معرفی‌شده به‌عنوان اتاق ۳۰۳ را ببینید.", link: "/virtual-tour", label: "تورهای تعاملی دامون", image: "/assets/lobby-concept.webp", note: "تصویر مفهومی؛ نمای تور نیست." },
+      { heading: "تورهای تعاملی", text: "تورهای تعاملی لابی، سوئیت یک‌خوابه ویژه و واحد معرفی‌شده به‌عنوان اتاق ۳۰۳ را ببینید.", link: "/virtual-tour", label: "تورهای تعاملی دامون", image: "/damoon-front/assets/lobby-concept.webp", note: "تصویر مفهومی؛ نمای تور نیست." },
     ],
   },
   "/rooms": {
@@ -163,7 +163,7 @@ export const pages = {
     intro: "تور مجازی",
     text: "تورهای تعاملی لابی، سوئیت یک‌خوابه ویژه و واحد معرفی‌شده به‌عنوان اتاق ۳۰۳ را ببینید. برای اطلاع از ظرفیت و امکانات با پذیرش هماهنگ کنید.",
     badge: "تورهای آندراما",
-    image: "/assets/lobby-concept.webp",
+    image: "/damoon-front/assets/lobby-concept.webp",
     actions: [["/rooms", "مرور گروه‌های اقامتی"]],
     sections: [{ heading: "تورهای تعاملی", text: "تصاویر داخل تور، عکاسی تأییدشدهٔ هتل نیستند و جزئیات ظرفیت یا امکانات را تأیید نمی‌کنند.", link: "/rooms", label: "مرور گروه‌های اقامتی" }],
   },

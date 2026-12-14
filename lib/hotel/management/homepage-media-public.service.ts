@@ -52,7 +52,7 @@ export async function getPublicHomepageMedia(host: string | null, propertySlug: 
     const scope = { organizationId: tenant.organizationId, propertyId: property.id };
     const [rows, settingsRow] = await Promise.all([
       tx.hotelPropertyHomepageMedia.findMany({ where: scope, include: { image: { select: { organizationId: true, filename: true, mimeType: true, url: true, access: true } } } }),
-      tx.hotelPropertyHomepageMediaSettings.findUnique({ where: { organizationId_propertyId: scope } }),
+      tx.hotelPropertyHomepageMediaSettings.findUnique({ where: { propertyId_organizationId: scope } }),
     ]);
     const items: PublicHomepageMediaItem[] = sortHomepageMedia(rows)
       .filter((row) => eligibleHomepageImage(row.image, scope.organizationId))
@@ -85,6 +85,6 @@ async function hasPresentationCapability(tx: Prisma.TransactionClient, organizat
 export async function isHomepageMediaConfigured(db: PrismaClient | Prisma.TransactionClient, scope: { organizationId: string; propertyId: string }) {
   const rows = await db.hotelPropertyHomepageMedia.count({ where: scope });
   if (rows > 0) return true;
-  const settings = await db.hotelPropertyHomepageMediaSettings.findUnique({ where: { organizationId_propertyId: scope }, select: { propertyId: true } });
+  const settings = await db.hotelPropertyHomepageMediaSettings.findUnique({ where: { propertyId_organizationId: scope }, select: { propertyId: true } });
   return settings !== null;
 }

@@ -25,14 +25,14 @@ CREATE INDEX "HotelPropertyHomepageMedia_organizationId_propertyId_idx" ON "Hote
 
 -- Tour and rotation settings, plus the "explicitly configured" marker.
 CREATE TABLE "HotelPropertyHomepageMediaSettings" (
-    "organizationId" TEXT NOT NULL,
     "propertyId" TEXT NOT NULL,
+    "organizationId" TEXT NOT NULL,
     "heroTourUrls" JSONB NOT NULL DEFAULT '[]',
     "middleTourUrl" VARCHAR(2048),
     "heroIntervalSeconds" INTEGER NOT NULL DEFAULT 10,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
-    CONSTRAINT "HotelPropertyHomepageMediaSettings_pkey" PRIMARY KEY ("organizationId","propertyId"),
+    CONSTRAINT "HotelPropertyHomepageMediaSettings_pkey" PRIMARY KEY ("propertyId","organizationId"),
     CONSTRAINT "HotelPropertyHomepageMediaSettings_propertyId_organizationId_fkey" FOREIGN KEY ("propertyId", "organizationId") REFERENCES "HotelProperty"("id", "organizationId") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "HotelPropertyHomepageMediaSettings_interval_check" CHECK ("heroIntervalSeconds" BETWEEN 2 AND 60)
 );

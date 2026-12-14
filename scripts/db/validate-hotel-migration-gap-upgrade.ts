@@ -62,6 +62,7 @@ const ROOM_MEDIA_MIGRATIONS = [
   "20261212120000_hotel_guest_request_names",
   "20261212150000_hotel_automatic_inventory",
   "20261213090000_hotel_rial_pricing",
+  "20261214180000_hotel_property_homepage_media",
 ] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;

@@ -89,7 +89,7 @@ function readSettings(row: { heroTourUrls: Prisma.JsonValue; middleTourUrl: stri
  */
 async function read(tx: Tx, scope: Scope, options?: { includeLibrary?: boolean }) {
   const rows = await tx.hotelPropertyHomepageMedia.findMany({ where: scope, include: { image: { select: imageSelect } } });
-  const settingsRow = await tx.hotelPropertyHomepageMediaSettings.findUnique({ where: { organizationId_propertyId: scope } });
+  const settingsRow = await tx.hotelPropertyHomepageMediaSettings.findUnique({ where: { propertyId_organizationId: scope } });
   const items = sortHomepageMedia(rows).map((row) => ({
     imageId: row.imageId,
     slot: row.slot,
@@ -150,7 +150,7 @@ export async function replaceHomepageMedia(principal: Principal, scope: Scope, i
       // Serialize writes even when the property has no media yet. The settings row is the
       // lock target: it is created here if missing, so two first-time saves cannot interleave.
       await tx.hotelPropertyHomepageMediaSettings.upsert({
-        where: { organizationId_propertyId: scope },
+        where: { propertyId_organizationId: scope },
         create: { ...scope, heroTourUrls: [] },
         update: {},
       });
@@ -170,7 +170,7 @@ export async function replaceHomepageMedia(principal: Principal, scope: Scope, i
         await tx.hotelPropertyHomepageMedia.createMany({ data: parsed.items.map((item) => ({ ...scope, ...item, altText: item.altText as Prisma.InputJsonObject })) });
       }
       await tx.hotelPropertyHomepageMediaSettings.update({
-        where: { organizationId_propertyId: scope },
+        where: { propertyId_organizationId: scope },
         data: { heroTourUrls: heroTourUrls as Prisma.InputJsonValue, middleTourUrl, heroIntervalSeconds },
       });
       const after = await read(tx, scope, { includeLibrary: false });

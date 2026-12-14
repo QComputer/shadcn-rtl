@@ -149,7 +149,7 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
         return `<article class="accommodation-card" data-accommodation-category="${escapeHtml(item.code || item.slug)}" ${sourceListing ? `data-damoon-source-category data-accommodation-editorial-slug="${escapeHtml(editorialSlugBySourceCode[item.code])}"` : ""}>
           <figure class="accommodation-card__image">
             <a class="accommodation-card__media" data-accommodation-image="0" href="${escapeHtml(href)}" aria-label="${escapeHtml(`${ui.imageOpen}: ${title}`)}">
-              <img src="${escapeHtml(presentationRoom?.image || "/damoon-front/assets/room-concept-1.webp")}" alt="" loading="${index ? "lazy" : "eager"}">
+              <img src="${escapeHtml(presentationRoom?.image || "/assets/room-concept-1.webp")}" alt="" loading="${index ? "lazy" : "eager"}">
             </a>
           </figure>
           <div class="accommodation-card__body">
@@ -178,7 +178,7 @@ export function renderAccommodation({ path, page, locale = "fa", site, routeHref
     <header class="accommodation-detail__heading">${breadcrumb(room.title, locale, routeHref, escapeHtml, true, stayHref)}<button class="accommodation-return" type="button" data-return-availability hidden>${escapeHtml(ui.returnToAvailability)}</button><h1 data-accommodation-title>${escapeHtml(room.title)}</h1>${category ? `<p data-accommodation-amenities hidden></p><p data-accommodation-capacity hidden></p>` : ""}</header>    <section class="accommodation-detail__layout" aria-label="${escapeHtml(room.title)}">
       <div class="accommodation-gallery" data-accommodation-gallery>
         <div data-category-tour hidden></div><button class="accommodation-gallery__main" type="button" data-accommodation-image="0" aria-label="${escapeHtml(`${ui.imageOpen}: ${room.title}`)}"><img src="${escapeHtml(heroImage)}" alt=""></button>
-        <div class="accommodation-gallery__thumbs" data-accommodation-thumbs><button type="button" data-accommodation-image="1" aria-label="${escapeHtml(`${ui.imageOpen}: ${ui.lobbyLabel}`)}"><img src="/damoon-front/assets/lobby-concept.webp" alt="" loading="lazy"><span>${escapeHtml(ui.lobbyLabel)}</span></button></div>
+        <div class="accommodation-gallery__thumbs" data-accommodation-thumbs><button type="button" data-accommodation-image="1" aria-label="${escapeHtml(`${ui.imageOpen}: ${ui.lobbyLabel}`)}"><img src="/assets/lobby-concept.webp" alt="" loading="lazy"><span>${escapeHtml(ui.lobbyLabel)}</span></button></div>
       </div>
       <aside class="accommodation-coordination"><h2>${escapeHtml(ui.coordination)}</h2><p>${escapeHtml(ui.coordinationText)}</p><div class="accommodation-coordination__actions"><a class="button button--primary" href="tel:${escapeHtml(site.phone)}">${escapeHtml(ui.call)} <bdi>${escapeHtml(site.phoneDisplay)}</bdi></a><a class="accommodation-link" href="${escapeHtml(stayHref(`/contact?room=${encodeURIComponent(coordinationCategory)}`))}">${escapeHtml(ui.contact)}</a></div><div class="accommodation-times"><h3>${escapeHtml(ui.timings)}</h3><p>${escapeHtml(ui.checkIn)} <span aria-hidden="true">·</span> ${escapeHtml(ui.checkOut)}</p></div></aside>
     </section>

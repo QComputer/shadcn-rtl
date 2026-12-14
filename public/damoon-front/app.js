@@ -22,9 +22,14 @@ let site;
 let gallery;
 let ui;
 let publishedPropertyGallery = null;
-let publishedLandingMedia = null;
-let publishedHeroDesktopMedia = [];
-let publishedHeroMobileMedia = [];
+// Operational homepage media, read from /api/hotel/v1/homepage-media. It is owned by the
+// hotel property and never depends on Website Studio revisions or publication.
+let publishedHomepageMedia = null;
+let homepageHeroMedia = { desktop: [], mobile: [] };
+let homepageGalleryMedia = [];
+let homepageHeroTours = [];
+let homepageMiddleTourUrl = null;
+let homepageIntervalSeconds = 10;
 let bundledHeroPicture = null;
 let bundledHeroCaptionHidden = true;
 let homeSlideIndex = 0;
@@ -131,10 +136,10 @@ function breadcrumb(path, title) {
 
 function hero(page, path) {
   const isHome = path === "/";
-  const src = isHome ? "/damoon-front/assets/hero-reference-v2.png" : page.image || (path.startsWith("/rooms/") ? "/damoon-front/assets/room-concept-1.webp" : "/damoon-front/assets/gallery-concept-1.webp");
+  const src = isHome ? "/assets/hero-reference-v2.png" : page.image || (path.startsWith("/rooms/") ? "/assets/room-concept-1.webp" : "/assets/gallery-concept-1.webp");
   const note = page.imageNote || (path === "/" ? site.imageNote : ui.imageNotActual);
   const visual = isHome
-    ? `<picture><source type="image/webp" srcset="/damoon-front/assets/hero-reference-v2-640.webp 640w, /damoon-front/assets/hero-reference-v2-1280.webp 1280w, /damoon-front/assets/hero-reference-v2-1920.webp 1920w" sizes="(max-width: 760px) 100vw, (max-width: 1400px) 64vw, 896px"><img src="${safeText(src)}" width="2243" height="701" alt="${safeText(note)}" fetchpriority="high" decoding="async"></picture>`
+    ? `<picture><source type="image/webp" srcset="/assets/hero-reference-v2-640.webp 640w, /assets/hero-reference-v2-1280.webp 1280w, /assets/hero-reference-v2-1920.webp 1920w" sizes="(max-width: 760px) 100vw, (max-width: 1400px) 64vw, 896px"><img src="${safeText(src)}" width="2243" height="701" alt="${safeText(note)}" fetchpriority="high" decoding="async"></picture>`
     : `<img src="${safeText(src)}" alt="${safeText(note)}" fetchpriority="high" decoding="async">`;
   const actions = (page.actions || []).map(([href, label], index) => link(href, label, `button ${index ? "button--outline" : "button--primary"}`)).join("");
   const homeActionLabel = locale === "fa" ? "برنامه‌ریزی اقامت" : locale === "ar" ? "خطط لإقامتك" : "Plan your stay";
@@ -165,7 +170,7 @@ function homeContent() {
       ? `${new Intl.NumberFormat("ar").format(count)} وحدات مسجلة؛ للاستفسار عن التوفر يرجى التنسيق مع الاستقبال`
       : `${count} listed units · ask reception about availability`;
   const slides = gallery.slice(0, 4);
-  return `<section class="home-intro" aria-label="${safeText(ui.homeIntro)}"><div class="home-intro__copy"><p class="eyebrow">${safeText(locale === "fa" ? "درباره هتل دامون" : ui.aboutMore)}</p><h2 id="home-intro-title">${safeText(locale === "fa" ? "جایی متعادل برای سفر و آرامش" : ui.calmStay)}</h2><p>${safeText(ui.homeIntro)}</p>${homeTextLink("/about", ui.aboutMore)}</div><div class="home-lobby" aria-label="${safeText(ui.gallery)}"><img data-home-slide src="/damoon-front/assets/lobby-concept.webp" alt="${safeText(ui.imageNotActual)}" loading="lazy"><button type="button" data-home-prev aria-label="${safeText(ui.previousImage)}">‹</button><button type="button" data-home-next aria-label="${safeText(ui.nextImage)}">›</button><div class="home-lobby__dots">${slides.map((_, i) => `<button type="button" data-home-dot="${i}" aria-label="${safeText(ui.gallery)} ${i + 1}"${i === 0 ? ' aria-current="true"' : ""}></button>`).join("")}</div></div><div class="home-side"><div class="home-room-list"><h2>${safeText(locale === "fa" ? "اتاق‌ها و سوئیت‌ها" : ui.rooms)}</h2><div class="home-room-list__grid">${roomTiles.map((room) => `<a class="home-source-room" href="${stayHref(`/rooms/${room.detailSlug}`)}" data-home-category="${safeText(room.sourceCode)}" data-accommodation-category="${safeText(room.sourceCode)}" data-damoon-source-category><img src="${room.image}" alt="${safeText(ui.imageNotActual)}" loading="lazy"><span class="home-source-room__concept">${safeText(ui.conceptImage)}</span><strong>${safeText(room.sourceTitle)}<small>${safeText(sourceCountLabel(room.sourceCount))}</small></strong><span class="home-room-tile__link">${safeText(ui.viewSpaces)}<span class="home-inline-arrow" aria-hidden="true"></span></span></a>`).join("")}</div></div><div class="home-gallery-list"><h2>${safeText(locale === "fa" ? "تصاویر هتل" : ui.gallery)}</h2><div>${slides.map((image, i) => `<a href="${routeHref("/gallery")}" data-gallery-sprite="${i}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></a>`).join("")}</div></div></section>
+  return `<section class="home-intro" aria-label="${safeText(ui.homeIntro)}"><div class="home-intro__copy"><p class="eyebrow">${safeText(locale === "fa" ? "درباره هتل دامون" : ui.aboutMore)}</p><h2 id="home-intro-title">${safeText(locale === "fa" ? "جایی متعادل برای سفر و آرامش" : ui.calmStay)}</h2><p>${safeText(ui.homeIntro)}</p>${homeTextLink("/about", ui.aboutMore)}</div><div class="home-lobby" aria-label="${safeText(ui.gallery)}"><img data-home-slide src="/assets/lobby-concept.webp" alt="${safeText(ui.imageNotActual)}" loading="lazy"><button type="button" data-home-prev aria-label="${safeText(ui.previousImage)}">‹</button><button type="button" data-home-next aria-label="${safeText(ui.nextImage)}">›</button><div class="home-lobby__dots">${slides.map((_, i) => `<button type="button" data-home-dot="${i}" aria-label="${safeText(ui.gallery)} ${i + 1}"${i === 0 ? ' aria-current="true"' : ""}></button>`).join("")}</div></div><div class="home-side"><div class="home-room-list"><h2>${safeText(locale === "fa" ? "اتاق‌ها و سوئیت‌ها" : ui.rooms)}</h2><div class="home-room-list__grid">${roomTiles.map((room) => `<a class="home-source-room" href="${stayHref(`/rooms/${room.detailSlug}`)}" data-home-category="${safeText(room.sourceCode)}" data-accommodation-category="${safeText(room.sourceCode)}" data-damoon-source-category><img src="${room.image}" alt="${safeText(ui.imageNotActual)}" loading="lazy"><span class="home-source-room__concept">${safeText(ui.conceptImage)}</span><strong>${safeText(room.sourceTitle)}<small>${safeText(sourceCountLabel(room.sourceCount))}</small></strong><span class="home-room-tile__link">${safeText(ui.viewSpaces)}<span class="home-inline-arrow" aria-hidden="true"></span></span></a>`).join("")}</div></div><div class="home-gallery-list"><h2>${safeText(locale === "fa" ? "تصاویر هتل" : ui.gallery)}</h2><div>${slides.map((image, i) => `<a href="${routeHref("/gallery")}" data-gallery-sprite="${i}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></a>`).join("")}</div></div></section>
     <div class="home-features"><span><svg viewBox="0 0 32 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M16 38C11 30 2 20 2 14a14 14 0 1 1 28 0c0 6-9 16-14 24Z"/><circle cx="16" cy="14" r="5"/></svg><strong>${safeText(ui.guestComfort)}</strong><small>${safeText(site.city)}</small></span><span><svg viewBox="0 0 40 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 29h34M6 25a14 14 0 0 1 28 0H6Zm14-17V4m-5 0h10M2 33h36"/></svg><strong>${safeText(ui.unitCount)}</strong></span><span><svg viewBox="0 0 32 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 38V2h22v36M1 38h30M12 38V28h8v10M10 8h3m6 0h3M10 14h3m6 0h3M10 20h3m6 0h3"/></svg><strong>${safeText(ui.checkInLabel)} · 14:00</strong><small>${safeText(ui.checkOutLabel)} · 12:00</small></span></div>`;
 }
 
@@ -211,45 +216,79 @@ function galleryGrid() {
   return `<section class="content-section"><div class="section-heading"><p class="eyebrow">${safeText(approved ? ui.gallery : ui.referenceImages)}</p><h2>${safeText(heading)}</h2><p>${safeText(intro)}</p><a class="text-link" href="${routeHref("/virtual-tour")}">${safeText(ui.virtualTour)} ↗</a></div><div class="gallery-grid">${images.map((image, index) => `<button class="gallery-tile" type="button" data-gallery-index="${index}" aria-label="${safeText(image.concept ? `${ui.zoomConceptImage} ${index + 1}` : image.alt)}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy">${image.concept ? `<span>${safeText(ui.conceptImage)}</span>` : ""}</button>`).join("")}</div></section>`;
 }
 
-function applyPublishedPropertyMedia(propertyGallery, landingMedia) {
-  if (landingMedia && typeof landingMedia === "object") publishedLandingMedia = landingMedia;
-  if (!Array.isArray(propertyGallery)) {
-    wireHomepageTours();
-    return;
-  }
-  const media = propertyGallery.filter((item) => item && typeof item.src === "string" && item.src.startsWith("/api/hotel/v1/website/media/") && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0);
-  publishedHeroDesktopMedia = media.filter((item) => item.slot === "HERO_DESKTOP").sort((left, right) => left.sortOrder - right.sortOrder);
-  publishedHeroMobileMedia = media.filter((item) => item.slot === "HERO_MOBILE").sort((left, right) => left.sortOrder - right.sortOrder);
+/**
+ * Apply the property's operational homepage media. `payload.configured === false` means the
+ * property never saved homepage media, so the bundled baseline stays exactly as it is.
+ * `configured === true` means the property saved it — including a save that emptied it — so an
+ * explicitly cleared hero or gallery never falls back to bundled imagery.
+ */
+function applyHomepageMedia(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  const valid = items.filter((item) => item && typeof item.src === "string" && isCanonicalRoomTypeMediaSrc(item.src) && typeof item.slot === "string" && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0);
+  const bySlot = (slot) => valid.filter((item) => item.slot === slot).sort((left, right) => left.sortOrder - right.sortOrder);
+  homepageHeroMedia = { desktop: bySlot("HERO_DESKTOP"), mobile: bySlot("HERO_MOBILE") };
+  homepageGalleryMedia = bySlot("GALLERY").slice(0, 4);
+  homepageHeroTours = Array.isArray(payload.heroTourUrls) ? payload.heroTourUrls.filter((url) => typeof url === "string" && allowedVirtualTourUrl(url)) : [];
+  homepageMiddleTourUrl = typeof payload.middleTourUrl === "string" && allowedVirtualTourUrl(payload.middleTourUrl) ? payload.middleTourUrl : null;
+  homepageIntervalSeconds = Math.max(2, Math.min(60, Number(payload.heroIntervalSeconds) || 10));
+  publishedHomepageMedia = { configured: payload.configured === true };
+
   const hero = document.querySelector(".page-hero--home .page-hero__visual");
   const heroImage = hero?.querySelector("img");
   if (heroImage && !bundledHeroPicture) {
     bundledHeroPicture = heroImage.parentElement?.cloneNode(true) ?? null;
     bundledHeroCaptionHidden = hero?.querySelector("figcaption")?.hidden ?? true;
   }
-  const desktopHero = publishedHeroDesktopMedia[0];
-  const mobileHero = publishedHeroMobileMedia[0];
+  const desktopHero = homepageHeroMedia.desktop[0];
+  const mobileHero = homepageHeroMedia.mobile[0];
+  const caption = hero?.querySelector("figcaption");
   if (heroImage && desktopHero && applyPublishedResponsiveImage(heroImage, desktopHero, mobileHero, resolveMediaAlt(desktopHero, site.name, locale))) {
-    const caption = hero.querySelector("figcaption");
+    if (caption) caption.hidden = true;
+  } else if (publishedHomepageMedia.configured) {
+    // Configured without a hero image: the hotel chose its imagery, so keep the site's
+    // structure but do not present a bundled photograph as if the hotel had selected it.
     if (caption) caption.hidden = true;
   } else if (heroImage && bundledHeroPicture) {
     heroImage.parentElement?.replaceWith(bundledHeroPicture.cloneNode(true));
-    const caption = hero.querySelector("figcaption");
     if (caption) caption.hidden = bundledHeroCaptionHidden;
   }
 
-  const galleryItems = media.filter((item) => item.slot === "GALLERY").sort((left, right) => left.sortOrder - right.sortOrder);
-  if (galleryItems.length) {
-    publishedPropertyGallery = galleryItems.map((item) => ({ src: item.src, alt: resolveMediaAlt(item, ui.gallery, locale), concept: false }));
+  const gallerySlot = document.querySelector("[data-hospitality-gallery-slot]");
+  if (homepageGalleryMedia.length) {
+    publishedPropertyGallery = homepageGalleryMedia.map((item) => ({ src: item.src, alt: resolveMediaAlt(item, ui.gallery, locale), concept: false }));
     renderPublishedHomeGallery();
-    const gallerySlot = document.querySelector("[data-hospitality-gallery-slot]");
     if (gallerySlot) {
       gallerySlot.innerHTML = galleryGrid();
       wireGalleryTiles(gallerySlot);
     }
+  } else if (publishedHomepageMedia.configured && gallerySlot) {
+    // An explicitly cleared gallery shows no imagery at all, and no concept placeholders either.
+    publishedPropertyGallery = null;
+    gallerySlot.innerHTML = "";
   }
-  // The published CMS payload arrives after the page is initially wired.
-  // Rebuild tour controls now so the dashboard's latest values take effect.
+  // The operational payload arrives after the page is initially wired.
   wireHomepageTours();
+  return true;
+}
+
+async function refreshHomepageMedia(activeLocale) {
+  try {
+    const response = await fetch(`/api/hotel/v1/homepage-media?propertySlug=damoon-hotel`, {
+      method: "GET", credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" },
+    });
+    if (!response.ok) { setHomepageMediaStatus("unavailable"); return; }
+    const payload = await response.json();
+    if (!payload || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !Array.isArray(payload.items)) { setHomepageMediaStatus("unavailable"); return; }
+    if (locale !== activeLocale) return;
+    setHomepageMediaStatus(applyHomepageMedia(payload) ? "applied" : "unchanged");
+  } catch {
+    setHomepageMediaStatus("unavailable");
+  }
+}
+
+function setHomepageMediaStatus(state) {
+  if (typeof document !== "undefined") document.documentElement.dataset.homepageMedia = state;
 }
 
 function virtualTourPage(page, path) {
@@ -300,10 +339,9 @@ function wireHomepageTours() {
   const visual = root.querySelector(".page-hero--home .page-hero__visual");
   const lobby = root.querySelector(".home-lobby");
   if (!visual || !lobby) return;
-  const landingMedia = publishedLandingMedia || {};
-  const lobbyUrl = landingMedia.middleTourUrl;
-  const heroUrls = Array.isArray(landingMedia.heroTourUrls) ? landingMedia.heroTourUrls : [];
-  const intervalMs = Math.max(2, Math.min(60, Number(landingMedia.heroIntervalSeconds) || 10)) * 1000;
+  const lobbyUrl = homepageMiddleTourUrl;
+  const heroUrls = homepageHeroTours;
+  const intervalMs = Math.max(2, Math.min(60, Number(homepageIntervalSeconds) || 10)) * 1000;
   const copy = DAMOON_VTOUR_COPY[locale] || DAMOON_VTOUR_COPY.en;
   let observer;
   let heroObserver;
@@ -345,7 +383,7 @@ function wireHomepageTours() {
     observer.observe(lobby);
   }
 
-  const heroImages = publishedHeroDesktopMedia;
+  const heroImages = homepageHeroMedia.desktop;
   const hasRotatingMedia = heroUrls.length > 1 || heroImages.length > 1;
   if (heroUrls.length) {
     player = document.createElement("div");
@@ -368,8 +406,8 @@ function wireHomepageTours() {
     if (!heroImage || heroImages.length < 2) return;
     heroImageIndex = (heroImageIndex + 1) % heroImages.length;
     const desktop = heroImages[heroImageIndex];
-    const mobile = publishedHeroMobileMedia.length
-      ? publishedHeroMobileMedia[heroImageIndex % publishedHeroMobileMedia.length]
+    const mobile = homepageHeroMedia.mobile.length
+      ? homepageHeroMedia.mobile[heroImageIndex % homepageHeroMedia.mobile.length]
       : undefined;
     applyPublishedResponsiveImage(heroImage, desktop, mobile, resolveMediaAlt(desktop, site.name, locale));
   }
@@ -542,7 +580,6 @@ async function refreshPublishedAccommodationCatalog(activeLocale) {
     if (!response.ok) { setPublishedCatalogStatus("unavailable"); return; }
     const payload = await response.json();
       if (payload?.mode !== "PUBLISHED" || payload.locale !== activeLocale || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !payload.content) { setPublishedCatalogStatus("unpublished"); return; }
-    applyPublishedPropertyMedia(payload.propertyGallery, payload.content.landingMedia);
     const accommodationPage = document.querySelector(".accommodation-listing, .accommodation-detail, .home-room-list");
     if (accommodationPage && locale === activeLocale && payload.content.accommodationCatalog) {
       document.documentElement.dataset.damoonRoomTypeLinks = JSON.stringify(payload.content.accommodationCatalog.categories.filter((item) => item.visible !== false && typeof item.operationalRoomTypeId === "string" && typeof item.slug === "string").map(({ operationalRoomTypeId, slug }) => [operationalRoomTypeId, slug]));

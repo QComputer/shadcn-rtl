@@ -4,6 +4,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db-runtime";
 import { ApiError } from "@/lib/api-guards";
 import { isEligiblePublicMediaUrl } from "@/lib/storage/media-url-validator";
+import { ZodError } from "zod";
 import {
   HOMEPAGE_GALLERY_LIMIT,
   HOMEPAGE_INTERVAL_DEFAULT,
@@ -143,7 +144,15 @@ export async function getHomepageMedia(principal: Principal, scope: Scope, db: P
 }
 
 export async function replaceHomepageMedia(principal: Principal, scope: Scope, input: ReplaceHomepageMedia, db: PrismaClient = prisma) {
-  const parsed = replaceHomepageMediaSchema.parse(input);
+  let parsed: ReplaceHomepageMedia;
+  try {
+    parsed = replaceHomepageMediaSchema.parse(input);
+  } catch (error) {
+    if (error instanceof ZodError) {
+      throw new ApiError(422, "Invalid hotel management input");
+    }
+    throw error;
+  }
   try {
     return await db.$transaction(async (tx) => {
       await authorize(tx, principal, scope);

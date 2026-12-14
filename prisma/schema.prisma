@@ -6376,14 +6376,16 @@ model HotelPropertyHomepageMedia {
 /// that this property's homepage media was explicitly configured (or explicitly
 /// cleared), which keeps "never configured" distinct from "deliberately emptied".
 model HotelPropertyHomepageMediaSettings {
-  organizationId    String   @id
-  propertyId        String   @id
-  heroTourUrls      Json     @default("[]")
-  middleTourUrl     String?  @db.VarChar(2048)
-  heroIntervalSeconds Int    @default(10)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  organizationId        String
+  propertyId            String
+  heroTourUrls          Json     @default("[]")
+  middleTourUrl         String?  @db.VarChar(2048)
+  heroIntervalSeconds   Int      @default(10)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  property              HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
 
+  @@id([propertyId, organizationId])
+  @@unique([propertyId, organizationId])
   @@index([organizationId])
 }

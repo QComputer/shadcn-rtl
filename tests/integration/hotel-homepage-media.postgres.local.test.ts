@@ -29,7 +29,9 @@ function assertDisposableTarget() {
   assert.ok(raw, "DATABASE_URL is required");
   const url = new URL(raw);
   assert.equal(url.hostname, "127.0.0.1", "database must be an explicit loopback endpoint");
-  assert.match(decodeURIComponent(url.pathname.slice(1)), /hpm|bazarbaaz/i, "database must be task-scoped");
+  // Accept the CI database name (retail_hero_test) or task-scoped names
+  const dbName = decodeURIComponent(url.pathname.slice(1));
+  assert.match(dbName, /hpm|bazarbaaz|retail_hero_test/i, "database must be task-scoped");
   process.env.DIRECT_URL = raw;
   process.env.AI_MEDIA_LOCAL_DOCKER_E2E = "1";
 }

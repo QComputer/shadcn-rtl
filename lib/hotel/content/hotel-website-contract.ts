@@ -16,6 +16,10 @@ const localizedComplete = hotelWebsiteLocalizedTextSchema.refine(
   (value) => [value.fa, value.en, value.ar].every((text) => typeof text === "string" && text.length > 0),
   "Provide accommodation titles in fa, en, and ar",
 );
+const hotelVirtualTourUrl = z.string().max(2048).refine((value) => {
+  if (!value) return true;
+  try { const url = new URL(value); return url.protocol === "https:" && url.origin === "https://andarama.bazarbaaz.ir" && !url.username && !url.password; } catch { return false; }
+}, "Invalid tour URL");
 
 const sectionBase = {
   key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
@@ -40,10 +44,7 @@ export const hotelWebsiteAccommodationCategorySchema = z.object({
   amenities: z.array(localizedRequired).max(30).optional(),
   capacitySpecification: hotelWebsiteLocalizedTextSchema.optional(),
   operationalRoomTypeId: z.string().trim().min(1).max(128).optional(),
-  virtualTourUrl: z.string().max(2048).refine((value) => {
-    if (!value) return true;
-    try { const url = new URL(value); return url.protocol === "https:" && url.origin === "https://andarama.bazarbaaz.ir" && !url.username && !url.password; } catch { return false; }
-  }, "Invalid tour URL").optional(),
+  virtualTourUrl: hotelVirtualTourUrl.optional(),
 }).strict();
 
 export const hotelWebsiteAccommodationCatalogSchema = z.object({
@@ -82,6 +83,11 @@ export const hotelWebsiteContentSchema = z.object({
     heading: hotelWebsiteLocalizedTextSchema.optional(),
     body: localizedRequired,
   }).strict(),
+  landingMedia: z.object({
+    heroTourUrls: z.array(hotelVirtualTourUrl).max(10).optional(),
+    middleTourUrl: hotelVirtualTourUrl.optional(),
+    heroIntervalSeconds: z.number().int().min(2).max(60).optional(),
+  }).strict().optional(),
   sections: z.array(editorialSectionSchema).max(40).superRefine((sections, context) => {
     const keys = new Set<string>();
     const positions = new Set<number>();

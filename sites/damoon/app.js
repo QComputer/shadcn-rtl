@@ -22,7 +22,13 @@ let site;
 let gallery;
 let ui;
 let publishedPropertyGallery = null;
+let publishedLandingMedia = null;
+let publishedHeroDesktopMedia = [];
+let publishedHeroMobileMedia = [];
+let bundledHeroPicture = null;
+let bundledHeroCaptionHidden = true;
 let homeSlideIndex = 0;
+let homepageToursCleanup = null;
 const faUI = {
   skipToMain: "رفتن به محتوای اصلی", mainMenu: "منوی اصلی", mobileMenu: "منوی موبایل", appearanceSettings: "تنظیم ظاهر سایت", choosePalette: "انتخاب رنگ‌بندی", contactHotel: "تماس با هتل", openMenu: "بازکردن منو", closeMenu: "بستن منو", footerLinks: "پیوندهای پایانی", breadcrumb: "مسیر صفحه", detailsMore: "جزئیات بیشتر", generalHotel: "هتل دامون", additionalInformation: "اطلاعات بیشتر", coordinateWithHotel: "هماهنگی با هتل", pageNotFound: "این صفحه پیدا نشد", pageNotFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", backHome: "بازگشت به خانه", reception: "پذیرش", callReception: "تماس با پذیرش", directions: "مسیریابی روی نقشه", checkIn: "ورود", checkOut: "خروج", guests: "مهمانان", room: "اتاق", rooms: "اتاق‌ها", restaurant: "اطلاعات پذیرایی", cafe: "پذیرایی در اتاق", facilities: "خدمات مهمانان", gallery: "گالری", aboutDamoon: "دربارهٔ دامون", contact: "تماس", policies: "قوانین و حریم خصوصی", virtualTour: "تور مجازی", conceptImage: "تصویر مفهومی", conceptGallery: "گالری مفهومی", referenceImages: "تصاویر مرجع", zoomConceptImage: "بزرگ‌نمایی تصویر مفهومی", closeImageViewer: "بستن نمایش تصویر", previousImage: "تصویر قبلی", nextImage: "تصویر بعدی", imageNotActual: "تصویر مفهومی؛ عکس واقعی هتل نیست.", imageCount: "{current} از {total}", colorPalette: "رنگ‌بندی", switchToDark: "رفتن به تم تیره", switchToLight: "رفتن به تم روشن", footerReception: "پذیرش", noscript: "برای نمایش این نسخهٔ در حال تکمیل، جاوااسکریپت مرورگر را فعال کنید.", homeSubtitle: "اقامت در دامون", homeLead: "هتل دامون در شهرکرد ۳۱ واحد اقامتی دارد. برای برنامه‌ریزی اقامت با پذیرش هماهنگ کنید.", homeShortcuts: "دسترسی سریع", roomSpaces: "فضاهای اقامت", restaurantShort: "اطلاعات پذیرایی", tourShort: "گشت‌وگذار در فضاها", calmStay: "برای اقامتی آرام و لحظه‌هایی خوش", homeIntro: "هتل دامون در شهرکرد میزبان مهمانان و برنامه‌های اقامت شماست. برای هماهنگی با پذیرش در تماس باشید.", aboutMore: "بیشتر دربارهٔ هتل", accommodationSpaces: "فضاهای اقامت", aPlaceToRest: "جایی برای آسودن", browseRooms: "گروه‌های اقامتی هتل دامون را ببینید و برای انتخاب متناسب با برنامه‌تان هماهنگ کنید.", conceptCaption: "تصویر مفهومی", viewSpaces: "مشاهدهٔ فضاها", forYourStay: "برای اقامت شما", hotelSpaces: "فضاهای هتل", planYourStay: "برای برنامه‌ریزی اقامت", contactCoordination: "برای هماهنگی با هتل در تماس باشید", homeEyebrow: "اقامتی آرام در شهرکرد", guestComfort: "آسایش مهمانان", unitCount: "۳۱ واحد اقامتی", checkInLabel: "ورود", checkOutLabel: "خروج", notFound: "این صفحه پیدا نشد", notFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", paletteNames: { hermes: "کرم و نارنجی", forest: "سبز روشن و طبیعی", wood: "قهوه‌ای چوبی" },
 };
@@ -205,17 +211,30 @@ function galleryGrid() {
   return `<section class="content-section"><div class="section-heading"><p class="eyebrow">${safeText(approved ? ui.gallery : ui.referenceImages)}</p><h2>${safeText(heading)}</h2><p>${safeText(intro)}</p><a class="text-link" href="${routeHref("/virtual-tour")}">${safeText(ui.virtualTour)} ↗</a></div><div class="gallery-grid">${images.map((image, index) => `<button class="gallery-tile" type="button" data-gallery-index="${index}" aria-label="${safeText(image.concept ? `${ui.zoomConceptImage} ${index + 1}` : image.alt)}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy">${image.concept ? `<span>${safeText(ui.conceptImage)}</span>` : ""}</button>`).join("")}</div></section>`;
 }
 
-function applyPublishedPropertyMedia(propertyGallery) {
-  if (!Array.isArray(propertyGallery)) return;
+function applyPublishedPropertyMedia(propertyGallery, landingMedia) {
+  if (landingMedia && typeof landingMedia === "object") publishedLandingMedia = landingMedia;
+  if (!Array.isArray(propertyGallery)) {
+    wireHomepageTours();
+    return;
+  }
   const media = propertyGallery.filter((item) => item && typeof item.src === "string" && item.src.startsWith("/api/hotel/v1/website/media/") && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0);
-  const heroItems = media.filter((item) => item.slot === "HERO_DESKTOP" || item.slot === "HERO_MOBILE");
-  const desktopHero = heroItems.find((item) => item.slot === "HERO_DESKTOP");
-  const mobileHero = heroItems.find((item) => item.slot === "HERO_MOBILE");
+  publishedHeroDesktopMedia = media.filter((item) => item.slot === "HERO_DESKTOP").sort((left, right) => left.sortOrder - right.sortOrder);
+  publishedHeroMobileMedia = media.filter((item) => item.slot === "HERO_MOBILE").sort((left, right) => left.sortOrder - right.sortOrder);
   const hero = document.querySelector(".page-hero--home .page-hero__visual");
   const heroImage = hero?.querySelector("img");
+  if (heroImage && !bundledHeroPicture) {
+    bundledHeroPicture = heroImage.parentElement?.cloneNode(true) ?? null;
+    bundledHeroCaptionHidden = hero?.querySelector("figcaption")?.hidden ?? true;
+  }
+  const desktopHero = publishedHeroDesktopMedia[0];
+  const mobileHero = publishedHeroMobileMedia[0];
   if (heroImage && desktopHero && applyPublishedResponsiveImage(heroImage, desktopHero, mobileHero, resolveMediaAlt(desktopHero, site.name, locale))) {
     const caption = hero.querySelector("figcaption");
     if (caption) caption.hidden = true;
+  } else if (heroImage && bundledHeroPicture) {
+    heroImage.parentElement?.replaceWith(bundledHeroPicture.cloneNode(true));
+    const caption = hero.querySelector("figcaption");
+    if (caption) caption.hidden = bundledHeroCaptionHidden;
   }
 
   const galleryItems = media.filter((item) => item.slot === "GALLERY").sort((left, right) => left.sortOrder - right.sortOrder);
@@ -228,6 +247,9 @@ function applyPublishedPropertyMedia(propertyGallery) {
       wireGalleryTiles(gallerySlot);
     }
   }
+  // The published CMS payload arrives after the page is initially wired.
+  // Rebuild tour controls now so the dashboard's latest values take effect.
+  wireHomepageTours();
 }
 
 function virtualTourPage(page, path) {
@@ -273,28 +295,39 @@ function wireVtourViewer(viewer, copy) {
 }
 
 function wireHomepageTours() {
+  homepageToursCleanup?.();
+  homepageToursCleanup = null;
   const visual = root.querySelector(".page-hero--home .page-hero__visual");
   const lobby = root.querySelector(".home-lobby");
   if (!visual || !lobby) return;
-  const tours = publishedDamoonTours();
-  const lobbyTour = tours.find((tour) => tour.id === "lobby");
-  const rooms = tours.filter((tour) => tour.roomSlugs.length || tour.id === "303");
+  const landingMedia = publishedLandingMedia || {};
+  const lobbyUrl = landingMedia.middleTourUrl;
+  const heroUrls = Array.isArray(landingMedia.heroTourUrls) ? landingMedia.heroTourUrls : [];
+  const intervalMs = Math.max(2, Math.min(60, Number(landingMedia.heroIntervalSeconds) || 10)) * 1000;
   const copy = DAMOON_VTOUR_COPY[locale] || DAMOON_VTOUR_COPY.en;
+  let observer;
+  let heroObserver;
+  let timer;
+  let visibilityHandler;
+  let player;
+  let toggle;
+  let middlePlayer;
+  let heroImageIndex = 0;
 
-  function mountTour(container, tour) {
-    container.innerHTML = tourViewerMarkup(tour, tour.title[locale] || tour.title.en, undefined, locale);
+  function mountTour(container, url, title) {
+    container.innerHTML = tourViewerMarkup({ url }, title, undefined, locale);
     const viewer = container.querySelector(".vtour-viewer");
     if (viewer) wireVtourViewer(viewer, copy);
   }
 
-  if (lobbyTour) {
-    const observer = new IntersectionObserver(([entry]) => {
+  if (lobbyUrl) {
+    observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
-      const player = document.createElement("div");
-      player.className = "home-lobby-tour";
-      lobby.after(player);
-      mountTour(player, lobbyTour);
+      middlePlayer = document.createElement("div");
+      middlePlayer.className = "home-lobby-tour";
+      lobby.after(middlePlayer);
+      mountTour(middlePlayer, lobbyUrl, locale === "fa" ? "تور فضای میانی هتل" : locale === "ar" ? "جولة مساحة الفندق" : "Hotel middle-section tour");
       lobby.hidden = true;
       const photos = document.createElement("button");
       photos.type = "button";
@@ -302,22 +335,26 @@ function wireHomepageTours() {
       photos.dataset.homeShowPhotos = "";
       photos.textContent = locale === "fa" ? "نمایش تصاویر" : locale === "ar" ? "عرض الصور" : "Show photos";
       photos.addEventListener("click", () => {
-        player.remove();
+        middlePlayer?.remove();
+        middlePlayer = null;
         lobby.hidden = false;
         lobby.querySelector("[data-home-next]")?.focus({ preventScroll: true });
       });
-      player.append(photos);
+      middlePlayer.append(photos);
     });
     observer.observe(lobby);
   }
 
-  if (!rooms.length) return;
-  const player = document.createElement("div");
-  player.className = "home-hero-tour";
-  const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.className = "button button--outline home-tour-toggle";
-  visual.append(player, toggle);
+  const heroImages = publishedHeroDesktopMedia;
+  const hasRotatingMedia = heroUrls.length > 1 || heroImages.length > 1;
+  if (heroUrls.length) {
+    player = document.createElement("div");
+    player.className = "home-hero-tour";
+    toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "button button--outline home-tour-toggle";
+    visual.append(player, toggle);
+  }
   const control = {
     fa: ["پخش تورهای اتاق", "توقف تورهای اتاق"],
     ar: ["تشغيل جولات الغرف", "إيقاف جولات الغرف"],
@@ -326,30 +363,58 @@ function wireHomepageTours() {
   let enabled = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let visible = false;
   let index = 0;
-  let timer;
+  const heroImage = visual.querySelector("img");
+  function showNextHeroImage() {
+    if (!heroImage || heroImages.length < 2) return;
+    heroImageIndex = (heroImageIndex + 1) % heroImages.length;
+    const desktop = heroImages[heroImageIndex];
+    const mobile = publishedHeroMobileMedia.length
+      ? publishedHeroMobileMedia[heroImageIndex % publishedHeroMobileMedia.length]
+      : undefined;
+    applyPublishedResponsiveImage(heroImage, desktop, mobile, resolveMediaAlt(desktop, site.name, locale));
+  }
   function schedule() {
     clearInterval(timer);
     clearTimeout(timer);
-    toggle.textContent = control[Number(enabled)];
-    if (!enabled || !visible || document.hidden) {
-      player.replaceChildren();
-      return;
+    if (toggle) toggle.textContent = control[Number(enabled)];
+    if (player && (!enabled || !visible || document.hidden)) player.replaceChildren();
+    if (!visible || document.hidden) return;
+    if (player && toggle && enabled) {
+      const showNextTour = () => {
+        const currentUrl = heroUrls[index];
+        mountTour(player, currentUrl, locale === "fa" ? `تور هیرو ${index + 1}` : locale === "ar" ? `جولة الواجهة ${index + 1}` : `Hero tour ${index + 1}`);
+        index = (index + 1) % heroUrls.length;
+      };
+      showNextTour();
     }
-    // First tour starts after 2000ms, subsequent tours every 10000ms
-    timer = setTimeout(() => {
-      mountTour(player, rooms[index]);
-      index = (index + 1) % rooms.length;
-      timer = setInterval(() => {
-        mountTour(player, rooms[index]);
-        index = (index + 1) % rooms.length;
-      }, 10000);
-    }, 2000);
+    if (hasRotatingMedia) timer = setInterval(() => {
+      showNextHeroImage();
+      if (player && enabled && heroUrls.length > 1) {
+        const currentUrl = heroUrls[index];
+        mountTour(player, currentUrl, locale === "fa" ? `تور هیرو ${index + 1}` : locale === "ar" ? `جولة الواجهة ${index + 1}` : `Hero tour ${index + 1}`);
+        index = (index + 1) % heroUrls.length;
+      }
+    }, intervalMs);
   }
-  toggle.addEventListener("click", () => { enabled = !enabled; schedule(); });
-  document.addEventListener("visibilitychange", schedule);
-  const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule(); });
-  observer.observe(visual);
-  schedule();
+  if (toggle) toggle.addEventListener("click", () => { enabled = !enabled; schedule(); });
+  if (player || heroImages.length > 1) {
+    visibilityHandler = schedule;
+    document.addEventListener("visibilitychange", visibilityHandler);
+    heroObserver = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule(); });
+    heroObserver.observe(visual);
+    schedule();
+  }
+  homepageToursCleanup = () => {
+    observer?.disconnect();
+    heroObserver?.disconnect();
+    if (visibilityHandler) document.removeEventListener("visibilitychange", visibilityHandler);
+    clearInterval(timer);
+    clearTimeout(timer);
+    middlePlayer?.remove();
+    lobby.hidden = false;
+    player?.remove();
+    toggle?.remove();
+  };
 }
 
 function wireVtourGallery() {
@@ -477,7 +542,7 @@ async function refreshPublishedAccommodationCatalog(activeLocale) {
     if (!response.ok) { setPublishedCatalogStatus("unavailable"); return; }
     const payload = await response.json();
       if (payload?.mode !== "PUBLISHED" || payload.locale !== activeLocale || !["damoon-hotel", "damoon"].includes(payload.propertySlug) || !payload.content) { setPublishedCatalogStatus("unpublished"); return; }
-    applyPublishedPropertyMedia(payload.propertyGallery);
+    applyPublishedPropertyMedia(payload.propertyGallery, payload.content.landingMedia);
     const accommodationPage = document.querySelector(".accommodation-listing, .accommodation-detail, .home-room-list");
     if (accommodationPage && locale === activeLocale && payload.content.accommodationCatalog) {
       document.documentElement.dataset.damoonRoomTypeLinks = JSON.stringify(payload.content.accommodationCatalog.categories.filter((item) => item.visible !== false && typeof item.operationalRoomTypeId === "string" && typeof item.slug === "string").map(({ operationalRoomTypeId, slug }) => [operationalRoomTypeId, slug]));

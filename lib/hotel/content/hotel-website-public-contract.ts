@@ -20,6 +20,7 @@ export const hotelWebsitePublicContentSchema = z.object({
   title: publicLocalizedText,
   hero: z.object({ eyebrow: publicLocalizedText.optional(), heading: publicLocalizedText, subheading: publicLocalizedText.optional() }).strict(),
   introduction: z.object({ heading: publicLocalizedText.optional(), body: publicLocalizedText }).strict(),
+  landingMedia: z.object({ heroTourUrls: z.array(z.string()).optional(), middleTourUrl: z.string().optional(), heroIntervalSeconds: z.number().int().min(2).max(60).optional() }).strict().optional(),
   sections: z.array(publicSection),
   contact: z.object({ phone: z.string().optional(), email: z.string().email().optional() }).strict(),
   accommodationCatalog: publicAccommodationCatalog.optional(),

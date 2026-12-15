@@ -17,6 +17,29 @@ const root = document.querySelector("#app");
 if (!root) throw new Error("Damoon app mount #app was not found");
 
 const safeText = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+
+/** Accepts every public image URL shape the homepage-media API can return:
+ *  canonical tenant disk (/api/media/{org}/tenants/{org}/uploads/{file}),
+ *  legacy (/uploads/{file}), and Vercel public Blob (https://*.public.blob.vercel-storage.com/...).
+ *  The backend already enforces tenant/org eligibility; this keeps the frontend from
+ *  rejecting eligible images it receives. */
+function isEligibleHomepageMediaSrc(src) {
+  if (typeof src !== "string" || !src) return false;
+  const parts = src.split("/");
+  if (parts.length === 8 && parts[0] === "" && parts[1] === "api" && parts[2] === "media") {
+    const [, , , routeOrg, tenants, keyOrg, uploads, filename] = parts;
+    if (!routeOrg || !keyOrg || !filename) return false;
+    if (encodeURIComponent(routeOrg) !== routeOrg || encodeURIComponent(keyOrg) !== keyOrg || encodeURIComponent(filename) !== filename) return false;
+    return routeOrg === keyOrg && tenants === "tenants" && uploads === "uploads";
+  }
+  if (src.startsWith("/uploads/") && src.length > 9) return true;
+  try {
+    const url = new URL(src);
+    return url.protocol === "https:" && url.hostname.endsWith(".public.blob.vercel-storage.com");
+  } catch {
+    return false;
+  }
+}
 let locale = "fa";
 let site;
 let gallery;
@@ -225,7 +248,7 @@ function galleryGrid() {
 function applyHomepageMedia(payload) {
   if (!payload || typeof payload !== "object") return false;
   const items = Array.isArray(payload.items) ? payload.items : [];
-  const valid = items.filter((item) => item && typeof item.src === "string" && isCanonicalRoomTypeMediaSrc(item.src) && typeof item.slot === "string" && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0);
+  const valid = items.filter((item) => item && typeof item.src === "string" && isEligibleHomepageMediaSrc(item.src) && typeof item.slot === "string" && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0);
   const bySlot = (slot) => valid.filter((item) => item.slot === slot).sort((left, right) => left.sortOrder - right.sortOrder);
   homepageHeroMedia = { desktop: bySlot("HERO_DESKTOP"), mobile: bySlot("HERO_MOBILE") };
   homepageGalleryMedia = bySlot("GALLERY").slice(0, 4);

@@ -326,7 +326,7 @@ export function HotelHomepageMedia({ organizationId, propertyId, locale = "fa", 
               {heroTourUrls.map((url, index) => (
                 <li key={`tour:${index}`} className="flex min-w-0 flex-wrap items-center gap-2" data-homepage-media-tour={index}>
                   <span className="w-6 text-sm text-muted-foreground">{index + 1}</span>
-                  <Input className="min-w-0 flex-1" dir="ltr" type="url" inputMode="url" value={url} placeholder="https://andarama.bazarbaaz.ir/t/…" onChange={(event) => setHeroTourUrls((current) => current.map((value, i) => (i === index ? event.currentTarget.value : value)))} disabled={busy || !canEdit} />
+                  <Input className="min-w-0 flex-1" dir="ltr" type="url" inputMode="url" value={url} placeholder="https://andarama.bazarbaaz.ir/t/…" onChange={(event) => { const value = event.currentTarget.value; setHeroTourUrls((current) => current.map((v, i) => (i === index ? value : v))); }} disabled={busy || !canEdit} />
                   <Button type="button" variant="outline" size="sm" onClick={() => moveTour(index, -1)} disabled={busy || !canEdit || index === 0}>{ui.up}</Button>
                   <Button type="button" variant="outline" size="sm" onClick={() => moveTour(index, 1)} disabled={busy || !canEdit || index === heroTourUrls.length - 1}>{ui.down}</Button>
                   <Button type="button" variant="ghost" size="sm" className="text-red-700" onClick={() => setHeroTourUrls((current) => current.filter((_, i) => i !== index))} disabled={busy || !canEdit}>{ui.remove}</Button>

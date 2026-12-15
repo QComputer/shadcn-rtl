@@ -83,11 +83,6 @@ export const hotelWebsiteContentSchema = z.object({
     heading: hotelWebsiteLocalizedTextSchema.optional(),
     body: localizedRequired,
   }).strict(),
-  landingMedia: z.object({
-    heroTourUrls: z.array(hotelVirtualTourUrl).max(10).optional(),
-    middleTourUrl: hotelVirtualTourUrl.optional(),
-    heroIntervalSeconds: z.number().int().min(2).max(60).optional(),
-  }).strict().optional(),
   sections: z.array(editorialSectionSchema).max(40).superRefine((sections, context) => {
     const keys = new Set<string>();
     const positions = new Set<number>();

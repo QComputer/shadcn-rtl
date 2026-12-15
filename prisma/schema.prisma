@@ -2455,6 +2455,7 @@ model Image {
   products     Product[]
   hotelWebsiteMedia HotelWebsiteMediaAssociation[]
   hotelRoomTypeMedia HotelRoomTypeMedia[]
+  hotelPropertyHomepageMedia HotelPropertyHomepageMedia[]
   variantGalleryEntries ProductVariantImage[]
 
   @@unique([id, organizationId])
@@ -5256,6 +5257,8 @@ model HotelProperty {
   receptionWaitlist    HotelReceptionWaitlist[]
   offlineTransferInstructions HotelOfflineTransferInstructions?
   staffAssignments HotelStaffPropertyAssignment[]
+  homepageMedia        HotelPropertyHomepageMedia[]
+  homepageSettings     HotelPropertyHomepageMediaSettings?
 
   @@unique([organizationId, slug])
   @@unique([id, organizationId])
@@ -6346,4 +6349,43 @@ model TenantWebsiteRevision {
   creator User @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   @@unique([organizationId, requestId])
   @@index([organizationId, createdAt(sort: Desc), id(sort: Desc)])
+}
+
+/// Operational homepage media for a hotel property, independent of Website Studio.
+/// Rows are the property's hero/gallery images; `HotelPropertyHomepageMediaSettings`
+/// holds the tour and rotation settings. Neither is scoped to a page, revision or
+/// publication, so saving here never needs editorial approval or publication.
+model HotelPropertyHomepageMedia {
+  id             String @id @default(cuid())
+  organizationId String
+  propertyId     String
+  imageId        String
+  /// HERO_DESKTOP | HERO_MOBILE | GALLERY
+  slot           String
+  sortOrder      Int
+  altText        Json
+  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  image Image @relation(fields: [imageId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([propertyId, slot, sortOrder])
+  @@index([imageId, organizationId])
+  @@index([organizationId, propertyId])
+}
+
+/// Property-scoped homepage presentation settings. The single row is also the record
+/// that this property's homepage media was explicitly configured (or explicitly
+/// cleared), which keeps "never configured" distinct from "deliberately emptied".
+model HotelPropertyHomepageMediaSettings {
+  organizationId        String
+  propertyId            String
+  heroTourUrls          Json     @default("[]")
+  middleTourUrl         String?  @db.VarChar(2048)
+  heroIntervalSeconds   Int      @default(10)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  property              HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@id([propertyId, organizationId])
+  @@unique([propertyId, organizationId])
+  @@index([organizationId])
 }

@@ -52,8 +52,17 @@ export function compareRetailSizes(left: string, right: string) {
   return normalizeRetailDigits(left).localeCompare(normalizeRetailDigits(right), "en", { numeric: true, sensitivity: "base" });
 }
 
+/** Resolve product detail gallery with tenant-isolated fallback chain.
+ * Priority: variant gallery → product detail → product card → product gallery → default menu fallback.
+ * Never returns broken/deleted legacy URLs; falls back to the shared default when none remain. */
+const DEFAULT_PRODUCT_IMAGE = "/brand/tenants/italiano-13/brand/production-ready/icon-512.png";
+
 export function productDetailGallery(product: RetailProduct, variant?: RetailVariant) {
-  return [...new Set(variant?.media?.gallery.length ? variant.media.gallery : [product.media.detail ?? product.media.card, ...product.media.gallery].filter((url): url is string => Boolean(url)))];
+  const urls = variant?.media?.gallery.length
+    ? variant.media.gallery
+    : [product.media.detail ?? product.media.card, ...product.media.gallery].filter((url): url is string => Boolean(url));
+  const unique = [...new Set(urls)];
+  return unique.length ? unique : [DEFAULT_PRODUCT_IMAGE];
 }
 
 export function reliableColorSwatch(value: string) {

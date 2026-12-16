@@ -528,12 +528,12 @@ try {
     label: "رستوران 13",
     shortName: "رستوران 13",
     assets: {
-      favicon: "/brand/tenants/restaurant-13/brand/production-ready/favicon.ico",
-      apple: "/brand/tenants/restaurant-13/brand/production-ready/apple-touch-icon.png",
-      icon192: "/brand/tenants/restaurant-13/brand/production-ready/icon-192.png",
-      icon512: "/brand/tenants/restaurant-13/brand/production-ready/icon-512.png",
-      maskable192: "/brand/tenants/restaurant-13/brand/production-ready/icon-maskable-192.png",
-      maskable512: "/brand/tenants/restaurant-13/brand/production-ready/icon-maskable-512.png",
+      favicon: "/brand/tenants/italiano-13/browser/favicon.ico",
+      apple: "/brand/tenants/italiano-13/pwa/apple-touch-icon-180.png",
+      icon192: "/brand/tenants/italiano-13/pwa/icon-192x192.png",
+      icon512: "/brand/tenants/italiano-13/pwa/icon-512x512.png",
+      maskable192: "/brand/tenants/italiano-13/pwa/maskable-192x192.png",
+      maskable512: "/brand/tenants/italiano-13/pwa/maskable-512x512.png",
     },
   });
   const gamma = await createTenant({
@@ -676,7 +676,7 @@ try {
   assert.equal(betaManifest.name, "رستوران 13");
   assert.equal(betaManifest.short_name, "رستوران 13");
   assert.equal(betaManifest.icons.length, 4);
-  assert.ok(betaManifest.icons.every((entry) => entry.src.includes("/brand/tenants/restaurant-13/")));
+  assert.ok(betaManifest.icons.every((entry) => entry.src.includes("/brand/tenants/italiano-13/")));
   assert.ok(!JSON.stringify(betaManifest).includes("aka-shoes"));
   assert.equal(betaManifest.start_url, "/fa", "restaurant manifest retains its existing public entry route");
 
@@ -824,10 +824,10 @@ try {
     { host: "localhost", title: "نصب اپ بازارباز", iconPath: "/icons/icon-192x192.png", screenshot: "install-platform-fa-mobile.png", viewport: { width: 390, height: 844 } },
     { host: hosts.alpha, path: "/fa/shop", title: "نصب اپ آکا شوز", iconPath: "/brand/tenants/aka-shoes/pwa/icon-192x192.png", screenshot: "install-aka-fa-mobile.png", viewport: { width: 390, height: 844 }, theme: "dark" },
     { host: "localhost", path: `/fa/retail/${alpha.slug}`, nextPath: `/fa/retail/${gamma.slug}`, title: "نصب اپ آکا شوز", iconPath: "/brand/tenants/aka-shoes/pwa/icon-192x192.png", screenshot: "install-aka-path-retail-desktop.png", viewport: { width: 1280, height: 900 } },
-    { host: hosts.beta, title: "نصب اپ رستوران 13", iconPath: "/brand/tenants/restaurant-13/brand/production-ready/icon-192.png", screenshot: "install-restaurant-fa-desktop.png", viewport: { width: 1280, height: 900 } },
+    { host: hosts.beta, title: "نصب اپ رستوران 13", iconPath: "/brand/tenants/italiano-13/pwa/icon-192x192.png", screenshot: "install-restaurant-fa-desktop.png", viewport: { width: 1280, height: 900 } },
     { host: hosts.gamma, path: "/fa/shop", title: "نصب اپ برند آزمایشی سوم", iconPath: `${gammaAssetRoot}/icon-192.png`, screenshot: "install-synthetic-electronics-fa-mobile.png", viewport: { width: 390, height: 844 } },
     { host: hosts.alpha, locale: "en", title: "Install app آکا شوز", iconPath: "/brand/tenants/aka-shoes/pwa/icon-192x192.png", screenshot: "install-aka-en-desktop.png", viewport: { width: 1280, height: 900 } },
-    { host: hosts.beta, locale: "ar", title: "تثبيت تطبيق رستوران 13", iconPath: "/brand/tenants/restaurant-13/brand/production-ready/icon-192.png", screenshot: "install-restaurant-ar-mobile.png", viewport: { width: 390, height: 844 }, theme: "dark" },
+    { host: hosts.beta, locale: "ar", title: "تثبيت تطبيق رستوران 13", iconPath: "/brand/tenants/italiano-13/pwa/icon-192x192.png", screenshot: "install-restaurant-ar-mobile.png", viewport: { width: 390, height: 844 }, theme: "dark" },
   ]) {
     invitations.push(await installInvitationFor(scenario));
   }
@@ -897,7 +897,7 @@ try {
   assert.equal(alphaApple?.status, 200, "tenant Apple Touch Icon is served");
   assert.equal(alphaApple.body.readUInt32BE(16), 180, "tenant Apple Touch Icon width");
   assert.equal(alphaApple.body.readUInt32BE(20), 180, "tenant Apple Touch Icon height");
-  const betaApple = await responseFor(hosts.beta, "/brand/tenants/restaurant-13/brand/production-ready/apple-touch-icon.png");
+  const betaApple = await responseFor(hosts.beta, "/brand/tenants/italiano-13/pwa/apple-touch-icon-180.png");
   assert.equal(betaApple?.status, 200, "second tenant Apple Touch Icon is served");
   assert.equal(betaApple.body.readUInt32BE(16), 180, "second tenant Apple Touch Icon width");
   assert.equal(betaApple.body.readUInt32BE(20), 180, "second tenant Apple Touch Icon height");

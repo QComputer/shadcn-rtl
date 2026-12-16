@@ -46,13 +46,13 @@ describe("approved tenant PWA assets", () => {
     assertIco(`${base}/browser/favicon.ico`);
   });
 
-  it("has Restaurant 13 regular, maskable, Apple and favicon assets", () => {
-    const base = "public/brand/tenants/restaurant-13/brand/production-ready";
-    assert.deepEqual(pngSize(`${base}/icon-192.png`), { width: 192, height: 192 });
-    assert.deepEqual(pngSize(`${base}/icon-512.png`), { width: 512, height: 512 });
-    assert.deepEqual(pngSize(`${base}/icon-maskable-192.png`), { width: 192, height: 192 });
-    assert.deepEqual(pngSize(`${base}/icon-maskable-512.png`), { width: 512, height: 512 });
-    assert.deepEqual(pngSize(`${base}/apple-touch-icon.png`), { width: 180, height: 180 });
-    assertIco(`${base}/favicon.ico`);
+  it("has Italiano 13 regular, maskable, Apple and favicon assets", () => {
+    const base = "public/brand/tenants/italiano-13";
+    assert.deepEqual(pngSize(`${base}/pwa/icon-192x192.png`), { width: 192, height: 192 });
+    assert.deepEqual(pngSize(`${base}/pwa/icon-512x512.png`), { width: 512, height: 512 });
+    assert.deepEqual(pngSize(`${base}/pwa/maskable-192x192.png`), { width: 192, height: 192 });
+    assert.deepEqual(pngSize(`${base}/pwa/maskable-512x512.png`), { width: 512, height: 512 });
+    assert.deepEqual(pngSize(`${base}/pwa/apple-touch-icon-180.png`), { width: 180, height: 180 });
+    assertIco(`${base}/browser/favicon.ico`);
   });
 });

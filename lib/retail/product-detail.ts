@@ -52,8 +52,16 @@ export function compareRetailSizes(left: string, right: string) {
   return normalizeRetailDigits(left).localeCompare(normalizeRetailDigits(right), "en", { numeric: true, sensitivity: "base" });
 }
 
+/** Resolve product detail gallery with tenant-isolated fallback chain.
+ * Priority: variant gallery → product detail → product card → product gallery.
+ * Never synthesizes a tenant-specific placeholder; returns empty when no media exists,
+ * letting existing UI fallback patterns (menu card "no image registered" text,
+ * product gallery empty state) handle missing/deleted legacy references. */
 export function productDetailGallery(product: RetailProduct, variant?: RetailVariant) {
-  return [...new Set(variant?.media?.gallery.length ? variant.media.gallery : [product.media.detail ?? product.media.card, ...product.media.gallery].filter((url): url is string => Boolean(url)))];
+  const urls = variant?.media?.gallery.length
+    ? variant.media.gallery
+    : [product.media.detail ?? product.media.card, ...product.media.gallery].filter((url): url is string => Boolean(url));
+  return [...new Set(urls)];
 }
 
 export function reliableColorSwatch(value: string) {

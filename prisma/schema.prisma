@@ -2456,6 +2456,8 @@ model Image {
   hotelWebsiteMedia HotelWebsiteMediaAssociation[]
   hotelRoomTypeMedia HotelRoomTypeMedia[]
   hotelPropertyHomepageMedia HotelPropertyHomepageMedia[]
+  hotelVirtualTourHeroMedia HotelVirtualTourHeroMedia[]
+  hotelPropertyGallery HotelPropertyGallery[]
   variantGalleryEntries ProductVariantImage[]
 
   @@unique([id, organizationId])
@@ -5259,6 +5261,9 @@ model HotelProperty {
   staffAssignments HotelStaffPropertyAssignment[]
   homepageMedia        HotelPropertyHomepageMedia[]
   homepageSettings     HotelPropertyHomepageMediaSettings?
+  virtualTourHeroMedia HotelVirtualTourHeroMedia[]
+  virtualTourHeroSettings HotelVirtualTourHeroMediaSettings?
+  gallery              HotelPropertyGallery[]
 
   @@unique([organizationId, slug])
   @@unique([id, organizationId])
@@ -6388,4 +6393,62 @@ model HotelPropertyHomepageMediaSettings {
   @@id([propertyId, organizationId])
   @@unique([propertyId, organizationId])
   @@index([organizationId])
+}
+
+/// Operational virtual-tour page hero media for a hotel property, independent of Website Studio.
+/// Rows are the property's hero images and tour URLs for the /virtual-tour page hero.
+/// Neither is scoped to a page, revision or publication.
+model HotelVirtualTourHeroMedia {
+  id             String @id @default(cuid())
+  organizationId String
+  propertyId     String
+  imageId        String
+  /// HERO_DESKTOP | HERO_MOBILE
+  slot           String
+  sortOrder      Int
+  altText        Json
+  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  image Image @relation(fields: [imageId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([propertyId, slot, sortOrder])
+  @@index([imageId, organizationId])
+  @@index([organizationId, propertyId])
+}
+
+/// Property-scoped virtual-tour page hero presentation settings.
+model HotelVirtualTourHeroMediaSettings {
+  organizationId   String
+  propertyId       String
+  virtualTourUrls  Json     @default("[]")
+  intervalSeconds  Int      @default(10)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  property         HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@id([propertyId, organizationId])
+  @@unique([propertyId, organizationId])
+  @@index([organizationId])
+}
+
+/// Unified hotel gallery: the single authoritative source for gallery images across the
+/// landing-page middle carousel, the landing-page four gallery items and the dedicated
+/// gallery page. Independent of Website Studio.
+model HotelPropertyGallery {
+  id             String @id @default(cuid())
+  organizationId String
+  propertyId     String
+  imageId        String
+  sortOrder      Int
+  /// Optional item metadata stored per gallery item, not on the shared Image row.
+  title          Json?
+  description    Json?
+  linkUrl        String?
+  linkLabel      Json?
+  altText        Json?
+  property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  image Image @relation(fields: [imageId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([propertyId, sortOrder])
+  @@index([imageId, organizationId])
+  @@index([organizationId, propertyId])
 }

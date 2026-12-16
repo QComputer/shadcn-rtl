@@ -5,6 +5,8 @@ import { HotelDailyDashboard } from "@/components/hotel-operations/hotel-daily-d
 import { HotelSetupReadiness } from "@/components/hotel-operations/hotel-setup-readiness";
 import { HotelStaffPropertyAccess } from "@/components/hotel-operations/hotel-staff-property-access";
 import { HotelHomepageMediaSection } from "@/components/hotel-operations/hotel-homepage-media-section";
+import { HotelVirtualTourHeroMediaSection } from "@/components/hotel-operations/hotel-virtual-tour-hero-media-section";
+import { HotelPropertyGallerySection } from "@/components/hotel-operations/hotel-property-gallery-section";
 
 export default async function HotelOperationsPropertyPage({ params }: { params: Promise<{ locale: string; organizationId: string; propertyId: string }> }) {
   const context = await getHotelWorkspacePageContext({ ...(await params), surface: "operations" });
@@ -18,6 +20,8 @@ export default async function HotelOperationsPropertyPage({ params }: { params: 
     <HotelOperationsOverview locale={context.locale} organizationId={context.organization.id} propertyId={context.property.id} propertyName={propertyLabel} />
     <HotelDailyDashboard key={`overview:${context.organization.id}:${context.property.id}`} organizationId={context.organization.id} propertyId={context.property.id} locale={dashboardLocale} canAccessRooms />
     <HotelHomepageMediaSection key={`homepage-media:${context.organization.id}:${context.property.id}`} organizationId={context.organization.id} propertyId={context.property.id} locale={dashboardLocale} role={context.organization.role} />
+    <HotelVirtualTourHeroMediaSection key={`virtual-tour-hero:${context.organization.id}:${context.property.id}`} organizationId={context.organization.id} propertyId={context.property.id} locale={dashboardLocale} role={context.organization.role} />
+    <HotelPropertyGallerySection key={`hotel-gallery:${context.organization.id}:${context.property.id}`} organizationId={context.organization.id} propertyId={context.property.id} locale={dashboardLocale} role={context.organization.role} />
     <HotelSetupReadiness key={`setup:${context.organization.id}:${context.property.id}`} locale={context.locale} organizationId={context.organization.id} propertyId={context.property.id} />
     <HotelStaffPropertyAccess key={`staff:${context.organization.id}:${context.property.id}`} locale={dashboardLocale} organizationId={context.organization.id} propertyId={context.property.id} />
   </main>;

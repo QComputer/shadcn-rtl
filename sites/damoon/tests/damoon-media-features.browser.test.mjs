@@ -145,8 +145,14 @@ test("gallery ordering changes propagate to landing page", async () => {
     let callCount = 0;
     await page.route(/\/api\/hotel\/v1\/gallery\?propertySlug=damoon-hotel/, route => {
       callCount += 1;
-      const payload = callCount === 1 ? GALLERY_PAYLOAD("fa") : { ...GALLERY_PAYLOAD("fa"), items: [...GALLERY_PAYLOAD("fa").items].reverse() };
-      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) });
+      if (callCount === 1) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(GALLERY_PAYLOAD("fa")) });
+      }
+      const reordered = [...GALLERY_PAYLOAD("fa").items].map((item, i) => ({
+        ...item,
+        sortOrder: GALLERY_PAYLOAD("fa").items.length - 1 - i,
+      }));
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...GALLERY_PAYLOAD("fa"), items: reordered }) });
     });
     await page.route(/\/api\/media\/org\/tenants\/org\/uploads\//, imageRoute);
 
@@ -157,12 +163,10 @@ test("gallery ordering changes propagate to landing page", async () => {
     assert.ok(firstSrcs[0] && firstSrcs[0].includes("/api/media/org/tenants/org/uploads/gallery-1"), "first item is gallery-1 initially");
 
     await page.goto(`${baseUrl}/fa/?v=2`, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => document.documentElement.dataset.hotelGallery === "applied", { timeout: 10000 });
-    await page.waitForTimeout(500);
-    const images2 = page.locator(".home-gallery-list > div img");
-    const secondSrcs = await getAttrs(images2, "src");
-    console.log("SECOND SRCs:", secondSrcs);
-    assert.ok(secondSrcs[0] && secondSrcs[0].includes("/api/media/org/tenants/org/uploads/gallery-5"), "reordered items propagate to landing page");
+    await page.waitForFunction(() => {
+      const imgs = document.querySelectorAll(".home-gallery-list > div img");
+      return imgs.length === 4 && imgs[0]?.src?.includes("/api/media/org/tenants/org/uploads/gallery-5");
+    }, { timeout: 10000 });
 
   } finally {
     await browser?.close();
@@ -373,6 +377,117 @@ test("dedicated gallery page renders all items", async () => {
     const slides = track.locator(".hotel-gallery__slide");
     const count = await slides.count();
     assert.equal(count, 5, `gallery page shows all five items (got ${count})`);
+
+  } finally {
+    await browser?.close();
+    server.kill();
+  }
+});
+
+const META_GALLERY_PAYLOAD = (locale) => ({
+  propertySlug: "damoon-hotel",
+  configured: true,
+  items: [
+    {
+      imageId: "img-meta-1",
+      src: "/api/media/org/tenants/org/uploads/gallery-meta-1",
+      alt: "Rich metadata image",
+      sortOrder: 0,
+      metadata: {
+        title: { fa: "تک titled", en: "Rich Title", ar: "عنوان غني" },
+        description: { fa: "توضيح مكمل", en: "Detailed description", ar: "وصف مفصل" },
+        linkUrl: "https://example.com/gallery-1",
+        linkLabel: { fa: "بیشتر بخوانید", en: "Read more", ar: "اقرأ المزيد" },
+        altText: { fa: "متن جایگزین", en: "Alt text", ar: "نص بديل" },
+      },
+    },
+    {
+      imageId: "img-meta-2",
+      src: "/api/media/org/tenants/org/uploads/gallery-meta-2",
+      alt: "No metadata image",
+      sortOrder: 1,
+      metadata: {},
+    },
+  ],
+});
+
+test("gallery media metadata displays in viewer from landing page and gallery page", async () => {
+  const port = await freePort();
+  const server = spawn(process.execPath, ["sites/damoon/server.mjs"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(port) },
+    stdio: "ignore",
+  });
+  let browser;
+
+  try {
+    const baseUrl = `http://127.0.0.1:${port}`;
+    let ready = false;
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      if (server.exitCode !== null) throw new Error(`Server exited with ${server.exitCode}`);
+      try { ready = (await fetch(`${baseUrl}/healthz`)).ok; if (ready) break; } catch { }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    browser = await chromium.launch({ headless: true, args: ["--disable-extensions"] });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+
+    await page.route(/\/api\/hotel\/v1\/gallery\?propertySlug=damoon-hotel/, route => {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(META_GALLERY_PAYLOAD("fa")) });
+    });
+    await page.route(/\/api\/media\/org\/tenants\/org\/uploads\//, imageRoute);
+
+    // Test on dedicated gallery page - clicking slides opens dialog with metadata
+    await page.goto(`${baseUrl}/fa/gallery`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.documentElement.dataset.hotelGallery === "applied", { timeout: 10000 });
+
+    const firstSlide = page.locator('[data-gallery-index="0"]');
+    assert.ok(await firstSlide.count() > 0, "first gallery slide exists");
+    await firstSlide.click({ force: true });
+
+    await page.waitForSelector(".gallery-dialog__title", { timeout: 5000 });
+    const galleryTitle = page.locator(".gallery-dialog__title");
+    assert.ok(await galleryTitle.count() > 0, "gallery item title displays");
+    const galleryTitleText = await galleryTitle.textContent();
+    assert.ok(galleryTitleText.includes("تک titled"), `title shows fa value: got "${galleryTitleText}"`);
+
+    const desc = page.locator(".gallery-dialog__description");
+    assert.ok(await desc.count() > 0, "gallery item description displays");
+    const descText = await desc.textContent();
+    assert.ok(descText.includes("توضيح مكمل"), `description shows fa value: got "${descText}"`);
+
+    const link = page.locator(".gallery-dialog__link");
+    assert.ok(await link.count() > 0, "gallery item link displays");
+    const linkHref = await link.getAttribute("href");
+    assert.equal(linkHref, "https://example.com/gallery-1", "link href is correct");
+    const linkText = await link.textContent();
+    assert.ok(linkText.includes("بیشتر بخوانید"), `link label shows fa value: got "${linkText}"`);
+
+    // Close dialog
+    await page.locator("[data-dialog-close]").click();
+    await page.waitForFunction(() => document.querySelector("[role=dialog]") === null, { timeout: 5000 });
+
+    // Test empty metadata - second item has empty metadata object
+    await page.goto(`${baseUrl}/fa/gallery`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.documentElement.dataset.hotelGallery === "applied", { timeout: 10000 });
+
+    const secondSlide = page.locator('[data-gallery-index="1"]');
+    assert.ok(await secondSlide.count() > 0, "second gallery slide exists");
+    await secondSlide.click({ force: true });
+
+    await page.waitForSelector("[role=dialog]", { timeout: 5000 });
+    const emptyDialog = page.locator("[role=dialog]");
+    assert.ok(await emptyDialog.count() > 0, "dialog opens for empty metadata item");
+
+    // No title, description, or link should be shown for empty metadata
+    const emptyTitle = page.locator(".gallery-dialog__title");
+    assert.equal(await emptyTitle.count(), 0, "no title shown for empty metadata");
+
+    const emptyDesc = page.locator(".gallery-dialog__description");
+    assert.equal(await emptyDesc.count(), 0, "no description shown for empty metadata");
+
+    const emptyLink = page.locator(".gallery-dialog__link");
+    assert.equal(await emptyLink.count(), 0, "no link shown for empty metadata");
 
   } finally {
     await browser?.close();

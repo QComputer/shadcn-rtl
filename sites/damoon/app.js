@@ -66,7 +66,7 @@ let virtualTourHeroMedia = { desktop: [], mobile: [] };
 let virtualTourHeroTourUrls = [];
 let virtualTourHeroIntervalSeconds = 10;
 const faUI = {
-  skipToMain: "رفتن به محتوای اصلی", mainMenu: "منوی اصلی", mobileMenu: "منوی موبایل", appearanceSettings: "تنظیم ظاهر سایت", choosePalette: "انتخاب رنگ‌بندی", contactHotel: "تماس با هتل", openMenu: "بازکردن منو", closeMenu: "بستن منو", footerLinks: "پیوندهای پایانی", breadcrumb: "مسیر صفحه", detailsMore: "جزئیات بیشتر", generalHotel: "هتل دامون", additionalInformation: "اطلاعات بیشتر", coordinateWithHotel: "هماهنگی با هتل", pageNotFound: "این صفحه پیدا نشد", pageNotFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", backHome: "بازگشت به خانه", reception: "پذیرش", callReception: "تماس با پذیرش", directions: "مسیریابی روی نقشه", checkIn: "ورود", checkOut: "خروج", guests: "مهمانان", room: "اتاق", rooms: "اتاق‌ها", restaurant: "اطلاعات پذیرایی", cafe: "پذیرایی در اتاق", facilities: "خدمات مهمانان", gallery: "گالری", aboutDamoon: "دربارهٔ دامون", contact: "تماس", policies: "قوانین و حریم خصوصی", virtualTour: "تور مجازی", conceptImage: "تصویر مفهومی", conceptGallery: "گالری مفهومی", referenceImages: "تصاویر مرجع", zoomConceptImage: "بزرگ‌نمایی تصویر مفهومی", closeImageViewer: "بستن نمایش تصویر", previousImage: "تصویر قبلی", nextImage: "تصویر بعدی", imageNotActual: "تصویر مفهومی؛ عکس واقعی هتل نیست.", imageCount: "{current} از {total}", colorPalette: "رنگ‌بندی", switchToDark: "رفتن به تم تیره", switchToLight: "رفتن به تم روشن", footerReception: "پذیرش", noscript: "برای نمایش این نسخهٔ در حال تکمیل، جاوااسکریپت مرورگر را فعال کنید.", homeSubtitle: "اقامت در دامون", homeLead: "هتل دامون در شهرکرد ۳۱ واحد اقامتی دارد. برای برنامه‌ریزی اقامت با پذیرش هماهنگ کنید.", homeShortcuts: "دسترسی سریع", roomSpaces: "فضاهای اقامت", restaurantShort: "اطلاعات پذیرایی", tourShort: "گشت‌وگذار در فضاها", calmStay: "برای اقامتی آرام و لحظه‌هایی خوش", homeIntro: "هتل دامون در شهرکرد میزبان مهمانان و برنامه‌های اقامت شماست. برای هماهنگی با پذیرش در تماس باشید.", aboutMore: "بیشتر دربارهٔ هتل", accommodationSpaces: "فضاهای اقامت", aPlaceToRest: "جایی برای آسودن", browseRooms: "گروه‌های اقامتی هتل دامون را ببینید و برای انتخاب متناسب با برنامه‌تان هماهنگ کنید.", conceptCaption: "تصویر مفهومی", viewSpaces: "مشاهدهٔ فضاها", forYourStay: "برای اقامت شما", hotelSpaces: "فضاهای هتل", planYourStay: "برای برنامه‌ریزی اقامت", contactCoordination: "برای هماهنگی با هتل در تماس باشید", homeEyebrow: "اقامتی آرام در شهرکرد", guestComfort: "آسایش مهمانان", unitCount: "۳۱ واحد اقامتی", checkInLabel: "ورود", checkOutLabel: "خروج", notFound: "این صفحه پیدا نشد", notFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", paletteNames: { hermes: "کرم و نارنجی", forest: "سبز روشن و طبیعی", wood: "قهوه‌ای چوبی" },
+  skipToMain: "رفتن به محتوای اصلی", mainMenu: "منوی اصلی", mobileMenu: "منوی موبایل", appearanceSettings: "تنظیم ظاهر سایت", choosePalette: "انتخاب رنگ‌بندی", contactHotel: "تماس با هتل", openMenu: "بازکردن منو", closeMenu: "بستن منو", footerLinks: "پیوندهای پایانی", breadcrumb: "مسیر صفحه", detailsMore: "جزئیات بیشتر", generalHotel: "هتل دامون", additionalInformation: "اطلاعات بیشتر", coordinateWithHotel: "هماهنگی با هتل", pageNotFound: "این صفحه پیدا نشد", pageNotFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", backHome: "بازگشت به خانه", reception: "پذیرش", callReception: "تماس با پذیرش", directions: "مسیریابی روی نقشه", checkIn: "ورود", checkOut: "خروج", guests: "مهمانان", room: "اتاق", rooms: "اتاق‌ها", restaurant: "اطلاعات پذیرایی", cafe: "پذیرایی در اتاق", facilities: "خدمات مهمانان", gallery: "گالری", aboutDamoon: "دربارهٔ دامون", contact: "تماس", policies: "قوانین و حریم خصوصی", virtualTour: "تور مجازی", conceptImage: "تصویر مفهومی", conceptGallery: "گالری مفهومی", referenceImages: "تصاویر مرجع", zoomConceptImage: "بزرگ‌نمایی تصویر مفهومی", closeImageViewer: "بستن نمایش تصویر", previousImage: "تصویر قبلی", nextImage: "تصویر بعدی", imageNotActual: "تصویر مفهومی؛ عکس واقعی هتل نیست.", imageCount: "{current} از {total}", viewLink: "پیوند را ببینید", colorPalette: "رنگ‌بندی", switchToDark: "رفتن به تم تیره", switchToLight: "رفتن به تم روشن", footerReception: "پذیرش", noscript: "برای نمایش این نسخهٔ در حال تکمیل، جاوااسکریپت مرورگر را فعال کنید.", homeSubtitle: "اقامت در دامون", homeLead: "هتل دامون در شهرکرد ۳۱ واحد اقامتی دارد. برای برنامه‌ریزی اقامت با پذیرش هماهنگ کنید.", homeShortcuts: "دسترسی سریع", roomSpaces: "فضاهای اقامت", restaurantShort: "اطلاعات پذیرایی", tourShort: "گشت‌وگذار در فضاها", calmStay: "برای اقامتی آرام و لحظه‌هایی خوش", homeIntro: "هتل دامون در شهرکرد میزبان مهمانان و برنامه‌های اقامت شماست. برای هماهنگی با پذیرش در تماس باشید.", aboutMore: "بیشتر دربارهٔ هتل", accommodationSpaces: "فضاهای اقامت", aPlaceToRest: "جایی برای آسودن", browseRooms: "گروه‌های اقامتی هتل دامون را ببینید و برای انتخاب متناسب با برنامه‌تان هماهنگ کنید.", conceptCaption: "تصویر مفهومی", viewSpaces: "مشاهدهٔ فضاها", forYourStay: "برای اقامت شما", hotelSpaces: "فضاهای هتل", planYourStay: "برای برنامه‌ریزی اقامت", contactCoordination: "برای هماهنگی با هتل در تماس باشید", homeEyebrow: "اقامتی آرام در شهرکرد", guestComfort: "آسایش مهمانان", unitCount: "۳۱ واحد اقامتی", checkInLabel: "ورود", checkOutLabel: "خروج", notFound: "این صفحه پیدا نشد", notFoundText: "ممکن است نشانی صفحه تغییر کرده باشد.", paletteNames: { hermes: "کرم و نارنجی", forest: "سبز روشن و طبیعی", wood: "قهوه‌ای چوبی" },
 };
 
 function prefixFor(localeCode = locale) {
@@ -232,9 +232,10 @@ function renderPublishedHomeGallery() {
   if (!publishedPropertyGallery?.length || !dots || !teaser) return;
   homeSlideIndex = 0;
   dots.innerHTML = slides.map((_, index) => `<button type="button" data-home-dot="${index}" aria-label="${safeText(ui.gallery)} ${index + 1}"${index === 0 ? ' aria-current="true"' : ""}></button>`).join("");
-  teaser.innerHTML = slides.map((image, index) => `<a href="${routeHref("/gallery")}" data-gallery-sprite="${index}" data-published-gallery-item><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></a>`).join("");
+  teaser.innerHTML = slides.map((image, index) => `<figure data-gallery-index="${index}" data-published-gallery-item><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></figure>`).join("");
   document.querySelector(".home-lobby")?.classList.add("is-published-gallery");
   showHomeGallerySlide(0);
+  wireGalleryTiles(teaser);
 }
 
 function activeGalleryItems() {
@@ -336,7 +337,12 @@ function applyHotelGallery(payload) {
   const items = Array.isArray(payload.items) ? payload.items : [];
   const valid = items.filter((item) => item && typeof item.src === "string" && isEligibleHomepageMediaSrc(item.src) && typeof item.alt === "string" && typeof item.sortOrder === "number" && Number.isFinite(item.sortOrder));
   valid.sort((left, right) => left.sortOrder - right.sortOrder);
-  publishedHotelGallery = valid.map((item) => ({ src: item.src, alt: item.alt, concept: false }));
+  publishedHotelGallery = valid.map((item) => ({
+    src: item.src,
+    alt: item.alt,
+    concept: false,
+    metadata: item.metadata && typeof item.metadata === "object" ? item.metadata : undefined,
+  }));
   publishedPropertyGallery = publishedHotelGallery;
   const gallerySlot = document.querySelector("[data-hospitality-gallery-slot]");
   if (publishedHotelGallery.length) {
@@ -362,6 +368,7 @@ function applyHotelGallery(payload) {
     const dots = document.querySelector(".hotel-gallery__dots");
     if (track) {
       track.innerHTML = publishedHotelGallery.map((image, index) => `<figure class="hotel-gallery__slide" data-gallery-index="${index}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></figure>`).join("");
+      wireGalleryTiles(track);
     }
     if (dots) {
       dots.innerHTML = publishedHotelGallery.map((_, index) => `<button type="button" data-gallery-dot="${index}" aria-label="${safeText(ui.gallery)} ${index + 1}"${index === 0 ? ' aria-current="true"' : ""}></button>`).join("");
@@ -959,8 +966,17 @@ function openGallery(startIndex) {
   const draw = () => {
     const item = images[index];
     const imageLabel = item.concept ? ui.conceptImage : ui.gallery;
+    const localized = (obj) => obj && typeof obj === "object" ? (obj[locale] ?? obj.en ?? "") : "";
+    const meta = item.metadata || {};
+    const titleText = localized(meta.title) || localized(meta.altText);
+    const descText = localized(meta.description);
+    const linkUrl = meta.linkUrl || "";
+    const linkLabelText = localized(meta.linkLabel);
     const caption = item.concept ? `<figcaption>${safeText(item.alt)} · ${safeText(ui.conceptImage)}</figcaption>` : "";
-    dialogRoot.innerHTML = `<div class="gallery-dialog-backdrop" data-dialog-backdrop><section class="gallery-dialog" role="dialog" aria-modal="true" aria-label="${safeText(imageLabel)}" tabindex="-1"><button class="gallery-dialog__close" type="button" data-dialog-close aria-label="${safeText(ui.closeImageViewer)}">×</button><button class="gallery-dialog__prev" type="button" data-dialog-prev aria-label="${safeText(ui.previousImage)}">‹</button><figure><img src="${safeText(item.src)}" alt="${safeText(item.alt)}">${caption}</figure><button class="gallery-dialog__next" type="button" data-dialog-next aria-label="${safeText(ui.nextImage)}">›</button><p class="gallery-dialog__count">${safeText(ui.imageCount.replace("{current}", String(index + 1)).replace("{total}", String(images.length)))}</p></section></div>`;
+    const metaBlock = !item.concept && (titleText || descText || linkUrl)
+      ? `<div class="gallery-dialog__meta"><div class="gallery-dialog__title">${safeText(titleText)}</div>${descText ? `<div class="gallery-dialog__description">${safeText(descText)}</div>` : ""}${linkUrl ? `<a class="gallery-dialog__link" href="${safeText(linkUrl)}" target="_blank" rel="noopener noreferrer">${safeText(linkLabelText || ui.viewLink)}</a>` : ""}</div>`
+      : "";
+    dialogRoot.innerHTML = `<div class="gallery-dialog-backdrop" data-dialog-backdrop><section class="gallery-dialog" role="dialog" aria-modal="true" aria-label="${safeText(imageLabel)}" tabindex="-1"><button class="gallery-dialog__close" type="button" data-dialog-close aria-label="${safeText(ui.closeImageViewer)}">×</button><button class="gallery-dialog__prev" type="button" data-dialog-prev aria-label="${safeText(ui.previousImage)}">‹</button><figure><img src="${safeText(item.src)}" alt="${safeText(item.alt)}">${caption}</figure>${metaBlock}<button class="gallery-dialog__next" type="button" data-dialog-next aria-label="${safeText(ui.nextImage)}">›</button><p class="gallery-dialog__count">${safeText(ui.imageCount.replace("{current}", String(index + 1)).replace("{total}", String(images.length)))}</p></section></div>`;
     const dialog = dialogRoot.querySelector("[role=dialog]");
     dialog.querySelector("[data-dialog-close]").addEventListener("click", close);
     dialog.querySelector("[data-dialog-next]").addEventListener("click", () => { index = (index + 1) % images.length; draw(); dialogRoot.querySelector("[data-dialog-close]").focus(); });

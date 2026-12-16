@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { productDetailGallery } from "../../lib/retail/product-detail.ts";
+import { productDetailGallery } from "../../lib/retail/product-detail";
 
 function makeProduct(media: { card?: string | null; detail?: string | null; alt?: string; gallery: string[] }) {
   return {

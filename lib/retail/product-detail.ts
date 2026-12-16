@@ -53,16 +53,15 @@ export function compareRetailSizes(left: string, right: string) {
 }
 
 /** Resolve product detail gallery with tenant-isolated fallback chain.
- * Priority: variant gallery → product detail → product card → product gallery → default menu fallback.
- * Never returns broken/deleted legacy URLs; falls back to the shared default when none remain. */
-const DEFAULT_PRODUCT_IMAGE = "/brand/tenants/italiano-13/brand/production-ready/icon-512.png";
-
+ * Priority: variant gallery → product detail → product card → product gallery.
+ * Never synthesizes a tenant-specific placeholder; returns empty when no media exists,
+ * letting existing UI fallback patterns (menu card "no image registered" text,
+ * product gallery empty state) handle missing/deleted legacy references. */
 export function productDetailGallery(product: RetailProduct, variant?: RetailVariant) {
   const urls = variant?.media?.gallery.length
     ? variant.media.gallery
     : [product.media.detail ?? product.media.card, ...product.media.gallery].filter((url): url is string => Boolean(url));
-  const unique = [...new Set(urls)];
-  return unique.length ? unique : [DEFAULT_PRODUCT_IMAGE];
+  return [...new Set(urls)];
 }
 
 export function reliableColorSwatch(value: string) {

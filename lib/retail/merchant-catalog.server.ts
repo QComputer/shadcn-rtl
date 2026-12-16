@@ -608,28 +608,36 @@ export async function updateMerchantRetailProduct(context: TenantContext, actorU
     }
     const galleryModes = new Map<string, "INHERIT" | "OVERRIDE">();
     if (data.variantUpdates) {
-      const currentVariants = await tx.productVariant.findMany({ where: { id: { in: data.variantUpdates.map(v => v.id) }, productId, deletedAt: null }, select: { id: true, inventory: true, reservedQuantity: true } });
+      const currentVariants = await tx.productVariant.findMany({ where: { id: { in: data.variantUpdates.map(v => v.id) }, productId, deletedAt: null }, select: { id: true, inventory: true, reservedQuantity: true, sku: true, price: true, name: true, allowBackOrder: true, manuallyUnavailable: true } });
       const inventoryMovements: Prisma.InventoryMovementCreateManyInput[] = [];
       for (const update of data.variantUpdates) {
         const current = currentVariants.find(v => v.id === update.id);
         if (!current) throw new ApiError(400, "A variant does not belong to this product.");
         if (update.galleryMode || update.imageIds !== undefined) galleryModes.set(current.id, update.galleryMode ?? "OVERRIDE");
-        if (update.inventory !== undefined && update.inventory < current.reservedQuantity) throw new ApiError(409, "Stock cannot be set below the quantity already reserved by customer carts or orders.");
-        const changes = {
-          ...(update.name === undefined ? {} : { name: update.name }),
-          ...(update.sku === undefined ? {} : { sku: update.sku }),
-          ...(update.price === undefined ? {} : { price: update.price === null ? null : new Prisma.Decimal(update.price) }),
-          ...(update.inventory === undefined ? {} : { inventory: update.inventory }),
-          ...(update.allowBackOrder === undefined ? {} : { allowBackOrder: update.allowBackOrder }),
-          ...(update.manuallyUnavailable === undefined ? {} : { manuallyUnavailable: update.manuallyUnavailable }),
-        };
+        const currentPrice = current.price === null ? null : Number(current.price.toString());
+        const changes: Record<string, unknown> = {};
+        if (update.name !== undefined && update.name !== current.name) changes.name = update.name;
+        if (update.sku !== undefined && update.sku !== current.sku) {
+          if (!update.sku?.trim()) throw new ApiError(400, "Each variant needs a SKU.");
+          changes.sku = update.sku;
+        }
+        if (update.price !== undefined && update.price !== currentPrice) {
+          if (update.price !== null && update.price <= 0) throw new ApiError(400, "Each variant needs a valid price greater than zero.");
+          changes.price = update.price === null ? null : new Prisma.Decimal(update.price);
+        }
+        if (update.inventory !== undefined && update.inventory !== current.inventory) {
+          if (update.inventory < current.reservedQuantity) throw new ApiError(409, "Stock cannot be set below the quantity already reserved by customer carts or orders.");
+          changes.inventory = update.inventory;
+        }
+        if (update.allowBackOrder !== undefined && update.allowBackOrder !== current.allowBackOrder) changes.allowBackOrder = update.allowBackOrder;
+        if (update.manuallyUnavailable !== undefined && update.manuallyUnavailable !== current.manuallyUnavailable) changes.manuallyUnavailable = update.manuallyUnavailable;
         const next = await tx.productVariant.update({ where: { id: current.id }, data: { ...changes }, select: { id: true, inventory: true } });
         if (update.options !== undefined) {
           await tx.productVariantAttributeValue.deleteMany({ where: { variantId: current.id } });
           await writeAssignments(tx, { organizationId: context.organizationId, variantId: current.id, assignments: update.options, scope: RetailAttributeScope.VARIANT_OPTION });
         }
         if (update.imageIds !== undefined) await replaceVariantImages(tx, context.organizationId, current.id, update.imageIds);
-        if (update.inventory !== undefined && update.inventory !== current.inventory) {
+        if (changes.inventory !== undefined) {
           inventoryMovements.push({
             variantId: next.id,
             quantityDelta: update.inventory - current.inventory,
@@ -646,6 +654,12 @@ export async function updateMerchantRetailProduct(context: TenantContext, actorU
     if (data.newVariants) {
       const ids = await createVariants(tx, { organizationId: context.organizationId, productId, actorUserId, variants: data.newVariants });
       data.newVariants.forEach((variant, index) => galleryModes.set(ids[index], variant.galleryMode ?? "OVERRIDE"));
+      if (existing.isActive) {
+        for (const variant of data.newVariants) {
+          if (!variant.sku?.trim()) throw new ApiError(400, "New variant on active product needs a SKU.");
+          if (variant.price === null || variant.price <= 0) throw new ApiError(400, "New variant on active product needs a price greater than zero.");
+        }
+      }
     }
     await assertDistinctVariantCombinations(tx, productId);
     const nextCategoryId = data.categoryId ?? existing.categoryId;
@@ -660,15 +674,19 @@ export async function updateMerchantRetailProduct(context: TenantContext, actorU
          (!(data.trackInventory ?? existing.trackInventory) || variant.allowBackOrder || variant.inventory > variant.reservedQuantity))) {
        throw new ApiError(409, "Deleting the last purchasable variant requires unpublishing the product in the same save.");
      }
-     // Legacy published products may have no structured inventory yet. Keep
-     // metadata editable, but require complete inventory for an explicit publish.
-     if (shouldBePublished && (data.isActive === true || variants.length > 0)) {
+     // Explicit publication requires full publication readiness validation.
+     // Ordinary metadata saves only validate genuinely changed fields above.
+     if (data.isActive === true) {
        if (!images && (await tx.product.count({ where: { id: productId, images: { some: { organizationId: context.organizationId, access: "PUBLIC" } } } })) === 0) throw new ApiError(400, "Add at least one public image owned by this store before publishing.");
        if (images && images.length === 0) throw new ApiError(400, "Add at least one public image owned by this store before publishing.");
        if (variants.length === 0 || variants.some((variant) => (variant.price ?? basePrice).lessThanOrEqualTo(0))) throw new ApiError(400, "Every published product needs at least one variant with a price greater than zero.");
        if (variants.some((variant) => !variant.sku?.trim())) throw new ApiError(400, "Every published variant needs a SKU.");
        await requireOwnedCategory(tx, context.organizationId, nextCategoryId);
      }
+     // Ordinary saves on active products must not remove the last public image.
+     if (existing.isActive && data.imageIds !== undefined && data.imageIds.length === 0) throw new ApiError(400, "Active product must retain at least one public image.");
+     // Base price changes on active products must keep inheriting variants sellable.
+     if (existing.isActive && data.basePrice !== undefined && new Prisma.Decimal(data.basePrice).lessThanOrEqualTo(0)) throw new ApiError(400, "Active product base price must be greater than zero when variants inherit it.");
     await tx.product.update({ where: { id: productId }, data: {
       ...(data.name === undefined ? {} : { name: data.name }),
       ...(data.brand === undefined ? {} : { brand: data.brand }),

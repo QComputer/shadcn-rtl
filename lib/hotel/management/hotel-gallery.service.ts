@@ -124,7 +124,18 @@ export async function replaceHotelGallery(principal: Principal, scope: Scope, in
       if (images.length !== ids.length || images.some((image) => !eligibleGalleryImage(image, scope.organizationId))) throw new ApiError(422, "Invalid or unavailable image");
       await tx.hotelPropertyGallery.deleteMany({ where: scope });
       if (parsed.items.length) {
-        await tx.hotelPropertyGallery.createMany({ data: parsed.items.map((item) => ({ ...scope, ...item, metadata: item.metadata as Prisma.InputJsonObject | null, altText: (item.metadata?.altText ?? {}) as Prisma.InputJsonObject })) });
+        await tx.hotelPropertyGallery.createMany({
+          data: parsed.items.map((item) => ({
+            ...scope,
+            imageId: item.imageId,
+            sortOrder: item.sortOrder,
+            title: item.metadata?.title ?? null,
+            description: item.metadata?.description ?? null,
+            linkUrl: item.metadata?.linkUrl ?? null,
+            linkLabel: item.metadata?.linkLabel ?? null,
+            altText: item.metadata?.altText ?? null,
+          })),
+        });
       }
       const after = await read(tx, scope, { includeLibrary: false });
       const state = (media: typeof before) => ({ version: media.version, configured: media.configured, items: media.items });

@@ -44,7 +44,7 @@ const text = {
     save: "ذخیرهٔ تنظیمات هیرو صفحه تور مجازی", saving: "در حال ذخیره…", clear: "پاک‌کردن کامل رسانهٔ هیرو صفحه تور مجازی",
     saved: "تنظیمات هیرو صفحه تور مجازی ذخیره شد.", uploaded: "تصویر بارگذاری شد؛ برای ماندگاری، تنظیمات را ذخیره کنید.",
     selected: "تصویر انتخاب شد؛ برای ماندگاری، تنظیمات را ذخیره کنید.",
-    uploadFailed: "بارگذاری تصویر انجام نشد.", loadFailed: "خواندن تنظیمات هیرو صفحه تور مجازی انجام نشد.",
+    uploadFailed: "بارگذاری تصویر انجام نشد.", loadFailed: "خواندن تنظیمات هیرو صفحه تور مجازی انجام نشد.", saveFailed: "ذخیرهٔ تنظیمات هیرو صفحه تور مجازی انجام نشد. دوباره تلاش کنید.", retry: "دوباره تلاش کنید",
     loading: "در حال خواندن تنظیمات هیرو صفحه تور مجازی…",
     conflict: "تنظیمات هم‌زمان تغییر کرده بود؛ نسخهٔ تازه بارگذاری شد. تغییرات را دوباره اعمال و ذخیره کنید.",
     unauthorized: "برای مدیریت تصاویر هیرو صفحه تور مجازی دسترسی مدیر یا سرپرست لازم است.",
@@ -73,7 +73,7 @@ const text = {
     save: "Save virtual-tour hero settings", saving: "Saving…", clear: "Clear all virtual-tour hero media",
     saved: "Virtual-tour hero settings saved.", uploaded: "Image uploaded; save the settings to keep it.",
     selected: "Image selected; save the settings to keep it.",
-    uploadFailed: "The image upload failed.", loadFailed: "The virtual-tour hero settings could not be loaded.",
+    uploadFailed: "The image upload failed.", loadFailed: "The virtual-tour hero settings could not be loaded.", saveFailed: "Could not save virtual-tour hero settings. Try again.", retry: "Try again",
     loading: "Loading virtual-tour hero settings…",
     conflict: "The settings had changed elsewhere; the fresh version was loaded. Re-apply your changes and save.",
     unauthorized: "Managing virtual-tour hero images needs an administrator or manager role.",
@@ -102,7 +102,7 @@ const text = {
     save: "حفظ إعدادات واجهة صفحة الجولة الافتراضية", saving: "جارٍ الحفظ…", clear: "إفراغ وسائط واجهة صفحة الجولة الافتراضية",
     saved: "تم حفظ إعدادات واجهة صفحة الجولة الافتراضية.", uploaded: "تم رفع الصورة؛ احفظ الإعدادات لتثبيتها.",
     selected: "تم اختيار الصورة؛ احفظ الإعدادات لتثبيتها.",
-    uploadFailed: "فشل رفع الصورة.", loadFailed: "تعذر تحميل إعدادات واجهة صفحة الجولة الافتراضية.",
+    uploadFailed: "فشل رفع الصورة.", loadFailed: "تعذر تحميل إعدادات واجهة صفحة الجولة الافتراضية.", saveFailed: "تعذر حفظ إعدادات واجهة صفحة الجولة الافتراضية. حاول مرة أخرى.", retry: "أعد المحاولة",
     loading: "جارٍ تحميل إعدادات واجهة صفحة الجولة الافتراضية…",
     conflict: "تغيّرت الإعدادات في مكان آخر؛ أُعيد تحميل النسخة الجديدة. أعد تطبيق تغييراتك واحفظ.",
     unauthorized: "إدارة صور واجهة صفحة الجولة الافتراضية تتطلب صلاحية مدير أو مشرف.",
@@ -130,7 +130,8 @@ export function HotelVirtualTourHeroMedia({ organizationId, propertyId, locale =
   const [library, setLibrary] = useState<VirtualTourHeroMediaImage[]>([]);
   const [altLocale, setAltLocale] = useState<EditorLocale>((locale as EditorLocale) in localeNames ? (locale as EditorLocale) : "fa");
   const [busy, setBusy] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const requestRef = useRef(0);
@@ -149,12 +150,13 @@ export function HotelVirtualTourHeroMedia({ organizationId, propertyId, locale =
       setIntervalSeconds(state.intervalSeconds || 10);
       setImages(mergeImages(state.images ?? [], state.library ?? []));
       setLibrary(mergeImages(state.library ?? [], state.images ?? []));
-      setLoaded(true);
+      setHasLoaded(true);
+      setLoadFailed(false);
       if (conflictMessage) setError(ui.conflict);
     } catch (cause) {
       if (request !== requestRef.current) return;
-      setError(messageFor(cause, ui));
-      setLoaded(false);
+      setLoadFailed(true);
+      setError(cause instanceof VirtualTourHeroMediaRequestError && (cause.status === 401 || cause.status === 403) ? ui.unauthorized : ui.loadFailed);
     } finally {
       if (request === requestRef.current) setBusy(false);
     }
@@ -197,12 +199,12 @@ export function HotelVirtualTourHeroMedia({ organizationId, propertyId, locale =
       else updateItem(index, { imageId });
       setNotice(ui.uploaded);
     } catch (cause) {
-      setError(cause instanceof VirtualTourHeroMediaRequestError ? ui.uploadFailed : messageFor(cause, ui));
+      setError(cause instanceof VirtualTourHeroMediaRequestError && (cause.status === 401 || cause.status === 403) ? ui.unauthorized : ui.uploadFailed);
     } finally { setBusy(false); }
   }
 
   async function save(nextItems: VirtualTourHeroMediaItem[], nextTours: string[] = virtualTourUrls) {
-    if (version === null || !loaded) return;
+    if (version === null || !hasLoaded || loadFailed) return;
     const tours = nextTours.map((url) => url.trim()).filter(Boolean);
     const interval = Number(intervalSeconds);
     if (tours.some((url) => !isTrustedTourUrl(url))) { setError(ui.tourInvalid); return; }
@@ -227,7 +229,7 @@ export function HotelVirtualTourHeroMedia({ organizationId, propertyId, locale =
       if (cause instanceof VirtualTourHeroMediaRequestError && cause.status === 409) {
         await load(true);
       } else {
-        setError(messageFor(cause, ui));
+        setError(ui.saveFailed);
       }
     } finally { setBusy(false); }
   }
@@ -237,7 +239,8 @@ export function HotelVirtualTourHeroMedia({ organizationId, propertyId, locale =
     await save([], []);
   }
 
-  const ready = loaded && version !== null;
+  const ready = hasLoaded && version !== null;
+  const canSave = ready && !loadFailed;
 
   return (
     <section className="min-w-0 space-y-4 rounded-xl border bg-card p-4" aria-labelledby="virtual-tour-hero-heading" data-virtual-tour-hero-editor>
@@ -247,9 +250,14 @@ export function HotelVirtualTourHeroMedia({ organizationId, propertyId, locale =
       </header>
       {!canEdit ? <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="status">{ui.unauthorized}</p> : null}
       <span hidden data-virtual-tour-hero-version={version ?? ""} data-virtual-tour-hero-configured={configured ? "true" : "false"} />
-      {error ? <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert">{error}</p> : null}
+      {error ? (
+        <div className="space-y-2">
+          <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert">{error}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void load()}>{ui.retry}</Button>
+        </div>
+      ) : null}
       {notice ? <p className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900" role="status">{notice}</p> : null}
-      {!ready ? <p className="text-sm" role="status">{ui.loading}</p> : null}
+      {!hasLoaded && !loadFailed ? <p className="text-sm" role="status">{ui.loading}</p> : null}
       {ready && configured && items.length === 0 ? <p className="rounded-md bg-muted p-3 text-sm" role="status">{ui.cleared}</p> : null}
       {ready && !configured ? <p className="rounded-md bg-muted p-3 text-sm" role="status">{ui.unconfigured}</p> : null}
 
@@ -344,8 +352,8 @@ export function HotelVirtualTourHeroMedia({ organizationId, propertyId, locale =
               <span>{ui.upload}</span>
               <Input type="file" accept="image/*" data-virtual-tour-hero-upload disabled={busy || !canEdit} onChange={(event) => void handleUpload(event, null, "HERO_DESKTOP")} />
             </label>
-            <Button type="button" data-virtual-tour-hero-save onClick={() => void save(items)} disabled={busy || !canEdit || !ready}>{busy ? ui.saving : ui.save}</Button>
-            <Button type="button" variant="outline" className="border-red-300 text-red-800" data-virtual-tour-hero-clear onClick={() => void clearAll()} disabled={busy || !canEdit || !ready || !configured}>{ui.clear}</Button>
+            <Button type="button" data-virtual-tour-hero-save onClick={() => void save(items)} disabled={busy || !canEdit || !canSave}>{busy ? ui.saving : ui.save}</Button>
+            <Button type="button" variant="outline" className="border-red-300 text-red-800" data-virtual-tour-hero-clear onClick={() => void clearAll()} disabled={busy || !canEdit || !canSave || !configured}>{ui.clear}</Button>
           </div>
         </>
       ) : null}
@@ -366,12 +374,4 @@ function mergeImages(...sources: VirtualTourHeroMediaImage[][]): VirtualTourHero
   const byId = new Map<string, VirtualTourHeroMediaImage>();
   for (const source of sources) for (const image of source) if (image?.imageId && image.src) byId.set(image.imageId, image);
   return [...byId.values()];
-}
-
-function messageFor(cause: unknown, ui: { unauthorized: string; loadFailed: string }) {
-  if (cause instanceof VirtualTourHeroMediaRequestError) {
-    if (cause.status === 401 || cause.status === 403) return ui.unauthorized;
-    return cause.message || ui.loadFailed;
-  }
-  return cause instanceof Error ? cause.message : ui.loadFailed;
 }

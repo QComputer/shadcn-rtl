@@ -244,52 +244,60 @@ export default function ProductDetailPage({
             <div className="space-y-4">
               {/* Main Image */}
               <div className="aspect-square bg-muted rounded-lg overflow-hidden relative">
-                {(product.images?.length ?? 0) > 1 ? (
-                  <img
-                    src={product.images[selectedImage] || getProductPrimaryMediaUrl(product) || undefined}
-                    alt={product.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : getProductPrimaryMediaUrl(product) ? (
-                  <img
-                    src={getProductPrimaryMediaUrl(product) || undefined}
-                    alt={product.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <Package className="h-24 w-24 text-muted-foreground" />
-                  </div>
-                )}
-                {!inStock && (
-                  <div className="absolute inset-0 bg-background/80 flex items-center justify-center">
-                    <Badge variant="secondary" className="text-lg px-4 py-2">
-                      ناموجود
-                    </Badge>
-                  </div>
-                )}
+                {(() => {
+                  const primaryUrl = getProductPrimaryMediaUrl(product);
+                  const gallery = [primaryUrl, ...(product.images ?? [])].filter(Boolean);
+                  if (gallery.length === 0) {
+                    return (
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <Package className="h-24 w-24 text-muted-foreground" />
+                      </div>
+                    );
+                  }
+                  return (
+                    <>
+                      <img
+                        src={gallery[selectedImage % gallery.length] || undefined}
+                        alt={product.name}
+                        className="w-full h-full object-cover"
+                      />
+                      {!inStock && (
+                        <div className="absolute inset-0 bg-background/80 flex items-center justify-center">
+                          <Badge variant="secondary" className="text-lg px-4 py-2">
+                            ناموجود
+                          </Badge>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               {/* Thumbnail Gallery */}
-              {product.images?.length > 1 && (
-                <div className="flex gap-2 overflow-x-auto pb-2">
-                  {product.images.map((image, index) => (
-                    <button
-                      key={locale+index}
-                      onClick={() => setSelectedImage(index)}
-                      className={`w-20 h-20 rounded-lg overflow-hidden flex-shrink-0 border-2 transition-colors ${
-                        selectedImage === index ? "border-primary" : "border-transparent"
-                      }`}
-                    >
-                      <img
-                        src={image}
-                        alt={`${product.name} ${index + 1}`}
-                        className="w-full h-full object-cover"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
+              {(() => {
+                const primaryUrl = getProductPrimaryMediaUrl(product);
+                const gallery = [primaryUrl, ...(product.images ?? [])].filter(Boolean);
+                if (gallery.length <= 1) return null;
+                return (
+                  <div className="flex gap-2 overflow-x-auto pb-2">
+                    {gallery.map((image, index) => (
+                      <button
+                        key={locale + index}
+                        onClick={() => setSelectedImage(index)}
+                        className={`w-20 h-20 rounded-lg overflow-hidden flex-shrink-0 border-2 transition-colors ${
+                          selectedImage === index ? "border-primary" : "border-transparent"
+                        }`}
+                      >
+                        <img
+                          src={image}
+                          alt={`${product.name} ${index + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Product Info */}

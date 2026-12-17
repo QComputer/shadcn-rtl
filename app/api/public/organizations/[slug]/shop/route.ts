@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { canReadAiMediaEntityAttachmentColumns } from "@/lib/services/ai-media-entity-attachment-service";
 import { hasOrganizationCapability } from "@/lib/organization-capabilities";
 import { sortShopMenuCategories } from "@/lib/shop-menu-filter";
+import { readGallerySettings } from "@/lib/retail/product-galleries";
 
 export async function GET(
   request: NextRequest,
@@ -60,6 +61,7 @@ export async function GET(
             trackInventory: true,
             sortOrder: true,
             image: true,
+            gallerySettings: true,
             ...(includeAiMediaAttachment ? { aiPrimaryMediaAssetId: true } : {}),
             isActive: true,
             deletedAt: true,
@@ -88,11 +90,74 @@ export async function GET(
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
     });
     
+    // Collect themed card appearance image IDs across products and variants for batch resolution.
+    const appearanceImageIds = new Set<string>();
+    for (const category of organizationCategories) {
+      for (const product of category.products) {
+        const settings = readGallerySettings(product.gallerySettings);
+        if (settings?.appearance?.lightImageId) appearanceImageIds.add(settings.appearance.lightImageId);
+        if (settings?.appearance?.darkImageId) appearanceImageIds.add(settings.appearance.darkImageId);
+        for (const variant of product.variants ?? []) {
+          const pair = settings?.variantAppearances?.find((p) => p.variantId === variant.id);
+          if (pair?.lightImageId) appearanceImageIds.add(pair.lightImageId);
+          if (pair?.darkImageId) appearanceImageIds.add(pair.darkImageId);
+        }
+      }
+    }
+
+    const appearanceImages = await prisma.image.findMany({
+      where: {
+        id: { in: [...appearanceImageIds] },
+        organizationId: organization.id,
+        access: "PUBLIC",
+      },
+      select: { id: true, url: true, derivatives: true },
+    });
+    const appearanceById = new Map(appearanceImages.map((img) => [img.id, img]));
+
     // Get product categories with products
     const activeCategories = organizationCategories
       .map((category) => ({
         ...category,
-        products: category.products.filter((p) => p.isActive && !p.deletedAt),
+        products: category.products
+          .filter((p) => p.isActive && !p.deletedAt)
+          .map((product) => {
+            const settings = readGallerySettings(product.gallerySettings);
+            const baseLight = settings?.appearance?.lightImageId
+              ? appearanceById.get(settings.appearance.lightImageId)
+              : undefined;
+            const baseDark = settings?.appearance?.darkImageId
+              ? appearanceById.get(settings.appearance.darkImageId)
+              : undefined;
+            const productHasAppearance = Boolean(baseLight || baseDark);
+            const lightSrc = baseLight?.url ?? baseDark?.url ?? product.image ?? null;
+            const darkSrc = baseDark?.url ?? baseLight?.url ?? product.image ?? null;
+            const productCardAppearance = {
+              light: lightSrc,
+              dark: darkSrc,
+              configured: productHasAppearance,
+            };
+            const variantCardAppearances = new Map<string, { light: string | null; dark: string | null; configured: boolean }>();
+            for (const variant of product.variants ?? []) {
+              const pair = settings?.variantAppearances?.find((p) => p.variantId === variant.id);
+              const vLight = pair?.lightImageId ? appearanceById.get(pair.lightImageId) : undefined;
+              const vDark = pair?.darkImageId ? appearanceById.get(pair.darkImageId) : undefined;
+              const variantHasAppearance = Boolean(vLight || vDark);
+              variantCardAppearances.set(variant.id, {
+                light: vLight?.url ?? productCardAppearance.light,
+                dark: vDark?.url ?? productCardAppearance.dark,
+                configured: variantHasAppearance,
+              });
+            }
+            return {
+              ...product,
+              cardAppearance: productCardAppearance,
+              variants: product.variants.map((variant) => ({
+                ...variant,
+                cardAppearance: variantCardAppearances.get(variant.id),
+              })),
+            };
+          }),
       }))
       .filter(
         (category) =>

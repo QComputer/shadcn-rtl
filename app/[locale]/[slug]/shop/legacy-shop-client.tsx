@@ -43,7 +43,8 @@ import { ShopStatusBadge } from "@/components/ShopStatusBadge"
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 import { PublicImage } from "@/components/public/public-image"
-import { getProductPrimaryMediaUrl } from "@/lib/ai-media/entity-primary-media"
+import { themedCardImage } from "@/lib/retail/card-presentation"
+import { useCatalogTheme } from "@/components/retail/use-catalog-theme"
 import { buildShopProductPath, buildShopPublicPath, isShopCustomDomainPathname } from "@/lib/shop-public-paths"
 import {
   countVisibleProductsByCategory,
@@ -60,6 +61,7 @@ interface ProductVariant {
   description: string | null
   isActive: boolean
   isDeleted: boolean
+  cardAppearance?: { light: string | null; dark: string | null; configured?: boolean } | null
 }
 
 interface Product {
@@ -70,7 +72,7 @@ interface Product {
   basePrice: number
   image: string | null
   aiPrimaryMediaAssetId?: string | null
-  images: string[]
+  cardAppearance?: { light: string | null; dark: string | null; configured?: boolean } | null
   trackInventory: boolean
   discountType: "none" | "percentage" | "fixed" | string | null
   discountValue: number | string | null
@@ -163,6 +165,15 @@ export default function ShopPage({
   const [addedToCart_VariantId, setAddedToCart_VariantId] = useState<string | null>(null)
   // Get cart functions from context
    const { addToCart } = useCart()
+  const catalogTheme = useCatalogTheme()
+  const cardTheme = catalogTheme ?? "light"
+
+  const resolveCardImage = (appearance: { light: string | null; dark: string | null; configured?: boolean } | null, fallbackImage: string | null): string | null => {
+    const variantAppearance = appearance
+    const resolvedAppearance = variantAppearance ?? { light: null, dark: null, configured: false }
+    const image = themedCardImage(resolvedAppearance, cardTheme, fallbackImage ?? null)
+    return image.src
+  }
 
   const handleAddToCart = async (product: Product | null) => {
     if (!product) return
@@ -546,7 +557,7 @@ const getDisplayPrice = (product: Product): PriceInfo => {
                       <div className="aspect-square bg-muted relative -mt-4 -mb-4">
                       <Link   href={productHref(product)}>
                       <PublicImage
-                        src={getProductPrimaryMediaUrl(product)}
+                        src={resolveCardImage(product.variants.length === 1 ? product.variants[0]?.cardAppearance : product.cardAppearance, product.image)}
                         alt={product.name}
                         kind="product"
                         className="w-full h-full object-cover"
@@ -638,7 +649,7 @@ const getDisplayPrice = (product: Product): PriceInfo => {
                                <div className="w-24 h-24 bg-muted rounded-lg overflow-hidden flex-shrink-0">
                           <Link href={productHref(product)}>
                               <PublicImage
-                                src={getProductPrimaryMediaUrl(product)}
+                                src={resolveCardImage(product.variants.length === 1 ? product.variants[0]?.cardAppearance : product.cardAppearance, product.image)}
                                 alt={product.name}
                                 kind="product"
                                 className="w-full h-full object-cover"
@@ -730,7 +741,7 @@ const getDisplayPrice = (product: Product): PriceInfo => {
 
 
                 <PublicImage
-                  src={selectedProduct ? getProductPrimaryMediaUrl(selectedProduct) : null}
+                  src={selectedProduct ? resolveCardImage(selectedProduct.variants.length === 1 ? selectedProduct.variants[0]?.cardAppearance : selectedProduct.cardAppearance, selectedProduct.image) : null}
                   alt={selectedProduct?.name || "Product image"}
                   kind="product"
                   className="w-full h-full object-cover"

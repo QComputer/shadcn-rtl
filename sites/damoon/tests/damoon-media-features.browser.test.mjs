@@ -68,7 +68,7 @@ async function getAttrs(locator, attr) {
   return values;
 }
 
-test("landing-page gallery carousel populates from unified gallery (first four items, no duplication)", async () => {
+test("landing-page middle hero uses first four HotelPropertyGallery items", async () => {
   const port = await freePort();
   const server = spawn(process.execPath, ["sites/damoon/server.mjs"], {
     cwd: process.cwd(),
@@ -103,16 +103,42 @@ test("landing-page gallery carousel populates from unified gallery (first four i
     await page.waitForFunction(() => document.documentElement.dataset.hotelGallery === "applied", { timeout: 10000 });
     assert.ok(galleryApiCalled, "gallery API called during homepage initialization");
 
-    const homeGalleryList = page.locator(".home-gallery-list > div");
-    const images = homeGalleryList.locator("img");
-    assert.equal(await images.count(), 4, "landing page shows exactly four gallery images");
+    // Verify the old .home-gallery-list (lower homepage gallery) is removed
+    const oldGalleryList = page.locator(".home-gallery-list");
+    assert.equal(await oldGalleryList.count(), 0, "lower homepage gallery strip (.home-gallery-list) is removed");
 
-    const srcs = await getAttrs(images, "src");
-    assert.ok(srcs.includes("/api/media/org/tenants/org/uploads/gallery-1"), "first gallery item in landing carousel");
-    assert.ok(srcs.includes("/api/media/org/tenants/org/uploads/gallery-2"), "second gallery item in landing carousel");
-    assert.ok(srcs.includes("/api/media/org/tenants/org/uploads/gallery-3"), "third gallery item in landing carousel");
-    assert.ok(srcs.includes("/api/media/org/tenants/org/uploads/gallery-4"), "fourth gallery item in landing carousel");
-    assert.ok(!srcs.includes("/api/media/org/tenants/org/uploads/gallery-5"), "fifth gallery item excluded from landing carousel");
+    // Verify middle hero (.home-lobby) uses first four HotelPropertyGallery items
+    const heroSlide = page.locator("[data-home-slide]");
+    await page.waitForFunction(() => {
+      const img = document.querySelector("[data-home-slide]");
+      return img && img.src && img.src.includes("/api/media/org/tenants/org/uploads/gallery-1");
+    }, { timeout: 10000 });
+
+    // Check dots exist for 4 slides
+    const dots = page.locator(".home-lobby__dots button[data-home-dot]");
+    assert.equal(await dots.count(), 4, "middle hero shows exactly four navigation dots");
+
+    // Navigate through dots and verify each shows correct gallery item
+    for (let i = 0; i < 4; i++) {
+      await dots.nth(i).click();
+      await page.waitForFunction((idx) => {
+        const img = document.querySelector("[data-home-slide]");
+        const expectedSrc = `/api/media/org/tenants/org/uploads/gallery-${idx + 1}`;
+        return img && img.src && img.src.includes(expectedSrc);
+      }, i, { timeout: 5000 });
+    }
+
+    // Verify fifth item is excluded from middle hero
+    await page.waitForFunction(() => {
+      const img = document.querySelector("[data-home-slide]");
+      return !img.src.includes("/api/media/org/tenants/org/uploads/gallery-5");
+    }, { timeout: 5000 });
+
+    // Verify no conceptual fallback images (lobby-concept.webp) in middle hero when gallery is configured
+    await page.waitForFunction(() => {
+      const img = document.querySelector("[data-home-slide]");
+      return img && !img.src.includes("lobby-concept.webp");
+    }, { timeout: 5000 });
 
     assert.deepEqual(pageErrors, [], "landing page renders without browser exceptions");
   } finally {
@@ -121,7 +147,7 @@ test("landing-page gallery carousel populates from unified gallery (first four i
   }
 });
 
-test("gallery ordering changes propagate to landing page", async () => {
+test("gallery ordering changes propagate to middle hero", async () => {
   const port = await freePort();
   const server = spawn(process.execPath, ["sites/damoon/server.mjs"], {
     cwd: process.cwd(),
@@ -156,17 +182,90 @@ test("gallery ordering changes propagate to landing page", async () => {
     });
     await page.route(/\/api\/media\/org\/tenants\/org\/uploads\//, imageRoute);
 
+    // Initial load - first item should be gallery-1
     await page.goto(`${baseUrl}/fa/?v=1`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => document.documentElement.dataset.hotelGallery === "applied", { timeout: 10000 });
-    const images1 = page.locator(".home-gallery-list > div img");
-    const firstSrcs = await getAttrs(images1, "src");
-    assert.ok(firstSrcs[0] && firstSrcs[0].includes("/api/media/org/tenants/org/uploads/gallery-1"), "first item is gallery-1 initially");
-
-    await page.goto(`${baseUrl}/fa/?v=2`, { waitUntil: "domcontentloaded" });
+    
     await page.waitForFunction(() => {
-      const imgs = document.querySelectorAll(".home-gallery-list > div img");
-      return imgs.length === 4 && imgs[0]?.src?.includes("/api/media/org/tenants/org/uploads/gallery-5");
+      const img = document.querySelector("[data-home-slide]");
+      return img && img.src && img.src.includes("/api/media/org/tenants/org/uploads/gallery-1");
     }, { timeout: 10000 });
+
+    // Second load with reordered gallery - first item should now be gallery-5 (which was 5th, now first after reverse)
+    await page.goto(`${baseUrl}/fa/?v=2`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.documentElement.dataset.hotelGallery === "applied", { timeout: 10000 });
+    
+    await page.waitForFunction(() => {
+      const img = document.querySelector("[data-home-slide]");
+      return img && img.src && img.src.includes("/api/media/org/tenants/org/uploads/gallery-5");
+    }, { timeout: 10000 });
+
+    // Verify dots updated to reflect new order (4 dots still)
+    const dots = page.locator(".home-lobby__dots button[data-home-dot]");
+    assert.equal(await dots.count(), 4, "middle hero still shows four navigation dots after reorder");
+
+  } finally {
+    await browser?.close();
+    server.kill();
+  }
+});
+
+test("gallery ordering changes propagate to gallery page", async () => {
+  const port = await freePort();
+  const server = spawn(process.execPath, ["sites/damoon/server.mjs"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(port) },
+    stdio: "ignore",
+  });
+  let browser;
+
+  try {
+    const baseUrl = `http://127.0.0.1:${port}`;
+    let ready = false;
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      if (server.exitCode !== null) throw new Error(`Server exited with ${server.exitCode}`);
+      try { ready = (await fetch(`${baseUrl}/healthz`)).ok; if (ready) break; } catch { }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    browser = await chromium.launch({ headless: true, args: ["--disable-extensions"] });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+
+    let callCount = 0;
+    await page.route(/\/api\/hotel\/v1\/gallery\?propertySlug=damoon-hotel/, route => {
+      callCount += 1;
+      if (callCount === 1) {
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(GALLERY_PAYLOAD("fa")) });
+      }
+      const reordered = [...GALLERY_PAYLOAD("fa").items].map((item, i) => ({
+        ...item,
+        sortOrder: GALLERY_PAYLOAD("fa").items.length - 1 - i,
+      }));
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ...GALLERY_PAYLOAD("fa"), items: reordered }) });
+    });
+    await page.route(/\/api\/media\/org\/tenants\/org\/uploads\//, imageRoute);
+
+    // Initial load - first gallery slide should be gallery-1
+    await page.goto(`${baseUrl}/fa/gallery?v=1`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.documentElement.dataset.hotelGallery === "applied", { timeout: 10000 });
+    
+    await page.waitForFunction(() => {
+      const imgs = document.querySelectorAll(".hotel-gallery__track .hotel-gallery__slide img");
+      return imgs.length >= 4 && imgs[0]?.src?.includes("/api/media/org/tenants/org/uploads/gallery-1");
+    }, { timeout: 10000 });
+
+    // Second load with reordered gallery - first gallery slide should now be gallery-5
+    await page.goto(`${baseUrl}/fa/gallery?v=2`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.documentElement.dataset.hotelGallery === "applied", { timeout: 10000 });
+    
+    await page.waitForFunction(() => {
+      const imgs = document.querySelectorAll(".hotel-gallery__track .hotel-gallery__slide img");
+      return imgs.length >= 4 && imgs[0]?.src?.includes("/api/media/org/tenants/org/uploads/gallery-5");
+    }, { timeout: 10000 });
+
+    // Verify gallery page has all 5 items
+    const slides = page.locator(".hotel-gallery__track .hotel-gallery__slide");
+    assert.equal(await slides.count(), 5, "gallery page renders all 5 items");
 
   } finally {
     await browser?.close();

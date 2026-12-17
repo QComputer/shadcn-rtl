@@ -165,7 +165,7 @@ function breadcrumb(path, title) {
   return `<nav class="breadcrumb" aria-label="${safeText(ui.breadcrumb)}"><a href="${routeHref("/")}">${safeText(ui.rooms === "Rooms" ? "Home" : locale === "ar" ? "الرئيسية" : locale === "en" ? "Home" : "خانه")}</a><span aria-hidden="true">/</span><span aria-current="page">${safeText(title)}</span></nav>`;
 }
 
-function hero(page, path) {
+function hero(page, path, { skipVisual = false } = {}) {
   const isHome = path === "/";
   const src = isHome ? "/assets/hero-reference-v2.png" : page.image || (path.startsWith("/rooms/") ? "/assets/room-concept-1.webp" : "/assets/gallery-concept-1.webp");
   const note = page.imageNote || (path === "/" ? site.imageNote : ui.imageNotActual);
@@ -177,8 +177,7 @@ function hero(page, path) {
   const homeAction = `<a class="button button--primary" href="${safeText(stayHref("/rooms"))}">${safeText(homeActionLabel)}<span class="page-hero__arrow" aria-hidden="true"></span></a>`;
   const homeEyebrow = locale === "fa" ? "اقامتی آرام در قلب شهرکرد" : safeText(ui.homeEyebrow);
   return `<section class="page-hero${isHome ? " page-hero--home" : ""}" aria-labelledby="page-title">
-    <div class="page-hero__copy">${breadcrumb(path, page.title)}<p class="eyebrow">${isHome ? homeEyebrow : safeText(site.eyebrow)}</p>${page.badge ? `<p class="status-badge">${safeText(page.badge)}</p>` : ""}<h1 id="page-title">${safeText(isHome ? site.name : page.intro || page.title)}</h1>${isHome ? "" : `<p class="page-hero__lead">${safeText(page.text || "")}</p>`}<div class="page-hero__actions">${isHome ? homeAction : actions || link("/contact", ui.coordinateWithHotel, "button button--primary")}</div></div>
-    <figure class="page-hero__visual">${visual}<figcaption>${safeText(note)}</figcaption></figure>
+    <div class="page-hero__copy">${breadcrumb(path, page.title)}<p class="eyebrow">${isHome ? homeEyebrow : safeText(site.eyebrow)}</p>${page.badge ? `<p class="status-badge">${safeText(page.badge)}</p>` : ""}<h1 id="page-title">${safeText(isHome ? site.name : page.intro || page.title)}</h1>${isHome ? "" : `<p class="page-hero__lead">${safeText(page.text || "")}</p>`}<div class="page-hero__actions">${isHome ? homeAction : actions || link("/contact", ui.coordinateWithHotel, "button button--primary")}</div></div>${skipVisual ? "" : `<figure class="page-hero__visual">${visual}<figcaption>${safeText(note)}</figcaption></figure>`}
   </section>`;
 }
 
@@ -401,9 +400,11 @@ function applyVirtualTourHeroMedia(payload) {
   const heroMedia = virtualTourHeroMedia.desktop[0] || virtualTourHeroMedia.mobile[0];
   const existing = document.querySelector(".page-hero__visual.vtour-hero");
   if (existing) existing.remove();
-  if (heroMedia) {
-    const heroSection = document.querySelector(".page-hero");
-    if (heroSection) {
+  const heroSection = document.querySelector(".page-hero");
+  if (heroSection) {
+    // Never let a conceptual fallback image remain visible alongside configured media.
+    if (heroMedia) {
+      document.querySelectorAll(".page-hero__visual:not(.vtour-hero)").forEach((el) => el.remove());
       const figure = document.createElement("figure");
       figure.className = "page-hero__visual vtour-hero";
       const img = document.createElement("img");
@@ -446,7 +447,7 @@ function virtualTourPage(page, path) {
     ? (virtualTourHeroMedia.desktop[0] || virtualTourHeroMedia.mobile[0])
     : null;
   const heroVisual = heroMedia ? `<figure class="page-hero__visual vtour-hero"><img src="${safeText(heroMedia.src)}" alt="${safeText(heroMedia.alt || ui.virtualTour)}" loading="lazy"></figure>` : "";
-  return `${hero({ ...page, actions: [[contact, ui.contactHotel], back] }, path)}${heroVisual}${virtualTourSection()}`;
+  return `${hero({ ...page, actions: [[contact, ui.contactHotel], back] }, path, { skipVisual: heroMedia !== null })}${heroVisual}${virtualTourSection()}`;
 }
 
 function virtualTourSection() {

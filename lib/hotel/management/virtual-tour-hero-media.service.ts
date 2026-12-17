@@ -14,7 +14,7 @@ import {
 
 type Scope = { organizationId: string; propertyId: string };
 type Principal = { userId: string; role: string; organizationId?: string | null };
-type Tx = Prisma.TransactionClient;
+type Db = PrismaClient | Prisma.TransactionClient;
 const imageSelect = { id: true, organizationId: true, filename: true, url: true, mimeType: true, access: true } as const;
 
 export const VIRTUAL_TOUR_HERO_MEDIA_CONFLICT_MESSAGE = "Virtual-tour hero media changed; reload before saving";
@@ -41,7 +41,7 @@ export function virtualTourHeroMediaConflict() {
   return new ApiError(409, VIRTUAL_TOUR_HERO_MEDIA_CONFLICT_MESSAGE);
 }
 
-async function authorize(tx: Tx, principal: Principal, scope: Scope) {
+async function authorize(tx: Db, principal: Principal, scope: Scope) {
   if (!["SUPER_ADMIN", "ADMIN", "MANAGER"].includes(principal.role) || (principal.role !== "SUPER_ADMIN" && principal.organizationId !== scope.organizationId)) throw new ApiError(403, "Forbidden");
   const user = await tx.user.findFirst({ where: { id: principal.userId, isActive: true, deletedAt: null }, select: { role: true } });
   if (!user || user.role !== principal.role) throw new ApiError(403, "Forbidden");
@@ -69,7 +69,7 @@ function readSettings(row: { virtualTourUrls: Prisma.JsonValue; intervalSeconds:
   };
 }
 
-async function read(tx: Tx, scope: Scope, options?: { includeLibrary?: boolean }) {
+async function read(tx: Db, scope: Scope, options?: { includeLibrary?: boolean }) {
   const rows = await tx.hotelVirtualTourHeroMedia.findMany({ where: scope, include: { image: { select: imageSelect } } });
   const settingsRow = await tx.hotelVirtualTourHeroMediaSettings.findUnique({ where: { propertyId_organizationId: scope } });
   const items = sortVirtualTourHeroMedia(rows).map((row) => ({
@@ -98,7 +98,7 @@ async function read(tx: Tx, scope: Scope, options?: { includeLibrary?: boolean }
   };
 }
 
-async function library(tx: Tx, organizationId: string, limit = 60) {
+async function library(tx: Db, organizationId: string, limit = 60) {
   const candidates = await tx.image.findMany({
     where: { organizationId, access: "PUBLIC", mimeType: { in: ["image/jpeg", "image/png", "image/webp", "image/gif"] } },
     orderBy: { createdAt: "desc" },
@@ -115,7 +115,8 @@ function createVersion(parts: readonly string[]) {
 }
 
 export async function getVirtualTourHeroMedia(principal: Principal, scope: Scope, db: PrismaClient = prisma) {
-  return db.$transaction(async (tx) => { await authorize(tx, principal, scope); return read(tx, scope); }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  await authorize(db, principal, scope);
+  return read(db, scope);
 }
 
 export async function replaceVirtualTourHeroMedia(principal: Principal, scope: Scope, input: ReplaceVirtualTourHeroMedia, db: PrismaClient = prisma) {

@@ -23,6 +23,7 @@ on:
       - "tests/integration/hotel-operations.local.test.ts"
       - "tests/integration/hotel-operations-http.local.test.ts"
       - "tests/integration/hotel-homepage-media.postgres.local.test.ts"
+      - "tests/integration/hotel-hotfix-postgres.local.test.ts"
       - "scripts/hotel/reconcile-orphaned-payment-receipts.mts"
       - "tests/unit/hotel-offline-payment-route.test.ts"
       - "tests/unit/hotel-offline-receipt-route.test.ts"
@@ -51,6 +52,7 @@ on:
       - "tests/integration/hotel-customer-dashboard-http.local.test.ts"
       - "tests/integration/hotel-offline-payments.local.test.ts"
       - "tests/integration/hotel-homepage-media.postgres.local.test.ts"
+      - "tests/integration/hotel-hotfix-postgres.local.test.ts"
       - "package.json"
       - "pnpm-lock.yaml"
   workflow_dispatch:
@@ -101,6 +103,7 @@ jobs:
       HOTEL_OFFLINE_RECEIPT_PG_ACCEPTANCE: "1"
       HOTEL_RECEIPT_RECONCILIATION_PG_ACCEPTANCE: "1"
       HOTEL_OPERATIONS_PG_ACCEPTANCE: "1"
+      HOTEL_HOTFIX_PG_ACCEPTANCE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -149,6 +152,11 @@ jobs:
         env:
           HPM_PG_ACCEPTANCE: "1"
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-homepage-media.postgres.local.test.ts
+      - name: Run Damoon hotfix PostgreSQL acceptance
+        id: hotel_hotfix_pg
+        env:
+          HOTEL_HOTFIX_PG_ACCEPTANCE: "1"
+        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-hotfix-postgres.local.test.ts
       - name: Run physical-room capacity domain and public-search regressions
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/unit/hotel/physical-capacity-domain.test.ts tests/unit/hotel-public-availability.service.test.ts
       - name: Install Chromium for Hotel operations browser acceptance
@@ -207,6 +215,7 @@ jobs:
             if [[ '${{ steps.payment_rollback.outcome }}' == 'failure' ]]; then echo '- Failed step: Run offline payment transactional rollback acceptance'; fi
             if [[ '${{ steps.receipt_failure.outcome }}' == 'failure' ]]; then echo '- Failed step: Run private receipt attachment failure acceptance'; fi
             if [[ '${{ steps.homepage_media_pg.outcome }}' == 'failure' ]]; then echo '- Failed step: Run homepage media PostgreSQL acceptance'; fi
+            if [[ '${{ steps.hotel_hotfix_pg.outcome }}' == 'failure' ]]; then echo '- Failed step: Run Damoon hotfix PostgreSQL acceptance'; fi
             if [[ '${{ steps.hotel_operations_http.outcome }}' == 'failure' ]]; then echo '- Failed step: Run Hotel operations HTTP and browser acceptance'; fi
             if [[ '${{ steps.hotel_typescript.outcome }}' == 'failure' ]]; then echo '- Failed step: Check TypeScript'; fi
           } >> "$GITHUB_STEP_SUMMARY"

@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   createHomepageMediaApi,
-  HOMEPAGE_GALLERY_LIMIT,
   HOMEPAGE_HERO_TOUR_LIMIT,
   HOMEPAGE_INTERVAL_MAX,
   HOMEPAGE_INTERVAL_MIN,
@@ -23,9 +22,9 @@ type Props = { organizationId: string; propertyId: string; locale?: string; role
 
 const localeNames: Record<EditorLocale, string> = { fa: "فارسی", en: "English", ar: "العربية" };
 const slotLabels: Record<EditorLocale, Record<HomepageMediaSlot, string>> = {
-  fa: { HERO_DESKTOP: "تصویر اصلی (دسکتاپ)", HERO_MOBILE: "تصویر اصلی (موبایل)", GALLERY: "گالری بخش میانی" },
-  en: { HERO_DESKTOP: "Hero image (desktop)", HERO_MOBILE: "Hero image (mobile)", GALLERY: "Middle-section gallery" },
-  ar: { HERO_DESKTOP: "صورة الواجهة (سطح المكتب)", HERO_MOBILE: "صورة الواجهة (الجوال)", GALLERY: "معرض القسم الأوسط" },
+  fa: { HERO_DESKTOP: "تصویر اصلی (دسکتاپ)", HERO_MOBILE: "تصویر اصلی (موبایل)", GALLERY: "" },
+  en: { HERO_DESKTOP: "Hero image (desktop)", HERO_MOBILE: "Hero image (mobile)", GALLERY: "" },
+  ar: { HERO_DESKTOP: "صورة الواجهة (سطح المكتب)", HERO_MOBILE: "صورة الواجهة (الجوال)", GALLERY: "" },
 };
 
 const text = {
@@ -36,9 +35,6 @@ const text = {
     heroHint: "یک تصویر برای دسکتاپ و یک تصویر برای موبایل. اگر هیچ تصویری انتخاب نشود، تصویر پیش‌فرض سایت نمایش داده می‌شود.",
     addHero: "افزودن تصویر اصلی (دسکتاپ)",
     addHeroMobile: "افزودن تصویر اصلی (موبایل)",
-    galleryHeading: "گالری بخش میانی",
-    galleryHint: `بخش میانی صفحه تا ${HOMEPAGE_GALLERY_LIMIT} تصویر را به همین ترتیب نمایش می‌دهد.`,
-    addGallery: "افزودن تصویر به گالری",
     tourHeading: "تورهای مجازی هیرو",
     tourHint: "چند نشانی عمومی Andarama را به‌ترتیب اضافه کنید؛ هیرو به‌نوبت آن‌ها را پخش می‌کند.",
     tourAdd: "افزودن تور",
@@ -70,9 +66,6 @@ const text = {
     heroHint: "One desktop image and one mobile image. When none is selected the site's default image is shown.",
     addHero: "Add hero image (desktop)",
     addHeroMobile: "Add hero image (mobile)",
-    galleryHeading: "Middle-section gallery",
-    galleryHint: `The middle section shows up to ${HOMEPAGE_GALLERY_LIMIT} images in this order.`,
-    addGallery: "Add a gallery image",
     tourHeading: "Hero virtual tours",
     tourHint: "Add several public Andarama URLs in order; the hero plays them in turn.",
     tourAdd: "Add a tour",
@@ -97,16 +90,13 @@ const text = {
     tourPreview: "Tour preview", tourRemove: "Remove tour", intervalInvalid: `The interval must be a number between ${HOMEPAGE_INTERVAL_MIN} and ${HOMEPAGE_INTERVAL_MAX}.`,
     noImage: "Save needs at least one image or one tour.",
   },
-  ar: {
+ar: {
     heading: "صور وجولات الصفحة الرئيسية",
     intro: "هذه الإعدادات تشغيلية ومستقلة عن الموقع: الحفظ لا يحتاج مسودة ولا موافقة تحريرية ولا خطوة نشر، ويظهر فوراً في الصفحة الرئيسية.",
     heroHeading: "صور الواجهة",
     heroHint: "صورة واحدة لسطح المكتب وأخرى للجوال. وعند عدم اختيار أي صورة تُعرض صورة الموقع الافتراضية.",
     addHero: "إضافة صورة الواجهة (سطح المكتب)",
     addHeroMobile: "إضافة صورة الواجهة (الجوال)",
-    galleryHeading: "معرض القسم الأوسط",
-    galleryHint: `يعرض القسم الأوسط حتى ${HOMEPAGE_GALLERY_LIMIT} صور بهذا الترتيب.`,
-    addGallery: "إضافة صورة إلى المعرض",
     tourHeading: "جولات الواجهة الافتراضية",
     tourHint: "أضف عدة روابط Andarama عامة بالترتيب؛ تعرضها الواجهة بالتناوب.",
     tourAdd: "إضافة جولة",
@@ -188,7 +178,7 @@ export function HotelHomepageMedia({ organizationId, propertyId, locale = "fa", 
   function addSlot(slot: HomepageMediaSlot, imageId?: string) {
     setItems((current) => normalizeHomepageItems([
       ...current,
-      { imageId: imageId ?? library[0]?.imageId ?? "", slot, sortOrder: slot === "GALLERY" ? current.filter((item) => item.slot === "GALLERY").length : 0, altText: {} },
+      { imageId: imageId ?? library[0]?.imageId ?? "", slot, sortOrder: 0, altText: {} },
     ]));
   }
 
@@ -200,22 +190,6 @@ export function HotelHomepageMedia({ organizationId, propertyId, locale = "fa", 
 
   function removeItem(index: number) {
     setItems((current) => normalizeHomepageItems(current.filter((_, i) => i !== index)));
-  }
-
-  /** Reorder by swapping `sortOrder` in the two positions, then normalize. */
-  function moveGalleryItem(index: number, direction: -1 | 1) {
-    setItems((current) => {
-      const galleryIndexes = current.map((item, i) => (item.slot === "GALLERY" ? i : -1)).filter((i) => i >= 0);
-      const position = galleryIndexes.indexOf(index);
-      const targetPosition = position + direction;
-      if (position < 0 || targetPosition < 0 || targetPosition >= galleryIndexes.length) return current;
-      const targetIndex = galleryIndexes[targetPosition];
-      const next = current.map((item) => ({ ...item }));
-      const fromOrder = next[index].sortOrder;
-      next[index].sortOrder = next[targetIndex].sortOrder;
-      next[targetIndex].sortOrder = fromOrder;
-      return normalizeHomepageItems(next);
-    });
   }
 
   function moveTour(index: number, direction: -1 | 1) {
@@ -288,7 +262,6 @@ export function HotelHomepageMedia({ organizationId, propertyId, locale = "fa", 
     await save([], []);
   }
 
-  const galleryItems = items.filter((item) => item.slot === "GALLERY");
   const ready = loaded && version !== null;
 
   return (
@@ -360,11 +333,10 @@ export function HotelHomepageMedia({ organizationId, propertyId, locale = "fa", 
                 {library.map((image) => (
                   <div key={image.imageId} className="space-y-1" data-homepage-media-library-item={image.imageId}>
                     <ImagePreview image={image} alt={ui.previewAlt} organizationId={organizationId} />
-                    <div className="flex gap-1">
-                      <Button type="button" variant="outline" size="sm" onClick={() => addExisting("HERO_DESKTOP", image.imageId)} disabled={busy || !canEdit || items.some((item) => item.slot === "HERO_DESKTOP")}>H</Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => addExisting("HERO_MOBILE", image.imageId)} disabled={busy || !canEdit || items.some((item) => item.slot === "HERO_MOBILE")}>M</Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => addExisting("GALLERY", image.imageId)} disabled={busy || !canEdit || galleryItems.length >= HOMEPAGE_GALLERY_LIMIT} data-homepage-media-library-add="GALLERY">G</Button>
-                    </div>
+<div className="flex gap-1">
+                       <Button type="button" variant="outline" size="sm" onClick={() => addExisting("HERO_DESKTOP", image.imageId)} disabled={busy || !canEdit || items.some((item) => item.slot === "HERO_DESKTOP")}>H</Button>
+                       <Button type="button" variant="outline" size="sm" onClick={() => addExisting("HERO_MOBILE", image.imageId)} disabled={busy || !canEdit || items.some((item) => item.slot === "HERO_MOBILE")}>M</Button>
+                     </div>
                   </div>
                 ))}
               </div>
@@ -375,12 +347,8 @@ export function HotelHomepageMedia({ organizationId, propertyId, locale = "fa", 
             {items.map((item, index) => (
               <li key={`${item.slot}:${index}`} className="min-w-0 space-y-2 rounded-lg border p-3" data-homepage-media-item={`${item.slot}:${item.sortOrder}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-medium">{slotLabels[altLocale][item.slot]}{item.slot === "GALLERY" ? ` · ${item.sortOrder + 1}` : ""}</span>
+                  <span className="text-sm font-medium">{slotLabels[altLocale][item.slot]}</span>
                   <div className="flex flex-wrap items-center gap-2">
-                    {item.slot === "GALLERY" ? <>
-                      <Button type="button" variant="outline" size="sm" onClick={() => moveGalleryItem(index, -1)} disabled={busy || !canEdit || galleryItems[0] === item}>{ui.up}</Button>
-                      <Button type="button" variant="outline" size="sm" onClick={() => moveGalleryItem(index, 1)} disabled={busy || !canEdit || galleryItems[galleryItems.length - 1] === item}>{ui.down}</Button>
-                    </> : null}
                     <Button type="button" variant="ghost" size="sm" className="text-red-700" onClick={() => removeItem(index)} disabled={busy || !canEdit}>{ui.remove}</Button>
                   </div>
                 </div>
@@ -412,11 +380,6 @@ export function HotelHomepageMedia({ organizationId, propertyId, locale = "fa", 
                 {slot === "HERO_DESKTOP" ? ui.addHero : ui.addHeroMobile}
               </Button>
             ))}
-            <Button type="button" variant="outline" size="sm" data-homepage-media-add-gallery onClick={() => addSlot("GALLERY")} disabled={busy || !canEdit || galleryItems.length >= HOMEPAGE_GALLERY_LIMIT}>{ui.addGallery}</Button>
-            <label className="inline-flex items-center gap-2 text-sm">
-              <span>{ui.upload}</span>
-              <Input type="file" accept="image/*" data-homepage-media-upload disabled={busy || !canEdit} onChange={(event) => void handleUpload(event, null, "GALLERY")} />
-            </label>
             <Button type="button" data-homepage-media-save onClick={() => void save(items)} disabled={busy || !canEdit || !ready}>{busy ? ui.saving : ui.save}</Button>
             <Button type="button" variant="outline" className="border-red-300 text-red-800" data-homepage-media-clear onClick={() => void clearAll()} disabled={busy || !canEdit || !ready || !configured}>{ui.clear}</Button>
           </div>

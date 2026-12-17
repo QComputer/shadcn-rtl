@@ -100,6 +100,40 @@ test("homepage media PostgreSQL integration", async (t) => {
     assert.equal(audits, 1);
   });
 
+  await t.test("a dashboard-style save carrying existing GALLERY rows preserves them", async () => {
+    const seeded = await replaceHomepageMedia(fixture.principal, fixture.scope, {
+      expectedVersion: (await getHomepageMedia(fixture.principal, fixture.scope)).version,
+      items: [
+        { imageId: fixture.imageId, slot: "HERO_DESKTOP", sortOrder: 0, altText: {} },
+        { imageId: fixture.imageId, slot: "GALLERY", sortOrder: 0, altText: {} },
+      ],
+      heroTourUrls: [],
+      middleTourUrl: null,
+      heroIntervalSeconds: 10,
+    }, prisma);
+    assert.equal(seeded.items.filter((item) => item.slot === "GALLERY").length, 1);
+
+    const before = await getHomepageMedia(fixture.principal, fixture.scope);
+    const after = await replaceHomepageMedia(fixture.principal, fixture.scope, {
+      expectedVersion: before.version,
+      items: before.items.map((item) => ({
+        imageId: item.imageId,
+        slot: item.slot as "GALLERY" | "HERO_DESKTOP" | "HERO_MOBILE",
+        sortOrder: item.sortOrder,
+        altText: item.slot === "HERO_DESKTOP" ? { fa: "updated" } : (item.altText as { fa?: string; en?: string; ar?: string }),
+      })),
+      heroTourUrls: before.heroTourUrls,
+      middleTourUrl: before.middleTourUrl,
+      heroIntervalSeconds: before.heroIntervalSeconds,
+    }, prisma);
+
+    const gallery = after.items.find((item) => item.slot === "GALLERY");
+    assert.ok(gallery, "existing GALLERY row must survive a dashboard-style save");
+    assert.equal(gallery.imageId, fixture.imageId);
+    const hero = after.items.find((item) => item.slot === "HERO_DESKTOP");
+    assert.equal(JSON.stringify(hero?.altText), JSON.stringify({ fa: "updated" }));
+  });
+
   await t.test("a stale expectedVersion is a 409, not a database error", async () => {
     const current = await getHomepageMedia(fixture.principal, fixture.scope);
     await assert.rejects(

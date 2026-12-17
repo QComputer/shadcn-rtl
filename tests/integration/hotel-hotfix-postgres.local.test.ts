@@ -193,6 +193,28 @@ test("Damoon hotel hotfix PostgreSQL acceptance", async (t) => {
     assert.equal(after.items.length, 0);
   });
 
+  await t.test("gallery saves four images in one operation with empty metadata and altText preserving order", async () => {
+    const empty = await getHotelGallery(fixture.principal, fixture.scope);
+    const auditsBefore = await prisma.auditLog.count({ where: { organizationId: fixture.organizationId, entityType: "HotelPropertyGallery", entityId: fixture.propertyId, action: "UPDATE" } });
+    const saved = await replaceHotelGallery(fixture.principal, fixture.scope, {
+      expectedVersion: empty.version,
+      items: [
+        { imageId: fixture.imageAId, sortOrder: 0 },
+        { imageId: fixture.imageBId, sortOrder: 1 },
+        { imageId: fixture.imageCId, sortOrder: 2 },
+        { imageId: fixture.imageAId, sortOrder: 3 },
+      ],
+    });
+    assert.equal(saved.items.length, 4);
+    assert.equal(saved.configured, true);
+    assert.deepEqual(saved.items.map((item) => item.imageId), [fixture.imageAId, fixture.imageBId, fixture.imageCId, fixture.imageAId]);
+    assert.deepEqual(saved.items.map((item) => item.sortOrder), [0, 1, 2, 3]);
+    for (const item of saved.items) assert.equal(item.metadata?.title, undefined);
+    assert.equal(await prisma.hotelPropertyGallery.count({ where: fixture.scope }), 4);
+    const auditsAfter = await prisma.auditLog.count({ where: { organizationId: fixture.organizationId, entityType: "HotelPropertyGallery", entityId: fixture.propertyId, action: "UPDATE" } });
+    assert.equal(auditsAfter, auditsBefore + 1, "four-image save must add exactly one audit");
+  });
+
   await t.test("virtual-tour hero reads, writes and reloads without a read transaction", async () => {
     const empty = await getVirtualTourHeroMedia(fixture.principal, fixture.scope);
     assert.equal(empty.items.length, 0);
@@ -237,5 +259,29 @@ test("Damoon hotel hotfix PostgreSQL acceptance", async (t) => {
     const after = await getVirtualTourHeroMedia(fixture.principal, fixture.scope);
     assert.equal(after.version, current.version);
     assert.equal(after.items.length, 2);
+  });
+
+  await t.test("virtual-tour concurrent PUTs serialize: exactly one commits, GET never observes a mix", async () => {
+    const current = await getVirtualTourHeroMedia(fixture.principal, fixture.scope);
+    const baseVersion = current.version;
+    const attempt = (urls: string[]) => replaceVirtualTourHeroMedia(fixture.principal, fixture.scope, {
+      expectedVersion: baseVersion,
+      items: [],
+      virtualTourUrls: urls,
+      intervalSeconds: 10,
+    });
+    const results = await Promise.allSettled([
+      attempt(["https://andarama.bazarbaaz.ir/t/one"]),
+      attempt(["https://andarama.bazarbaaz.ir/t/two"]),
+    ]);
+    const fulfilled = results.filter((r) => r.status === "fulfilled").length;
+    const rejected = results.flatMap((r) => r.status === "rejected" ? [r.reason] : []);
+    assert.equal(fulfilled, 1, "exactly one concurrent PUT may commit");
+    assert.equal(rejected.length, 1);
+    for (const reason of rejected) assert.ok(reason instanceof ApiError && reason.status === 409, "loser must surface 409 conflict, never 500 or partial state");
+    const after = await getVirtualTourHeroMedia(fixture.principal, fixture.scope);
+    assert.equal(after.virtualTourUrls.length, 1, "GET observes a single committed writer's state, never a mix");
+    assert.ok(after.virtualTourUrls[0] === "https://andarama.bazarbaaz.ir/t/one" || after.virtualTourUrls[0] === "https://andarama.bazarbaaz.ir/t/two", "GET returns one of the two committed URL sets");
+    assert.notEqual(after.version, baseVersion, "committing PUT advances the version");
   });
 });

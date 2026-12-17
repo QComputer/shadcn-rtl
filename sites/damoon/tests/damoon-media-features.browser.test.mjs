@@ -361,6 +361,54 @@ test("virtual-tour page with empty hero media shows no hero image", async () => 
   }
 });
 
+test("virtual-tour page hides conceptual fallback when configured hero media exists", async () => {
+  const port = await freePort();
+  const server = spawn(process.execPath, ["sites/damoon/server.mjs"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(port) },
+    stdio: "ignore",
+  });
+  let browser;
+
+  try {
+    const baseUrl = `http://127.0.0.1:${port}`;
+    let ready = false;
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      if (server.exitCode !== null) throw new Error(`Server exited with ${server.exitCode}`);
+      try { ready = (await fetch(`${baseUrl}/healthz`)).ok; if (ready) break; } catch { }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    browser = await chromium.launch({ headless: true, args: ["--disable-extensions"] });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+    const pageErrors = [];
+    page.on("pageerror", error => pageErrors.push(error.message));
+
+    await page.route(/\/api\/hotel\/v1\/virtual-tour-hero-media\?propertySlug=damoon-hotel/, route => {
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(VIRTUAL_TOUR_HERO_PAYLOAD()) });
+    });
+    await page.route(/\/api\/media\/org\/tenants\/org\/uploads\//, imageRoute);
+
+    await page.goto(`${baseUrl}/fa/virtual-tour`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.documentElement.dataset.virtualTourHeroMedia === "applied", { timeout: 10000 });
+
+    // Exactly one configured hero visual, no conceptual fallback visual.
+    const heroVisuals = page.locator(".page-hero__visual");
+    assert.equal(await heroVisuals.count(), 1, "exactly one hero visual when configured media exists");
+    const heroImg = page.locator(".page-hero__visual.vtour-hero img");
+    assert.equal(await heroImg.count(), 1, "configured virtual-tour hero image renders");
+    const heroSrc = await heroImg.first().getAttribute("src");
+    assert.ok(heroSrc && heroSrc.includes("/api/media/org/tenants/org/uploads/vtour-desktop"), "hero image uses operational media");
+    const conceptCount = await page.locator(".page-hero__visual:not(.vtour-hero)").count();
+    assert.equal(conceptCount, 0, "conceptual fallback hero image is not visible alongside configured media");
+
+    assert.deepEqual(pageErrors, [], "virtual-tour page renders without browser exceptions");
+  } finally {
+    await browser?.close();
+    server.kill();
+  }
+});
+
 test("landing page with empty gallery shows no gallery images (explicit clearing)", async () => {
   const port = await freePort();
   const server = spawn(process.execPath, ["sites/damoon/server.mjs"], {

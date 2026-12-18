@@ -10,11 +10,11 @@ const GALLERY_PAYLOAD = (locale) => ({
   propertySlug: "damoon-hotel",
   configured: true,
   items: [
-    { imageId: "img-1", src: "/api/media/org/tenants/org/uploads/gallery-1", alt: "Gallery one", sortOrder: 0 },
-    { imageId: "img-2", src: "/api/media/org/tenants/org/uploads/gallery-2", alt: "Gallery two", sortOrder: 1 },
-    { imageId: "img-3", src: "/api/media/org/tenants/org/uploads/gallery-3", alt: "Gallery three", sortOrder: 2 },
-    { imageId: "img-4", src: "/api/media/org/tenants/org/uploads/gallery-4", alt: "Gallery four", sortOrder: 3 },
-    { imageId: "img-5", src: "/api/media/org/tenants/org/uploads/gallery-5", alt: "Gallery five (fifth, excluded)", sortOrder: 4 },
+    { imageId: "img-1", src: "/api/media/org/tenants/org/uploads/gallery-1", sortOrder: 0, metadata: { altText: { en: "Gallery one", fa: "گالری یک", ar: "معرض واحد" } } },
+    { imageId: "img-2", src: "/api/media/org/tenants/org/uploads/gallery-2", sortOrder: 1, metadata: { altText: { en: "Gallery two", fa: "گالری دو", ar: "معرض اثنين" } } },
+    { imageId: "img-3", src: "/api/media/org/tenants/org/uploads/gallery-3", sortOrder: 2, metadata: { altText: { en: "Gallery three", fa: "گالری سه", ar: "معرض ثلاثة" } } },
+    { imageId: "img-4", src: "/api/media/org/tenants/org/uploads/gallery-4", sortOrder: 3, metadata: { altText: { en: "Gallery four", fa: "گالری چهار", ar: "معرض أربعة" } } },
+    { imageId: "img-5", src: "/api/media/org/tenants/org/uploads/gallery-5", sortOrder: 4, metadata: { altText: { en: "Gallery five (fifth, excluded)", fa: "گالری پنج", ar: "معرض خمسة" } } },
   ],
 });
 
@@ -302,6 +302,7 @@ test("virtual-tour page hero renders images and tours", async () => {
     await page.route(/\/api\/media\/org\/tenants\/org\/uploads\//, imageRoute);
 
     await page.goto(`${baseUrl}/fa/virtual-tour`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.documentElement.dataset.virtualTourHeroMedia === "applied", { timeout: 10000 });
 
     // Hero image should render
     const heroImg = page.locator(".page-hero__visual.vtour-hero img");

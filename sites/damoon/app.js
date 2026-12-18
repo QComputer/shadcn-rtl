@@ -324,14 +324,19 @@ function setHomepageMediaStatus(state) {
 function applyHotelGallery(payload) {
   if (!payload || typeof payload !== "object") return false;
   const items = Array.isArray(payload.items) ? payload.items : [];
-  const valid = items.filter((item) => item && typeof item.src === "string" && isEligibleHomepageMediaSrc(item.src) && typeof item.alt === "string" && typeof item.sortOrder === "number" && Number.isFinite(item.sortOrder));
+  const valid = items.filter((item) => item && typeof item.src === "string" && isEligibleHomepageMediaSrc(item.src) && typeof item.sortOrder === "number" && Number.isFinite(item.sortOrder));
   valid.sort((left, right) => left.sortOrder - right.sortOrder);
-  publishedHotelGallery = valid.map((item) => ({
-    src: item.src,
-    alt: item.alt,
-    concept: false,
-    metadata: item.metadata && typeof item.metadata === "object" ? item.metadata : undefined,
-  }));
+  publishedHotelGallery = valid.map((item) => {
+    const md = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+    const altObj = md.altText && typeof md.altText === "object" ? md.altText : {};
+    const alt = typeof altObj[locale] === "string" ? altObj[locale] : (typeof altObj.en === "string" ? altObj.en : (typeof altObj.fa === "string" ? altObj.fa : (Object.values(altObj).find((v) => typeof v === "string") || "")));
+    return {
+      src: item.src,
+      alt,
+      concept: false,
+      metadata: md,
+    };
+  });
   publishedPropertyGallery = publishedHotelGallery;
   const gallerySlot = document.querySelector("[data-hospitality-gallery-slot]");
   if (publishedHotelGallery.length) {
@@ -393,25 +398,67 @@ function applyVirtualTourHeroMedia(payload) {
   const bySlot = (slot) => valid.filter((item) => item.slot === slot).sort((left, right) => left.sortOrder - right.sortOrder);
   virtualTourHeroMedia = { desktop: bySlot("HERO_DESKTOP"), mobile: bySlot("HERO_MOBILE") };
   virtualTourHeroTourUrls = Array.isArray(payload.heroTourUrls) ? payload.heroTourUrls.filter((url) => typeof url === "string" && allowedVirtualTourUrl(url)) : [];
-  virtualTourHeroIntervalSeconds = Math.max(2, Math.min(60, Number(payload.heroIntervalSeconds) || 10));
+  virtualTourHeroIntervalSeconds = Math.max(2, Math.min(60, Number(payload.intervalSeconds) || 10));
   publishedVirtualTourHeroMedia = { configured: payload.configured === true };
 
   // Inject hero image into the virtual-tour page DOM after operational data arrives.
-  const heroMedia = virtualTourHeroMedia.desktop[0] || virtualTourHeroMedia.mobile[0];
+  const heroSection = document.querySelector(".page-hero");
   const existing = document.querySelector(".page-hero__visual.vtour-hero");
   if (existing) existing.remove();
-  const heroSection = document.querySelector(".page-hero");
   if (heroSection) {
     // Never let a conceptual fallback image remain visible alongside configured media.
-    if (heroMedia) {
-      document.querySelectorAll(".page-hero__visual:not(.vtour-hero)").forEach((el) => el.remove());
+    document.querySelectorAll(".page-hero__visual:not(.vtour-hero)").forEach((el) => el.remove());
+
+    const desktopItem = virtualTourHeroMedia.desktop[0];
+    const mobileItem = virtualTourHeroMedia.mobile[0];
+    const hasDesktop = !!desktopItem;
+    const hasMobile = !!mobileItem;
+
+    if (hasDesktop || hasMobile) {
       const figure = document.createElement("figure");
       figure.className = "page-hero__visual vtour-hero";
-      const img = document.createElement("img");
-      img.src = heroMedia.src;
-      img.alt = heroMedia.alt || ui.virtualTour;
-      img.loading = "lazy";
-      figure.appendChild(img);
+
+      // Use <picture> with media queries for responsive image selection.
+      // Desktop (>=761px): desktop image; Mobile (<=760px): mobile image.
+      // If only one is configured, use it for both viewports.
+      const desktopSrc = hasDesktop ? desktopItem.src : (hasMobile ? mobileItem.src : null);
+      const mobileSrc = hasMobile ? mobileItem.src : (hasDesktop ? desktopItem.src : null);
+      const desktopAlt = hasDesktop
+        ? (typeof desktopItem.altText === "object" && desktopItem.altText !== null
+            ? (typeof desktopItem.altText[locale] === "string" ? desktopItem.altText[locale]
+                : typeof desktopItem.altText.en === "string" ? desktopItem.altText.en
+                : typeof desktopItem.altText.fa === "string" ? desktopItem.altText.fa
+                : Object.values(desktopItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+            : ui.virtualTour)
+        : (hasMobile
+            ? (typeof mobileItem.altText === "object" && mobileItem.altText !== null
+                ? (typeof mobileItem.altText[locale] === "string" ? mobileItem.altText[locale]
+                    : typeof mobileItem.altText.en === "string" ? mobileItem.altText.en
+                    : typeof mobileItem.altText.fa === "string" ? mobileItem.altText.fa
+                    : Object.values(mobileItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+                : ui.virtualTour)
+            : ui.virtualTour);
+      const mobileAlt = hasMobile
+        ? (typeof mobileItem.altText === "object" && mobileItem.altText !== null
+            ? (typeof mobileItem.altText[locale] === "string" ? mobileItem.altText[locale]
+                : typeof mobileItem.altText.en === "string" ? mobileItem.altText.en
+                : typeof mobileItem.altText.fa === "string" ? mobileItem.altText.fa
+                : Object.values(mobileItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+            : ui.virtualTour)
+        : desktopAlt;
+
+      if (hasDesktop && hasMobile) {
+        figure.innerHTML = `<picture>
+          <source media="(max-width: 760px)" srcset="${safeText(mobileSrc)}" type="${mobileSrc.includes(".webp") ? "image/webp" : "image/jpeg"}">
+          <img src="${safeText(desktopSrc)}" alt="${safeText(desktopAlt)}" loading="lazy">
+        </picture>`;
+      } else {
+        // Only one image type configured - use single img
+        const src = hasDesktop ? desktopSrc : mobileSrc;
+        const alt = hasDesktop ? desktopAlt : mobileAlt;
+        figure.innerHTML = `<img src="${safeText(src)}" alt="${safeText(alt)}" loading="lazy">`;
+      }
+
       heroSection.appendChild(figure);
     }
   }
@@ -446,7 +493,37 @@ function virtualTourPage(page, path) {
   const heroMedia = publishedVirtualTourHeroMedia?.configured
     ? (virtualTourHeroMedia.desktop[0] || virtualTourHeroMedia.mobile[0])
     : null;
-  const heroVisual = heroMedia ? `<figure class="page-hero__visual vtour-hero"><img src="${safeText(heroMedia.src)}" alt="${safeText(heroMedia.alt || ui.virtualTour)}" loading="lazy"></figure>` : "";
+  let heroVisual = "";
+  if (heroMedia) {
+    const desktopItem = virtualTourHeroMedia.desktop[0];
+    const mobileItem = virtualTourHeroMedia.mobile[0];
+    const hasDesktop = !!desktopItem;
+    const hasMobile = !!mobileItem;
+    if (hasDesktop && hasMobile) {
+      const desktopSrc = desktopItem.src;
+      const mobileSrc = mobileItem.src;
+      const desktopAlt = typeof desktopItem.altText === "object" && desktopItem.altText !== null
+        ? (typeof desktopItem.altText[locale] === "string" ? desktopItem.altText[locale]
+            : typeof desktopItem.altText.en === "string" ? desktopItem.altText.en
+            : typeof desktopItem.altText.fa === "string" ? desktopItem.altText.fa
+            : Object.values(desktopItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+        : ui.virtualTour;
+      const mobileAlt = typeof mobileItem.altText === "object" && mobileItem.altText !== null
+        ? (typeof mobileItem.altText[locale] === "string" ? mobileItem.altText[locale]
+            : typeof mobileItem.altText.en === "string" ? mobileItem.altText.en
+            : typeof mobileItem.altText.fa === "string" ? mobileItem.altText.fa
+            : Object.values(mobileItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+        : ui.virtualTour;
+      heroVisual = `<figure class="page-hero__visual vtour-hero"><picture>
+        <source media="(max-width: 760px)" srcset="${safeText(mobileSrc)}" type="${mobileSrc.includes(".webp") ? "image/webp" : "image/jpeg"}">
+        <img src="${safeText(desktopSrc)}" alt="${safeText(desktopAlt)}" loading="lazy">
+      </picture></figure>`;
+    } else {
+      const src = hasDesktop ? desktopItem.src : mobileItem.src;
+      const alt = hasDesktop ? desktopAlt : mobileAlt;
+      heroVisual = `<figure class="page-hero__visual vtour-hero"><img src="${safeText(src)}" alt="${safeText(alt)}" loading="lazy"></figure>`;
+    }
+  }
   return `${hero({ ...page, actions: [[contact, ui.contactHotel], back] }, path, { skipVisual: heroMedia !== null })}${heroVisual}${virtualTourSection()}`;
 }
 

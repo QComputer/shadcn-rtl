@@ -882,7 +882,7 @@ try {
   assert.ok(nativeInstallEvidence.every(({ status, offlineReconnect, appShutdown }) => status === "INSTALLED_AND_LAUNCHED_STANDALONE" && offlineReconnect === "PASSED" && appShutdown === "PASSED"), "every native installation and offline reconnect must be verified");
 
   const faviconEvidence = [];
-  for (const [host, expectedSegment] of [[hosts.alpha, "aka-shoes"], [hosts.beta, "restaurant-13"]]) {
+  for (const [host, expectedSegment] of [[hosts.alpha, "aka-shoes"], [hosts.beta, "italiano-13"]]) {
     const favicon = await responseFor(host, "/favicon.ico");
     assert.ok(favicon, `favicon response exists for ${host}`);
     assert.equal(favicon.status, 200, `favicon HTTP status for ${host}`);

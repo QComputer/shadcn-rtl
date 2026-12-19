@@ -167,6 +167,10 @@ jobs:
         env:
           HOTEL_CUSTOMER_DASHBOARD_HTTP_ACCEPTANCE: "1"
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-customer-dashboard-http.local.test.ts
+      - name: Run multi-room booking request PostgreSQL acceptance
+        env:
+          HOTEL_MULTI_ROOM_ACCEPTANCE: "1"
+        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-multi-room-request.local.test.ts
       - name: Run Hotel operations HTTP and browser acceptance
         id: hotel_operations_http
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-operations-http.local.test.ts
@@ -199,10 +203,6 @@ jobs:
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --experimental-test-module-mocks --test tests/unit/hotel-guest-reservations-route.test.ts tests/unit/hotel-operational-guest-request-allocation.test.ts tests/unit/hotel-offline-policy-settings.test.tsx tests/unit/hotel-offline-payment-reversal-ui.test.tsx
       - name: Run Damoon guest discovery and partial maintenance schema regressions
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --experimental-test-module-mocks --test tests/unit/hotel-guest-portal-discovery.test.ts tests/unit/hotel-operations-maintenance-readiness.test.ts
-      - name: Run multi-room booking request PostgreSQL acceptance
-        env:
-          HOTEL_MULTI_ROOM_ACCEPTANCE: "1"
-        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-multi-room-request.local.test.ts
       - name: Check TypeScript
         id: hotel_typescript
         run: pnpm exec tsc --noEmit --incremental false

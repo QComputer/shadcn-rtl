@@ -30,6 +30,7 @@ function fixture(options: { request?: typeof requestRow | null; room?: { roomTyp
 
   const tx = {
     $queryRaw: async () => [],
+    hotelGuestBookingRequestLine: { count: async () => 0 },
     hotelGuestBookingRequest: {
       findFirst: async ({ where }: { where: Record<string, unknown> }) => {
         requestQueries.push({ where });

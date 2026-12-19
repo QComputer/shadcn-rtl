@@ -50,13 +50,9 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     const latestReference = "latest-reference-" + "b".repeat(40);
     let releaseFirst;
     const firstHeld = new Promise(resolve => { releaseFirst = resolve; });
-    let markFirstArrived;
-    const firstArrived = new Promise(resolve => { markFirstArrived = resolve; });
-
     await page.route("**/api/hotel/v1/requests/status", async route => {
       const { reference } = route.request().postDataJSON();
       if (reference === firstReference) {
-        markFirstArrived();
         await firstHeld;
         await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "RECEIVED" }) });
         return;
@@ -64,13 +60,14 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "IN_REVIEW" }) });
     });
 
-    await page.goto(`${base}/en/`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${base}/en/`, { waitUntil: "load" });
     const input = page.locator("[data-track-reference]");
     const submit = page.locator("[data-track-request] button[type=submit]");
     const result = page.locator("[data-track-result]");
 
     await page.locator(".booking-tracking > summary").click();
     await input.fill(firstReference);
+    const firstArrived = page.waitForRequest(request => request.url().endsWith("/api/hotel/v1/requests/status") && request.postData()?.includes(firstReference), { timeout: 10000 });
     await submit.click();
     await firstArrived;
 

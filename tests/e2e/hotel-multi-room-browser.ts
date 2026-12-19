@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { resolve, dirname } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright";
+
+/** Real local Next APIs, PostgreSQL and management UI. Only the public activation
+ * module is simulated for the synthetic property. No external providers run. */
+export async function runMultiRoomBrowser(f: {
+  host: string; organizationId: string; propertyId: string; username: string; password: string; checkIn: string; checkOut: string;
+}) {
+  const listener = createServer();
+  listener.listen(0, "127.0.0.1"); await once(listener, "listening");
+  const address = listener.address(); assert.ok(address && typeof address !== "string");
+  const port = address.port; await new Promise<void>(done => listener.close(() => done()));
+  const base = `http://127.0.0.1:${port}`, publicBase = `http://${f.host}:${port}`;
+  const dist = ".next-damoon-e2e-" + randomBytes(8).toString("hex");
+  const distPath = resolve(dist);
+  assert.equal(dirname(distPath), resolve(".")); assert.ok(!existsSync(distPath));
+  const allowed = ["PATH", "PATHEXT", "SystemRoot", "SYSTEMROOT", "windir", "ComSpec", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
+  const env = { ...Object.fromEntries(allowed.flatMap(key => process.env[key] === undefined ? [] : [[key, process.env[key]]])), NODE_ENV: "development" } as NodeJS.ProcessEnv;
+  Object.assign(env, {
+    DATABASE_URL: process.env.DATABASE_URL, DIRECT_URL: process.env.DIRECT_URL, DATABASE_RUNTIME_ADAPTER: "postgresql",
+    NODE_ENV: "development", NEXT_TELEMETRY_DISABLED: "1", DAMOON_NEXT_DIST_DIR: dist,
+    NEXTAUTH_URL: base, NEXTAUTH_URL_INTERNAL: base, AUTH_SECRET: process.env.AUTH_SECRET, NEXTAUTH_SECRET: process.env.AUTH_SECRET, AUTH_TRUST_HOST: "true",
+    NEXT_PUBLIC_APP_URL: base, NEXT_PUBLIC_DEPLOYED_APP_URL: base, BAZAR_BAZ_PLATFORM_HOSTS: "localhost,127.0.0.1",
+    HOTEL_PUBLICATION_OPERATIONAL_ENABLED: "1", HOTEL_GUEST_BOOKING_REQUEST_ENABLED: "1", HOTEL_MULTI_ROOM_REQUEST_ENABLED: "1",
+    HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED: "1", SMS_PROVIDER: "DRY_RUN", SMS_DRY_RUN: "true", SMS_REAL_SEND_ENABLED: "false",
+    EMAIL_PROVIDER: "DRY_RUN", EMAIL_REAL_SEND_ENABLED: "false", WEB_PUSH_ENABLED: "false", WEB_PUSH_REAL_SEND_ENABLED: "false",
+    NODE_OPTIONS: `--require="${resolve("scripts/e2e/hotel-multi-room-isolated-env.cjs").replaceAll("\\", "/")}"`,
+  });
+  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", String(port)], {
+    env, stdio: "ignore", windowsHide: true,
+  });
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+    let ready = false;
+    for (let i = 0; i < 180 && server.exitCode === null; i++) {
+      try { const r = await fetch(base + "/api/auth/csrf"); if (r.ok) { ready = true; break; } } catch {}
+      await delay(1000);
+    }
+    assert.ok(ready, "isolated Next server started");
+    browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-sandbox", "--no-proxy-server", `--host-resolver-rules=MAP ${f.host} 127.0.0.1`] });
+    const publicContext = await browser.newContext();
+    const publicPage = await publicContext.newPage();
+    await publicPage.route("**/multi-room-smoke?**", route => route.fulfill({ contentType: "text/html", body:
+      '<!doctype html><html><body><main></main><script type="module">import {mountBooking} from "/damoon-front/booking.js";mountBooking(document.querySelector("main"),{locale:new URLSearchParams(location.search).get("locale")||"en",coordinationOnly:false});</script></body></html>' }));
+    await publicPage.route("**/damoon-front/booking-activation.js", route => route.fulfill({ contentType: "text/javascript", body:
+      'export const isDamoonPublicBookingActivated=()=>true;export const isDamoonDemoBookingActivated=()=>false;export const getDamoonDemoBookingCopy=()=>({});' }));
+    await publicPage.goto(publicBase + `/multi-room-smoke?checkIn=${f.checkIn}&checkOut=${f.checkOut}&adults=2&children=0`);
+    const submit = async (name: string) => {
+      await publicPage.locator(".booking-form button[type=submit]").click();
+      await publicPage.locator("[data-plan-rooms]").click();
+      const dialog = publicPage.locator("dialog.booking-room-dialog[open]");
+      await dialog.locator("[data-quantity='0']").selectOption("1");
+      await dialog.locator("[data-quantity='1']").selectOption("1");
+      await dialog.locator("[data-review-request]").click();
+      await dialog.locator("[name=name]").fill(name);
+      await dialog.locator("[name=phone]").fill("+989123456789");
+      await dialog.locator('[data-guest="1:0"]').fill("Second Guest");
+      await dialog.locator("[name=policy]").check();
+      await dialog.locator("button[type=submit]").click();
+      await publicPage.locator("[data-receipt-reference]").waitFor({ timeout: 60000 });
+      return { reference: await publicPage.locator("[data-receipt-reference]").innerText(), token: await publicPage.locator("[data-receipt-token]").innerText() };
+    };
+    const first = await submit("Browser Guest One");
+    await publicPage.locator("dialog[open] [data-room-close]").click();
+    const second = await submit("Browser Guest Two");
+    await publicPage.locator("dialog[open] [data-room-close]").click();
+    const manager = await browser.newContext();
+    const page = await manager.newPage();
+    const requestStatuses: number[] = [];
+    page.on("response", response => { if (response.url().includes("/booking-requests")) requestStatuses.push(response.status()); });
+    const { csrfToken } = await (await manager.request.get(base + "/api/auth/csrf")).json();
+    const login = await manager.request.post(base + "/api/auth/callback/credentials?json=true", {
+      form: { csrfToken, username: f.username, password: f.password, callbackUrl: base }, maxRedirects: 0,
+    });
+    const session = await (await manager.request.get(base + "/api/auth/session")).json();
+    assert.ok([200, 302].includes(login.status())); assert.ok(session?.user?.id, "authenticated local manager session");
+    await page.goto(base + `/en/dashboard/hotel-operations/${f.organizationId}/${f.propertyId}/guest-requests`, { waitUntil: "domcontentloaded", timeout: 90000 });
+    const approve = page.locator("article").filter({ hasText: "Browser Guest One" });
+    try { await approve.waitFor({ timeout: 30000 }); } catch {
+      throw new Error(`Local dashboard did not render request cards. Path: ${new URL(page.url()).pathname}; request statuses: ${requestStatuses.join(",")}; page: ${(await page.locator("body").innerText()).slice(0, 900)}`);
+    }
+    await approve.getByRole("button", { name: "View eligible rooms" }).click();
+    const selects = approve.locator("section").filter({ has: page.getByRole("heading", { name: "Allocate all rooms" }) }).locator("select");
+    await selects.nth(1).waitFor({ timeout: 60000 });
+    assert.equal(await selects.count(), 2);
+    for (let i = 0; i < 2; i++) {
+      const value = await selects.nth(i).locator("option").nth(1).getAttribute("value"); assert.ok(value);
+      await selects.nth(i).selectOption(value);
+    }
+    const confirmation = page.waitForResponse(r => r.url().includes("/allocation") && r.request().method() === "POST");
+    await approve.getByRole("button", { name: "Confirm all rooms" }).click();
+    assert.equal((await confirmation).status(), 200);
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 90000 });
+    const reject = page.locator("article").filter({ hasText: "Browser Guest Two" });
+    await reject.getByLabel("Reception message to guest").fill("Please contact reception");
+    await reject.locator("select").last().selectOption("DECLINED");
+    await reject.getByText("Declined", { exact: true }).waitFor({ timeout: 60000 });
+    await publicPage.locator(".booking-tracking summary").click();
+    const track = async (item: typeof first) => {
+      await publicPage.locator("[data-track-reference]").fill(item.reference);
+      await publicPage.locator("[data-track-token]").fill(item.token);
+      await publicPage.locator("[data-track-request] button[type=submit]").click();
+    };
+    await track(first);
+    await publicPage.locator("[data-track-result]").getByText(/standard[1-4]|suite[1-4]/).first().waitFor({ timeout: 60000 });
+    await track(second);
+    await publicPage.locator("[data-track-result]").getByText(/Declined/).first().waitFor({ timeout: 60000 });
+    for (const [locale, label] of [["fa", "پذیرفته نشد"], ["ar", "مرفوض"]]) {
+      await publicPage.goto(publicBase + `/multi-room-smoke?locale=${locale}`);
+      await publicPage.locator(".booking-tracking summary").click();
+      await track(second);
+      await publicPage.locator("[data-track-result]").getByText(label).first().waitFor({ timeout: 60000 });
+    }
+  } finally {
+    await browser?.close();
+    server.kill();
+    if (server.exitCode === null && server.signalCode === null) await Promise.race([once(server, "exit"), delay(10000)]);
+    if ((server.exitCode !== null || server.signalCode !== null) && dirname(distPath) === resolve(".") && /^\.next-damoon-e2e-[a-f0-9]{16}$/.test(dist)) {
+      await rm(distPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 500 });
+    }
+  }
+}

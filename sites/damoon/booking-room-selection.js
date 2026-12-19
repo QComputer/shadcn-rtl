@@ -14,6 +14,11 @@ const copy = {
   ar: { details: "تفاصيل الغرفة والوسائط", gallery: "معرض الغرفة", tour: "جولة افتراضية", sample: "تحدد إدارة الفندق الغرفة الفعلية النهائية.", close: "إغلاق", plan: "تخطيط عدة غرف", preview: "للتخطيط فقط. طلب عدة غرف غير متاح بعد.", qty: "العدد", adults: "البالغون", child: "طفل", unit: "غرفة", capacity: "السعة", beds: "الأسرة", size: "المساحة", amenities: "المرافق", nightly: "متوسط الليلة", total: "إجمالي الإقامة", estimate: "الإجمالي التقديري", duration: "ليالٍ", summary: "ملخص الاختيار", assign: "وزع الضيوف على الغرف", invalid: "اختر حتى ثماني غرف متاحة وراع سعة كل غرفة.", loading: "جار تحميل الوسائط…", unavailable: "وسائط الغرفة غير متاحة.", previous: "الصورة السابقة", next: "الصورة التالية", noMedia: "لا توجد صور للغرفة.", select: "اختر الغرفة", choose: "اختيار الغرفة", sqm: "م²" },
 };
 const rateLabel = { en: "Rate plan", fa: "نرخ اقامت", ar: "خطة السعر" };
+const requestCopy = {
+  en: { review: "Review request", contact: "Contact", name: "Full name", phone: "Phone", email: "Email (optional)", note: "Special requests", send: "Submit booking request", received: "Request received. Save both values for secure tracking.", failed: "Request unavailable. Review availability and try again.", back: "Back", total: "Quoted total", track: "Tracking token" },
+  fa: { review: "بررسی درخواست", contact: "اطلاعات تماس", name: "نام کامل", phone: "تلفن", email: "ایمیل (اختیاری)", note: "درخواست ویژه", send: "ارسال درخواست رزرو", received: "درخواست دریافت شد. هر دو مقدار را برای پیگیری امن نگه دارید.", failed: "درخواست در دسترس نیست. موجودی را بررسی و دوباره تلاش کنید.", back: "بازگشت", total: "مبلغ پیشنهاد", track: "رمز پیگیری" },
+  ar: { review: "مراجعة الطلب", contact: "بيانات الاتصال", name: "الاسم الكامل", phone: "الهاتف", email: "البريد (اختياري)", note: "طلبات خاصة", send: "إرسال طلب الحجز", received: "تم استلام الطلب. احتفظ بالقيمتين للتتبع الآمن.", failed: "الطلب غير متاح. تحقق من التوفر وحاول مجدداً.", back: "رجوع", total: "السعر المعروض", track: "رمز التتبع" },
+};
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const localized = (value, locale) => typeof value === "string" ? value : value?.[locale] || value?.en || value?.fa || "";
 const imageUrl = value => typeof value === "string" && (/^\/api\/media\/[A-Za-z0-9_/-]+\/[A-Za-z0-9_.-]+$/.test(value) || /^\/uploads\/[A-Za-z0-9_.-]+$/.test(value) || /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//i.test(value)) ? value : "";
@@ -56,11 +61,13 @@ export function validateRoomSelection(options, quantities, units, adults, childr
 
 export function mountRoomSelectionTools({ root, locale, property, getQuery, search, formatMoney }) {
   const t = copy[locale] || copy.en;
+  const rt = requestCopy[locale] || requestCopy.en;
+  let multiEnabled = false;
   const mediaDialog = document.createElement("dialog"), planner = document.createElement("dialog");
   mediaDialog.className = planner.className = "booking-room-dialog";
   mediaDialog.setAttribute("aria-label", t.details); planner.setAttribute("aria-label", t.plan);
   root.append(mediaDialog, planner);
-  let mediaPromise, mediaVersion = 0, plannerVersion = 0, quantities = {}, units = [], options = [], opener = null, plannerOpener = null, afterMediaClose = null, planKey = "";
+  let mediaPromise, mediaVersion = 0, plannerVersion = 0, quantities = {}, units = [], options = [], rateOptions = [], opener = null, plannerOpener = null, afterMediaClose = null, planKey = "";
   function media() {
     if (!mediaPromise) mediaPromise = fetch("/api/hotel/v1/room-type-media?propertySlug=" + encodeURIComponent(property), { credentials: "same-origin" })
       .then(r => { if (!r.ok) throw Error(); return r.json(); }).then(data => Array.isArray(data.roomGalleries) ? data.roomGalleries : [])
@@ -144,12 +151,21 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
     planner.innerHTML = `<header><h2>${esc(t.plan)}</h2>${closeButton()}</header><p>${esc(t.preview)}</p>
       <div class="booking-room-planner-list">${options.map((o, i) => {
         const count = quantities[o.roomType.id] || 0, max = Math.min(MAX_ROOM_UNITS - total + count, o.availableRoomCount);
-        return `<article><h3>${esc(o.roomType.name)}</h3>${facts(o)}<label>${esc(t.qty)} <select data-quantity="${i}">${Array.from({ length: Math.max(0, max) + 1 }, (_, n) => `<option value="${n}" ${n === count ? "selected" : ""}>${n}</option>`).join("")}</select></label><button type="button" data-planner-media="${i}">${esc(t.details)}</button></article>`;
+        const rates = rateOptions.filter(r => r.roomType.id === o.roomType.id);
+        return `<article><h3>${esc(o.roomType.name)}</h3>${facts(o)}${rates.length > 1 ? `<label>${esc(rateLabel[locale] || rateLabel.en)} <select data-plan-rate="${i}">${rates.map(r => `<option value="${esc(r.ratePlan.id)}" ${r.ratePlan.id === o.ratePlan.id ? "selected" : ""}>${esc(r.ratePlan.name)}</option>`).join("")}</select></label>` : ""}<label>${esc(t.qty)} <select data-quantity="${i}">${Array.from({ length: Math.max(0, max) + 1 }, (_, n) => `<option value="${n}" ${n === count ? "selected" : ""}>${n}</option>`).join("")}</select></label><button type="button" data-planner-media="${i}">${esc(t.details)}</button></article>`;
       }).join("")}</div><h3>${esc(t.assign)}</h3>
       ${units.map((u, i) => `<fieldset class="booking-room-unit"><legend>${esc(t.unit)} ${i + 1} · ${esc(options.find(o => u.key.startsWith(o.roomType.id + ":"))?.roomType.name)}</legend><label>${esc(t.adults)} <input type="number" min="1" max="12" value="${u.adults}" data-unit-adults="${i}"></label><label>${esc(t.child)} <input type="number" min="0" max="12" value="${u.children}" data-unit-children="${i}"></label></fieldset>`).join("")}
-      <section aria-live="polite"><h3>${esc(t.summary)}</h3><p>${options.filter(o => quantities[o.roomType.id]).map(o => esc(o.roomType.name) + " × " + quantities[o.roomType.id]).join(" · ")}</p><p>${esc(t.capacity)}: ${capacity} · ${esc(t.duration)}: ${esc(options[0]?.nights?.length ?? "—")}</p><p>${esc(t.estimate)}: ${sum === null || !currencies.size ? "—" : esc(formatMoney(String(sum), currency, locale))}</p><p>${valid ? esc(t.preview) : esc(t.invalid)}</p></section>`;
+      <section aria-live="polite"><h3>${esc(t.summary)}</h3><p>${options.filter(o => quantities[o.roomType.id]).map(o => esc(o.roomType.name) + " × " + quantities[o.roomType.id]).join(" · ")}</p><p>${esc(t.capacity)}: ${capacity} · ${esc(t.duration)}: ${esc(options[0]?.nights?.length ?? "—")}</p><p>${esc(t.estimate)}: ${sum === null || !currencies.size ? "—" : esc(formatMoney(String(sum), currency, locale))}</p><p>${valid ? (multiEnabled ? esc(rt.review) : esc(t.preview)) : esc(t.invalid)}</p>${multiEnabled ? `<button type="button" data-review-request ${valid ? "" : "disabled"}>${esc(rt.review)}</button>` : ""}</section>`;
+    const reviewButton = planner.querySelector("[data-review-request]");
+    if (reviewButton) reviewButton.onclick = () => void reviewRequest();
     planner.querySelector("[data-room-close]").onclick = () => planner.close();
     planner.querySelectorAll("[data-quantity]").forEach(el => el.onchange = () => { quantities[options[+el.dataset.quantity].roomType.id] = +el.value; rebuildUnits(); drawPlanner(); planner.querySelector(`[data-quantity="${el.dataset.quantity}"]`)?.focus(); });
+    planner.querySelectorAll("[data-plan-rate]").forEach(el => el.onchange = () => {
+      const index = +el.dataset.planRate, roomId = options[index].roomType.id;
+      const selected = rateOptions.find(r => r.roomType.id === roomId && r.ratePlan.id === el.value);
+      if (selected) options[index] = selected;
+      drawPlanner(); planner.querySelector(`[data-plan-rate="${index}"]`)?.focus();
+    });
     planner.querySelectorAll("[data-planner-media]").forEach(el => el.onclick = () => openMedia(options[+el.dataset.plannerMedia], o => {
       const id = o.roomType.id;
       if (units.length < MAX_ROOM_UNITS && (quantities[id] || 0) < o.availableRoomCount) {
@@ -162,6 +178,53 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
       units[i][adult ? "adults" : "children"] = Number(el.value); drawPlanner();
       planner.querySelector(`[data-unit-${adult ? "adults" : "children"}="${i}"]`)?.focus();
     });
+  }
+  async function reviewRequest() {
+    const q = getQuery(), childAges = [...(q.occupancy.childAges || [])];
+    let childIndex = 0;
+    const requestedUnits = units.map(u => {
+      const option = options.find(o => u.key.startsWith(o.roomType.id + ":"));
+      const ages = childAges.slice(childIndex, childIndex + u.children); childIndex += u.children;
+      return { roomTypeId: option.roomType.id, ratePlanId: option.ratePlan.id, adults: u.adults, childAges: ages };
+    });
+    const status = document.createElement("p"); status.role = "status"; status.textContent = t.loading; planner.append(status);
+    async function call(action, data, key) {
+      const response = await fetch("/api/hotel/v1/requests/multi", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", ...(key ? { "Idempotency-Key": key } : {}) }, body: JSON.stringify({ action, data }) });
+      if (!response.ok) throw Error();
+      return response.json();
+    }
+    try {
+      const quote = await call("quote", { property, checkIn: q.checkIn, checkOut: q.checkOut, units: requestedUnits });
+      if (!planner.open) return;
+      const key = crypto.randomUUID();
+      planner.innerHTML = `<header><h2>${esc(rt.review)}</h2>${closeButton()}</header><p>${esc(rt.total)}: ${esc(formatMoney(String(quote.totals.reduce((n, v) => n + BigInt(v), 0n)), quote.currency, locale))}</p>
+        <form data-multi-request><fieldset><legend>${esc(rt.contact)}</legend><label>${esc(rt.name)} <input name="name" required minlength="2" maxlength="120"></label><label>${esc(rt.phone)} <input name="phone" type="tel" required></label><label>${esc(rt.email)} <input name="email" type="email"></label></fieldset>
+        ${units.map((u, i) => `<fieldset><legend>${esc(t.unit)} ${i + 1}</legend>${Array.from({ length: u.adults + u.children }, (_, j) => `<label>${esc(rt.name)} ${j + 1} <input data-guest="${i}:${j}" required minlength="2" maxlength="120"></label>`).join("")}</fieldset>`).join("")}
+        <label>${esc(rt.note)} <textarea name="note" maxlength="500"></textarea></label>
+        ${(quote.policies || []).map(p => `<p>${esc(p.name)} · ${esc(p.description)}</p>`).join("")}
+        <label><input type="checkbox" name="policy" required> ${esc(locale === "fa" ? "شرایط و مبلغ را می‌پذیرم" : locale === "ar" ? "أوافق على الشروط والمبلغ" : "I accept the terms and quoted amount")}</label>
+        <p role="status" data-request-status></p><button type="button" data-review-back>${esc(rt.back)}</button><button type="submit">${esc(rt.send)}</button></form>`;
+      planner.querySelector("[data-room-close]").onclick = () => planner.close();
+      planner.querySelector("[data-review-back]").onclick = () => drawPlanner();
+      const form = planner.querySelector("[data-multi-request]");
+      form.querySelector("[name=name]").oninput = event => {
+        const first = form.querySelector('[data-guest="0:0"]');
+        if (!first.dataset.edited) first.value = event.target.value;
+      };
+      form.querySelector('[data-guest="0:0"]').oninput = event => { event.target.dataset.edited = "1"; };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const values = new FormData(form), guests = units.map((u, i) => Array.from({ length: u.adults + u.children }, (_, j) => form.querySelector(`[data-guest="${i}:${j}"]`).value.trim()));
+        const button = form.querySelector("[type=submit]"); button.disabled = true;
+        try {
+          const result = await call("submit", { token: quote.token, policyAccepted: values.get("policy") === "on", guests, contact: { fullName: values.get("name"), phone: values.get("phone"), ...(values.get("email") ? { email: values.get("email") } : {}) }, specialRequests: values.get("note") }, key);
+          planner.innerHTML = `<header><h2>${esc(rt.received)}</h2>${closeButton()}</header><p data-receipt-reference>${esc(result.reference)}</p><p>${esc(rt.track)}: <code data-receipt-token>${esc(result.trackingToken)}</code></p>`;
+          planner.querySelector("[data-room-close]").onclick = () => planner.close();
+          planner.querySelector("[data-room-close]").focus();
+        } catch { form.querySelector("[data-request-status]").textContent = rt.failed; button.disabled = false; }
+      };
+      form.querySelector("[name=name]")?.focus();
+    } catch { status.textContent = rt.failed; }
   }
   planner.addEventListener("close", () => {
     ++plannerVersion;
@@ -179,7 +242,9 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
       const response = await search({ ...q, occupancy: { adults: 1, children: 0, childAges: [] } });
       if (version !== plannerVersion || !planner.open) return;
       if (!response.ok) throw Error();
-      options = uniqueRoomOptions((response.data?.options || []).filter(o => o.isAvailable !== false && o.availableRoomCount > 0));
+      multiEnabled = response.data?.multiRoomRequestsEnabled === true;
+      rateOptions = (response.data?.options || []).filter(o => o.isAvailable !== false && o.availableRoomCount > 0);
+      options = uniqueRoomOptions(rateOptions);
       const key = JSON.stringify(q);
       if (key !== planKey) { quantities = {}; units = []; planKey = key; }
       for (const id of Object.keys(quantities)) {

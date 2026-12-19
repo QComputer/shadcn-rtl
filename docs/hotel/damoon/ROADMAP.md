@@ -1,8 +1,6 @@
-## Damoon public media — PR #346 (2026-12-19)
+## Damoon public media — PR #346 closed (2026-12-19)
 
-Responsive virtual-tour hero media and the unified gallery are locally verified. The homepage displays the first four ordered gallery items and the gallery page displays the full collection. Empty media has no conceptual fallback. Browser acceptance covers image decoding, resizing, delayed responses, metadata, ordering and the four themes. A disposable PostgreSQL 17 clone verified the Next.js public API and foreign-host denial. The public bundle and manifest are synchronized.
-
-Next action is to review the updated PR checks. Production media, external tour playback and deployment remain unverified. Merge and Production acceptance await owner authorization.
+PR #346 merged at `7cfda26338a26d6f6a9821b471ee8578f35bfdf1`. Production browser checks confirmed gallery order and image loading, the first four homepage slides, responsive hero selection and gallery metadata in the viewer. Deployed asset hashes match the approved manifest. Health and deep database connectivity passed. The exact runtime SHA is unavailable. Dashboard verification requires an authorized session; external tour playback remains unverified. No production mutation or deployment was performed.
 
 ## Owner priority — Damoon Operational PMS V1 (2026-12-05)
 

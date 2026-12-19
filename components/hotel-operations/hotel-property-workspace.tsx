@@ -148,6 +148,10 @@ export function HotelPropertyWorkspaceHeader({
         <span className="max-w-[35vw] truncate" title={organization.name}>{organization.name}</span>
         <DirectionalChevron className="h-4 w-4 shrink-0" aria-hidden="true" />
         <bdi className="max-w-[35vw] truncate font-medium text-foreground" title={currentPropertyLabel}>{currentPropertyLabel}</bdi>
+        {accommodationSection && <>
+          <DirectionalChevron className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <Link href={hotelWorkspaceSectionHref(locale, organization.id, property.id, "operations")} className="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{text.operations}</Link>
+        </>}
         <DirectionalChevron className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span aria-current="page" className="min-w-0 truncate">{sectionName}</span>
       </nav>

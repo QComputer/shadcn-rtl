@@ -1,5 +1,6 @@
 import { allowedVirtualTourUrl, DAMOON_VTOUR_COPY, tourViewerMarkup } from "./virtual-tour.js";
 import { localizedAmenityLabel } from "./booking-flow.js";
+import { mountDocumentActions } from "./booking-documents.js";
 
 export const MAX_ROOM_UNITS = 8;
 const bedPlaces = { single: 1, double: 2, queen: 2, king: 2, sofa: 2, bunk: 2, crib: 1 };
@@ -219,6 +220,7 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
         try {
           const result = await call("submit", { token: quote.token, policyAccepted: values.get("policy") === "on", guests, contact: { fullName: values.get("name"), phone: values.get("phone"), ...(values.get("email") ? { email: values.get("email") } : {}) }, specialRequests: values.get("note") }, key);
           planner.innerHTML = `<header><h2>${esc(rt.received)}</h2>${closeButton()}</header><p data-receipt-reference>${esc(result.reference)}</p><p>${esc(rt.track)}: <code data-receipt-token>${esc(result.trackingToken)}</code></p>`;
+          mountDocumentActions(planner, { kind: "request", reference: result.reference, trackingToken: result.trackingToken }, locale);
           planner.querySelector("[data-room-close]").onclick = () => planner.close();
           planner.querySelector("[data-room-close]").focus();
         } catch { form.querySelector("[data-request-status]").textContent = rt.failed; button.disabled = false; }

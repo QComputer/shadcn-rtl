@@ -1,0 +1,9 @@
+declare module "bidi-js" {
+  type Levels = { levels: Uint8Array; paragraphs: { start: number; end: number; level: number }[] };
+  type Bidi = {
+    getEmbeddingLevels(text: string, direction?: "ltr" | "rtl"): Levels;
+    getReorderSegments(text: string, levels: Levels): [number, number][];
+    getMirroredCharactersMap(text: string, levels: Levels): Map<number, string>;
+  };
+  export default function bidiFactory(): Bidi;
+}

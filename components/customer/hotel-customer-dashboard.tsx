@@ -10,6 +10,7 @@ import { readableTextOnHexColor } from "@/lib/color-contrast";
 import { buttonVariants } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
 import { GuestClaimPanel } from "@/components/customer/guest-claim-panel";
+import { HotelDocumentActions } from "@/components/customer/hotel-document-actions";
 
 const propertySchema = z.object({
   id: z.string().min(1), slug: z.string().min(1), name: z.string().min(1),
@@ -159,6 +160,7 @@ function StayCard({ item, locale, organizationId, text }: { item: StayItem; loca
   return <article className="space-y-3 rounded-xl border p-4" data-testid={`customer-hotel-stay-${item.phase.toLowerCase()}`}>
     <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h3 className="font-semibold">{item.property.name}</h3><p className="mt-1 text-sm text-muted-foreground">{item.roomTypeName || text.unnamedRoom}</p></div><span className="rounded-full bg-muted px-3 py-1 text-xs font-medium">{statusLabel(item.status, text)}</span></div>
     {dates}
+    <HotelDocumentActions reservationId={item.id} locale={locale} />
     <details className="text-sm"><summary className="cursor-pointer font-medium">{text.view}</summary><dl className="mt-2 grid gap-2 text-muted-foreground sm:grid-cols-2"><div><dt className="inline font-medium text-foreground">{text.reference}: </dt><dd className="inline" dir="ltr">{item.reference}</dd></div><div><dt className="inline font-medium text-foreground">{text.property}: </dt><dd className="inline">{item.property.name}</dd></div></dl></details>
     {item.permittedActions.includes("CONTACT_RECEPTION") && <Link href={`/${locale}/hotel/${encodeURIComponent(organizationId)}/${encodeURIComponent(item.property.id)}`} className={`${buttonVariants({ variant: "outline" })} min-h-10`}>{text.contact}<Arrow className="ms-2 size-4" aria-hidden="true" /></Link>}
   </article>;

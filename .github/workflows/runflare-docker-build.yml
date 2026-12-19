@@ -11,6 +11,9 @@ on:
       - docker/runflare-database-url.mjs
       - lib/deployment-context.ts
       - lib/deployment-revision.server.ts
+      - lib/hotel/documents/**
+      - app/api/hotel/v1/documents/**
+      - public/fonts/Vazirmatn-*.ttf
       - app/api/health/route.ts
       - tests/unit/deployment-revision.test.ts
       - package.json
@@ -98,6 +101,20 @@ jobs:
           docker history --no-trunc bazarbaaz-runflare-ci:${GITHUB_SHA} | tee /tmp/runflare-docker-history.txt
           if grep -nE 'docker-runtime-ci-only-secret-not-for-production|local-ci-compilation-only-secret' /tmp/runflare-docker-history.txt; then exit 1; fi
           docker run --rm --entrypoint node bazarbaaz-runflare-ci:${GITHUB_SHA} -e "const fs=require('node:fs'); const assert=require('node:assert/strict'); assert.equal(require('xlsx').version,'0.20.3'); require('@prisma/client'); assert.ok(fs.existsSync('.next/server')); assert.ok(fs.existsSync('public')); assert.ok(!fs.existsSync('.env')); assert.ok(!fs.existsSync('.git')); console.log('runtime dependency and image-boundary checks passed')"
+      - name: Verify packaged hotel PDF dependencies and font in the runtime image
+        run: |
+          docker run --rm --entrypoint node bazarbaaz-runflare-ci:${GITHUB_SHA} -e '
+            const assert = require("node:assert/strict");
+            const PDFDocument = require("pdfkit");
+            assert.ok(require("bidi-js")().getEmbeddingLevels("قسيمة حجز", "rtl"));
+            const pdf = new PDFDocument({size:"A4"});
+            const chunks = [];
+            pdf.on("data", chunk => chunks.push(chunk));
+            pdf.on("end", () => assert.equal(Buffer.concat(chunks).subarray(0,5).toString(), "%PDF-"));
+            pdf.font("/app/public/fonts/Vazirmatn-Regular.ttf").text("قسيمة حجز الفندق", {features:[]});
+            pdf.font("/app/public/fonts/Vazirmatn-Bold.ttf").text("رسید درخواست رزرو", {features:[]});
+            pdf.end();
+          '
       - name: Start the actual production container on isolated PostgreSQL
         run: |
           psql "$PSQL_DATABASE_URL" -X -At -c 'SELECT count(*) FROM "_prisma_migrations"' > /tmp/migrations-before-runtime.txt

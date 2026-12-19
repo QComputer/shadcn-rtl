@@ -8,9 +8,9 @@ const option = (id, count, beds, capacity = { maxAdults: 2, maxChildren: 1, maxO
 const a = option("a", 8, [{ kind: "queen", count: 1 }]);
 const b = option("b", 2, [{ kind: "single", count: 1 }]);
 
-test("one card per type retains the lowest server-priced rate", () => {
+test("one card per type preserves server rate order", () => {
   const cheaper = { ...a, totalRate: "90" };
-  assert.deepEqual(uniqueRoomOptions([a, b, cheaper]), [cheaper, b]);
+  assert.deepEqual(uniqueRoomOptions([a, b, cheaper]), [a, b]);
 });
 
 test("validates inventory, eight-unit limit, and each room's bed and occupancy limits", () => {

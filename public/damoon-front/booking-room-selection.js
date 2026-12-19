@@ -13,19 +13,19 @@ const copy = {
   fa: { details: "جزئیات و رسانه اتاق", gallery: "گالری اتاق", tour: "تور مجازی", sample: "شماره نهایی اتاق را مدیریت هتل تعیین می‌کند.", close: "بستن", plan: "برنامه‌ریزی چند اتاق", preview: "فقط برنامه‌ریزی؛ ثبت درخواست چند اتاق هنوز فعال نیست.", qty: "تعداد", adults: "بزرگسال", child: "کودک", unit: "اتاق", capacity: "ظرفیت", beds: "تخت‌ها", size: "مساحت", amenities: "امکانات", nightly: "میانگین هر شب", total: "هزینه اقامت", estimate: "مبلغ تقریبی", duration: "شب", summary: "خلاصه انتخاب", assign: "مهمانان را به اتاق‌ها اختصاص دهید", invalid: "حداکثر هشت اتاق موجود انتخاب کنید و ظرفیت هر اتاق را رعایت کنید.", loading: "در حال دریافت رسانه اتاق…", unavailable: "رسانه اتاق در دسترس نیست.", previous: "تصویر قبلی", next: "تصویر بعدی", noMedia: "تصویری برای اتاق ثبت نشده است.", select: "انتخاب اتاق", choose: "انتخاب اتاق", sqm: "متر مربع" },
   ar: { details: "تفاصيل الغرفة والوسائط", gallery: "معرض الغرفة", tour: "جولة افتراضية", sample: "تحدد إدارة الفندق الغرفة الفعلية النهائية.", close: "إغلاق", plan: "تخطيط عدة غرف", preview: "للتخطيط فقط. طلب عدة غرف غير متاح بعد.", qty: "العدد", adults: "البالغون", child: "طفل", unit: "غرفة", capacity: "السعة", beds: "الأسرة", size: "المساحة", amenities: "المرافق", nightly: "متوسط الليلة", total: "إجمالي الإقامة", estimate: "الإجمالي التقديري", duration: "ليالٍ", summary: "ملخص الاختيار", assign: "وزع الضيوف على الغرف", invalid: "اختر حتى ثماني غرف متاحة وراع سعة كل غرفة.", loading: "جار تحميل الوسائط…", unavailable: "وسائط الغرفة غير متاحة.", previous: "الصورة السابقة", next: "الصورة التالية", noMedia: "لا توجد صور للغرفة.", select: "اختر الغرفة", choose: "اختيار الغرفة", sqm: "م²" },
 };
+const rateLabel = { en: "Rate plan", fa: "نرخ اقامت", ar: "خطة السعر" };
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const localized = (value, locale) => typeof value === "string" ? value : value?.[locale] || value?.en || value?.fa || "";
 const imageUrl = value => typeof value === "string" && (/^\/api\/media\/[A-Za-z0-9_/-]+\/[A-Za-z0-9_.-]+$/.test(value) || /^\/uploads\/[A-Za-z0-9_.-]+$/.test(value) || /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//i.test(value)) ? value : "";
 const amount = value => typeof value === "string" && /^\d+$/.test(value) ? BigInt(value) : null;
 
-/** One card per room type; retain the lowest server-priced eligible rate. */
+/** One card per room type, preserving the server's rate order. */
 export function uniqueRoomOptions(options) {
   const byType = new Map();
   for (const option of options) {
     const key = option?.roomType?.id;
     if (!key) continue;
-    const old = byType.get(key);
-    if (!old || (amount(option.totalRate) !== null && (amount(old.totalRate) === null || amount(option.totalRate) < amount(old.totalRate)))) byType.set(key, option);
+    if (!byType.has(key)) byType.set(key, option);
   }
   return [...byType.values()];
 }
@@ -199,5 +199,5 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
       if (src) { img.src = src; img.hidden = false; }
     }));
   }
-  return { labels: t, openMedia, openPlanner, decorate, facts, specifications, quantity: id => JSON.stringify(getQuery()) === planKey ? quantities[id] || 0 : 0 };
+  return { labels: t, rateLabel: rateLabel[locale] || rateLabel.en, openMedia, openPlanner, decorate, facts, specifications, quantity: id => JSON.stringify(getQuery()) === planKey ? quantities[id] || 0 : 0 };
 }

@@ -188,11 +188,12 @@ jobs:
           PWA_TENANT_HTTPS_PROXY_READY: "1"
           PWA_BROWSER_ARTIFACTS: artifacts/runflare-docker-pwa
           PWA_HEADED: "1"
-          CHROME_EXECUTABLE_PATH: /usr/bin/google-chrome
         run: |
+          export CHROME_EXECUTABLE_PATH="$(node -p "require('playwright').chromium.executablePath()")"
           test -x "$CHROME_EXECUTABLE_PATH"
           "$CHROME_EXECUTABLE_PATH" --version | tee /tmp/bb-pwa-chrome-version.txt
-          grep -Eq "^Google Chrome 158\." /tmp/bb-pwa-chrome-version.txt
+          expected="$(node -e "const r=require('node:module').createRequire(require.resolve('playwright/package.json'));const p=require('node:path');const b=require(p.join(p.dirname(r.resolve('playwright-core/package.json')),'browsers.json'));process.stdout.write(b.browsers.find(x=>x.name==='chromium').browserVersion)")"
+          grep -F "$expected" /tmp/bb-pwa-chrome-version.txt
           command -v xvfb-run
           xvfb-run -a node tests/e2e/tenant-pwa-branding-ci.mjs
       - name: Assert runtime remains active and capture bounded container logs

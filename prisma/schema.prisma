@@ -5478,6 +5478,7 @@ model HotelRoomType {
   holds        HotelBookingHold[]
   reservations HotelReservation[]
   receptionWaitlist HotelReceptionWaitlist[]
+  guestRequestLines HotelGuestBookingRequestLine[]
   accommodationDrafts HotelDraftAccommodation[]
 
   @@unique([propertyId, slug])
@@ -5637,9 +5638,11 @@ model HotelRatePlan {
   roomType      HotelRoomType @relation(fields: [roomTypeId, propertyId], references: [id, propertyId], onDelete: Cascade)
   cancellationPolicy HotelCancellationPolicy? @relation(fields: [cancellationPolicyId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Restrict)
   nightlyRates  HotelNightlyRate[]
+  guestRequestLines HotelGuestBookingRequestLine[]
 
   @@unique([propertyId, code])
   @@unique([id, organizationId])
+  @@unique([id, propertyId, organizationId])
   @@index([organizationId, propertyId, roomTypeId, isActive])
 }
 
@@ -6040,6 +6043,7 @@ model HotelReservation {
   guestClaimProof HotelGuestReservationProof?
   guestRecoveryCredential HotelGuestRecoveryCredential?
   customerOwnership HotelReservationOwnership?
+  guestRequestLine HotelGuestBookingRequestLine?
 
   @@unique([organizationId, reference])
   @@unique([organizationId, idempotencyKey])
@@ -6293,6 +6297,8 @@ model HotelGuestBookingRequest {
   preferredCategory     String?
   availabilityHint      String   @default("UNKNOWN")
   managerMessage        String?  @db.VarChar(500)
+  internalNote          String?  @db.VarChar(2000)
+  decisionAt            DateTime?
   guestName             String
   guestNames            String[] @default([])
   guestPhone            String
@@ -6304,9 +6310,11 @@ model HotelGuestBookingRequest {
 
   property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
 
+  @@unique([id, organizationId, propertyId])
   @@unique([organizationId, idempotencyHash])
   @@unique([id, organizationId])
   @@index([organizationId, propertyId, status, createdAt])
+  lines HotelGuestBookingRequestLine[]
 }
 
 /// One shared, database-clock fixed-window counter per Hotel tenant and public endpoint.
@@ -6451,4 +6459,29 @@ model HotelPropertyGallery {
   @@unique([propertyId, sortOrder])
   @@index([imageId, organizationId])
   @@index([organizationId, propertyId])
+}
+
+model HotelGuestBookingRequestLine {
+  id String @id @default(cuid())
+  organizationId String
+  propertyId String
+  requestId String
+  position Int
+  roomTypeId String
+  ratePlanId String
+  adults Int
+  childAges Int[]
+  guestNames String[]
+  totalAmount BigInt
+  currency String
+  policySnapshot Json
+  roomSnapshot Json
+  reservationId String? @unique
+  request HotelGuestBookingRequest @relation(fields: [requestId, organizationId, propertyId], references: [id, organizationId, propertyId], onDelete: Cascade)
+  roomType HotelRoomType @relation(fields: [roomTypeId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Restrict)
+  ratePlan HotelRatePlan @relation(fields: [ratePlanId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Restrict)
+  reservation HotelReservation? @relation(fields: [reservationId, organizationId, propertyId], references: [id, organizationId, propertyId], onDelete: Restrict)
+  @@unique([reservationId, organizationId, propertyId])
+  @@unique([requestId, position])
+  @@index([organizationId, propertyId, requestId])
 }

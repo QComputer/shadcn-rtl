@@ -1,8 +1,14 @@
 # AI Handoff — Current Project State
 
-## Hotel Booking PR 1 — room selection and media (candidate)
+## Hotel Booking PR 2 — multi-room requests (candidate)
 
-The candidate adds room-type cards using the existing availability and pricing service, a unified gallery and lazy Andarama viewer, and a planning-only multi-room summary with inventory and per-room occupancy checks. Existing single-room selection remains available. The public booking activation gate remains unchanged. Multi-room submission, durable requests, management review and allocation await Booking PR 2. Downloadable and printable documents remain in PR 3. No database migration or Production activation is included. Local browser tests use synthetic responses and a test-only activation fixture.
+[PR #348](https://github.com/QComputer/shadcn-rtl/pull/348) merged as `3d880c3b7c6c88f4c1dc5c3fca33a9873ce277de`. Its PostgreSQL acceptance failure was the pre-existing accommodation workspace navigation timeout also seen on PR #343. The other engineering checks passed, and Vercel Preview remains suspended under the existing exception.
+
+The Booking PR 2 candidate extends existing Hotel requests with durable per-room lines, scoped physical allocation, private notes and customer-visible messages. Approval reuses the manual reservation service in one transaction. Tracking requires a separate capability token and provides a shared projection for future documents. The additive migration is `20261219190000_hotel_guest_request_lines`. Multi-room submission remains disabled unless `HOTEL_MULTI_ROOM_REQUEST_ENABLED=1` and the existing publication, request and property gates allow it. No Production migration or activation is authorized. PDF generation remains in PR 3. Local PostgreSQL 17 migration and allocation checks and integrated Chromium acceptance passed with synthetic data. The browser fixture simulates the public activation module and uses real local APIs, authentication and PostgreSQL. Candidate CI must be verified before merge.
+
+## Hotel Booking PR 1 — room selection and media
+
+PR #348 added room-type cards using the existing availability and pricing service, a unified gallery and lazy Andarama viewer, and multi-room planning with inventory and per-room occupancy checks. Existing single-room selection remains available. The public booking activation gate remains unchanged. Local browser tests used synthetic responses and a test-only activation fixture.
 
 ## Damoon media rendering — production public acceptance closed (2026-12-19)
 

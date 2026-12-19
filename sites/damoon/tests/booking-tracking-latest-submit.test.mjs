@@ -42,50 +42,65 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     stdio: "ignore",
   });
   let browser;
+  let stage = "launch";
   try {
     await waitReady(`${base}/healthz`, child);
     browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}), args: ["--disable-features=HttpsFirstBalancedModeAutoEnable,HttpsUpgrades"] });
     const page = await browser.newPage();
     const firstReference = "first-reference-" + "a".repeat(40);
     const latestReference = "latest-reference-" + "b".repeat(40);
-    let releaseFirst;
-    const firstHeld = new Promise(resolve => { releaseFirst = resolve; });
-    let markFirstArrived;
-    const firstArrived = new Promise(resolve => { markFirstArrived = resolve; });
+    // Control response order in the page so browser network scheduling cannot
+    // serialize the two identical endpoint URLs.
+    await page.addInitScript(({ firstReference }) => {
+      const originalFetch = window.fetch.bind(window);
+      window.__trackingTest = { references: [], released: false };
+      window.fetch = (input, init) => {
+        if (input !== "/api/hotel/v1/requests/status") return originalFetch(input, init);
+        const { reference } = JSON.parse(init.body);
+        window.__trackingTest.references.push(reference);
+        const response = status => new Response(JSON.stringify({ status }), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+        if (reference === firstReference) {
+          return new Promise(resolve => {
+            window.__trackingTest.release = () => { window.__trackingTest.released = true; resolve(response("RECEIVED")); };
+          });
+        }
+        return Promise.resolve(response("IN_REVIEW"));
+      };
+    }, { firstReference });
 
-    await page.route("**/api/hotel/v1/requests/status", async route => {
-      const { reference } = route.request().postDataJSON();
-      if (reference === firstReference) {
-        markFirstArrived();
-        await firstHeld;
-        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "RECEIVED" }) });
-        return;
-      }
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "IN_REVIEW" }) });
-    });
-
-    await page.goto(`${base}/en/`, { waitUntil: "domcontentloaded" });
+    page.setDefaultTimeout(10000);
+    stage = "open page";
+    await page.goto(`${base}/en/`, { waitUntil: "load", timeout: 15000 });
     const input = page.locator("[data-track-reference]");
     const submit = page.locator("[data-track-request] button[type=submit]");
     const result = page.locator("[data-track-result]");
 
+    stage = "submit first reference";
     await page.locator(".booking-tracking > summary").click();
     await input.fill(firstReference);
     await submit.click();
-    await firstArrived;
+    await page.waitForFunction(reference => window.__trackingTest.references[0] === reference, firstReference);
 
-    await input.fill(latestReference);
-    const latestResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.request().postData()?.includes(latestReference));
-    await submit.click();
-    await latestResponse;
+    stage = "submit latest reference";
+    // Dispatch the second submit event directly. Some Chromium builds suppress
+    // rapid repeated native form submissions before the handler receives them.
+    const references = await page.locator("[data-track-request]").evaluate((form, reference) => {
+      form.querySelector("[data-track-reference]").value = reference;
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      return window.__trackingTest.references;
+    }, latestReference);
+    assert.deepEqual(references, [firstReference, latestReference]);
     await result.getByText("Under review").waitFor({ state: "visible", timeout: 3000 });
 
-    const receivedResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.request().postData()?.includes(firstReference));
-    releaseFirst();
-    await receivedResponse;
-    await page.waitForTimeout(50);
+    await page.evaluate(() => window.__trackingTest.release());
+    await page.waitForFunction(() => window.__trackingTest.released);
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
     await result.getByText("Under review").waitFor({ state: "visible", timeout: 3000 });
     assert.equal((await result.textContent()).trim(), "Under review");
+  } catch (error) {
+    throw new Error(`Tracking acceptance failed during ${stage}`, { cause: error });
   } finally {
     await browser?.close();
     child.kill();

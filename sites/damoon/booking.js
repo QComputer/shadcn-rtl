@@ -403,7 +403,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       <div class="booking-flow" data-booking-flow aria-live="polite"></div>
       <p class="booking-message" role="status" aria-live="polite"></p>
     </form>
-    ${requestOnly ? `<details class="booking-tracking"><summary class="booking-tracking__summary"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><span class="booking-tracking__chevron" aria-hidden="true">⌄</span></summary><form class="booking-tracking__form" data-track-request novalidate><label class="booking-field booking-field--text"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><input data-track-reference type="text" inputmode="text" autocomplete="off" minlength="40" maxlength="64" dir="ltr" /></label><button class="booking-link" type="submit">${escapeHtml(requestCopy[locale]?.trackButton || requestCopy.en.trackButton)}</button><p data-track-result role="status" aria-live="polite"></p></form></details>` : ""}
+    ${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-tracking__summary"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><span class="booking-tracking__chevron" aria-hidden="true">⌄</span></summary><form class="booking-tracking__form" data-track-request novalidate><label class="booking-field booking-field--text"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><input data-track-reference type="text" inputmode="text" autocomplete="off" minlength="40" maxlength="64" dir="ltr" /></label><label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "رمز پیگیری چند اتاق" : locale === "ar" ? "رمز تتبع الغرف المتعددة" : "Multi-room tracking token")}</span><input data-track-token type="password" autocomplete="off" maxlength="43" dir="ltr" /></label><button class="booking-link" type="submit">${escapeHtml(requestCopy[locale]?.trackButton || requestCopy.en.trackButton)}</button><div data-track-result role="status" aria-live="polite"></div></form></details>` : ""}
     <dialog id="booking-calendar" class="booking-calendar" aria-labelledby="booking-calendar-title">
       <div class="booking-calendar__panel">
         <div class="booking-calendar__top"><div><p class="booking-kicker" data-calendar-active-label></p><h3 id="booking-calendar-title">${escapeHtml(ui.calendar)}</h3></div><button class="booking-calendar__close" type="button" data-calendar-close aria-label="${escapeHtml(ui.closeCalendar)}">×</button></div>
@@ -789,6 +789,30 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     if (!reference || reference.length < 40) { output.textContent = copy.trackError; return; }
     output.textContent = copy.checking;
     try {
+      const token = slot.querySelector("[data-track-token]")?.value.trim();
+      if (token) {
+        const result = await postJson("/api/hotel/v1/requests/multi", { action: "track", data: { reference, trackingToken: token } });
+        if (trackingAttempt !== trackingAttemptId) return;
+        if (!result.ok || !Array.isArray(result.data?.lines)) { output.textContent = copy.trackError; return; }
+        const p = result.data;
+        const words = locale === "fa" ? ["وضعیت", "تاریخ", "ورود / خروج", "شب", "اتاق", "مهمان", "مبلغ", "پرداخت‌شده", "مانده", "وضعیت پرداخت", "پیام", "درخواست ویژه", "شرایط", "ساعت ورود / خروج"] :
+          locale === "ar" ? ["الحالة", "التاريخ", "الوصول / المغادرة", "ليالٍ", "الغرفة", "الضيف", "المبلغ", "المدفوع", "المتبقي", "حالة الدفع", "الرسالة", "طلبات خاصة", "الشروط", "وقت الوصول / المغادرة"] :
+          ["Status", "Date", "Check-in / check-out", "Nights", "Room", "Guests", "Total", "Paid", "Balance", "Payment status", "Message", "Special requests", "Policy", "Check-in / check-out time"];
+        const payment = locale === "fa" ? { UNPAID: "پرداخت‌نشده", PAID: "پرداخت‌شده", PARTIALLY_PAID: "پرداخت جزئی", REFUNDED: "بازپرداخت‌شده", PARTIALLY_REFUNDED: "بازپرداخت جزئی" } : locale === "ar" ? { UNPAID: "غير مدفوع", PAID: "مدفوع", PARTIALLY_PAID: "مدفوع جزئياً", REFUNDED: "مسترد", PARTIALLY_REFUNDED: "مسترد جزئياً" } : { UNPAID: "Unpaid", PAID: "Paid", PARTIALLY_PAID: "Partially paid", REFUNDED: "Refunded", PARTIALLY_REFUNDED: "Partially refunded" };
+        const reservationStates = locale === "fa" ? { CONFIRMED: "تأییدشده", CANCELLED: "لغوشده", CHECKED_IN: "پذیرش‌شده", CHECKED_OUT: "پایان اقامت", NO_SHOW: "عدم مراجعه" } : locale === "ar" ? { CONFIRMED: "مؤكد", CANCELLED: "ملغى", CHECKED_IN: "تم الوصول", CHECKED_OUT: "تمت المغادرة", NO_SHOW: "لم يحضر" } : { CONFIRMED: "Confirmed", CANCELLED: "Cancelled", CHECKED_IN: "Checked in", CHECKED_OUT: "Checked out", NO_SHOW: "No show" };
+        const rows = [reference, words[0] + ": " + (p.reservationStatuses?.length ? p.reservationStatuses.map(s => reservationStates[s] || s).join(" / ") : (copy.statuses[p.status] || p.status)),
+          ...p.timeline.map(e => words[1] + ": " + (copy.statuses[e.status] || e.status) + " · " + new Date(e.at).toLocaleString(locale)),
+          words[2] + ": " + p.checkIn + " / " + p.checkOut, words[3] + ": " + p.nights,
+          ...p.lines.map(l => [words[4] + ": " + (l.room?.room?.name || ""), l.assignedRoom || "", l.room?.room?.sizeSqm ? l.room.room.sizeSqm + " m²" : "", l.room?.rate?.name,
+            Array.isArray(l.room?.room?.beds) ? l.room.room.beds.map(b => b.count + " × " + b.kind).join(", ") : "",
+            words[5] + ": " + l.guestNames.join(", "), formatMoney(l.totalAmount, l.currency, locale), words[12] + ": " + (l.policy?.description || l.policy?.name || "")].filter(Boolean).join(" · ")),
+          words[6] + ": " + formatMoney(p.totalAmount, p.lines[0].currency, locale), words[7] + ": " + formatMoney(p.paidAmount, p.lines[0].currency, locale),
+          words[8] + ": " + formatMoney(p.outstandingAmount, p.lines[0].currency, locale), words[9] + ": " + (payment[p.paymentStatus] || p.paymentStatus),
+          p.hotel?.name, p.hotel?.address, p.hotel?.contact?.phone, p.hotel?.contact?.email, words[13] + ": " + p.hotel?.checkInTime + " / " + p.hotel?.checkOutTime,
+          p.message && words[10] + ": " + p.message, p.specialRequests && words[11] + ": " + p.specialRequests];
+        output.replaceChildren(...rows.filter(Boolean).map(row => { const line = document.createElement("p"); line.textContent = row; return line; }));
+        return;
+      }
       const result = await postJson("/api/hotel/v1/requests/status", { reference });
       if (trackingAttempt !== trackingAttemptId) return;
       if (!result.ok || typeof result.data?.status !== "string") { output.textContent = copy.trackError; return; }

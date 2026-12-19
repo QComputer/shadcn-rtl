@@ -15,6 +15,7 @@ on:
       - "tests/integration/hotel-reservation-atomic.local.test.ts"
       - "tests/integration/hotel-hold-r2b.local.test.ts"
       - "tests/integration/hotel-operational-reservations.local.test.ts"
+      - "tests/integration/hotel-multi-room-request.local.test.ts"
       - "tests/integration/hotel-customer-dashboard-http.local.test.ts"
       - "tests/integration/hotel-offline-payments.local.test.ts"
       - "tests/integration/hotel-offline-payment-rollback.local.test.ts"
@@ -48,6 +49,7 @@ on:
       - "tests/integration/hotel-reservation-atomic.local.test.ts"
       - "tests/integration/hotel-hold-r2b.local.test.ts"
       - "tests/integration/hotel-operational-reservations.local.test.ts"
+      - "tests/integration/hotel-multi-room-request.local.test.ts"
       - "tests/unit/hotel-operational-guest-request-allocation.test.ts"
       - "tests/integration/hotel-customer-dashboard-http.local.test.ts"
       - "tests/integration/hotel-offline-payments.local.test.ts"
@@ -161,6 +163,10 @@ jobs:
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/unit/hotel/physical-capacity-domain.test.ts tests/unit/hotel-public-availability.service.test.ts
       - name: Install Chromium for Hotel operations browser acceptance
         run: pnpm exec playwright install --with-deps chromium
+      - name: Run multi-room booking request PostgreSQL acceptance
+        env:
+          HOTEL_MULTI_ROOM_ACCEPTANCE: "1"
+        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-multi-room-request.local.test.ts
       - name: Run isolated Hotel customer dashboard browser acceptance
         env:
           HOTEL_CUSTOMER_DASHBOARD_HTTP_ACCEPTANCE: "1"

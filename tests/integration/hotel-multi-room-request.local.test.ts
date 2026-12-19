@@ -7,7 +7,7 @@ import { quoteMultiRoomRequest, submitMultiRoomRequest, readMultiRoomProjection 
 import { approveHotelPublication } from "../../lib/hotel/services/hotel-publication.service";
 import { HotelOperationalReservationService } from "../../lib/hotel/services/hotel-operational-reservation.service";
 import { HotelManagementService } from "../../lib/hotel/management/hotel-management.service";
-import { readHotelGuestBookingRequestStatus } from "../../lib/hotel/guest-booking-request.server";
+import { readHotelGuestBookingRequestStatus, submitHotelGuestBookingRequest } from "../../lib/hotel/guest-booking-request.server";
 import { readHotelRequestDocument } from "../../lib/hotel/documents/projection.server";
 import { renderHotelDocumentHtml, renderHotelDocumentPdf } from "../../lib/hotel/documents/render.server";
 
@@ -32,6 +32,7 @@ test("multi-room requests preserve scope, price, atomic allocation and private t
     AUTH_SECRET: randomUUID() + randomUUID(), HOTEL_PUBLICATION_OPERATIONAL_ENABLED: "1",
     HOTEL_GUEST_BOOKING_REQUEST_ENABLED: "1", HOTEL_MULTI_ROOM_REQUEST_ENABLED: "1",
     HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED: "1",
+    WEB_PUSH_ENABLED: "false", WEB_PUSH_REAL_SEND_ENABLED: "false",
   });
   const tag = randomUUID().slice(0, 8);
   const org = await prisma.organization.create({ data: { type: "SHOP", vertical: "HOTEL", capabilitiesInitializedAt: new Date(), name: "Synthetic " + tag, slug: "multi-" + tag } });
@@ -138,6 +139,18 @@ test("multi-room requests preserve scope, price, atomic allocation and private t
   const cancelled = await readHotelRequestDocument(tracking.reference, tracking.trackingToken, host);
   assert.equal(cancelled.kind, "OUTCOME");
   assert.ok(cancelled.status.includes("CANCELLED"));
+  const single = await submitHotelGuestBookingRequest({
+    property: "damoon-hotel", roomType: "standard", ratePlan: "standard",
+    checkIn: stay.checkIn, checkOut: stay.checkOut, occupancy: { adults: 1, children: 0 },
+    guestNames: ["Single Guest"], contact: { fullName: "Single Guest", phone: "+989123456789" },
+  }, new Headers({ host }), randomUUID());
+  const singleDocument = await readHotelRequestDocument(single.reference, single.documentToken, host);
+  assert.equal(singleDocument.kind, "REQUEST");
+  assert.equal(singleDocument.lines.length, 1);
+  assert.equal(singleDocument.lines[0].room, "standard");
+  assert.deepEqual(singleDocument.lines[0].guests, ["Single Guest"]);
+  await assert.rejects(() => readHotelRequestDocument(single.reference, single.documentToken, otherHost));
+  await assert.rejects(() => readHotelRequestDocument(single.reference, "l." + "x".repeat(43), host));
   if (process.env.HOTEL_MULTI_ROOM_BROWSER_ACCEPTANCE === "1") {
     const { runMultiRoomBrowser } = await import("../e2e/hotel-multi-room-browser");
     await runMultiRoomBrowser({ host, organizationId: org.id, propertyId: property.id, username: admin.name!, password, checkIn: stay.checkIn, checkOut: stay.checkOut });

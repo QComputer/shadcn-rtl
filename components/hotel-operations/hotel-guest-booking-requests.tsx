@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MultiRoomRequestReview } from "./multi-room-request-review";
 
 type RequestStatus = "RECEIVED" | "IN_REVIEW" | "OPTION_OFFERED" | "UNAVAILABLE" | "DECLINED" | "CLOSED";
 type RequestFilter = RequestStatus | "ALL" | "NEEDS_ACTION";
@@ -24,6 +25,8 @@ type GuestRequest = {
   guestNote: string | null;
   version: number;
   createdAt: string;
+  internalNote?: string | null;
+  lines?: { id: string; roomTypeId: string; ratePlanId: string; roomSnapshot?: { room?: { name?: string }; rate?: { name?: string } }; guestNames: string[]; totalAmount: string; currency: string; reservationId: string | null }[];
 };
 type AllocationCandidate = { roomId: string; roomCode: string; roomTypeId: string; roomTypeName: string; ratePlanId: string; ratePlanName: string; totalAmount: string };
 type AllocationExclusion = { roomCode: string; roomTypeName: string; reason: "OCCUPIED" | "MAINTENANCE" | "RATE_OR_INVENTORY" };
@@ -346,8 +349,9 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
     {!loading && !shown.length && !error && <p className="rounded-lg border p-4 text-sm text-muted-foreground">{filter === "ALL" ? text.empty : text.emptyFiltered}</p>}
     <div className="grid gap-3">
       {shown.map((request) => {
-        const coordination = request.roomTypeSlug === null && request.ratePlanCode === null;
-        const nextStatuses = transitions[request.status].filter((status) => !coordination || (status !== "OPTION_OFFERED" && status !== "UNAVAILABLE"));
+        const multi = Boolean(request.lines?.length);
+        const coordination = !multi && request.roomTypeSlug === null && request.ratePlanCode === null;
+        const nextStatuses = transitions[request.status].filter((status) => (!multi || status !== "CLOSED") && (!coordination || (status !== "OPTION_OFFERED" && status !== "UNAVAILABLE")));
         const categoryLabels: Record<string, Record<string, string>> = {
           "vip-suite": { fa: "سوئیت VIP دو اتاقه", en: "VIP Two-Room Suite", ar: "جناح VIP بغرفتين" },
           "standard-room": { fa: "اتاق استاندارد", en: "Standard Room", ar: "غرفة قياسية" },
@@ -364,10 +368,13 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div><dt className="font-medium">{text.dates}</dt><dd>{date(request.checkIn)} – {date(request.checkOut)}</dd></div>
             <div><dt className="font-medium">{text.party}</dt><dd>{request.adults} + {request.children}{request.childAges.length ? ` (${request.childAges.join(", ")})` : ""}</dd>{request.guestNames?.some((name) => name.trim()) && <ul className="mt-1 list-inside list-disc">{request.guestNames.map((name, index) => name.trim() && <li key={`${request.id}-guest-name-${index}`}>{name} <span className="text-muted-foreground">({index < request.adults ? (language === "fa" ? "بزرگسال" : language === "ar" ? "بالغ" : "Adult") : (language === "fa" ? "کودک" : language === "ar" ? "طفل" : "Child")})</span></li>)}</ul>}</div>
-            <div><dt className="font-medium">{text.room}</dt><dd>{coordination ? category || "—" : [request.roomTypeSlug, request.ratePlanCode].filter(Boolean).join(" · ") || "—"}</dd></div>
-            {!coordination && <div><dt className="font-medium">{text.availability}</dt><dd>{availabilityText} <button type="button" className="ms-2 underline" disabled={busyId === request.id} onClick={() => void recheckAvailability(request)}>{busyId === request.id ? text.checking : text.checkAvailability}</button></dd></div>}
+            <div><dt className="font-medium">{text.room}</dt><dd>{multi ? <ul>{request.lines!.map(line => <li key={line.id}>{line.roomSnapshot?.room?.name || line.roomTypeId} · {line.roomSnapshot?.rate?.name || line.ratePlanId} · {line.totalAmount} {line.currency} · {line.guestNames.join(", ")}</li>)}</ul> : coordination ? category || "—" : [request.roomTypeSlug, request.ratePlanCode].filter(Boolean).join(" · ") || "—"}</dd></div>
+            {!coordination && !multi && <div><dt className="font-medium">{text.availability}</dt><dd>{availabilityText} <button type="button" className="ms-2 underline" disabled={busyId === request.id} onClick={() => void recheckAvailability(request)}>{busyId === request.id ? text.checking : text.checkAvailability}</button></dd></div>}
           </dl>
-          {(allocationOpen || request.status === "CLOSED" || allocationCreated[request.id] || allocationData[request.id]?.reservation) && <div className="space-y-3 rounded-md border p-3">
+          {multi && <MultiRoomRequestReview base={base} request={request} language={language} open={allocationOpen} message={messages[request.id] ?? request.managerMessage ?? ""}
+            onVersion={(version, internalNote) => setRequests(current => current.map(item => item.id === request.id ? { ...item, version, internalNote } : item))}
+            onComplete={() => { dirtyMessages.current.delete(request.id); void load(); }} />}
+          {!multi && (allocationOpen || request.status === "CLOSED" || allocationCreated[request.id] || allocationData[request.id]?.reservation) && <div className="space-y-3 rounded-md border p-3">
             {(allocationOpen || request.status === "CLOSED") && <button type="button" className="min-h-11 rounded-md border px-3 text-sm" disabled={Boolean(busyId) || allocationLoading === request.id || allocationSaving === request.id} onClick={() => void loadAllocation(request)}>{allocationLoading === request.id ? allocationText[language].loading : allocationOpen ? allocationText[language].open : allocationText[language].view}</button>}
             {allocationLoading === request.id && <p role="status" className="text-sm">{allocationText[language].loading}</p>}
             {(allocationError[request.id] || allocationData[request.id]?.reservation || allocationCreated[request.id]) && <div role={allocationError[request.id] ? "alert" : "status"} className="text-sm">

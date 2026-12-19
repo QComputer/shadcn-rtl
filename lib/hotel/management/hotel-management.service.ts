@@ -1023,7 +1023,7 @@ export class HotelManagementService {
       orderBy: [{ createdAt: options.sort === "oldest" ? "asc" : "desc" }, { id: options.sort === "oldest" ? "asc" : "desc" }],
       ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
       take: 50,
-      select: { id: true, status: true, checkIn: true, checkOut: true, adults: true, children: true, childAges: true, roomTypeSlug: true, ratePlanCode: true, preferredCategory: true, availabilityHint: true, managerMessage: true, guestName: true, guestNames: true, guestPhone: true, guestEmail: true, guestNote: true, version: true, createdAt: true, updatedAt: true },
+      select: { id: true, status: true, checkIn: true, checkOut: true, adults: true, children: true, childAges: true, roomTypeSlug: true, ratePlanCode: true, preferredCategory: true, availabilityHint: true, managerMessage: true, internalNote: true, guestName: true, guestNames: true, guestPhone: true, guestEmail: true, guestNote: true, version: true, createdAt: true, updatedAt: true, lines: { orderBy: { position: "asc" }, select: { id: true, roomTypeId: true, ratePlanId: true, roomSnapshot: true, adults: true, childAges: true, guestNames: true, totalAmount: true, currency: true, reservationId: true } } },
     });
     return { requests: rows, nextCursor: rows.length === 50 ? rows[rows.length - 1]?.id ?? null : null };
   }
@@ -1053,17 +1053,19 @@ export class HotelManagementService {
     return { timezone: property.timezone, events: events.reverse(), limited: rows.length === 50 };
   }
 
-  async updateGuestBookingRequestStatus(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, requestId: string, input: { status?: HotelGuestBookingRequestStatus; expectedVersion: number; managerMessage?: string }) {
+  async updateGuestBookingRequestStatus(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, requestId: string, input: { status?: HotelGuestBookingRequestStatus; expectedVersion: number; managerMessage?: string; internalNote?: string }) {
     await this.authorize(principal, scope);
     await this.assertProperty(scope, propertyId);
     return this.db.$transaction(async (tx) => {
       const current = await tx.hotelGuestBookingRequest.findFirst({ where: { id: requestId, organizationId: scope.organizationId, propertyId } });
       if (!current) throw new HotelManagementAuthorizationError("Booking request is outside the property scope");
+      const lineCount = await tx.hotelGuestBookingRequestLine.count({ where: { requestId, organizationId: scope.organizationId, propertyId } });
       if (current.version !== input.expectedVersion) throw new HotelManagementConflictError("Booking request changed; reload before updating");
       if (input.status !== undefined && !canTransitionHotelGuestBookingRequest(current.status as HotelGuestBookingRequestStatus, input.status)) {
         throw new HotelManagementValidationError("Invalid booking request status transition");
       }
-      if (current.roomTypeSlug === null && current.ratePlanCode === null &&
+      if (lineCount && input.status === "CLOSED") throw new HotelManagementValidationError("Allocate all rooms to confirm this request");
+      if (!lineCount && current.roomTypeSlug === null && current.ratePlanCode === null &&
           (input.status === "OPTION_OFFERED" || input.status === "UNAVAILABLE")) {
         throw new HotelManagementValidationError("Coordination requests support review, decline and closure");
       }
@@ -1072,7 +1074,7 @@ export class HotelManagementService {
       if (nextStatus === "OPTION_OFFERED" && !managerMessage) throw new HotelManagementValidationError("Add a message explaining the option or requested changes");
       const changed = await tx.hotelGuestBookingRequest.updateMany({
         where: { id: requestId, organizationId: scope.organizationId, propertyId, version: input.expectedVersion, status: current.status },
-        data: { status: nextStatus, managerMessage, version: { increment: 1 } },
+        data: { status: nextStatus, managerMessage, ...(["DECLINED", "UNAVAILABLE"].includes(nextStatus) && nextStatus !== current.status ? { decisionAt: new Date() } : {}), ...(input.internalNote === undefined ? {} : { internalNote: input.internalNote.trim() || null }), version: { increment: 1 } },
       });
       if (changed.count !== 1) throw new HotelManagementConflictError("Booking request changed concurrently");
       await tx.auditLog.create({ data: {

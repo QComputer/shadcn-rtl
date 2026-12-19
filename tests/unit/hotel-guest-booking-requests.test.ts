@@ -148,6 +148,7 @@ test("note-only update preserves closed status and checks version and tenant sco
   let update: { where: unknown; data: { status: string; managerMessage: string | null } } | undefined;
   let lookup: { where: unknown } | undefined;
   const tx = {
+    hotelGuestBookingRequestLine: { count: async () => 0 },
     hotelGuestBookingRequest: {
       findFirst: async (query: { where: unknown }) => { lookup = query; return current; },
       updateMany: async (query: { where: unknown; data: { status: string; managerMessage: string | null } }) => { update = query; return { count: 1 }; },

@@ -254,6 +254,20 @@ export class HotelOperationalReservationService {
     const property = await this.authorizeManual(actor, organizationId, propertyId);
     const request = await this.db.hotelGuestBookingRequest.findFirst({ where: { id: requestId, organizationId, propertyId } });
     if (!request) fail("Request not found", 404);
+    const lines = await this.db.hotelGuestBookingRequestLine.findMany({ where: { requestId, organizationId, propertyId }, orderBy: { position: "asc" } });
+    if (lines.length) {
+      if (!["RECEIVED", "IN_REVIEW", "OPTION_OFFERED"].includes(request.status)) return { candidates: [], lines: [], reservation: null };
+      const rooms = await this.db.hotelRoom.findMany({
+        where: { organizationId, propertyId, isActive: true, deletedAt: null, isOutOfService: false,
+          reservationRooms: { none: { date: { gte: request.checkIn, lt: request.checkOut }, reservation: { status: { in: ["HELD", "PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"] } } } },
+          maintenanceBlocks: { none: { releasedAt: null, from: { lt: request.checkOut }, to: { gt: request.checkIn } } } },
+        select: { id: true, code: true, roomTypeId: true },
+      });
+      return { reservation: null, lines: lines.map(line => ({
+        id: line.id, roomTypeId: line.roomTypeId, guestNames: line.guestNames, totalAmount: String(line.totalAmount), currency: line.currency,
+        candidates: rooms.filter(room => room.roomTypeId === line.roomTypeId).map(room => ({ roomId: room.id, roomCode: room.code })),
+      })), candidates: [] };
+    }
     const receipt = await this.db.hotelInventoryIdempotency.findUnique({ where: { organizationId_operationScope_idempotencyKey: { organizationId, operationScope: MANUAL_RESERVATIONS, idempotencyKey: this.guestRequestKey(organizationId, propertyId, requestId) } } });
     if (receipt) {
       const stored = receipt.resultJson as Record<string, unknown>;
@@ -289,6 +303,9 @@ export class HotelOperationalReservationService {
     return { candidates, exclusions, reservation: null };
   }
   async allocateGuestRequest(actor: HotelBookingActor, organizationId: string, propertyId: string, requestId: string, input: unknown) {
+    if (input && typeof input === "object" && "assignments" in input) {
+      return this.allocateMultiRoomRequest(actor, organizationId, propertyId, requestId, input);
+    }
     if (!HOTEL_MANAGEMENT_ROLES.has(actor.role)) fail("Manager authorization required", 403);
     const property = await this.authorizeManual(actor, organizationId, propertyId);
     const submitted = z.object({ roomId: id, ratePlanId: id, expectedVersion: z.number().int().nonnegative(), expectedTotal: z.string().regex(/^\d{1,16}$/), guests: manualReservation.shape.guests }).strict().parse(input);
@@ -298,6 +315,7 @@ export class HotelOperationalReservationService {
         await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "HotelGuestBookingRequest" WHERE "id"=${requestId} AND "organizationId"=${organizationId} AND "propertyId"=${propertyId} FOR UPDATE`);
         const request = await tx.hotelGuestBookingRequest.findFirst({ where: { id: requestId, organizationId, propertyId } });
         if (!request) fail("Request not found", 404);
+        if (await tx.hotelGuestBookingRequestLine.count({ where: { requestId, organizationId, propertyId } })) fail("Assign all requested rooms together", 422);
         const receipt = await tx.hotelInventoryIdempotency.findUnique({ where: { organizationId_operationScope_idempotencyKey: { organizationId, operationScope: MANUAL_RESERVATIONS, idempotencyKey: key } } });
         if (receipt) return receipt.resultJson;
         if (request.version !== submitted.expectedVersion) fail("Request changed; reload and try again");
@@ -323,6 +341,74 @@ export class HotelOperationalReservationService {
       if (error instanceof Prisma.PrismaClientKnownRequestError && (
         error.code === "P2002" || error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001")
       )) fail("Room or inventory changed while saving; refresh and choose another room", 409);
+      throw error;
+    }
+  }
+
+  private async allocateMultiRoomRequest(actor: HotelBookingActor, organizationId: string, propertyId: string, requestId: string, input: unknown) {
+    if (!HOTEL_MANAGEMENT_ROLES.has(actor.role)) fail("Manager authorization required", 403);
+    const property = await this.authorizeManual(actor, organizationId, propertyId);
+    if (property.operationalMode !== "RESERVATION") fail("Operational reservations are disabled for this property", 403);
+    const command = z.object({
+      assignments: z.array(z.object({ lineId: id, roomId: id }).strict()).min(1).max(8),
+      expectedVersion: z.number().int().nonnegative(),
+      message: z.string().trim().max(500).optional(),
+    }).strict().parse(input);
+    if (new Set(command.assignments.map(a => a.roomId)).size !== command.assignments.length ||
+        new Set(command.assignments.map(a => a.lineId)).size !== command.assignments.length) fail("Distinct rooms and lines required", 422);
+    const key = this.guestRequestKey(organizationId, propertyId, requestId) + ":multi";
+    const fingerprint = createHash("sha256").update(JSON.stringify([actor.userId, command])).digest("hex");
+    try {
+      return await this.db.$transaction(async tx => {
+        await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "HotelGuestBookingRequest" WHERE "id"=${requestId} AND "organizationId"=${organizationId} AND "propertyId"=${propertyId} FOR UPDATE`);
+        const request = await tx.hotelGuestBookingRequest.findFirst({ where: { id: requestId, organizationId, propertyId }, include: { lines: { orderBy: { position: "asc" } } } });
+        if (!request) fail("Request not found", 404);
+        const receipt = await tx.hotelInventoryIdempotency.findUnique({ where: { organizationId_operationScope_idempotencyKey: { organizationId, operationScope: MANUAL_RESERVATIONS, idempotencyKey: key } } });
+        if (receipt) {
+          if (receipt.requestFingerprint !== fingerprint) fail("Approval conflict");
+          return receipt.resultJson;
+        }
+        if (request.version !== command.expectedVersion || !["RECEIVED", "IN_REVIEW", "OPTION_OFFERED"].includes(request.status)) fail("Request changed or closed");
+        if (!request.lines.length || request.lines.length !== command.assignments.length) fail("Assign every requested room", 422);
+        const typeIds = [...new Set(request.lines.map(line => line.roomTypeId))].sort();
+        const lockedTypes = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+          SELECT "id" FROM "HotelRoomType" WHERE "organizationId"=${organizationId} AND "propertyId"=${propertyId}
+            AND "id" IN (${Prisma.join(typeIds)}) AND "isActive"=true AND "deletedAt" IS NULL ORDER BY "id" FOR UPDATE
+        `);
+        if (lockedTypes.length !== typeIds.length) fail("Requested room type is unavailable");
+        const members = [];
+        for (const line of [...request.lines].sort((a, b) => a.roomTypeId.localeCompare(b.roomTypeId) || a.position - b.position)) {
+          const assignment = command.assignments.find(a => a.lineId === line.id);
+          if (!assignment) fail("Missing room assignment", 422);
+          const guests = line.guestNames.map((fullName, i) => ({
+            fullName, isPrimary: i === 0, isChild: i >= line.adults,
+            ...(i >= line.adults ? { age: line.childAges[i - line.adults] } : {}),
+          }));
+          const currentQuote = (await priceHotelStay(tx, property, actor.userId, {
+            action: "quote", roomTypeId: line.roomTypeId, ratePlanId: line.ratePlanId,
+            checkIn: dateOnly(request.checkIn), checkOut: dateOnly(request.checkOut), adults: line.adults, childAges: line.childAges,
+          }, this.now())).quote!;
+          const agreedPolicy = line.policySnapshot as unknown as { id: string; version: number };
+          if (currentQuote.totalAmount !== String(line.totalAmount) || currentQuote.currency !== line.currency ||
+              currentQuote.policy.id !== agreedPolicy.id || currentQuote.policy.version !== agreedPolicy.version) fail("Price or policy changed; customer consent is required");
+          const result = await this.createManualInTransaction(tx, actor, organizationId, propertyId, property, manualReservation.parse({
+            roomId: assignment.roomId, roomTypeId: line.roomTypeId, ratePlanId: line.ratePlanId,
+            checkIn: dateOnly(request.checkIn), checkOut: dateOnly(request.checkOut),
+            adults: line.adults, childAges: line.childAges, guests, source: "RECEPTION",
+          }), key + ":" + line.position, String(line.totalAmount)) as { reservationId: string; reference: string };
+          await tx.hotelGuestBookingRequestLine.update({ where: { id: line.id }, data: { reservationId: result.reservationId } });
+          members.push(result);
+        }
+        const changed = await tx.hotelGuestBookingRequest.updateMany({ where: { id: requestId, organizationId, propertyId, version: command.expectedVersion }, data: { status: "CLOSED", decisionAt: this.now(), managerMessage: command.message === undefined ? request.managerMessage : command.message || null, version: { increment: 1 } } });
+        if (changed.count !== 1) fail("Request changed");
+        await tx.auditLog.create({ data: { action: "CHANGE_STATUS", entityType: "HotelGuestBookingRequest", entityId: requestId, organizationId, userId: actor.userId, previousValue: { status: request.status }, newValue: { status: "CLOSED", action: "ALLOCATE_RESERVATION" } } });
+        const result = json({ members });
+        await tx.hotelInventoryIdempotency.create({ data: { id: randomUUID(), organizationId, operationScope: MANUAL_RESERVATIONS, idempotencyKey: key, requestFingerprint: fingerprint, status: "COMPLETED", resultJson: result, completedAt: this.now() } });
+        return result;
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 30000 });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError &&
+          (["P2002", "P2034"].includes(error.code) || (error.code === "P2010" && ["40001", "40P01"].includes(String(error.meta?.code))))) fail("Inventory changed; reload and retry");
       throw error;
     }
   }

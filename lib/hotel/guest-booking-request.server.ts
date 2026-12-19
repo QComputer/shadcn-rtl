@@ -132,7 +132,7 @@ export async function readHotelGuestBookingRequestStatus(reference: string, host
   if (!tenant) throw new ApiError(404, "Hotel is not available");
   const trackingReferenceHash = sha256(reference);
   const request = await prisma.hotelGuestBookingRequest.findFirst({
-    where: { organizationId: tenant.organizationId, trackingReferenceHash },
+    where: { organizationId: tenant.organizationId, trackingReferenceHash, lines: { none: {} } },
     select: { status: true, availabilityHint: true, managerMessage: true, roomTypeSlug: true, ratePlanCode: true, createdAt: true, updatedAt: true },
   });
   if (!request) throw new ApiError(404, "Request not found");

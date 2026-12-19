@@ -62,5 +62,5 @@ test("Damoon public route CSP allows OSM tiles in img-src only", async () => {
   assert.ok(policy, "Damoon public CSP must be explicit");
   assert.match(policy, /img-src 'self' data: https:\/\/tile\.openstreetmap\.org/);
   assert.doesNotMatch(policy, /(?:script-src|style-src|connect-src|frame-src)[^\n]*tile\.openstreetmap\.org/);
-  assert.match(proxy, /function withDamoonPublicHeaders\([\s\S]*?set\("Content-Security-Policy", damoonContentSecurityPolicy\)/);
+  assert.match(proxy, /function withDamoonPublicHeaders\([\s\S]*?set\("Content-Security-Policy", allowShowcaseEmbed \? damoonShowcaseContentSecurityPolicy : damoonContentSecurityPolicy\)/);
 });

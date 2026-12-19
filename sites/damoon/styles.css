@@ -499,6 +499,8 @@ html[dir="ltr"] .home-shortcut__arrow, html[dir="ltr"] .home-service__arrow { tr
 .home-lobby { background: url("/assets/desktop-reference.png") no-repeat; background-size: 100vw auto; background-position: -24vw -33.65vw; }
 .home-lobby > img { position: absolute; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
 .home-lobby.is-live > img { opacity: 1; }
+.home-lobby:not(.is-published-gallery) { display: none; }
+.home-lobby.is-published-gallery { background: var(--paper); }
 .home-lobby > button { position: absolute; top: 50%; width: 36px; height: 36px; transform: translateY(-50%); border: 0; border-radius: 50%; background: #fff; color: var(--accent); font-size: 25px; cursor: pointer; }
 .home-lobby > [data-home-prev] { left: 18px; }
 .home-lobby > [data-home-next] { right: 18px; }

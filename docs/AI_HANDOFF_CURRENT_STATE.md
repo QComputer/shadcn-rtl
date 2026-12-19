@@ -1,10 +1,10 @@
 # AI Handoff — Current Project State
 
-## Hotel Booking PR 3 — localized documents (draft, owner review pending)
+## Hotel Booking PR 3 — development complete, production pending
 
 [PR #349](https://github.com/QComputer/shadcn-rtl/pull/349) merged as `b181a5938568cb1c3818dd411e5982a959c7e94e`. Booking PR 3 adds authorized request receipts, confirmed vouchers and outcome documents in Persian, Arabic and English, with shared A4 HTML and selectable PDF output. The shared renderer uses pinned Playwright Chromium, native bidirectional layout, isolated identifiers and packaged Vazirmatn fonts. The owner approved the visual direction and requested final refinements. Local PostgreSQL and Chromium acceptance cover submission, management allocation, tracking, document download, print and rejection using synthetic data. Browser activation, media and external tour responses are simulated.
 
-The owner requested visual approval before merge. Review the synthetic samples and the [release plan and offline payment capability matrix](handoffs/HOTEL-BOOKING-PR3.md). Verify the draft PR's exact-head CI and Docker runtime result before any merge decision. Production migration, deployment and activation remain unauthorized. The source migration inventory has 154 entries and the actual Production pending set is unverified.
+Owner approved the complete PDFs and PR #350 head `17ff86b7b389d79860334f9914028bb0fcc9c9b9`. PR #350 squash-merged as `dd6f79a9af3ea35649348ea996726f477d99cb70`. All exact-head GitHub engineering checks passed, including Hotel operational PostgreSQL/browser acceptance and Docker Chromium 149 runtime; Vercel Preview remains suspended under the existing exception. The 347-file Damoon manifest and booking source assets match. Development is complete. Production migration, deployment and acceptance remain pending separate authorization. The 154-entry source inventory is verified; the actual Production pending set remains unverified. See the [release procedure, payment matrix and acceptance checklist](handoffs/HOTEL-BOOKING-PR3.md). Next development phase is owner-directed Retail/Shop.
 
 ## Hotel Booking PR 2 — multi-room requests (merged)
 

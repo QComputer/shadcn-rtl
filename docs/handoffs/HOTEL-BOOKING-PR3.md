@@ -1,5 +1,35 @@
 # Hotel Booking PR 3
 
+## Release gate — 2026-12-20
+
+PR #349 merged at `b181a5938568cb1c3818dd411e5982a959c7e94e` and owner-approved PR #350 merged at `dd6f79a9af3ea35649348ea996726f477d99cb70`. Development is complete. Production migration, deployment, activation and acceptance remain pending separate authorization. Exact-head GitHub engineering CI passed, including Hotel operational PostgreSQL/browser and Docker runtime. Vercel Preview is suspended under the existing exception. All 347 Damoon manifest hashes and the booking source assets match.
+
+The ordered [154-entry source inventory](HOTEL-BOOKING-PR3-MIGRATIONS.txt) ends at `20261219190000_hotel_guest_request_lines`. The last applied Production migration and exact pending subset are unverified. PR #350 adds no migration. Earlier pending migrations may include destructive operations or dependencies and require individual review before execution.
+
+### Authorized release procedure
+
+1. Obtain separate owner authorization for the exact release SHA and environment. Verify the Runflare target, running revision, healthy service and available storage. Keep booking, publication, payment and notification gates unchanged.
+2. Take a fresh encrypted provider-approved PostgreSQL backup and retain it in the approved private location. Record recovery ownership and retention. Restore into an isolated PostgreSQL 17 database, verify restore completion, migration ledger and representative tenant/reservation/payment counts. Stop if restore verification fails.
+3. Through the approved private channel read `_prisma_migrations`. Compare finished migration names and checksums with the ordered source files, including failed or unfinished entries. Run `pnpm exec prisma migrate status` against the explicitly authorized target. Review every pending SQL file in order for data loss, locks, dependencies and compatibility with the running version. Rehearse on the restored copy.
+4. With migration authorization, use the existing controlled release process to run `pnpm exec prisma migrate deploy` once against the verified target. Confirm ledger completion and preserved data before deploying the exact approved image. Keep feature gates unchanged. Verify runtime revision, health, Chromium and fonts.
+5. Obtain separate activation and acceptance authorization before enabling booking or payment capabilities. Use controlled synthetic test data and the checklist below. Stop on discrepancies.
+6. Application rollback requires checking the prior image against the migrated schema and preserving new writes. Prisma migrations are not automatically reversed. Any database restore requires an independently approved recovery plan and reconciliation of subsequent writes.
+
+The final Docker CI image generated a searchable A4 PDF as the runtime user with Chromium `149.0.7827.55` and packaged Vazirmatn regular/bold. The renderer uses isolated contexts, a two-render concurrency cap and timeouts. Verify available memory and CPU in the target before activation. Remote assets are denied.
+
+### Production acceptance checklist — separately authorized
+
+- [ ] Availability search and room-type/quantity selection
+- [ ] Unified gallery and virtual-tour dialog
+- [ ] Submit request and download request receipt
+- [ ] Management review, physical allocation, approval and rejection
+- [ ] Customer-visible management messages and secure tracking
+- [ ] Offline payment submission, verification and outstanding balance using controlled records
+- [ ] Download confirmation PDF and print A4 in FA/EN/AR
+- [ ] Mobile and desktop behavior, tenant isolation and cross-tenant denial
+
+No real payment, SMS or notification is required. Retail shares the existing tenant, commerce and media contracts; its exact-head Website Studio PostgreSQL/browser CI passed. Shop/Retail development can proceed under the next owner-directed scope.
+
 ## Scope and evidence
 
 Shared Hotel request receipts, confirmed vouchers and outcome documents are generated on demand from the authorized booking projection. The HTML print view and downloadable PDF use the same A4 HTML/CSS template. These documents are not invoices or payment receipts.
@@ -18,6 +48,8 @@ The tracking capability and tenant host are required for guest requests. Account
 
 | Capability | State | Existing behavior |
 | --- | --- | --- |
+| Bank and card-to-card transfer | EXISTS | Both use property-specific bank-transfer instructions. |
+| Verified paid amount | EXISTS | Only verified or authorized ledger entries count toward paid totals. |
 | Property-specific bank details | EXISTS | Property-scoped transfer instructions are managed separately from public website content. |
 | Configurable offline methods | EXISTS | Property settings allow cash, bank transfer and POS. Card-to-card and IBAN instructions share the bank-transfer method. |
 | Deposit requirements | EXISTS | Manual confirmation policy supports a minimum verified deposit. |

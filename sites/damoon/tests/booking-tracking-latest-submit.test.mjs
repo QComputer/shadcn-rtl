@@ -84,9 +84,14 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     await page.waitForFunction(reference => window.__trackingTest.references[0] === reference, firstReference);
 
     stage = "submit latest reference";
-    await input.fill(latestReference);
-    await page.locator("[data-track-request]").evaluate(form => form.requestSubmit());
-    await page.waitForFunction(reference => window.__trackingTest.references[1] === reference, latestReference);
+    // Dispatch the second submit event directly. Some Chromium builds suppress
+    // rapid repeated native form submissions before the handler receives them.
+    const references = await page.locator("[data-track-request]").evaluate((form, reference) => {
+      form.querySelector("[data-track-reference]").value = reference;
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      return window.__trackingTest.references;
+    }, latestReference);
+    assert.deepEqual(references, [firstReference, latestReference]);
     await result.getByText("Under review").waitFor({ state: "visible", timeout: 3000 });
 
     await page.evaluate(() => window.__trackingTest.release());

@@ -42,7 +42,6 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     stdio: "ignore",
   });
   let browser;
-  let releaseFirst = () => {};
   let stage = "launch";
   try {
     await waitReady(`${base}/healthz`, child);
@@ -50,16 +49,26 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     const page = await browser.newPage();
     const firstReference = "first-reference-" + "a".repeat(40);
     const latestReference = "latest-reference-" + "b".repeat(40);
-    const firstHeld = new Promise(resolve => { releaseFirst = resolve; });
-    await page.route("**/api/hotel/v1/requests/status", async route => {
-      const { reference } = route.request().postDataJSON();
-      if (reference === firstReference) {
-        await firstHeld;
-        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "RECEIVED" }) });
-        return;
-      }
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "IN_REVIEW" }) });
-    });
+    // Control response order in the page so browser network scheduling cannot
+    // serialize the two identical endpoint URLs.
+    await page.addInitScript(({ firstReference }) => {
+      const originalFetch = window.fetch.bind(window);
+      window.__trackingTest = { references: [], released: false };
+      window.fetch = (input, init) => {
+        if (input !== "/api/hotel/v1/requests/status") return originalFetch(input, init);
+        const { reference } = JSON.parse(init.body);
+        window.__trackingTest.references.push(reference);
+        const response = status => new Response(JSON.stringify({ status }), {
+          status: 200, headers: { "content-type": "application/json" },
+        });
+        if (reference === firstReference) {
+          return new Promise(resolve => {
+            window.__trackingTest.release = () => { window.__trackingTest.released = true; resolve(response("RECEIVED")); };
+          });
+        }
+        return Promise.resolve(response("IN_REVIEW"));
+      };
+    }, { firstReference });
 
     page.setDefaultTimeout(10000);
     stage = "open page";
@@ -71,26 +80,23 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     stage = "submit first reference";
     await page.locator(".booking-tracking > summary").click();
     await input.fill(firstReference);
-    const firstArrived = page.waitForRequest(request => request.url().endsWith("/api/hotel/v1/requests/status") && request.postData()?.includes(firstReference), { timeout: 10000 });
-    await Promise.all([submit.click(), firstArrived]);
+    await submit.click();
+    await page.waitForFunction(reference => window.__trackingTest.references[0] === reference, firstReference);
 
     stage = "submit latest reference";
     await input.fill(latestReference);
-    const latestResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.request().postData()?.includes(latestReference));
     await submit.click();
-    await latestResponse;
+    await page.waitForFunction(reference => window.__trackingTest.references[1] === reference, latestReference);
     await result.getByText("Under review").waitFor({ state: "visible", timeout: 3000 });
 
-    const receivedResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.request().postData()?.includes(firstReference));
-    releaseFirst();
-    await receivedResponse;
-    await page.waitForTimeout(50);
+    await page.evaluate(() => window.__trackingTest.release());
+    await page.waitForFunction(() => window.__trackingTest.released);
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 50)));
     await result.getByText("Under review").waitFor({ state: "visible", timeout: 3000 });
     assert.equal((await result.textContent()).trim(), "Under review");
   } catch (error) {
     throw new Error(`Tracking acceptance failed during ${stage}`, { cause: error });
   } finally {
-    releaseFirst();
     await browser?.close();
     child.kill();
   }

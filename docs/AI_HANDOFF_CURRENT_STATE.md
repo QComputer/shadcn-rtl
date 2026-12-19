@@ -1,5 +1,13 @@
 # AI Handoff — Current Project State
 
+## Damoon media rendering — PR #346, local acceptance (2026-12-19)
+
+The open [PR #346](https://github.com/QComputer/shadcn-rtl/pull/346) preserves the operational gallery and virtual-tour media contracts. The public tour selects one configured image at the 760px breakpoint, and the homepage carousel and gallery use the same ordered collection. Empty collections have no conceptual fallback. A configured homepage tour opens on request without hiding the gallery.
+
+Local Chromium acceptance passed with mocked image responses, including image decoding, resizing, delayed responses, gallery reordering and metadata. The public bundle and manifest were regenerated. Local TypeScript and scoped lint passed. A disposable PostgreSQL 17 clone and local Next.js verified the public response contract, five-item reorder and foreign-host denial. Production and real external tours remain unverified. Next action is to review the updated PR checks. Merge and Production acceptance require owner authorization.
+
+The booking CI follow-up replaces assertions for the retired reception catalog panel with the current manual-reception controls. Catalog quantities remain verified through the provision response and snapshot. The targeted simulated-booking acceptance passed locally with a dedicated PostgreSQL 17 role and database.
+
 ## Bazarbaaz live homepage samples — 2026-12-14
 
 Commits `08966a10046352fcf3c2dbd2393eb69a0bc33ee9` and `1f41f21d431c25117aba75972850c2337b7bdf8d` added four live samples, including Hotel Damoon. Commit `89f8294e` puts the selected live site in the hero iframe, removes lower card iframes, and includes all four samples in autoplay. RunFlare `bb-docker-trial` v151 was active for over five minutes at verification. Live browser checks confirmed one hero iframe rendered Aka Shoes, Cafe Leo, Restaurant 13 and Hotel Damoon when selected; the four lower cards retained links and no iframes. CI was not rerun for this UI correction. The preceding sample-preview commits passed TypeScript and Hotel Expired Holds PostgreSQL Acceptance workflows (`49159211491`, `49159211522`).

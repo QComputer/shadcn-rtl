@@ -95,10 +95,13 @@ test("room pages resolve only explicitly associated and approved tenant scenes",
   assert.equal(vip.representation, "CONCEPTUAL_PREVIEW", "the test fixture keeps its explicit conceptual-image label");
 });
 
-test("homepage links to the lobby tour while conceptual gallery imagery stays labeled", async () => {
+test("homepage can open the configured lobby tour while preserving gallery photos", async () => {
   const fs = await import("node:fs/promises");
   const app = await fs.readFile(new URL("../app.js", import.meta.url), "utf8");
-  assert.match(app, /tours.find\(\(tour\) => tour.id === "lobby"\)/);
+  assert.match(app, /const lobbyUrl = homepageMiddleTourUrl/);
+  assert.match(app, /mountTour\(middlePlayer, lobbyUrl,/);
+  const homepageTours = app.slice(app.indexOf("function wireHomepageTours()"), app.indexOf("function wireVtourGallery()"));
+  assert.doesNotMatch(homepageTours, /lobby\.hidden = true/, "the lobby tour must preserve the gallery");
   assert.match(app, /const homeTextLink = \(href, label\) => .*stayHref\(href\)/);
   assert.match(app, /data-vtour-open/);
   assert.match(app, /player\.replaceChildren\(\)/, "the previous iframe is removed before opening another tour");

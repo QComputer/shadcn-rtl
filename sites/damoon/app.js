@@ -63,6 +63,7 @@ let publishedHotelGallery = null;
 // Operational virtual-tour page hero media, read from /api/hotel/v1/virtual-tour-hero-media.
 let publishedVirtualTourHeroMedia = null;
 let virtualTourHeroMedia = { desktop: [], mobile: [] };
+let virtualTourAltController = new AbortController();
 let virtualTourHeroTourUrls = [];
 let virtualTourHeroIntervalSeconds = 10;
 const faUI = {
@@ -226,6 +227,8 @@ function renderPublishedHomeGallery() {
   const slides = homeGallerySlides();
   const dots = document.querySelector(".home-lobby__dots");
   if (!publishedHotelGallery?.length || !dots) return;
+  const lobby = document.querySelector(".home-lobby");
+  if (lobby) lobby.hidden = false;
   homeSlideIndex = 0;
   dots.innerHTML = slides.map((_, index) => `<button type="button" data-home-dot="${index}" aria-label="${safeText(ui.gallery)} ${index + 1}"${index === 0 ? ' aria-current="true"' : ""}></button>`).join("");
   document.querySelector(".home-lobby")?.classList.add("is-published-gallery");
@@ -324,14 +327,19 @@ function setHomepageMediaStatus(state) {
 function applyHotelGallery(payload) {
   if (!payload || typeof payload !== "object") return false;
   const items = Array.isArray(payload.items) ? payload.items : [];
-  const valid = items.filter((item) => item && typeof item.src === "string" && isEligibleHomepageMediaSrc(item.src) && typeof item.alt === "string" && typeof item.sortOrder === "number" && Number.isFinite(item.sortOrder));
+  const valid = items.filter((item) => item && typeof item.src === "string" && isEligibleHomepageMediaSrc(item.src) && typeof item.sortOrder === "number" && Number.isFinite(item.sortOrder));
   valid.sort((left, right) => left.sortOrder - right.sortOrder);
-  publishedHotelGallery = valid.map((item) => ({
-    src: item.src,
-    alt: item.alt,
-    concept: false,
-    metadata: item.metadata && typeof item.metadata === "object" ? item.metadata : undefined,
-  }));
+  publishedHotelGallery = valid.map((item) => {
+    const md = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+    const altObj = md.altText && typeof md.altText === "object" ? md.altText : {};
+    const alt = typeof altObj[locale] === "string" ? altObj[locale] : (typeof altObj.en === "string" ? altObj.en : (typeof altObj.fa === "string" ? altObj.fa : (Object.values(altObj).find((v) => typeof v === "string") || "")));
+    return {
+      src: item.src,
+      alt,
+      concept: false,
+      metadata: md,
+    };
+  });
   publishedPropertyGallery = publishedHotelGallery;
   const gallerySlot = document.querySelector("[data-hospitality-gallery-slot]");
   if (publishedHotelGallery.length) {
@@ -340,28 +348,44 @@ function applyHotelGallery(payload) {
       gallerySlot.innerHTML = galleryGrid();
       wireGalleryTiles(gallerySlot);
     }
-  } else if (payload.configured === true) {
+  } else {
     // Explicitly cleared gallery: remove all gallery imagery from landing page.
     publishedPropertyGallery = [];
     const dots = document.querySelector(".home-lobby__dots");
     if (dots) dots.innerHTML = "";
-    const lobbyImage = document.querySelector("[data-home-slide]");
-    if (lobbyImage) { lobbyImage.src = "/assets/lobby-concept.webp"; lobbyImage.alt = ui.imageNotActual; }
+    const lobby = document.querySelector(".home-lobby");
+    if (lobby) lobby.hidden = true;
     document.querySelector(".home-lobby")?.classList.remove("is-published-gallery");
     if (gallerySlot) gallerySlot.innerHTML = "";
   }
-  if (window.location.pathname.endsWith("/gallery")) {
-    const track = document.querySelector(".hotel-gallery__track");
-    const dots = document.querySelector(".hotel-gallery__dots");
-    if (track) {
-      track.innerHTML = publishedHotelGallery.map((image, index) => `<figure class="hotel-gallery__slide" data-gallery-index="${index}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></figure>`).join("");
-      wireGalleryTiles(track);
-    }
-    if (dots) {
-      dots.innerHTML = publishedHotelGallery.map((_, index) => `<button type="button" data-gallery-dot="${index}" aria-label="${safeText(ui.gallery)} ${index + 1}"${index === 0 ? ' aria-current="true"' : ""}></button>`).join("");
+  if (normalizePath(window.location.pathname) === "/gallery") {
+    const section = document.querySelector(".hotel-gallery-page");
+    const page = pageForPath("/gallery", locale);
+    if (section && page) {
+      const template = document.createElement("template");
+      template.innerHTML = renderHotelGalleryPage(page, "/gallery");
+      const updated = template.content.querySelector(".hotel-gallery-page");
+      section.replaceWith(updated);
+      wireGalleryTiles(updated);
+      wireGalleryCarousel(updated);
     }
   }
   return true;
+}
+
+function wireGalleryCarousel(section) {
+  const track = section.querySelector(".hotel-gallery__track");
+  const slides = [...section.querySelectorAll(".hotel-gallery__slide")];
+  if (!track || !slides.length) return;
+  let index = 0;
+  const select = (next) => {
+    index = (next + slides.length) % slides.length;
+    slides[index].scrollIntoView({ block: "nearest", inline: "start", behavior: "smooth" });
+    section.querySelectorAll("[data-gallery-dot]").forEach((dot, i) => dot.setAttribute("aria-current", String(i === index)));
+  };
+  section.querySelector("[data-gallery-prev]")?.addEventListener("click", () => select(index - 1));
+  section.querySelector("[data-gallery-next]")?.addEventListener("click", () => select(index + 1));
+  section.querySelectorAll("[data-gallery-dot]").forEach((dot, i) => dot.addEventListener("click", () => select(i)));
 }
 
 async function refreshHotelGallery(activeLocale) {
@@ -388,30 +412,79 @@ function setHotelGalleryStatus(state) {
  */
 function applyVirtualTourHeroMedia(payload) {
   if (!payload || typeof payload !== "object") return false;
+  virtualTourAltController.abort();
+  virtualTourAltController = new AbortController();
   const items = Array.isArray(payload.items) ? payload.items : [];
   const valid = items.filter((item) => item && typeof item.src === "string" && isEligibleHomepageMediaSrc(item.src) && typeof item.slot === "string" && Number.isSafeInteger(item.sortOrder) && item.sortOrder >= 0);
   const bySlot = (slot) => valid.filter((item) => item.slot === slot).sort((left, right) => left.sortOrder - right.sortOrder);
   virtualTourHeroMedia = { desktop: bySlot("HERO_DESKTOP"), mobile: bySlot("HERO_MOBILE") };
   virtualTourHeroTourUrls = Array.isArray(payload.heroTourUrls) ? payload.heroTourUrls.filter((url) => typeof url === "string" && allowedVirtualTourUrl(url)) : [];
-  virtualTourHeroIntervalSeconds = Math.max(2, Math.min(60, Number(payload.heroIntervalSeconds) || 10));
+  virtualTourHeroIntervalSeconds = Math.max(2, Math.min(60, Number(payload.intervalSeconds) || 10));
   publishedVirtualTourHeroMedia = { configured: payload.configured === true };
 
   // Inject hero image into the virtual-tour page DOM after operational data arrives.
-  const heroMedia = virtualTourHeroMedia.desktop[0] || virtualTourHeroMedia.mobile[0];
+  const heroSection = document.querySelector(".page-hero");
   const existing = document.querySelector(".page-hero__visual.vtour-hero");
   if (existing) existing.remove();
-  const heroSection = document.querySelector(".page-hero");
   if (heroSection) {
     // Never let a conceptual fallback image remain visible alongside configured media.
-    if (heroMedia) {
-      document.querySelectorAll(".page-hero__visual:not(.vtour-hero)").forEach((el) => el.remove());
+    document.querySelectorAll(".page-hero__visual:not(.vtour-hero)").forEach((el) => el.remove());
+
+    const desktopItem = virtualTourHeroMedia.desktop[0];
+    const mobileItem = virtualTourHeroMedia.mobile[0];
+    const hasDesktop = !!desktopItem;
+    const hasMobile = !!mobileItem;
+
+    if (hasDesktop || hasMobile) {
       const figure = document.createElement("figure");
       figure.className = "page-hero__visual vtour-hero";
-      const img = document.createElement("img");
-      img.src = heroMedia.src;
-      img.alt = heroMedia.alt || ui.virtualTour;
-      img.loading = "lazy";
-      figure.appendChild(img);
+
+      // Use <picture> with media queries for responsive image selection.
+      // Desktop (>=761px): desktop image; Mobile (<=760px): mobile image.
+      // If only one is configured, use it for both viewports.
+      const desktopSrc = hasDesktop ? desktopItem.src : (hasMobile ? mobileItem.src : null);
+      const mobileSrc = hasMobile ? mobileItem.src : (hasDesktop ? desktopItem.src : null);
+      const desktopAlt = hasDesktop
+        ? (typeof desktopItem.altText === "object" && desktopItem.altText !== null
+            ? (typeof desktopItem.altText[locale] === "string" ? desktopItem.altText[locale]
+                : typeof desktopItem.altText.en === "string" ? desktopItem.altText.en
+                : typeof desktopItem.altText.fa === "string" ? desktopItem.altText.fa
+                : Object.values(desktopItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+            : ui.virtualTour)
+        : (hasMobile
+            ? (typeof mobileItem.altText === "object" && mobileItem.altText !== null
+                ? (typeof mobileItem.altText[locale] === "string" ? mobileItem.altText[locale]
+                    : typeof mobileItem.altText.en === "string" ? mobileItem.altText.en
+                    : typeof mobileItem.altText.fa === "string" ? mobileItem.altText.fa
+                    : Object.values(mobileItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+                : ui.virtualTour)
+            : ui.virtualTour);
+      const mobileAlt = hasMobile
+        ? (typeof mobileItem.altText === "object" && mobileItem.altText !== null
+            ? (typeof mobileItem.altText[locale] === "string" ? mobileItem.altText[locale]
+                : typeof mobileItem.altText.en === "string" ? mobileItem.altText.en
+                : typeof mobileItem.altText.fa === "string" ? mobileItem.altText.fa
+                : Object.values(mobileItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+            : ui.virtualTour)
+        : desktopAlt;
+
+      if (hasDesktop && hasMobile) {
+        figure.innerHTML = `<picture>
+          <source media="(max-width: 760px)" srcset="${safeText(mobileSrc)}">
+          <img src="${safeText(desktopSrc)}" alt="${safeText(desktopAlt)}" loading="lazy">
+        </picture>`;
+        const breakpoint = matchMedia("(max-width: 760px)");
+        const image = figure.querySelector("img");
+        const updateAlt = () => { image.alt = breakpoint.matches ? mobileAlt : desktopAlt; };
+        updateAlt();
+        breakpoint.addEventListener("change", updateAlt, { signal: virtualTourAltController.signal });
+      } else {
+        // Only one image type configured - use single img
+        const src = hasDesktop ? desktopSrc : mobileSrc;
+        const alt = hasDesktop ? desktopAlt : mobileAlt;
+        figure.innerHTML = `<img src="${safeText(src)}" alt="${safeText(alt)}" loading="lazy">`;
+      }
+
       heroSection.appendChild(figure);
     }
   }
@@ -446,8 +519,39 @@ function virtualTourPage(page, path) {
   const heroMedia = publishedVirtualTourHeroMedia?.configured
     ? (virtualTourHeroMedia.desktop[0] || virtualTourHeroMedia.mobile[0])
     : null;
-  const heroVisual = heroMedia ? `<figure class="page-hero__visual vtour-hero"><img src="${safeText(heroMedia.src)}" alt="${safeText(heroMedia.alt || ui.virtualTour)}" loading="lazy"></figure>` : "";
-  return `${hero({ ...page, actions: [[contact, ui.contactHotel], back] }, path, { skipVisual: heroMedia !== null })}${heroVisual}${virtualTourSection()}`;
+  let heroVisual = "";
+  if (heroMedia) {
+    const desktopItem = virtualTourHeroMedia.desktop[0];
+    const mobileItem = virtualTourHeroMedia.mobile[0];
+    const hasDesktop = !!desktopItem;
+    const hasMobile = !!mobileItem;
+    if (hasDesktop && hasMobile) {
+      const desktopSrc = desktopItem.src;
+      const mobileSrc = mobileItem.src;
+      const desktopAlt = typeof desktopItem.altText === "object" && desktopItem.altText !== null
+        ? (typeof desktopItem.altText[locale] === "string" ? desktopItem.altText[locale]
+            : typeof desktopItem.altText.en === "string" ? desktopItem.altText.en
+            : typeof desktopItem.altText.fa === "string" ? desktopItem.altText.fa
+            : Object.values(desktopItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+        : ui.virtualTour;
+      const mobileAlt = typeof mobileItem.altText === "object" && mobileItem.altText !== null
+        ? (typeof mobileItem.altText[locale] === "string" ? mobileItem.altText[locale]
+            : typeof mobileItem.altText.en === "string" ? mobileItem.altText.en
+            : typeof mobileItem.altText.fa === "string" ? mobileItem.altText.fa
+            : Object.values(mobileItem.altText).find((v) => typeof v === "string") || ui.virtualTour)
+        : ui.virtualTour;
+      heroVisual = `<figure class="page-hero__visual vtour-hero"><picture>
+        <source media="(max-width: 760px)" srcset="${safeText(mobileSrc)}">
+        <img src="${safeText(desktopSrc)}" alt="${safeText(matchMedia("(max-width: 760px)").matches ? mobileAlt : desktopAlt)}" loading="lazy">
+      </picture></figure>`;
+    } else {
+      const src = hasDesktop ? desktopItem.src : mobileItem.src;
+      const item = desktopItem || mobileItem;
+      const alt = item.altText?.[locale] || item.altText?.en || item.altText?.fa || ui.virtualTour;
+      heroVisual = `<figure class="page-hero__visual vtour-hero"><img src="${safeText(src)}" alt="${safeText(alt)}" loading="lazy"></figure>`;
+    }
+  }
+  return `${hero({ ...page, actions: [[contact, ui.contactHotel], back] }, path, { skipVisual: true })}${heroVisual}${virtualTourSection()}`;
 }
 
 function virtualTourSection() {
@@ -466,7 +570,7 @@ function virtualTourSection() {
 function renderHotelGalleryPage(page, path) {
   const items = publishedHotelGallery?.length ? publishedHotelGallery : [];
   const approved = Boolean(publishedHotelGallery?.length);
-  const heading = approved ? ui.gallery : ui.conceptGallery;
+  const heading = ui.gallery;
   const intro = approved
     ? (locale === "fa" ? "تصاویر تأییدشده‌ای که هتل در نسخهٔ منتشرشدهٔ این صفحه انتخاب کرده است." : locale === "ar" ? "صور معتمدة اختارها الفندق في النسخة المنشورة من هذه الصفحة." : "Approved images selected by the hotel for this published website revision.")
     : (locale === "fa" ? "هیچ تصویری برای گالری هتل پیکربندی نشده است." : locale === "ar" ? "لم يتم تكوين أي صور لمعرض الفندق." : "No gallery images configured for this property.");
@@ -474,9 +578,9 @@ function renderHotelGalleryPage(page, path) {
   const prevArrow = isRtl ? "›" : "‹";
   const nextArrow = isRtl ? "‹" : "›";
   if (!items.length) {
-    return `${hero(page, path)}<section class="content-section hotel-gallery-page" aria-label="${safeText(heading)}"><div class="section-heading"><p class="eyebrow">${safeText(approved ? ui.gallery : ui.referenceImages)}</p><h2>${safeText(heading)}</h2><p>${safeText(intro)}</p></div><div class="hotel-gallery__carousel"><div class="hotel-gallery__track"><div class="gallery-empty" style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--muted-foreground);"><svg class="lucide lucide-image-off" width="48" height="48" style="margin: 0 auto 1rem; opacity: 0.5;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="2" y1="2" x2="22" y2="22"></line><path d="M10.7 10.7H14v3.998"></path><path d="M5.5 19.523A9 9 0 0 1 8.5 5"></path><path d="M17 12.5V5a2 2 0 0 0-2-2H9"></path><path d="M12.5 15H17"></path><path d="M21 11.5V19a2 2 0 0 1-2 2H5.5"></path></svg><p data-i18n="gallery.empty">No gallery images configured for this property.</p></div></div></div><div class="hotel-gallery__dots"></div></section>`;
+    return `${hero(page, path, { skipVisual: true })}<section class="content-section hotel-gallery-page" aria-label="${safeText(heading)}"><div class="section-heading"><p class="eyebrow">${safeText(ui.gallery)}</p><h2>${safeText(heading)}</h2><p>${safeText(intro)}</p></div><div class="hotel-gallery__carousel"><div class="hotel-gallery__track"><div class="gallery-empty" style="grid-column: 1 / -1; text-align: center; padding: 3rem; color: var(--muted-foreground);"><svg class="lucide lucide-image-off" width="48" height="48" style="margin: 0 auto 1rem; opacity: 0.5;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="2" y1="2" x2="22" y2="22"></line><path d="M10.7 10.7H14v3.998"></path><path d="M5.5 19.523A9 9 0 0 1 8.5 5"></path><path d="M17 12.5V5a2 2 0 0 0-2-2H9"></path><path d="M12.5 15H17"></path><path d="M21 11.5V19a2 2 0 0 1-2 2H5.5"></path></svg><p data-i18n="gallery.empty">No gallery images configured for this property.</p></div></div></div><div class="hotel-gallery__dots"></div></section>`;
   }
-  return `${hero(page, path)}<section class="content-section hotel-gallery-page" aria-label="${safeText(heading)}"><div class="section-heading"><p class="eyebrow">${safeText(approved ? ui.gallery : ui.referenceImages)}</p><h2>${safeText(heading)}</h2><p>${safeText(intro)}</p></div><div class="hotel-gallery__carousel"><div class="hotel-gallery__track">${items.map((image, index) => `<figure class="hotel-gallery__slide" data-gallery-index="${index}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></figure>`).join("")}</div><button type="button" class="hotel-gallery__nav hotel-gallery__prev" data-gallery-prev aria-label="${safeText(prevArrow)}">${prevArrow}</button><button type="button" class="hotel-gallery__nav hotel-gallery__next" data-gallery-next aria-label="${safeText(nextArrow)}">${nextArrow}</button></div><div class="hotel-gallery__dots">${items.map((_, index) => `<button type="button" data-gallery-dot="${index}" aria-label="${safeText(heading)} ${index + 1}"${index === 0 ? ' aria-current="true"' : ""}></button>`).join("")}</div></section>`;
+  return `${hero(page, path, { skipVisual: true })}<section class="content-section hotel-gallery-page" aria-label="${safeText(heading)}"><div class="section-heading"><p class="eyebrow">${safeText(ui.gallery)}</p><h2>${safeText(heading)}</h2><p>${safeText(intro)}</p></div><div class="hotel-gallery__carousel"><div class="hotel-gallery__track">${items.map((image, index) => `<figure class="hotel-gallery__slide" data-gallery-index="${index}"><img src="${safeText(image.src)}" alt="${safeText(image.alt)}" loading="lazy"></figure>`).join("")}</div><button type="button" class="hotel-gallery__nav hotel-gallery__prev" data-gallery-prev aria-label="${safeText(prevArrow)}">${prevArrow}</button><button type="button" class="hotel-gallery__nav hotel-gallery__next" data-gallery-next aria-label="${safeText(nextArrow)}">${nextArrow}</button></div><div class="hotel-gallery__dots">${items.map((_, index) => `<button type="button" data-gallery-dot="${index}" aria-label="${safeText(heading)} ${index + 1}"${index === 0 ? ' aria-current="true"' : ""}></button>`).join("")}</div></section>`;
 }
 
 function wireVtourViewer(viewer, copy) {
@@ -509,7 +613,6 @@ function wireHomepageTours() {
   const heroUrls = homepageHeroTours;
   const intervalMs = Math.max(2, Math.min(60, Number(homepageIntervalSeconds) || 10)) * 1000;
   const copy = DAMOON_VTOUR_COPY[locale] || DAMOON_VTOUR_COPY.en;
-  let observer;
   let heroObserver;
   let timer;
   let visibilityHandler;
@@ -525,28 +628,18 @@ function wireHomepageTours() {
   }
 
   if (lobbyUrl) {
-    observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      observer.disconnect();
-      middlePlayer = document.createElement("div");
-      middlePlayer.className = "home-lobby-tour";
-      lobby.after(middlePlayer);
+    middlePlayer = document.createElement("div");
+    middlePlayer.className = "home-lobby-tour";
+    lobby.after(middlePlayer);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "button button--outline";
+    open.textContent = ui.virtualTour;
+    middlePlayer.append(open);
+    open.addEventListener("click", () => {
+      middlePlayer.replaceChildren();
       mountTour(middlePlayer, lobbyUrl, locale === "fa" ? "تور فضای میانی هتل" : locale === "ar" ? "جولة مساحة الفندق" : "Hotel middle-section tour");
-      lobby.hidden = true;
-      const photos = document.createElement("button");
-      photos.type = "button";
-      photos.className = "button button--outline";
-      photos.dataset.homeShowPhotos = "";
-      photos.textContent = locale === "fa" ? "نمایش تصاویر" : locale === "ar" ? "عرض الصور" : "Show photos";
-      photos.addEventListener("click", () => {
-        middlePlayer?.remove();
-        middlePlayer = null;
-        lobby.hidden = false;
-        lobby.querySelector("[data-home-next]")?.focus({ preventScroll: true });
-      });
-      middlePlayer.append(photos);
     });
-    observer.observe(lobby);
   }
 
   const heroImages = homepageHeroMedia.desktop;
@@ -609,13 +702,11 @@ function wireHomepageTours() {
     schedule();
   }
   homepageToursCleanup = () => {
-    observer?.disconnect();
     heroObserver?.disconnect();
     if (visibilityHandler) document.removeEventListener("visibilitychange", visibilityHandler);
     clearInterval(timer);
     clearTimeout(timer);
     middlePlayer?.remove();
-    lobby.hidden = false;
     player?.remove();
     toggle?.remove();
   };

@@ -17,7 +17,7 @@ function failClosed() {
   const databaseName = decodeURIComponent(databaseUrl.pathname.slice(1));
   const local = env.DAMOON_LOCAL_E2E === "1";
   const validCiDb = databaseUrl.port === "5432" && databaseUrl.username === "postgres" && databaseUrl.password === "postgres" && /^damoon_[a-f0-9]{16}$/i.test(databaseName);
-  const validLocalDb = databaseUrl.port === env.LOCAL_PRISMA_EXPECTED_PORT && /^damoon_test_[a-f0-9]{16}$/i.test(databaseUrl.username) && /^damoon_[a-f0-9]{16}$/i.test(databaseName) && Boolean(databaseUrl.password);
+  const validLocalDb = databaseUrl.port === env.LOCAL_PRISMA_EXPECTED_PORT && /^damoon_[a-f0-9]{16}$/i.test(databaseName) && databaseUrl.username === `damoon_test_${databaseName.slice("damoon_".length)}` && databaseUrl.username === env.DAMOON_E2E_DATABASE_USER && Boolean(databaseUrl.password);
   if (env.DATABASE_URL !== env.DIRECT_URL || databaseUrl.protocol !== "postgresql:" || databaseUrl.hostname !== "127.0.0.1" || (!local && !validCiDb) || (local && !validLocalDb) || databaseUrl.searchParams.get("schema") !== "public" || env.DAMOON_CI_DATABASE_NAME !== databaseName) {
     throw new Error("Shared Damoon acceptance requires the exact workflow-owned disposable loopback database");
   }
@@ -29,7 +29,7 @@ function failClosed() {
   for (const name of ["DAMOON_ORGANIZATION_ID", "DAMOON_PROPERTY_ID", "DAMOON_PROPERTY_SLUG", "DAMOON_ROOM_TYPE_SLUG", "DAMOON_RATE_PLAN_CODE"]) {
     if (!env[name]?.trim()) throw new Error(`${name} is required for the seeded disposable fixture`);
   }
-  return { databaseName, sharedUrl };
+  return { databaseName, sharedUrl, databaseUser: local ? databaseUrl.username : "postgres" };
 }
 
 function isLoopbackAddress(address) {
@@ -67,7 +67,7 @@ async function inventorySnapshot(prisma, input, roomTypeId, checkIn, checkOut) {
 }
 
 test("shared public Damoon bundle submits and tracks a persisted request through same-origin Next APIs", { timeout: 90000 }, async () => {
-  const { databaseName, sharedUrl } = failClosed();
+  const { databaseName, sharedUrl, databaseUser } = failClosed();
   const resolutions = process.env.DAMOON_LOCAL_E2E === "1" ? [{ address: "127.0.0.1" }] : await lookup(sharedUrl.hostname, { all: true, verbatim: true });
   if (!resolutions.length || resolutions.some(({ address }) => !isLoopbackAddress(address))) {
     throw new Error("Damoon shared-runtime host must resolve exclusively to loopback before browser access");
@@ -77,7 +77,7 @@ test("shared public Damoon bundle submits and tracks a persisted request through
   try {
     await prisma.$connect();
     const [identity] = await prisma.$queryRaw`SELECT current_database() AS "databaseName", current_user AS "userName", current_schema() AS "schemaName", current_setting('server_version_num')::int AS version`;
-    if (identity?.databaseName !== databaseName || identity.userName !== "postgres" || identity.schemaName !== "public" || identity.version < 170000 || identity.version >= 180000) {
+    if (identity?.databaseName !== databaseName || identity.userName !== databaseUser || identity.schemaName !== "public" || identity.version < 170000 || identity.version >= 180000) {
       throw new Error("Prisma is not connected to the expected disposable PostgreSQL 17 database");
     }
 
@@ -212,7 +212,7 @@ test('shared accommodation tour preserves category and stay across locales and v
 });
 
 test("Damoon DEMO_BOOKING completes simulated payment and is visible in authorized reception", { timeout: 90000 }, async () => {
-  const { databaseName, sharedUrl } = failClosed();
+  const { databaseName, sharedUrl, databaseUser } = failClosed();
   const env = process.env;
   for (const name of ["DAMOON_ORGANIZATION_ID", "DAMOON_DEMO_PROPERTY_ID", "DAMOON_DEMO_ROOM_TYPE_ID", "DAMOON_MANAGER_USERNAME", "DAMOON_MANAGER_PASSWORD", "DAMOON_APP_URL"]) assert.ok(env[name], `${name} is required`);
   const prisma = new PrismaClient();
@@ -222,7 +222,7 @@ test("Damoon DEMO_BOOKING completes simulated payment and is visible in authoriz
     await prisma.$connect();
     const [identity] = await prisma.$queryRaw`SELECT current_database() AS "databaseName", current_user AS "userName"`;
     assert.equal(identity?.databaseName, databaseName);
-    assert.equal(identity?.userName, "postgres");
+    assert.equal(identity?.userName, databaseUser);
     const orgId = env.DAMOON_ORGANIZATION_ID;
     const propertyId = env.DAMOON_DEMO_PROPERTY_ID;
     const before = await prisma.hotelReservation.count({ where: { organizationId: orgId, propertyId } });
@@ -319,10 +319,11 @@ test("Damoon DEMO_BOOKING completes simulated payment and is visible in authoriz
     const crossPropertyRoomCount = await prisma.hotelRoom.count({ where: { organizationId: env.DAMOON_FOREIGN_ORGANIZATION_ID } });
     assert.equal(crossPropertyRoomCount, 0, "synthetic room setup does not create rooms for another tenant");
     await managerPage.reload({ waitUntil: "domcontentloaded" });
-    await expect(managerPage.getByText(/کاتالوگ پیشنهادی: 31 واحد آزمایشی/)).toBeVisible();
-    await expect(managerPage.getByText(/اتاق یک‌نفره: 3/)).toBeVisible();
-    await expect(managerPage.getByText(/اتاق دونفره: 17/)).toBeVisible();
-    await expect(managerPage.getByRole("region", { name: "ثبت رزرو حضوری" })).toBeVisible();
+    // The catalog panel was retired. Catalog quantities are verified through
+    // the provision response and reception snapshot above and below.
+    const manualReception = managerPage.getByRole("region", { name: "ثبت رزرو حضوری" });
+    await expect(manualReception).toBeVisible();
+    await expect(manualReception.getByRole("button", { name: "ثبت رزرو و تخصیص اتاق" })).toBeVisible();
     const reservationApi = new URL(`/api/organizations/${orgId}/hotels/${propertyId}/reservations`, env.DAMOON_APP_URL);
     const snapshotResponse = await managerPage.request.get(`${reservationApi.href}?view=center`);
     assert.equal(snapshotResponse.status(), 200, await snapshotResponse.text());
@@ -458,7 +459,14 @@ test("Damoon DEMO_BOOKING completes simulated payment and is visible in authoriz
     assert.equal((await prisma.hotelReservation.findFirstOrThrow({ where: { reference: manualResult.reference, organizationId: orgId, propertyId } })).status, "CHECKED_OUT");
     const foreignUrl = new URL("/api/hotel/v1/demo-payments", sharedUrl);
     foreignUrl.hostname = env.DAMOON_FOREIGN_HOST;
-    const crossTenant = await guest.request.post(foreignUrl.href, { data: { property: "damoon-demo", reference: rows[0].reference, outcome: "SUCCESS", idempotencyKey: randomUUID() } });
+    // Chromium's host resolver rules do not apply to Playwright's API client.
+    // Local requests reach loopback with the same foreign tenant Host header.
+    const localForeignUrl = new URL(foreignUrl);
+    if (env.DAMOON_LOCAL_E2E === "1") localForeignUrl.hostname = "127.0.0.1";
+    const crossTenant = await guest.request.post(localForeignUrl.href, {
+      ...(env.DAMOON_LOCAL_E2E === "1" ? { headers: { Host: foreignUrl.host } } : {}),
+      data: { property: "damoon-demo", reference: rows[0].reference, outcome: "SUCCESS", idempotencyKey: randomUUID() },
+    });
     assert.equal(crossTenant.status(), 404, "a foreign tenant host cannot act on Damoon demo reservations");
     assert.equal(await prisma.hotelReservation.count({ where: { organizationId: orgId, propertyId } }), before + 3, "one online demo and two phone reservations are added without changing prior bookings");
     assert.deepEqual(appErrors, []);

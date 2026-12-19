@@ -1,3 +1,9 @@
+## Damoon public media — PR #346 (2026-12-19)
+
+Responsive virtual-tour hero media and the unified gallery are locally verified. The homepage displays the first four ordered gallery items and the gallery page displays the full collection. Empty media has no conceptual fallback. Browser acceptance covers image decoding, resizing, delayed responses, metadata, ordering and the four themes. A disposable PostgreSQL 17 clone verified the Next.js public API and foreign-host denial. The public bundle and manifest are synchronized.
+
+Next action is to review the updated PR checks. Production media, external tour playback and deployment remain unverified. Merge and Production acceptance await owner authorization.
+
 ## Owner priority — Damoon Operational PMS V1 (2026-12-05)
 
 Damoon PMS V1 passed operational acceptance on Runflare. [PR315](https://github.com/QComputer/shadcn-rtl/pull/315) restored staff sign-in with explicit Hotel Damoon reception scope, and [PR316](https://github.com/QComputer/shadcn-rtl/pull/316) enabled Manager settlement for operational Training reservations. The live synthetic reservation was settled and checked out. See [canonical evidence](../../AI_HANDOFF_CURRENT_STATE.md). Manager decisions on occupancy, tariffs, policies and media remain open. Preserve the 31 source-backed drafts and keep unresolved rooms non-bookable and public booking inactive.

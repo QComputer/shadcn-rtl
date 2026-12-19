@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { closePdfRenderer } from "../../lib/documents/chromium-pdf.server";
 import { prisma } from "../../lib/db-runtime";
 import { quoteMultiRoomRequest, submitMultiRoomRequest, readMultiRoomProjection } from "../../lib/hotel/multi-room-request.server";
 import { approveHotelPublication } from "../../lib/hotel/services/hotel-publication.service";
@@ -10,6 +11,8 @@ import { HotelManagementService } from "../../lib/hotel/management/hotel-managem
 import { readHotelGuestBookingRequestStatus, submitHotelGuestBookingRequest } from "../../lib/hotel/guest-booking-request.server";
 import { readHotelRequestDocument } from "../../lib/hotel/documents/projection.server";
 import { renderHotelDocumentHtml, renderHotelDocumentPdf } from "../../lib/hotel/documents/render.server";
+
+after(closePdfRenderer);
 
 test("multi-room requests preserve scope, price, atomic allocation and private tracking", {
   skip: process.env.HOTEL_MULTI_ROOM_ACCEPTANCE !== "1", concurrency: false,

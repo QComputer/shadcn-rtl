@@ -2,9 +2,11 @@
 
 ## Scope and evidence
 
-Shared Hotel request receipts, confirmed vouchers and outcome documents are generated on demand from the authorized booking projection. The PDF uses PDFKit, the packaged Vazirmatn font and Unicode bidirectional ordering. The HTML print view is A4 and white. Both use the same document rows. These documents are not invoices or payment receipts.
+Shared Hotel request receipts, confirmed vouchers and outcome documents are generated on demand from the authorized booking projection. The HTML print view and downloadable PDF use the same A4 HTML/CSS template. These documents are not invoices or payment receipts.
 
-The original PDF pipeline let fontkit infer Arabic direction for Persian digit runs and let PDFKit split mixed text into words before shaping. This reversed numeric glyph order and disrupted spacing and mixed-direction text. The original layout also placed fields in a narrow column. The replacement layout resolves Unicode bidirectional runs with bidi-js, isolates Latin identifiers and numeric sequences, and shapes each logical run once with an explicit direction. Regular and bold Vazirmatn are embedded. PDF ActualText retains logical text, and the fallback ToUnicode mapping uses ASCII digits for reliable extraction. HTML uses the same rows and directional isolation.
+The original PDFKit/fontkit pipeline disrupted mixed-direction text and Persian digit order. The shared renderer now uses Playwright 1.61.1 and its pinned Chromium 149 native print engine. Native RTL/LTR direction, isolated identifiers and amounts, repeating table headers and locally packaged regular and bold Vazirmatn preserve readable, selectable text. The template includes the configured public tenant logo when available from packaged assets or tenant-scoped persistent media. Remote logo URLs are never fetched. Nightly rates are shown only when the stored hold breakdown matches the stay and total. The renderer reuses a browser with isolated contexts, a two-render concurrency limit and timeouts. Its network requests are restricted to explicitly supplied in-memory assets.
+
+The final Docker image installs the pinned Chromium browser and system dependencies. The Docker workflow checks browser version and a native PDF render as the runtime user.
 
 The six synthetic cases cover a pending request, partial-payment voucher, eight units and sixteen guests, Arabic and English vouchers, and a cancelled outcome. Each PDF page and the Chromium A4 print output were rasterized and visually reviewed. The group sample retains all eight assigned rooms and sixteen guest rows with repeated headers. Focused tests compare source dates, amounts and logical PDF text. Owner visual approval remains pending.
 

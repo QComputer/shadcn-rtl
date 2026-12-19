@@ -5,6 +5,7 @@ import { resolveHotelTenantForHost } from "@/lib/hotel/services/hotel-publicatio
 import { checkHotelGuestRequestRateLimit } from "@/lib/hotel/guest-request-rate-limit.server";
 import { readHotelRequestDocument, readOwnedHotelDocument } from "@/lib/hotel/documents/projection.server";
 import { renderHotelDocumentHtml, renderHotelDocumentPdf } from "@/lib/hotel/documents/render.server";
+import { PdfCapacityError } from "@/lib/documents/chromium-pdf.server";
 
 export const runtime = "nodejs";
 const common = { locale: z.enum(["fa", "en", "ar"]), format: z.enum(["pdf", "html"]) };
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     const filename = document.reference.replace(/[^A-Za-z0-9_-]/g, "_") + ".pdf";
     return new Response(new Uint8Array(pdf), { headers: { ...privateHeaders, "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"` } });
   } catch (error) {
-    const response = jsonError(error);
+    const response = jsonError(error instanceof PdfCapacityError ? new ApiError(503, "Document rendering temporarily unavailable") : error);
     response.headers.set("Cache-Control", privateHeaders["Cache-Control"]);
     return response;
   }

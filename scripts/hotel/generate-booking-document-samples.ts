@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { syntheticHotelDocument } from "@/tests/fixtures/hotel-documents";
 import { renderHotelDocumentPdf, renderHotelDocumentHtml } from "@/lib/hotel/documents/render.server";
+import { closePdfRenderer } from "@/lib/documents/chromium-pdf.server";
 
 async function main() {
   const output = process.argv[2];
@@ -13,6 +14,7 @@ async function main() {
     ["E-confirmed-en", "VOUCHER", "en", 1], ["F-outcome-fa", "OUTCOME", "fa", 1],
   ] as const) {
     const document = syntheticHotelDocument(kind);
+    document.logo = "/brand/marks/bazarbaaz-mark-128.png"; // Packaged stand-in for a configured tenant logo.
     document.lines = document.lines.slice(0, units);
     if (units === 8) {
       for (const [i, line] of document.lines.entries()) {
@@ -29,6 +31,7 @@ async function main() {
     document.deposit = kind === "REQUEST" ? null : "2345678";
     document.paymentStatus = kind === "REQUEST" ? "UNPAID" : "PARTIALLY_PAID";
     if (kind === "REQUEST") document.paymentMethod = null;
+    if (kind === "REQUEST") for (const line of document.lines) line.nightlyRates = undefined;
     if (locale === "fa") document.specialRequests = "درخواست اتاق آرام";
     document.balance = String(BigInt(document.total) - BigInt(document.paid || "0"));
     if (kind === "OUTCOME") {
@@ -45,4 +48,4 @@ async function main() {
     await writeFile(path.join(output, name + ".html"), renderHotelDocumentHtml(document, locale));
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch(error => { console.error(error); process.exitCode = 1; }).finally(closePdfRenderer);

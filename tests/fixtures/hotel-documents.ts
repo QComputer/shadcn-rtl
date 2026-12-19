@@ -15,7 +15,7 @@ export function syntheticHotelDocument(kind: HotelDocument["kind"] = "REQUEST"):
       beds: "1 queen", size: "30", amenities: ["Wi-Fi (5 GHz)", "صبحانه"],
       assigned: kind === "VOUCHER" ? String(101 + i) : null,
       guests: ["مهمان نمونه " + (i * 2 + 1), "ضيف تجريبي " + (i * 2 + 2)],
-      amount: "12345678", policy: "لغو رزرو طبق شرایط تأییدشده هنگام ثبت درخواست انجام می‌شود.",
+      amount: "12345678", nightlyRates: ["4115226", "4115226", "4115226"], policy: "لغو رزرو طبق شرایط تأییدشده هنگام ثبت درخواست انجام می‌شود.",
     })),
     currency: "IRR", total: "98765424", paid: "12345678", refunded: "0", balance: "86419746",
     deposit: "12345678", paymentStatus: "PARTIALLY_PAID", paymentMethod: "BANK_TRANSFER",

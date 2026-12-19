@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/hotel-phase1-operational-pg.yml"
       - "lib/hotel/**"
+      - "lib/documents/**"
       - "app/api/organizations/**/hotels/**"
       - "app/**/hotel-reservations/**"
       - "components/hotel-operations/**"
@@ -46,6 +47,7 @@ on:
     paths:
       - ".github/workflows/hotel-phase1-operational-pg.yml"
       - "lib/hotel/**"
+      - "lib/documents/**"
       - "prisma/**"
       - "scripts/db/guard-local-prisma-env.mjs"
       - "scripts/e2e/register-server-only.cjs"

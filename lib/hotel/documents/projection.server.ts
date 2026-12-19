@@ -7,12 +7,15 @@ import { readMultiRoomProjection } from "@/lib/hotel/multi-room-request.server";
 import { verifyLegacyRequestDocumentToken } from "@/lib/hotel/guest-booking-request.server";
 import { readHotelTransferInstructions } from "@/lib/hotel/offline-payments/transfer-instructions.server";
 import { hotelWebsiteContentSchema } from "@/lib/hotel/content/hotel-website-contract";
+import { isCanonicalTenantDiskUrl } from "@/lib/storage/media-url-validator";
+import { getPersistentDiskAssetMetadata } from "@/lib/storage/persistent-disk-storage";
 
 export type HotelDocumentKind = "REQUEST" | "VOUCHER" | "OUTCOME";
 export type HotelDocumentLine = {
   room: string | null; rate: string | null; capacity: number | null; beds: string | null;
   size: string | null; amenities: string[]; assigned: string | null; guests: string[]; amount: string | null;
   policy: string | null;
+  nightlyRates?: string[];
   roomLocalized?: Record<string, string>; rateLocalized?: Record<string, string>;
   amenitiesCurrent?: boolean;
   policyTerms?: { cutoffHours: number | null; retention: number | null; tiers: { hours: number; basisPoints: number; basis: string }[] };
@@ -28,9 +31,19 @@ export type HotelDocument = {
   paymentInstructions: string | null; message: string | null; specialRequests: string | null;
   paymentOnArrival?: boolean;
   hotelLocalized?: Record<string, string>; brandColor?: string | null;
+  logoOrganizationId?: string;
 };
 const missing = () => new ApiError(404, "Document not found");
 const date = (d: Date) => d.toISOString().slice(0, 10);
+function nightlyRates(reservation: { checkIn: Date; checkOut: Date; totalAmount: bigint; hold: { nightlyRates: unknown; checkIn: Date; checkOut: Date } | null } | null | undefined) {
+  const rates = reservation?.hold?.nightlyRates;
+  if (!reservation?.hold || +reservation.hold.checkIn !== +reservation.checkIn || +reservation.hold.checkOut !== +reservation.checkOut ||
+      !Array.isArray(rates) || rates.length !== Math.round((+reservation.checkOut - +reservation.checkIn) / 86400000)) return undefined;
+  const values = rates.map(v => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? String(v) :
+    typeof v === "string" && /^\d+$/.test(v) ? v : null);
+  if (values.some(v => v === null) || values.reduce((sum, v) => sum + BigInt(v || "0"), BigInt(0)) !== reservation.totalAmount) return undefined;
+  return values as string[];
+}
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const object = (v: unknown): Record<string, unknown> => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const str = (v: unknown) => typeof v === "string" && v.trim() ? v : null;
@@ -66,9 +79,18 @@ async function identity(organizationId: string, propertyId: string) {
   const content = publication && hotelWebsiteContentSchema.safeParse(publication.revision.content);
   const contact = content?.success ? content.data.contact : null;
   const logo = organization.branding?.logoUrl || organization.logo;
-  // Only local, same-origin brand assets can be embedded. Never fetch a remote URL.
+  // Only packaged assets or public media belonging to this tenant can be embedded.
+  const filename = logo?.split("/").at(-1);
+  let safeLogo = logo && ((/^\/brand\/[a-zA-Z0-9_./-]+\.(png|jpe?g)$/i.test(logo) && !logo.includes("..")) ||
+    (filename && /\.(png|jpe?g|webp|gif)$/i.test(filename) && isCanonicalTenantDiskUrl(logo, organizationId, filename))) ? logo : null;
+  if (safeLogo && filename && safeLogo.startsWith("/api/media/")) {
+    try {
+      const metadata = await getPersistentDiskAssetMetadata({ organizationId, key: `tenants/${organizationId}/uploads/${filename}` });
+      if (metadata?.access !== "public" || !/^image\/(png|jpeg|webp|gif)$/.test(metadata.mimeType)) safeLogo = null;
+    } catch { safeLogo = null; }
+  }
   const color = organization.branding?.themeColor;
-  return { property, hotel: property.name, hotelLocalized: localized(property.localizedContent), brandColor: color && /^#[0-9a-f]{6}$/i.test(color) ? color : null, logo: logo && /^\/brand\/[a-zA-Z0-9_./-]+\.(png|jpe?g)$/i.test(logo) && !logo.includes("..") ? logo : null,
+  return { property, hotel: property.name, hotelLocalized: localized(property.localizedContent), brandColor: color && /^#[0-9a-f]{6}$/i.test(color) ? color : null, logo: safeLogo,
     address: property.addressLine1 || contact?.address?.fa || null, phone: contact?.phone || null, website: null };
 }
 type PaymentRow = { status: string; totalAmount: bigint; paidAmount: bigint; refundedAmount: bigint; paymentMethod: string | null; hold: { expiresAt: Date } | null };
@@ -90,7 +112,7 @@ async function finish(base: Omit<HotelDocument, "deposit" | "paymentInstructions
   const paymentInstructions = bankDue ? await readHotelTransferInstructions(prisma, { organizationId, propertyId }) : null;
   const paymentOnArrival = property.manualConfirmationPolicy === "CASH_ON_ARRIVAL" && rows.some(r =>
     ["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"].includes(r.status) && ["CASH", "POS"].includes(r.paymentMethod || "") && r.paidAmount < r.totalAmount);
-  return { ...base, deposit, paymentInstructions, paymentOnArrival } satisfies HotelDocument;
+  return { ...base, logoOrganizationId: organizationId, deposit, paymentInstructions, paymentOnArrival } satisfies HotelDocument;
 }
 export async function readHotelRequestDocument(reference: string, token: string, host: string | null): Promise<HotelDocument> {
   const tenant = await resolveHotelTenantForHost(host);
@@ -121,7 +143,7 @@ export async function readHotelRequestDocument(reference: string, token: string,
     const snapshot = object(l.room), room = object(snapshot.room), rate = object(snapshot.rate);
     return { room: str(room.name), roomLocalized: localized(room.localizedContent), rate: str(rate.name), rateLocalized: localized(rate.localizedContent), capacity: number(room.maxOccupancy), beds: Array.isArray(room.beds) ? room.beds.map(b => [object(b).count, object(b).kind].filter(Boolean).join(" ")).join(", ") : null,
       size: room.sizeSqm == null ? null : String(room.sizeSqm), amenities: currentTypes.find(t => t.id === l.roomTypeId)?.amenities.map(a => a.amenity.label) || [], amenitiesCurrent: true,
-      assigned: l.reservationStatus && ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED"].includes(l.reservationStatus) ? l.assignedRoom : null, guests: l.guestNames, amount: l.totalAmount, policy: policyText(request.lines[i].policySnapshot), policyTerms: policyTerms(request.lines[i].policySnapshot) };
+      assigned: l.reservationStatus && ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED"].includes(l.reservationStatus) ? l.assignedRoom : null, guests: l.guestNames, amount: l.totalAmount, nightlyRates: nightlyRates(request.lines[i].reservation), policy: policyText(request.lines[i].policySnapshot), policyTerms: policyTerms(request.lines[i].policySnapshot) };
   }) : [{ room: legacyRoom?.name || null, roomLocalized: localized(legacyRoom?.localizedContent),
     rate: legacyRate?.name || null, rateLocalized: localized(legacyRate?.localizedContent),
     capacity: null, beds: null, size: null, amenities: [], assigned: null, guests: request.guestNames, amount: null, policy: null }];
@@ -152,7 +174,7 @@ export async function readOwnedHotelDocument(input: { reservationId: string; use
   const line: HotelDocumentLine = { room: r.roomType.name, roomLocalized: localized(r.roomType.localizedContent), rate: rate?.name || null, rateLocalized: localized(rate?.localizedContent), capacity: r.roomType.maxOccupancy,
     beds: Array.isArray(r.roomType.beds) ? r.roomType.beds.map(b => [object(b).count, object(b).kind].filter(Boolean).join(" ")).join(", ") : null,
     size: r.roomType.sizeSqm == null ? null : String(r.roomType.sizeSqm), amenities: r.roomType.amenities.map(a => a.amenity.label),
-    assigned: ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED"].includes(r.status) ? assigned : null, guests: r.guests.map(g => g.fullName), amount: String(r.totalAmount), policy: policyText(r.cancellationPolicySnapshot), policyTerms: policyTerms(r.cancellationPolicySnapshot) };
+    assigned: ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED"].includes(r.status) ? assigned : null, guests: r.guests.map(g => g.fullName), amount: String(r.totalAmount), nightlyRates: nightlyRates(r), policy: policyText(r.cancellationPolicySnapshot), policyTerms: policyTerms(r.cancellationPolicySnapshot) };
   const amounts = payment([r], r.currency);
   return finish({ kind: kindFor([r.status]), reference: `HD-${kindFor([r.status])}-${r.reference}`, bookingReference: r.reference,
     issuedAt: new Date().toISOString(), version: r.version, status: r.status, hotel: id.hotel, hotelLocalized: id.hotelLocalized, brandColor: id.brandColor, logo: id.logo, address: id.address, phone: id.phone, website: id.website,

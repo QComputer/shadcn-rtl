@@ -1,8 +1,14 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { inflateSync } from "node:zlib";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { storeTenantDiskImage } from "@/lib/storage/tenant-image-storage.server";
+import { closePdfRenderer, PdfCapacityError, renderChromiumPdf } from "@/lib/documents/chromium-pdf.server";
 import { syntheticHotelDocument } from "@/tests/fixtures/hotel-documents";
 import { documentLayout, renderHotelDocumentHtml, renderHotelDocumentPdf } from "@/lib/hotel/documents/render.server";
+
+after(closePdfRenderer);
 
 test("document types, locales, escaping and all group guests remain visible", async () => {
   for (const kind of ["REQUEST", "VOUCHER", "OUTCOME"] as const) {
@@ -25,27 +31,59 @@ test("document types, locales, escaping and all group guests remain visible", as
   assert.ok(pdf.length > 10000);
 });
 
-test("Persian financial and date values retain their logical PDF text", async () => {
+test("Persian source values and searchable Chromium PDF fonts are preserved", async () => {
   const d = syntheticHotelDocument("VOUCHER");
   d.total = "12345678";
   const layout = documentLayout(d, "fa");
+  assert.equal(layout.title, "تأییدیه رزرو هتل");
+  assert.equal(layout.status, "تأییدشده");
+  assert.equal(layout.tables[1].title, "خلاصه مالی");
+  assert.ok(layout.tables.some(t => t.headers.includes("نرخ هر شب") && t.rows[0][1].includes("۴٬۱۱۵٬۲۲۶")));
   assert.ok(layout.tables.some(t => t.rows.some(r => r.includes("۱۲٬۳۴۵٬۶۷۸ ریال"))));
   assert.ok(layout.tables[0].rows.some(r => r.some(v => v.includes("2027-01-10"))));
   const pdf = await renderHotelDocumentPdf(d, "fa");
   const source = pdf.toString("latin1");
-  const streams = [...source.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)];
-  const content = streams.flatMap(m => {
-    try { return [inflateSync(Buffer.from(m[1], "latin1")).toString("latin1")]; } catch { return []; }
-  }).join("\n");
-  const actual = [...content.matchAll(/\/ActualText\s*\(([\s\S]*?)\)\s*>> BDC/g)].map(m => {
-    const literal = m[1].replace(/\\([0-7]{1,3}|[\s\S])/g, (_, c: string) => {
-      if (/^[0-7]+$/.test(c)) return String.fromCharCode(parseInt(c, 8));
-      return ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" } as Record<string, string>)[c] ?? c;
-    });
-    const bytes = Buffer.from(literal, "latin1");
-    return bytes.subarray(0, 2).equals(Buffer.from([0xfe, 0xff])) ? Buffer.from(bytes.subarray(2)).swap16().toString("utf16le") : bytes.toString("latin1");
-  });
-  assert.ok(actual.some(s => s.includes("۱۲٬۳۴۵٬۶۷۸ ریال")));
-  assert.ok(actual.some(s => s.includes("2027-01-10")));
-  assert.ok(actual.some(s => s.includes("+98 21 1234 5678")));
+  assert.ok(source.includes("/ToUnicode"));
+  assert.ok(source.includes("/FontFile"));
+  assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+  assert.ok(renderHotelDocumentHtml(d, "fa").replace(/[\u2066-\u2069]/g, "").includes("۱۲٬۳۴۵٬۶۷۸ ریال"));
+});
+
+test("configured local logo is included in the Chromium document", async () => {
+  const d = syntheticHotelDocument("VOUCHER");
+  d.logo = "/brand/marks/bazarbaaz-mark-128.png";
+  assert.ok(renderHotelDocumentHtml(d, "en").includes(d.logo));
+  assert.equal((await renderHotelDocumentPdf(d, "en")).subarray(0, 5).toString(), "%PDF-");
+});
+
+test("only public logos from the document tenant are embedded", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "hotel-pdf-logo-"));
+  const previous = process.env.MEDIA_STORAGE_ROOT;
+  process.env.MEDIA_STORAGE_ROOT = root;
+  try {
+    const image = await readFile(path.join(process.cwd(), "public/brand/marks/bazarbaaz-mark-128.png"));
+    const publicLogo = await storeTenantDiskImage({ organizationId: "tenant-a", filename: "logo.png", buffer: image, access: "public", mimeType: "image/png" });
+    const privateLogo = await storeTenantDiskImage({ organizationId: "tenant-a", filename: "private.png", buffer: image, access: "private", mimeType: "image/png" });
+    const d = syntheticHotelDocument("VOUCHER");
+    d.logoOrganizationId = "tenant-a";
+    d.logo = publicLogo.url;
+    assert.ok((await renderHotelDocumentPdf(d, "fa")).toString("latin1").includes("/Subtype /Image"));
+    d.logo = privateLogo.url;
+    assert.ok(!(await renderHotelDocumentPdf(d, "fa")).toString("latin1").includes("/Subtype /Image"));
+    d.logo = publicLogo.url;
+    d.logoOrganizationId = "tenant-b";
+    assert.ok(!(await renderHotelDocumentPdf(d, "fa")).toString("latin1").includes("/Subtype /Image"));
+  } finally {
+    if (previous === undefined) delete process.env.MEDIA_STORAGE_ROOT;
+    else process.env.MEDIA_STORAGE_ROOT = previous;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("shared renderer bounds concurrent browser contexts", async () => {
+  const first = renderChromiumPdf("<!doctype html><p>one</p>");
+  const second = renderChromiumPdf("<!doctype html><p>two</p>");
+  await assert.rejects(renderChromiumPdf("<!doctype html><p>three</p>"), PdfCapacityError);
+  const documents = await Promise.all([first, second]);
+  assert.ok(documents.every(pdf => pdf.subarray(0, 5).toString() === "%PDF-"));
 });

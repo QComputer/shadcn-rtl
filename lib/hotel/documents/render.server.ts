@@ -1,6 +1,7 @@
 import "server-only";
-import PDFDocument from "pdfkit";
-import bidiFactory from "bidi-js";
+import { renderChromiumPdf, type PdfAsset } from "@/lib/documents/chromium-pdf.server";
+import { isCanonicalTenantDiskUrl } from "@/lib/storage/media-url-validator";
+import { getPersistentDiskAssetMetadata, readPersistentDiskAsset } from "@/lib/storage/persistent-disk-storage";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { jalaliDayLabel } from "@/lib/booking/jalali-calendar";
@@ -47,19 +48,20 @@ const states: Record<DocumentLocale, Record<string, string>> = {
   fa: { RECEIVED: "دریافت‌شده", IN_REVIEW: "در حال بررسی", OPTION_OFFERED: "پیشنهاد ارائه شد", CONFIRMED: "تأییدشده", CHECKED_IN: "پذیرش‌شده", CHECKED_OUT: "پایان اقامت", CANCELLED: "لغوشده", DECLINED: "پذیرفته نشد", UNAVAILABLE: "ناموجود", CLOSED: "بسته‌شده", HELD: "نگهداری موقت", PENDING_PAYMENT: "در انتظار پرداخت", NO_SHOW: "عدم مراجعه", EXPIRED: "منقضی", UNPAID: "پرداخت‌نشده", PAID: "پرداخت‌شده", PARTIALLY_PAID: "پرداخت جزئی", REFUNDED: "بازپرداخت‌شده", PARTIALLY_REFUNDED: "بازپرداخت جزئی", CASH: "نقدی", POS: "کارت‌خوان", BANK_TRANSFER: "انتقال بانکی" },
   ar: { RECEIVED: "تم الاستلام", IN_REVIEW: "قيد المراجعة", OPTION_OFFERED: "تم تقديم خيار", CONFIRMED: "مؤكد", CHECKED_IN: "تم الوصول", CHECKED_OUT: "تمت المغادرة", CANCELLED: "ملغى", DECLINED: "مرفوض", UNAVAILABLE: "غير متاح", CLOSED: "مغلق", HELD: "محجوز مؤقتاً", PENDING_PAYMENT: "بانتظار الدفع", NO_SHOW: "لم يحضر", EXPIRED: "منتهي", UNPAID: "غير مدفوع", PAID: "مدفوع", PARTIALLY_PAID: "مدفوع جزئياً", REFUNDED: "تم رد المبلغ", PARTIALLY_REFUNDED: "تم رد جزء من المبلغ", CASH: "نقداً", POS: "جهاز البطاقة", BANK_TRANSFER: "تحويل بنكي" },
 };
+Object.assign(words.fa, { voucher: "تأییدیه رزرو هتل", price: "مبلغ کل اقامت", beds: "چیدمان تخت‌ها" });
+Object.assign(words.ar, { price: "إجمالي الإقامة" });
+Object.assign(words.en, { price: "Total stay price" });
 Object.assign(states.en, { REJECTED: "Rejected", NEW: "New", CONTACTED: "Reception contacted" });
 Object.assign(states.fa, { REJECTED: "ردشده", NEW: "جدید", CONTACTED: "تماس پذیرش برقرار شد" });
 Object.assign(states.ar, { REJECTED: "مرفوض", NEW: "جديد", CONTACTED: "تواصل الاستقبال" });
 const beds: Record<DocumentLocale, Record<string, string>> = {
   en: { single: "Single", double: "Double", queen: "Queen", king: "King", sofa: "Sofa", bunk: "Bunk", crib: "Crib" },
-  fa: { single: "تک‌نفره", double: "دونفره", queen: "کوئین", king: "کینگ", sofa: "مبل", bunk: "دوطبقه", crib: "تخت کودک" },
+  fa: { single: "تخت یک‌نفره", double: "تخت دونفره", queen: "تخت کوئین‌سایز", king: "تخت کینگ‌سایز", sofa: "تخت‌خواب‌شو", bunk: "تخت دوطبقه", crib: "تخت کودک" },
   ar: { single: "مفرد", double: "مزدوج", queen: "كوين", king: "كينغ", sofa: "أريكة", bunk: "بطابقين", crib: "سرير طفل" },
 };
-const bidi = bidiFactory();
 const escape = (v: string) => v.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-const fontPath = (bold = false) => path.join(process.cwd(), "public", "fonts", "Vazirmatn-" + (bold ? "Bold" : "Regular") + ".ttf");
 type Table = { title: string; headers: string[]; widths: number[]; rows: string[][] };
-type Layout = { title: string; notice: string; hotel: string; contact: string[]; identity: string[]; tables: Table[]; notes: { title: string; text: string }[]; disclaimer: string; color: string };
+type Layout = { title: string; notice: string; status: string; statusLabel: string; hotel: string; contact: string[]; identity: string[]; tables: Table[]; notes: { title: string; text: string }[]; disclaimer: string; color: string };
 
 export function documentLayout(d: HotelDocument, locale: DocumentLocale): Layout {
   const t = words[locale];
@@ -81,14 +83,14 @@ export function documentLayout(d: HotelDocument, locale: DocumentLocale): Layout
   const tables: Table[] = [];
   tables.push({ title: t.summary, headers: [], widths: [110, 139, 110, 140], rows: [
     [t.reference, d.bookingReference, t.status, state(d.status)],
-    [t.checkIn, date(d.checkIn) + "\n" + d.checkInTime, t.checkOut, date(d.checkOut) + "\n" + d.checkOutTime],
+    [t.checkIn, date(d.checkIn) + " · " + d.checkInTime, t.checkOut, date(d.checkOut) + " · " + d.checkOutTime],
     [t.nights, n(d.nights), t.units, n(d.lines.length)],
     [t.adults, n(d.adults), t.children, n(d.children)],
   ] });
   const grouped = new Map<string, { line: HotelDocument["lines"][number]; count: number; assigned: string[]; amount: bigint | null }>();
   for (const line of d.lines) {
     const room = localized(line.roomLocalized, line.room), rate = localized(line.rateLocalized, line.rate);
-    const key = JSON.stringify([room, rate, line.capacity, line.beds, line.size, line.amenities]);
+    const key = JSON.stringify([room, rate, line.capacity, line.beds, line.size, line.amenities, line.nightlyRates]);
     const group = grouped.get(key) || { line, count: 0, assigned: [], amount: null };
     group.count++; if (line.assigned) group.assigned.push(line.assigned);
     if (line.amount !== null) group.amount = (group.amount || BigInt(0)) + BigInt(line.amount);
@@ -96,6 +98,13 @@ export function documentLayout(d: HotelDocument, locale: DocumentLocale): Layout
   }
   tables.push({ title: t.rooms, headers: [t.room, t.rate, t.quantity, t.capacity, t.price, t.assigned], widths: [105, 75, 38, 53, 119, 109],
     rows: [...grouped.values()].map(g => [localized(g.line.roomLocalized, g.line.room), localized(g.line.rateLocalized, g.line.rate), n(g.count), g.line.capacity === null ? "—" : n(g.line.capacity), money(g.amount === null ? null : String(g.amount)), g.assigned.join("\n") || "—"]) });
+  const nightly = [...grouped.values()].filter(g => g.line.nightlyRates?.length);
+  if (nightly.length) tables.push({
+    title: { fa: "نرخ شبانه به ترتیب شب‌های اقامت", ar: "الأسعار الليلية بترتيب ليالي الإقامة", en: "Nightly rates in stay order" }[locale],
+    headers: [t.room, { fa: "نرخ هر شب", ar: "سعر كل ليلة", en: "Rate per night" }[locale]], widths: [210, 289],
+    rows: nightly.map(g => [localized(g.line.roomLocalized, g.line.room), g.line.nightlyRates!.every(v => v === g.line.nightlyRates![0])
+      ? money(g.line.nightlyRates![0]) : g.line.nightlyRates!.map((v, i) => n(i + 1) + " · " + money(v)).join("\n")]),
+  });
   const details = [...grouped.values()].map(g => {
     const r = g.line;
     const bedText = r.beds?.split(/,\s*/).map(b => {
@@ -113,18 +122,26 @@ export function documentLayout(d: HotelDocument, locale: DocumentLocale): Layout
     rows: guests.map((g, i) => [n(i + 1), g.name, g.room]) });
   const financial: string[][] = [];
   const add = (label: string, value: string | null | undefined) => { if (value !== null && value !== undefined && value !== "") financial.push([label, value]); };
+  const compact: string[][] = [];
+  if (d.total !== null) {
+    compact.push([t.total, money(d.total), d.paid !== null ? t.paid : "", d.paid !== null ? money(d.paid) : ""]);
+    if (d.balance !== null || d.paymentStatus) compact.push([d.balance !== null ? t.balance : "", d.balance !== null ? money(d.balance) : "", d.paymentStatus ? t.paymentStatus : "", d.paymentStatus ? state(d.paymentStatus) : ""]);
+    tables.splice(1, 0, { title: t.financial, headers: [], widths: [115, 134, 115, 135], rows: compact });
+  }
   if (d.accommodation !== null && d.accommodation !== undefined) add(t.accommodation, money(d.accommodation));
   if (d.additionalCharges && d.additionalCharges !== "0") add(t.charges, money(d.additionalCharges));
   if (d.discounts && d.discounts !== "0") add(t.discounts, money(d.discounts));
-  if (d.total !== null) add(t.total, money(d.total));
+  if (!compact.length && d.total !== null) add(t.total, money(d.total));
   if (d.deposit !== null) add(t.deposit, money(d.deposit));
-  if (d.paid !== null) add(t.paid, money(d.paid));
-  if (d.balance !== null) add(t.balance, money(d.balance));
-  if (d.paymentStatus) add(t.paymentStatus, state(d.paymentStatus));
+  if (!compact.length && d.paid !== null) add(t.paid, money(d.paid));
+  if (!compact.length && d.balance !== null) add(t.balance, money(d.balance));
+  if (!compact.length && d.paymentStatus) add(t.paymentStatus, state(d.paymentStatus));
   if (d.paymentMethod) add(t.method, state(d.paymentMethod));
   if (d.deadline) add(t.deadline, date(d.deadline) + "\n" + d.deadline.slice(11, 16) + " UTC");
   if (d.refunded && d.refunded !== "0") add(t.refunded, money(d.refunded));
-  if (financial.length) tables.push({ title: t.financial, headers: [], widths: [260, 239], rows: financial });
+  if (compact.length && financial.length && financial.length <= 2) {
+    tables[1].rows.push([...financial[0], ...(financial[1] || ["", ""])]);
+  } else if (financial.length) tables.push({ title: compact.length ? { fa: "جزئیات پرداخت", ar: "تفاصيل الدفع", en: "Payment details" }[locale] : t.financial, headers: [], widths: [260, 239], rows: financial });
   const notes: Layout["notes"] = [];
   const arrival = { fa: "مانده هنگام ورود در پذیرش پرداخت می‌شود.", ar: "يُدفع الرصيد عند الوصول في الاستقبال.", en: "Pay the outstanding balance at reception on arrival." };
   if (d.paymentInstructions || d.paymentOnArrival) notes.push({ title: t.instructions, text: d.paymentInstructions || arrival[locale] });
@@ -140,6 +157,7 @@ export function documentLayout(d: HotelDocument, locale: DocumentLocale): Layout
   }
   if (policies.size) notes.push({ title: t.policies, text: [...policies].join("\n\n") });
   return { title: d.kind === "REQUEST" ? t.request : d.kind === "VOUCHER" ? t.voucher : t.outcome,
+    status: state(d.status), statusLabel: { fa: "وضعیت رزرو", ar: "حالة الحجز", en: "Booking status" }[locale],
     notice: d.kind === "REQUEST" ? t.pendingNotice : d.kind === "VOUCHER" ? t.confirmedNotice : t.outcomeNotice,
     hotel: localized(d.hotelLocalized, d.hotel), contact: [d.address, d.phone, d.website].filter((v): v is string => !!v),
     identity: [t.document + ": " + d.reference, t.issued + ": " + date(d.issuedAt).replace(/\n/g, " · "), t.version + ": " + n(d.version)],
@@ -151,12 +169,13 @@ export function renderHotelDocumentHtml(d: HotelDocument, locale: DocumentLocale
   const cell = (s: string) => '<bdi dir="auto">' + escape(isolateLtr(s)) + "</bdi>";
   return '<!doctype html><html lang="' + locale + '" dir="' + (locale === "en" ? "ltr" : "rtl") + '"><head><meta charset="utf-8"><title>' + escape(l.title) + '</title><style>' +
     '@font-face{font-family:Vazirmatn;src:url(/fonts/Vazirmatn-Regular.ttf)}@font-face{font-family:Vazirmatn;src:url(/fonts/Vazirmatn-Bold.ttf);font-weight:700}' +
-    '@page{size:A4 portrait;margin:14mm;@bottom-center{content:"' + words[locale].page + ' " counter(page) " ' + words[locale].of + ' " counter(pages);font-size:9pt;color:#53646b}}*{box-sizing:border-box}body{font:11pt/1.45 Vazirmatn,Tahoma,sans-serif;color:#202b31;background:white;max-width:182mm;margin:10mm auto}' +
-    'header{border-bottom:2px solid ' + l.color + ';padding-bottom:5px}.header-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;break-inside:avoid}header img{max-width:65px;max-height:48px}h1{font-size:17pt;margin:3px 0;color:' + l.color + '}h2{font-size:14pt;margin:8px 0 3px;color:' + l.color + ';break-after:avoid}' +
-    'p{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10pt;line-height:1.3}thead{display:table-header-group}th,td{border-bottom:1px solid #d5dce0;padding:3px 4px;text-align:start;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#f1f4f5}tr{break-inside:avoid}section{margin:5px 0}footer{border-top:1px solid #aaa;margin-top:8px;font-size:9pt;break-inside:avoid}bdi{unicode-bidi:isolate}@media print{body{margin:0;max-width:none}h2{break-after:avoid}}' +
-    '</style></head><body><header><div class="header-grid"><div>' + (d.logo ? '<img alt="" src="' + escape(d.logo) + '">' : "") + '<strong>' + cell(l.hotel) + '</strong>' +
-    l.contact.map(v => '<p>' + cell(v) + '</p>').join("") + '</div><div><h1>' + escape(l.title) + '</h1>' +
+    '@page{size:A4 portrait;margin:14mm;@top-left{content:"' + l.hotel.replace(/[<>"\\\r\n]/g, " ").slice(0, 70) + '";font:8pt Vazirmatn;color:#53646b}@top-right{content:"' + d.bookingReference.replace(/[^A-Za-z0-9_-]/g, "_") + '";font:8pt Vazirmatn;color:#53646b}@bottom-center{content:"' + words[locale].page + ' " counter(page) " ' + words[locale].of + ' " counter(pages);font-size:9pt;color:#53646b}}@page:first{@top-left{content:none}@top-right{content:none}}*{box-sizing:border-box}body{font:11pt/1.45 Vazirmatn,Tahoma,sans-serif;color:#202b31;background:white;max-width:182mm;margin:10mm auto}' +
+    'header{border-bottom:2px solid ' + l.color + ';padding-bottom:5px}.header-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;break-inside:avoid}.brand{display:flex;align-items:flex-start;gap:8px}header img{display:block;max-width:48px;max-height:42px;object-fit:contain;flex-shrink:0}.hotel-name{font-size:14pt;color:' + l.color + '}.status{border:1.5px solid #222;padding:4px 8px;margin:6px 0;break-inside:avoid}.status strong{font-size:12pt}h1{font-size:17pt;margin:3px 0;color:' + l.color + '}h2{font-size:14pt;margin:8px 0 3px;color:' + l.color + ';break-after:avoid}' +
+    'p{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10pt;line-height:1.3}thead{display:table-header-group}th,td{border-bottom:1px solid #d5dce0;padding:2px 4px;text-align:start;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#f1f4f5}tr{break-inside:avoid}section{margin:4px 0}h2{margin:6px 0 3px}footer{border-top:1px solid #aaa;margin-top:6px;font-size:9pt;break-inside:avoid}bdi{unicode-bidi:isolate}@media print{body{margin:0;max-width:none}h2{break-after:avoid}}' +
+    '</style></head><body><header><div class="header-grid"><div class="brand">' + (d.logo ? '<img alt="" src="' + escape(d.logo) + '">' : "") + '<div><strong class="hotel-name">' + cell(l.hotel) + '</strong>' +
+    l.contact.map(v => '<p>' + cell(v) + '</p>').join("") + '</div></div><div><h1>' + escape(l.title) + '</h1>' +
     l.identity.map(v => '<p>' + cell(v) + '</p>').join("") + '</div></div><p>' + escape(l.notice) + '</p></header>' +
+    '<div class="status">' + escape(l.statusLabel) + ' · <strong>' + cell(l.status) + '</strong></div>' +
     l.tables.map(t => '<section><h2>' + escape(t.title) + '</h2><table><colgroup>' + t.widths.map(w => '<col style="width:' + w / 499 * 100 + '%">').join("") +
       '</colgroup>' + (t.headers.length ? '<thead><tr>' + t.headers.map(h => '<th>' + escape(h) + '</th>').join("") + '</tr></thead>' : "") +
       '<tbody>' + t.rows.map(r => '<tr>' + r.map(v => '<td>' + cell(v) + '</td>').join("") + '</tr>').join("") + '</tbody></table></section>').join("") +
@@ -164,8 +183,6 @@ export function renderHotelDocumentHtml(d: HotelDocument, locale: DocumentLocale
     '<footer>' + escape(l.disclaimer) + '</footer></body></html>';
 }
 
-// UAX #9 determines visual run order. Fontkit shapes each logical run exactly
-// once with its resolved direction. Explicit isolates protect LTR identifiers.
 function isolateLtr(text: string) {
   return text.replace(
     /\+[\d۰-۹٠-٩][\d۰-۹٠-٩ ()-]*[\d۰-۹٠-٩]|[A-Za-z][A-Za-z0-9.,:\/+%_@-]*(?: (?:[A-Za-z][A-Za-z0-9.,:\/+%_@-]*|\([A-Za-z0-9][A-Za-z0-9 .:+/%_-]*\)))*|\([A-Za-z0-9][A-Za-z0-9 .:+/%_-]*\)|[0-9۰-۹٠-٩][0-9۰-۹٠-٩.,:\/+%_@٬٫-]*/gu,
@@ -173,192 +190,32 @@ function isolateLtr(text: string) {
   );
 }
 
-function visualRuns(text: string, rtl: boolean) {
-  const isolated = isolateLtr(text);
-  const levels = bidi.getEmbeddingLevels(isolated, rtl ? "rtl" : "ltr");
-  const indices = Array.from({ length: isolated.length }, (_, i) => i);
-  for (const [a, b] of bidi.getReorderSegments(isolated, levels)) {
-    const part = indices.slice(a, b + 1).reverse(); indices.splice(a, b - a + 1, ...part);
-  }
-  const groups: { level: number; indices: number[] }[] = [];
-  for (const i of indices) {
-    if (/[\u2066-\u2069]/u.test(isolated[i])) continue;
-    const g = groups.at(-1), last = g?.indices.at(-1);
-    if (g && last !== undefined && g.level === levels.levels[i] && Math.abs(last - i) === 1) g.indices.push(i);
-    else groups.push({ level: levels.levels[i], indices: [i] });
-  }
-  return groups.map(g => ({ direction: g.level % 2 ? "rtl" : "ltr",
-    text: g.indices.sort((a, b) => a - b).map(i => isolated[i]).join("") }));
-}
 
 export async function renderHotelDocumentPdf(d: HotelDocument, locale: DocumentLocale): Promise<Buffer> {
-  const layout = documentLayout(d, locale), rtl = locale !== "en", t = words[locale];
-  const doc = new PDFDocument({ size: "A4", margin: 0, bufferPages: true, info: { Title: layout.title, Author: layout.hotel } });
-  const chunks: Buffer[] = [];
-  const result = new Promise<Buffer>((resolve, reject) => {
-    doc.on("data", c => chunks.push(Buffer.from(c))); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject);
-  });
-  doc.registerFont("DocumentRegular", fontPath()).registerFont("DocumentBold", fontPath(true));
-  // PDFKit exposes no direction option for its embedded font. Its fontkit
-  // instance accepts an explicit direction, avoiding Arabic-script inference
-  // for Persian digit runs. The feature list also disables PDFKit word splitting.
-  type Font = { layout: (s: string, features?: string[], script?: string, language?: string, direction?: string) => unknown };
-  let direction: "rtl" | "ltr" = "ltr";
-  for (const name of ["DocumentRegular", "DocumentBold"]) {
-    doc.font(name);
-    const font = (doc as unknown as { _font: { font: Font } })._font.font;
-    const original = font.layout.bind(font);
-    font.layout = (s, f, script, language) => original(s, f, script, language, direction);
+  const assets: Record<string, PdfAsset> = {};
+  for (const weight of ["Regular", "Bold"]) {
+    const url = "/fonts/Vazirmatn-" + weight + ".ttf";
+    assets[url] = { contentType: "font/ttf", body: await readFile(path.join(process.cwd(), "public", url)) };
   }
-  const setFont = (bold: boolean) => { doc.font(bold ? "DocumentBold" : "DocumentRegular"); };
-  setFont(false);
-  const shape = { features: [] as never[] };
-  const runs = (s: string) => visualRuns(s, rtl);
-  const measure = (s: string, size: number) => {
-    doc.fontSize(size);
-    return runs(s).reduce((sum, r) => { direction = r.direction as typeof direction; return sum + doc.widthOfString(r.text, shape); }, 0);
-  };
-  const draw = (s: string, x: number, y: number, size: number, color = "#202b31") => {
-    doc.fontSize(size).fillColor(color);
-    const rs = runs(s), width = rs.reduce((sum, r) => { direction = r.direction as typeof direction; return sum + doc.widthOfString(r.text, shape); }, 0);
-    let cursor = rtl ? x - width : x;
-    doc.markContent("Span", { actual: s });
-    for (const r of rs) {
-      direction = r.direction as typeof direction;
-      const w = doc.widthOfString(r.text, shape);
-      doc.text(r.text, cursor, y, { lineBreak: false, ...shape }); cursor += w;
-    }
-    doc.endMarkedContent();
-  };
-  const wrap = (s: string, width: number, size: number) => {
-    const lines: string[] = [];
-    for (const part of s.split(/\r?\n/)) {
-      let line = "";
-      for (const word of part.split(/\s+/)) {
-        const candidate = line ? line + " " + word : word;
-        if (line && measure(candidate, size) > width) { lines.push(line); line = ""; }
-        if (measure(word, size) > width) {
-          for (const seg of new Intl.Segmenter(locale, { granularity: "grapheme" }).segment(word)) {
-            if (line && measure(line + seg.segment, size) > width) { lines.push(line); line = ""; }
-            line += seg.segment;
-          }
-        } else line = line ? line + " " + word : word;
-      }
-      lines.push(line);
-    }
-    return lines;
-  };
-  const margin = 48, width = 499, bottom = 785, lineHeight = 13, padding = 4;
-  let y = margin;
-  const textAt = (s: string, x: number, top: number, size: number, color?: string) => draw(s, x, top, size, color);
-  const next = () => {
-    doc.addPage(); y = margin;
-    setFont(false);
-    const id = d.bookingReference;
-    textAt(id, rtl ? margin + width : margin, y, 9, "#53646b"); y += 24;
-  };
-  const paragraph = (s: string, size = 11, color = "#202b31") => {
-    const bold = size >= 14;
-    setFont(bold);
-    for (const line of wrap(s, width, size)) {
-      if (y + size * 1.4 > bottom) { next(); setFont(bold); }
-      textAt(line, rtl ? margin + width : margin, y, size, color); y += size * 1.4;
-    }
-  };
-  const headerBlock = (items: { text: string; size: number; color: string }[], anchor: number, top: number, available: number) => {
-    let at = top;
-    for (const item of items) {
-      setFont(item.size >= 14);
-      for (const line of wrap(item.text, available, item.size)) {
-        textAt(line, anchor, at, item.size, item.color); at += item.size * 1.4;
-      }
-    }
-    return at;
-  };
-  let hotelTop = y;
-  if (d.logo) {
+  let document = d;
+  if (d.logo && /^\/brand\/[a-zA-Z0-9_./-]+\.(png|jpe?g)$/i.test(d.logo) && !d.logo.includes("..")) {
     try {
-      doc.image(await readFile(path.join(process.cwd(), "public", d.logo)), rtl ? margin + width - 58 : margin, y, { fit: [58, 42] });
-      hotelTop += 48;
-    } catch { /* Optional local branding. */ }
+      assets[d.logo] = { contentType: /\.png$/i.test(d.logo) ? "image/png" : "image/jpeg",
+        body: await readFile(path.join(process.cwd(), "public", d.logo)) };
+    } catch { document = { ...d, logo: null }; }
+  } else if (d.logo) {
+    const filename = d.logo.split("/").at(-1);
+    if (d.logoOrganizationId && filename && /\.(png|jpe?g|webp|gif)$/i.test(filename) &&
+        isCanonicalTenantDiskUrl(d.logo, d.logoOrganizationId, filename)) {
+      const reference = { organizationId: d.logoOrganizationId, key: `tenants/${d.logoOrganizationId}/uploads/${filename}` };
+      try {
+        const metadata = await getPersistentDiskAssetMetadata(reference);
+        const asset = metadata?.access === "public" && /^image\/(png|jpeg|webp|gif)$/.test(metadata.mimeType)
+          ? await readPersistentDiskAsset(reference) : null;
+        if (asset && metadata) assets[d.logo] = { contentType: metadata.mimeType, body: asset.buffer };
+        else document = { ...d, logo: null };
+      } catch { document = { ...d, logo: null }; }
+    } else document = { ...d, logo: null };
   }
-  const hotelEnd = headerBlock([{ text: layout.hotel, size: 16, color: layout.color },
-    ...layout.contact.map(text => ({ text, size: 9, color: "#53646b" }))], rtl ? margin + width : margin, hotelTop, 230);
-  const titleEnd = headerBlock([{ text: layout.title, size: 17, color: layout.color },
-    ...layout.identity.map(text => ({ text, size: 9, color: "#53646b" }))], rtl ? margin + 235 : margin + 264, y, 235);
-  y = Math.max(hotelEnd, titleEnd) + 5;
-  doc.moveTo(margin, y).lineTo(margin + width, y).strokeColor(layout.color).lineWidth(1).stroke();
-  y += 7; paragraph(layout.notice, 10); y += 8;
-  for (const table of layout.tables) {
-    const columns = table.widths;
-    const rowLines = (row: string[], size: number, bold = false) => { setFont(bold); return row.map((v, i) => wrap(v, columns[i] - 12, size)); };
-    const height = (cells: string[][]) => Math.max(...cells.map(c => c.length), 1) * lineHeight + padding;
-    const paint = (cells: string[][], h: number, size: number, header: boolean) => {
-      setFont(header);
-      let x = rtl ? margin + width : margin;
-      if (header) doc.rect(margin, y, width, h).fill("#f0f3f4");
-      for (let i = 0; i < columns.length; i++) {
-        const w = columns[i], left = rtl ? x - w : x, anchor = rtl ? left + w - 6 : left + 6;
-        for (let j = 0; j < cells[i].length; j++) textAt(cells[i][j], anchor, y + 3 + j * lineHeight, size, header ? layout.color : "#202b31");
-        x += rtl ? -w : w;
-      }
-      doc.moveTo(margin, y + h).lineTo(margin + width, y + h).strokeColor("#d5dce0").lineWidth(0.5).stroke(); y += h;
-    };
-    const headerCells = table.headers.length ? rowLines(table.headers, 10, true) : null;
-    const headerHeight = headerCells ? height(headerCells) : 0;
-    const heading = () => { paragraph(table.title, 14, layout.color); if (headerCells) paint(headerCells, headerHeight, 10, true); };
-    const firstHeight = table.rows.length ? height(rowLines(table.rows[0], 10)) : 0;
-    if (y + 28 + headerHeight + Math.min(firstHeight, 100) > bottom) next();
-    heading();
-    for (const row of table.rows) {
-      const cells = rowLines(row, 10);
-      if (y + height(cells) > bottom && height(cells) < 600) { next(); heading(); }
-      let offset = 0;
-      const count = Math.max(...cells.map(c => c.length));
-      while (offset < count) {
-        let fit = Math.floor((bottom - y - padding) / lineHeight);
-        if (fit < 1) { next(); heading(); fit = Math.floor((bottom - y - padding) / lineHeight); }
-        const take = Math.min(fit, count - offset);
-        const slice = cells.map(c => c.slice(offset, offset + take));
-        paint(slice, take * lineHeight + padding, 10, false); offset += take;
-        if (offset < count) { next(); heading(); }
-      }
-    }
-    y += 6;
-  }
-  for (const [index, note] of layout.notes.entries()) {
-    setFont(false);
-    const needed = 22 + wrap(note.text, width, 10).length * 14 + (index === layout.notes.length - 1 ? 14 : 0);
-    if (y + Math.min(needed, 600) > bottom) next();
-    paragraph(note.title, 14, layout.color); paragraph(note.text, 10); y += 8;
-  }
-  if (y + 25 > bottom) next();
-  paragraph(layout.disclaimer, 9, "#53646b");
-  const range = doc.bufferedPageRange();
-  for (let i = 0; i < range.count; i++) {
-    doc.switchToPage(i);
-    setFont(false);
-    const nf = new Intl.NumberFormat(locale === "fa" ? "fa-IR" : locale === "ar" ? "ar-u-nu-arab" : "en-US", { useGrouping: false });
-    textAt(t.page + " " + nf.format(i + 1) + " " + t.of + " " + nf.format(range.count), rtl ? margin + width : margin, 800, 9, "#53646b");
-  }
-  // Keep the embedded glyphs localized. The ToUnicode fallback normalizes
-  // digits for extractors that ignore ActualText and misclassify Persian
-  // digits as RTL. ActualText retains the original localized logical text.
-  type Embedded = { unicode: number[][] };
-  for (const bold of [false, true]) {
-    setFont(bold);
-    const embedded = (doc as unknown as { _font: Embedded })._font;
-    for (const codes of embedded.unicode) {
-      if (!codes) continue;
-      for (let i = 0; i < codes.length; i++) {
-        const c = codes[i];
-        if (c >= 0x06f0 && c <= 0x06f9) codes[i] = 0x30 + c - 0x06f0;
-        else if (c >= 0x0660 && c <= 0x0669) codes[i] = 0x30 + c - 0x0660;
-        else if (c === 0x066c) codes[i] = 0x2c;
-        else if (c === 0x066b) codes[i] = 0x2e;
-      }
-    }
-  }
-  doc.end();
-  return result;
+  return renderChromiumPdf(renderHotelDocumentHtml(document, locale), assets);
 }

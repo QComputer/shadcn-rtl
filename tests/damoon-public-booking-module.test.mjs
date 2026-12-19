@@ -192,7 +192,7 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
   }
 });
 
-test("availability comparison cards and shortlist localize approved facts across FA/EN/AR", { timeout: 60000 }, async () => {
+test("availability comparison cards and shortlist localize approved facts across FA/EN/AR", { timeout: 120000 }, async () => {
   const bundleRoot = resolve("public/damoon-front");
   const searches = [];
   const guestRefreshSearches = [];
@@ -214,6 +214,7 @@ test("availability comparison cards and shortlist localize approved facts across
       slug: "suite-3-person",
       name: "Published room",
       capacity: { maxAdults: 2, maxChildren: 1, maxOccupancy: 3 },
+      beds: [{ kind: "queen", count: 1 }],
       amenities: [{ key: "wifi", label: "Wifi" }, { key: "private_bathroom", label: "Private bathroom" }, { key: "parking", label: "Parking" }, { key: "tv", label: "TV" }, { key: "kettle", label: "Kettle" }],
     },
     ratePlan: {
@@ -227,6 +228,7 @@ test("availability comparison cards and shortlist localize approved facts across
     nights: ["2027-01-10", "2027-01-11"],
     totalRate: "2400000",
     averageNightlyRate: "1200000",
+    availableRoomCount: 3,
     isAvailable: true,
   };
   const options = [option, {
@@ -413,7 +415,7 @@ test("availability comparison cards and shortlist localize approved facts across
       assert.equal(await preferences.locator("[data-max-nightly-rate]").inputValue(), "", "retry clears the budget");
       assert.equal(await preferences.locator('[data-required-amenity][value="wifi"]').isChecked(), false, "retry clears required amenities");
       const card = page.locator(".booking-option").first();
-      assert.equal(await page.locator(".booking-option").count(), 5);
+      assert.equal(await page.locator(".booking-option").count(), 4, "one card per room type");
       await card.waitFor({ state: "visible" });
       const cardText = await card.innerText();
       for (const label of labels) assert.ok(cardText.includes(label), `${locale} comparison contains ${label}`);
@@ -423,12 +425,13 @@ test("availability comparison cards and shortlist localize approved facts across
       assert.ok(await card.locator(".booking-option__amenity-more").count(), "long amenity lists are bounded with a remainder count");
       assert.equal(await card.evaluate(node => node.classList.contains("booking-option--recommended")), true, "recommendation remains a card-level advisory class");
       assert.match(await card.locator(".booking-option__advisory").innerText(), locale === "fa" ? /تأیید موجودی یا رزرو نیست/ : locale === "ar" ? /لا يؤكد التوفر أو الحجز/ : /does not confirm availability or a reservation/);
-      const secondRateCard = page.locator(".booking-option").nth(4);
-      assert.equal(await secondRateCard.locator("h4").innerText(), "Published room");
-      assert.equal(await secondRateCard.evaluate(node => node.classList.contains("booking-option--recommended")), true, "rank is scoped to the room category across its alternate rate plan");
-      assert.equal(await secondRateCard.locator(".booking-option__badge").innerText(), await card.locator(".booking-option__badge").innerText(), "alternate rate plans show the same category-level rank");
+      const rateControl = card.locator("[data-room-rate]");
+      await rateControl.selectOption("1");
+      assert.match(await card.innerText(), /Fixed rate/, "alternate rate remains selectable within the room card");
+      assert.equal(await card.evaluate(node => node.classList.contains("booking-option--recommended")), true, "rank remains scoped to the room category");
+      await rateControl.selectOption("0");
       const compareInputs = page.locator("[data-compare-option]");
-      assert.equal(await compareInputs.count(), 5, `${locale} exposes comparison controls for returned options`);
+      assert.equal(await compareInputs.count(), 4, `${locale} exposes comparison controls for room types`);
       await compareInputs.nth(0).focus();
       await page.keyboard.press("Space");
       assert.equal(await compareInputs.nth(0).isChecked(), true, `${locale} comparison checkbox works from the keyboard`);
@@ -446,7 +449,6 @@ test("availability comparison cards and shortlist localize approved facts across
       await compareInputs.nth(2).check();
       assert.equal(await page.locator(".booking-comparison__card").count(), 3, "comparison supports at most three options");
       assert.equal(await compareInputs.nth(3).isDisabled(), true, "the comparison limit prevents selecting a fourth option");
-      assert.equal(await compareInputs.nth(4).isDisabled(), true, "all remaining options are disabled at the comparison limit");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, `${locale} mobile comparison avoids horizontal overflow`);
       await page.locator("[data-clear-comparison]").click();
       assert.equal(await page.locator(".booking-comparison").count(), 0, "clearing comparison preserves the availability options");

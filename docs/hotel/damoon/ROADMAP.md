@@ -240,3 +240,7 @@ PR254 is merged at `329a918f9df0fdbd231f3d96fc1049434ad4e528`; its authorized wo
 DAMOON OPERATIONAL LAUNCH V1: finish PR309 scope and reconcile Agent 9 local work; verify deployed runtime identity and authorized Training/CMS acceptance; complete existing B003 manager-review and real inventory/rate readiness; continue GX3 discovery/recommendation/multi-unit reservation journey, then GX4 pre-arrival, GX5 in-stay, GX6 post-stay/loyalty/PWA. Use existing authorization, availability, quote, hold, reservation and payment contracts. Preserve REQUEST_ONLY, exact quote/consent, Training isolation and manager approvals. No parallel stack or Housekeeping. Agent 13 succeeds Agent 10 only after owner-confirmed handoff. [Transition](../../handoffs/AGENT10-AGENT13-TRANSITION-2026-12-03.md).
 
 <!-- BB-AGENT10-AGENT13-TRANSITION-20261203:END -->
+
+## Booking upgrade — PR 1 candidate
+
+Room-type selection, unified media and a multi-room planning summary are implemented against the existing availability service. Multi-room submission remains unavailable until PR 2 adds the durable request, review and allocation contract. PR 3 covers downloadable PDFs and A4 printing. The existing public booking activation gate remains in force.

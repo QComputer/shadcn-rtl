@@ -33,6 +33,7 @@ test("Damoon standalone server serves its complete browser module graph", { time
       }
     }
     assert.ok(visited.has("/booking-flow.js"), "booking flow is a transitive app dependency");
+    assert.ok(visited.has("/booking-room-selection.js"), "room selection is served to the browser");
     assert.ok(visited.has("/virtual-tour.js"), "virtual tour origin validation is part of the served app module graph");
     assert.ok(visited.has("/damoon-attractions-data.js"), "the reviewed attractions dataset is public to the frontend");
     assert.ok(visited.has("/damoon-attractions-view.js"), "the attractions listing renderer is served");

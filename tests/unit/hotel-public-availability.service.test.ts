@@ -29,6 +29,8 @@ test("returns a TOMAN informational quote without reserving inventory", async ()
   const serialized = serializePublicAvailability(result);
   assert.equal(serialized.options[0]?.totalRate, "250000");
   assert.equal(serialized.options[0]?.ratePlan.cancellationPolicy, null);
+  assert.deepEqual(serialized.options[0]?.roomType.beds, roomType.beds);
+  assert.equal(serialized.options[0]?.roomType.capacity.maxOccupancy, 3);
   assert.deepEqual(serialized.recommendations, result.recommendations);
 });
 

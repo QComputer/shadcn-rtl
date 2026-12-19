@@ -26,6 +26,7 @@ export async function runMultiRoomBrowser(f: {
   const env = { ...Object.fromEntries(allowed.flatMap(key => process.env[key] === undefined ? [] : [[key, process.env[key]]])), NODE_ENV: "development" } as NodeJS.ProcessEnv;
   Object.assign(env, {
     DATABASE_URL: process.env.DATABASE_URL, DIRECT_URL: process.env.DIRECT_URL, DATABASE_RUNTIME_ADAPTER: "postgresql",
+    HOTEL_BROWSER_CI_FIXTURE: process.env.CI === "true" ? "1" : "0",
     NODE_ENV: "development", NEXT_TELEMETRY_DISABLED: "1", DAMOON_NEXT_DIST_DIR: dist,
     NEXTAUTH_URL: base, NEXTAUTH_URL_INTERNAL: base, AUTH_SECRET: process.env.AUTH_SECRET, NEXTAUTH_SECRET: process.env.AUTH_SECRET, AUTH_TRUST_HOST: "true",
     NEXT_PUBLIC_APP_URL: base, NEXT_PUBLIC_DEPLOYED_APP_URL: base, BAZAR_BAZ_PLATFORM_HOSTS: "localhost,127.0.0.1",

@@ -42,13 +42,14 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     stdio: "ignore",
   });
   let browser;
+  let releaseFirst = () => {};
+  let stage = "launch";
   try {
     await waitReady(`${base}/healthz`, child);
     browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}), args: ["--disable-features=HttpsFirstBalancedModeAutoEnable,HttpsUpgrades"] });
     const page = await browser.newPage();
     const firstReference = "first-reference-" + "a".repeat(40);
     const latestReference = "latest-reference-" + "b".repeat(40);
-    let releaseFirst;
     const firstHeld = new Promise(resolve => { releaseFirst = resolve; });
     await page.route("**/api/hotel/v1/requests/status", async route => {
       const { reference } = route.request().postDataJSON();
@@ -60,17 +61,20 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "IN_REVIEW" }) });
     });
 
-    await page.goto(`${base}/en/`, { waitUntil: "load" });
+    page.setDefaultTimeout(10000);
+    stage = "open page";
+    await page.goto(`${base}/en/`, { waitUntil: "load", timeout: 15000 });
     const input = page.locator("[data-track-reference]");
     const submit = page.locator("[data-track-request] button[type=submit]");
     const result = page.locator("[data-track-result]");
 
+    stage = "submit first reference";
     await page.locator(".booking-tracking > summary").click();
     await input.fill(firstReference);
     const firstArrived = page.waitForRequest(request => request.url().endsWith("/api/hotel/v1/requests/status") && request.postData()?.includes(firstReference), { timeout: 10000 });
-    await submit.click();
-    await firstArrived;
+    await Promise.all([submit.click(), firstArrived]);
 
+    stage = "submit latest reference";
     await input.fill(latestReference);
     const latestResponse = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.request().postData()?.includes(latestReference));
     await submit.click();
@@ -83,7 +87,10 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     await page.waitForTimeout(50);
     await result.getByText("Under review").waitFor({ state: "visible", timeout: 3000 });
     assert.equal((await result.textContent()).trim(), "Under review");
+  } catch (error) {
+    throw new Error(`Tracking acceptance failed during ${stage}`, { cause: error });
   } finally {
+    releaseFirst();
     await browser?.close();
     child.kill();
   }

@@ -1,12 +1,10 @@
 # AI Handoff — Current Project State
 
-## Damoon media rendering — PR #346, local acceptance (2026-12-19)
+## Damoon media rendering — production public acceptance closed (2026-12-19)
 
-The open [PR #346](https://github.com/QComputer/shadcn-rtl/pull/346) preserves the operational gallery and virtual-tour media contracts. The public tour selects one configured image at the 760px breakpoint, and the homepage carousel and gallery use the same ordered collection. Empty collections have no conceptual fallback. A configured homepage tour opens on request without hiding the gallery.
+[PR #346](https://github.com/QComputer/shadcn-rtl/pull/346) squash-merged as `7cfda26338a26d6f6a9821b471ee8578f35bfdf1`. The public production gallery returned four configured images. Chromium at 1440px and 390px confirmed all four loaded in API order, the same four homepage slides, no lower gallery, and one loaded virtual-tour hero matching each device slot. The gallery viewer displayed the available Persian title and description. A tour card opened its viewer.
 
-Local Chromium acceptance passed with mocked image responses, including image decoding, resizing, delayed responses, gallery reordering and metadata. The public bundle and manifest were regenerated. Local TypeScript and scoped lint passed. A disposable PostgreSQL 17 clone and local Next.js verified the public response contract, five-item reorder and foreign-host denial. Production and real external tours remain unverified. Next action is to review the updated PR checks. Merge and Production acceptance require owner authorization.
-
-The booking CI follow-up replaces assertions for the retired reception catalog panel with the current manual-reception controls. Catalog quantities remain verified through the provision response and snapshot. The targeted simulated-booking acceptance passed locally with a dedicated PostgreSQL 17 role and database.
+The deployed app.js and styles.css SHA-256 hashes match the approved release manifest. Production health and the deep database connectivity check passed. The runtime revision is null, so the exact deployed commit remains unverified. Authenticated dashboard acceptance was not tested because no authorized browser session was available. External tour playback remains unverified. No production data was changed or deployment initiated. Retail development can proceed with owner requirements.
 
 ## Bazarbaaz live homepage samples — 2026-12-14
 

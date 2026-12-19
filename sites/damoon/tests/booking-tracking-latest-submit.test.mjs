@@ -85,7 +85,7 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
 
     stage = "submit latest reference";
     await input.fill(latestReference);
-    await submit.click();
+    await page.locator("[data-track-request]").evaluate(form => form.requestSubmit());
     await page.waitForFunction(reference => window.__trackingTest.references[1] === reference, latestReference);
     await result.getByText("Under review").waitFor({ state: "visible", timeout: 3000 });
 

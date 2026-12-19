@@ -15,7 +15,7 @@ const output = directPublic ? publicDir : join(root, 'dist');
 const assetPrefix = process.argv.includes('--shared-runtime') ? '/damoon-front' : '';
 const loadingCatalog = JSON.parse(await readFile(join(root, 'loading-experience', 'catalog.json'), 'utf8'));
 await mkdir(output, { recursive: true });
-const files = ['index.html','styles.css','booking.css','accommodation.css','hospitality.css','damoon-attractions.css','accommodation.js','real-accommodation-data.js','hospitality.js','damoon-attractions-data.js','damoon-attractions-view.js','damoon-attractions-detail-view.js','damoon-leaflet-maps.js','app.js','content.js','translations.js','themes.js','theme-init.js','booking.js','booking-flow.js','booking-activation.js','calendar.js','virtual-tour.js','robots.txt','manifest.webmanifest'];
+const files = ['index.html','styles.css','booking.css','accommodation.css','hospitality.css','damoon-attractions.css','accommodation.js','real-accommodation-data.js','hospitality.js','damoon-attractions-data.js','damoon-attractions-view.js','damoon-attractions-detail-view.js','damoon-leaflet-maps.js','app.js','content.js','translations.js','themes.js','theme-init.js','booking.js','booking-flow.js','booking-room-selection.js','booking-activation.js','calendar.js','virtual-tour.js','robots.txt','manifest.webmanifest'];
 for (const f of files) {
   let text = (await readFile(join(root,f),'utf8')).replaceAll('\r\n','\n');
   if (assetPrefix) {

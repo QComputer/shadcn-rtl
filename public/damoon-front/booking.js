@@ -9,6 +9,7 @@ import {
 } from "./calendar.js";
 import { accommodationCategories, localeForPath, normalizePath, roomForPath } from "./content.js";
 import translations from "./translations.js";
+import { mountRoomSelectionTools, uniqueRoomOptions } from "./booking-room-selection.js";
 import {
   availableOptions,
   buildReservationEntryUrl,
@@ -418,6 +419,27 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   const dialog = slot.querySelector(".booking-calendar");
   const message = slot.querySelector(".booking-message");
   const flowNode = slot.querySelector("[data-booking-flow]");
+  const roomTools = mountRoomSelectionTools({
+    root: slot, locale, property: bookingPropertySlug, getQuery: () => lastAvailabilityQuery,
+    search: query => postJson("/api/hotel/v1/availability/search", query), formatMoney,
+  });
+  flowNode.addEventListener("click", event => {
+    if (event.target.closest("[data-plan-rooms]")) { void roomTools.openPlanner(); return; }
+    const details = event.target.closest("[data-room-details]");
+    if (details) {
+      const option = availableOptions({ options: flow.options })[Number(details.dataset.roomDetails)];
+      if (option) roomTools.openMedia(option, selected => flowNode.querySelector(`[data-select-option="${flow.options.findIndex(item => item.roomType.id === selected.roomType.id)}"]`)?.click(), flow.options);
+    }
+  });
+  flowNode.addEventListener("change", event => {
+    const quantity = event.target.closest("[data-room-quantity]");
+    if (quantity) {
+      const option = flow.options[Number(quantity.dataset.roomQuantity)];
+      const count = Number(quantity.value);
+
+      if (option) void roomTools.openPlanner(option.roomType.id, count);
+    }
+  });
   const adultSelect = slot.querySelector("[data-adult-count]");
   const childSelect = slot.querySelector("[data-child-count]");
   const dateValues = Object.fromEntries([...slot.querySelectorAll("[data-date-value]")].map((node) => [node.dataset.dateValue, node]));
@@ -510,7 +532,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     const compareChecked = compareSelection.includes(index);
     const compareDisabled = compareSelection.length >= 3 && !compareChecked;
     const compareLabel = ui.compareOptionForRoom.replace("{room}", option.roomType?.name || option.roomType?.slug || ui.compareOption);
-    return `<article class="booking-option${recommendation ? " booking-option--recommended" : ""}"><div class="booking-option__main">${recommendationMarkup}<h4>${escapeHtml(option.roomType?.name || option.roomType?.slug || "")}</h4><p>${escapeHtml(option.ratePlan?.name || option.ratePlan?.code || "")} · ${escapeHtml(nightsLabel(nights, locale, ui))}</p>${factsMarkup}${summary ? `<p class="booking-option__policy">${escapeHtml(summary)}</p>` : ""}${roomDetails}</div><div class="booking-option__price"><span class="booking-option__total"><strong>${escapeHtml(formatMoney(option.totalRate, option.ratePlan?.currency, locale))}</strong><span>${escapeHtml(ui.totalPrice || "Total")}</span></span>${averageMarkup}<label class="booking-option__compare"><input type="checkbox" data-compare-option="${index}" aria-label="${escapeHtml(compareLabel)}" ${compareChecked ? "checked" : ""} ${compareDisabled ? "disabled" : ""}><span>${escapeHtml(ui.compareOption)}</span></label><button type="button" class="booking-option__select" data-select-option="${index}">${escapeHtml(ui.selectRoom || "Select")}</button></div></article>`;
+    return `<article class="booking-option${recommendation ? " booking-option--recommended" : ""}"><div class="booking-option__main"><img class="booking-room-photo" data-room-photo="${index}" alt="" loading="lazy" hidden>${recommendationMarkup}<h4>${escapeHtml(option.roomType?.name || option.roomType?.slug || "")}</h4><p>${escapeHtml(option.ratePlan?.name || option.ratePlan?.code || "")} · ${escapeHtml(nightsLabel(nights, locale, ui))}</p>${factsMarkup}${roomTools.specifications(option.roomType)}${summary ? `<p class="booking-option__policy">${escapeHtml(summary)}</p>` : ""}${roomDetails}<button type="button" class="booking-link" data-room-details="${index}">${escapeHtml(roomTools.labels.details)}</button><p>${escapeHtml(roomTools.labels.qty)}: ${escapeHtml(option.availableRoomCount ?? "—")}</p><label>${escapeHtml(roomTools.labels.qty)} <select data-room-quantity="${index}" data-room-id="${escapeHtml(option.roomType.id)}">${Array.from({ length: Math.min(8, Math.max(0, option.availableRoomCount)) + 1 }, (_, n) => `<option value="${n}" ${roomTools.quantity(option.roomType.id) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label></div><div class="booking-option__price"><span class="booking-option__total"><strong>${escapeHtml(formatMoney(option.totalRate, option.ratePlan?.currency, locale))}</strong><span>${escapeHtml(ui.totalPrice || "Total")}</span></span>${averageMarkup}<label class="booking-option__compare"><input type="checkbox" data-compare-option="${index}" aria-label="${escapeHtml(compareLabel)}" ${compareChecked ? "checked" : ""} ${compareDisabled ? "disabled" : ""}><span>${escapeHtml(ui.compareOption)}</span></label><button type="button" class="booking-option__select" data-select-option="${index}">${escapeHtml(ui.selectRoom || "Select")}</button></div></article>`;
   }
   function comparisonItem(option, index) {
     const facts = optionComparisonFacts(option, locale);
@@ -679,10 +701,11 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
           slot.querySelectorAll("[data-required-amenity]").forEach((input) => { input.checked = false; });
           form.requestSubmit();
         });
+        if (lastAvailabilityQuery) flowNode.innerHTML += `<button type="button" class="booking-link" data-plan-rooms>${escapeHtml(roomTools.labels.plan)}</button>`;
         return;
       }
-      flowNode.innerHTML = `<section class="booking-options" aria-label="${escapeHtml(ui.bookingSubmit)}">${items.map((o, i) => optionCard(o, i)).join("")}</section>${comparisonPanel(items)}`;
-      bindFlow(); return;
+      flowNode.innerHTML = `<section class="booking-options" aria-label="${escapeHtml(ui.bookingSubmit)}">${items.map((o, i) => optionCard(o, i)).join("")}</section>${comparisonPanel(items)}<button type="button" class="booking-link" data-plan-rooms>${escapeHtml(roomTools.labels.plan)}</button>`;
+      roomTools.decorate(flowNode, items); bindFlow(); return;
     }
     flowNode.innerHTML = "";
   }
@@ -1409,7 +1432,8 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     try {
       const availabilityQuery = { property: bookingPropertySlug, checkIn: range.checkIn, checkOut: range.checkOut, occupancy: { adults, children, childAges: validatedAges }, ...searchPreferences };
       const { ok, status, data } = await postJson("/api/hotel/v1/availability/search", availabilityQuery);
-      const items = ok ? availableOptions(data) : [];
+      const items = ok ? uniqueRoomOptions(availableOptions(data)) : [];
+      if (ok) lastAvailabilityQuery = availabilityQuery;
       if (!ok) {
         flow = { step: "search", options: [], selected: null, hold: null, busy: false, message: apiErrorMessage(status, data, locale === "fa" ? "دریافت موجودی ناموفق بود." : locale === "ar" ? "فشل التحقق من التوفر." : "Availability check failed."), error: true };
         renderFlow();
@@ -1419,7 +1443,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       if (!items.length) {
         const preferencesActive = Boolean(budget.value !== null || requiredAmenities.length);
         flow = {
-          step: preferencesActive ? "options" : "search",
+          step: "options",
           options: [], selected: null, hold: null, busy: false,
           noPreferenceMatches: preferencesActive,
           message: preferencesActive ? searchPreferencesText.noMatches : locale === "fa" ? "برای این تاریخ اتاقی موجود نیست." : locale === "ar" ? "لا توجد غرف متاحة." : "No rooms available for these dates.",
@@ -1429,7 +1453,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         return;
       }
       lastAvailabilityQuery = availabilityQuery;
-      flow = { step: "options", options: data?.options || items, recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [], selected: null, hold: null, busy: false, message: (locale === "fa" ? "گزینه‌های موجود: " : locale === "ar" ? "الخيارات المتاحة: " : "Available options: ") + items.length, error: false, draftContact: flow.draftContact, policyAccepted: false }; renderFlow();
+      flow = { step: "options", options: items, recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [], selected: null, hold: null, busy: false, message: (locale === "fa" ? "گزینه‌های موجود: " : locale === "ar" ? "الخيارات المتاحة: " : "Available options: ") + items.length, error: false, draftContact: flow.draftContact, policyAccepted: false }; renderFlow();
       slot.querySelector("[data-booking-flow]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
     } catch {
       flow = { step: "search", options: [], selected: null, hold: null, busy: false, message: locale === "fa" ? "خطای شبکه در دریافت موجودی. وضعیت نامشخص است؛ دوباره تلاش کنید." : locale === "ar" ? "خطأ في الشبكة أثناء التحقق من التوفر. أعد المحاولة." : "Network error while checking availability. Try again.", error: true }; renderFlow();

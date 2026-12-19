@@ -1,0 +1,203 @@
+import { allowedVirtualTourUrl, DAMOON_VTOUR_COPY, tourViewerMarkup } from "./virtual-tour.js";
+import { localizedAmenityLabel } from "./booking-flow.js";
+
+export const MAX_ROOM_UNITS = 8;
+const bedPlaces = { single: 1, double: 2, queen: 2, king: 2, sofa: 2, bunk: 2, crib: 1 };
+const bedNames = {
+  en: { single: "Single", double: "Double", queen: "Queen", king: "King", sofa: "Sofa", bunk: "Bunk", crib: "Crib" },
+  fa: { single: "تک‌نفره", double: "دونفره", queen: "کوئین", king: "کینگ", sofa: "مبل", bunk: "دوطبقه", crib: "تخت کودک" },
+  ar: { single: "مفرد", double: "مزدوج", queen: "كوين", king: "كينغ", sofa: "أريكة", bunk: "بطابقين", crib: "سرير طفل" },
+};
+const copy = {
+  en: { details: "Room details and media", gallery: "Room gallery", tour: "Virtual tour", sample: "The hotel assigns the final physical room.", close: "Close", plan: "Plan multiple rooms", preview: "Planning only. Multi-room requests are not available yet.", qty: "Quantity", adults: "Adults", child: "Child", unit: "Room", capacity: "Capacity", beds: "Beds", size: "Size", amenities: "Amenities", nightly: "Average per night", total: "Stay total", estimate: "Estimated total", duration: "Nights", summary: "Selection summary", assign: "Assign each guest to a room", invalid: "Choose up to eight available rooms and assign all guests within each room’s limits.", loading: "Loading room media…", unavailable: "Room media unavailable.", previous: "Previous image", next: "Next image", noMedia: "No room images configured.", select: "Select room", choose: "Choose room", sqm: "m²" },
+  fa: { details: "جزئیات و رسانه اتاق", gallery: "گالری اتاق", tour: "تور مجازی", sample: "شماره نهایی اتاق را مدیریت هتل تعیین می‌کند.", close: "بستن", plan: "برنامه‌ریزی چند اتاق", preview: "فقط برنامه‌ریزی؛ ثبت درخواست چند اتاق هنوز فعال نیست.", qty: "تعداد", adults: "بزرگسال", child: "کودک", unit: "اتاق", capacity: "ظرفیت", beds: "تخت‌ها", size: "مساحت", amenities: "امکانات", nightly: "میانگین هر شب", total: "هزینه اقامت", estimate: "مبلغ تقریبی", duration: "شب", summary: "خلاصه انتخاب", assign: "مهمانان را به اتاق‌ها اختصاص دهید", invalid: "حداکثر هشت اتاق موجود انتخاب کنید و ظرفیت هر اتاق را رعایت کنید.", loading: "در حال دریافت رسانه اتاق…", unavailable: "رسانه اتاق در دسترس نیست.", previous: "تصویر قبلی", next: "تصویر بعدی", noMedia: "تصویری برای اتاق ثبت نشده است.", select: "انتخاب اتاق", choose: "انتخاب اتاق", sqm: "متر مربع" },
+  ar: { details: "تفاصيل الغرفة والوسائط", gallery: "معرض الغرفة", tour: "جولة افتراضية", sample: "تحدد إدارة الفندق الغرفة الفعلية النهائية.", close: "إغلاق", plan: "تخطيط عدة غرف", preview: "للتخطيط فقط. طلب عدة غرف غير متاح بعد.", qty: "العدد", adults: "البالغون", child: "طفل", unit: "غرفة", capacity: "السعة", beds: "الأسرة", size: "المساحة", amenities: "المرافق", nightly: "متوسط الليلة", total: "إجمالي الإقامة", estimate: "الإجمالي التقديري", duration: "ليالٍ", summary: "ملخص الاختيار", assign: "وزع الضيوف على الغرف", invalid: "اختر حتى ثماني غرف متاحة وراع سعة كل غرفة.", loading: "جار تحميل الوسائط…", unavailable: "وسائط الغرفة غير متاحة.", previous: "الصورة السابقة", next: "الصورة التالية", noMedia: "لا توجد صور للغرفة.", select: "اختر الغرفة", choose: "اختيار الغرفة", sqm: "م²" },
+};
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const localized = (value, locale) => typeof value === "string" ? value : value?.[locale] || value?.en || value?.fa || "";
+const imageUrl = value => typeof value === "string" && (/^\/api\/media\/[A-Za-z0-9_/-]+\/[A-Za-z0-9_.-]+$/.test(value) || /^\/uploads\/[A-Za-z0-9_.-]+$/.test(value) || /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//i.test(value)) ? value : "";
+const amount = value => typeof value === "string" && /^\d+$/.test(value) ? BigInt(value) : null;
+
+/** One card per room type; retain the lowest server-priced eligible rate. */
+export function uniqueRoomOptions(options) {
+  const byType = new Map();
+  for (const option of options) {
+    const key = option?.roomType?.id;
+    if (!key) continue;
+    const old = byType.get(key);
+    if (!old || (amount(option.totalRate) !== null && (amount(old.totalRate) === null || amount(option.totalRate) < amount(old.totalRate)))) byType.set(key, option);
+  }
+  return [...byType.values()];
+}
+
+export function roomGuestLimit(room) {
+  const c = room?.capacity;
+  if (!c || !Array.isArray(room?.beds) || !room.beds.length) return 0;
+  const beds = room.beds.reduce((sum, b) => sum + (Number.isInteger(b.count) && b.count > 0 ? (bedPlaces[b.kind] || 0) * b.count : 0), 0);
+  return Math.max(0, Math.min(Number(c.maxOccupancy) || 0, beds));
+}
+
+/** Preview validation mirrors the server's per-room adult, child and bed limits. */
+export function validateRoomSelection(options, quantities, units, adults, children) {
+  if (!Array.isArray(options) || !Array.isArray(units) || !quantities) return false;
+  const ids = new Set(options.map(o => o.roomType.id));
+  if (Object.keys(quantities).some(id => !ids.has(id))) return false;
+  if (options.some(o => !Number.isInteger(quantities[o.roomType.id] ?? 0) || (quantities[o.roomType.id] ?? 0) < 0 || (quantities[o.roomType.id] ?? 0) > Math.min(MAX_ROOM_UNITS, o.availableRoomCount))) return false;
+  const expected = options.flatMap(o => Array.from({ length: quantities[o.roomType.id] || 0 }, () => o));
+  if (!expected.length || expected.length > MAX_ROOM_UNITS || expected.length !== units.length) return false;
+  let adultCount = 0, childCount = 0;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i], room = expected[i].roomType, c = room.capacity;
+    if (!Number.isInteger(u.adults) || u.adults < 1 || u.adults > c.maxAdults || !Number.isInteger(u.children) || u.children < 0 || u.children > c.maxChildren || u.adults + u.children > roomGuestLimit(room)) return false;
+    adultCount += u.adults; childCount += u.children;
+  }
+  return adultCount === adults && childCount === children;
+}
+
+export function mountRoomSelectionTools({ root, locale, property, getQuery, search, formatMoney }) {
+  const t = copy[locale] || copy.en;
+  const mediaDialog = document.createElement("dialog"), planner = document.createElement("dialog");
+  mediaDialog.className = planner.className = "booking-room-dialog";
+  mediaDialog.setAttribute("aria-label", t.details); planner.setAttribute("aria-label", t.plan);
+  root.append(mediaDialog, planner);
+  let mediaPromise, mediaVersion = 0, plannerVersion = 0, quantities = {}, units = [], options = [], opener = null, plannerOpener = null, afterMediaClose = null, planKey = "";
+  function media() {
+    if (!mediaPromise) mediaPromise = fetch("/api/hotel/v1/room-type-media?propertySlug=" + encodeURIComponent(property), { credentials: "same-origin" })
+      .then(r => { if (!r.ok) throw Error(); return r.json(); }).then(data => Array.isArray(data.roomGalleries) ? data.roomGalleries : [])
+      .catch(() => { mediaPromise = null; return []; });
+    return mediaPromise;
+  }
+  const galleryFor = (rows, room) => rows.find(r => r.roomTypeSlug === room?.slug);
+  const galleryImages = gallery => (Array.isArray(gallery?.items) ? gallery.items : [])
+    .filter(item => imageUrl(item.src))
+    .sort((a, b) => {
+      const priority = slot => slot === "HERO_DESKTOP" ? 0 : slot === "GALLERY" ? 1 : 2;
+      return priority(a.slot) - priority(b.slot) || (a.sortOrder || 0) - (b.sortOrder || 0);
+    });
+  const photo = gallery => imageUrl(galleryImages(gallery)[0]?.src);
+  function facts(o) {
+    const r = o.roomType, c = r.capacity || {};
+    const beds = Array.isArray(r.beds) ? r.beds.filter(b => bedPlaces[b.kind] && b.count > 0).map(b => b.count + " × " + (bedNames[locale]?.[b.kind] || b.kind)).join(" · ") : "";
+    const amenities = Array.isArray(r.amenities) ? r.amenities.map(a => localizedAmenityLabel(a.key, locale) || a.label || a.key).filter(Boolean).join(" · ") : "";
+    const rows = [[t.capacity, c.maxOccupancy], [t.beds, beds], [t.size, r.sizeSqm ? r.sizeSqm + " " + t.sqm : ""], [t.amenities, amenities],
+      [t.nightly, o.averageNightlyRate == null ? "" : formatMoney(o.averageNightlyRate, o.ratePlan?.currency, locale)],
+      [t.total, o.totalRate == null ? "" : formatMoney(o.totalRate, o.ratePlan?.currency, locale)]];
+    return "<dl class=\"booking-room-facts\">" + rows.filter(([, v]) => v !== "" && v != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("") + "</dl>";
+  }
+  function closeButton() { return `<button type="button" class="booking-link" data-room-close>${esc(t.close)}</button>`; }
+  function specifications(room) {
+    const beds = Array.isArray(room?.beds) ? room.beds.filter(b => bedPlaces[b.kind] && b.count > 0).map(b => b.count + " × " + (bedNames[locale]?.[b.kind] || b.kind)).join(" · ") : "";
+    return [[t.beds, beds], [t.size, room?.sizeSqm ? room.sizeSqm + " " + t.sqm : ""]]
+      .filter(([, value]) => value).map(([label, value]) => `<p>${esc(label)} · ${esc(value)}</p>`).join("");
+  }
+  function openMedia(o, select, siblings = []) {
+    if (!mediaDialog.open) opener = document.activeElement;
+    const version = ++mediaVersion;
+    mediaDialog.innerHTML = `<header><h2>${esc(o.roomType.name)}</h2>${closeButton()}</header>${siblings.length > 1 ? `<label>${esc(t.unit)} <select data-media-room>${siblings.map((item, i) => `<option value="${i}" ${item.roomType.id === o.roomType.id ? "selected" : ""}>${esc(item.roomType.name)}</option>`).join("")}</select></label>` : ""}${facts(o)}<div data-room-media><p role="status">${esc(t.loading)}</p></div><button type="button" class="booking-submit" data-room-select>${esc(t.select)}</button>`;
+    mediaDialog.querySelector("[data-room-close]").onclick = () => mediaDialog.close();
+    mediaDialog.querySelector("[data-room-select]").onclick = () => { afterMediaClose = () => select?.(o); mediaDialog.close(); };
+    const switcher = mediaDialog.querySelector("[data-media-room]");
+    if (switcher) switcher.onchange = () => { openMedia(siblings[+switcher.value], select, siblings); mediaDialog.querySelector("[data-media-room]")?.focus(); };
+    if (!mediaDialog.open) mediaDialog.showModal();
+    media().then(rows => {
+      if (version !== mediaVersion || !mediaDialog.open) return;
+      const gallery = galleryFor(rows, o.roomType), target = mediaDialog.querySelector("[data-room-media]");
+      const images = galleryImages(gallery); let index = 0;
+      const draw = () => {
+        const img = images[index];
+        target.innerHTML = `<h3>${esc(t.gallery)}</h3>${img ? `<img class="booking-room-photo" src="${esc(imageUrl(img.src))}" alt="${esc(localized(img.altText, locale) || o.roomType.name)}"><div><button type="button" data-prev>${esc(t.previous)}</button><button type="button" data-next>${esc(t.next)}</button> ${index + 1} / ${images.length}</div>` : `<p>${esc(t.noMedia)}</p>`}`;
+        target.querySelector("[data-prev]")?.addEventListener("click", () => { index = (index + images.length - 1) % images.length; draw(); target.querySelector("[data-prev]")?.focus(); });
+        target.querySelector("[data-next]")?.addEventListener("click", () => { index = (index + 1) % images.length; draw(); target.querySelector("[data-next]")?.focus(); });
+      };
+      draw();
+      if (allowedVirtualTourUrl(gallery?.virtualTourUrl)) {
+        const button = document.createElement("button"); button.type = "button"; button.textContent = t.tour;
+        const viewer = document.createElement("div");
+        button.onclick = () => {
+          viewer.innerHTML = tourViewerMarkup({ url: gallery.virtualTourUrl }, o.roomType.name, undefined, locale);
+          const iframe = viewer.querySelector("iframe"), status = viewer.querySelector("[data-vtour-status]");
+          const tourCopy = DAMOON_VTOUR_COPY[locale] || DAMOON_VTOUR_COPY.en;
+          iframe?.addEventListener("load", () => { status.textContent = tourCopy.loaded; }, { once: true });
+          iframe?.addEventListener("error", () => { status.textContent = tourCopy.failed; }, { once: true });
+          viewer.querySelector("[data-vtour-fullscreen]")?.addEventListener("click", async () => {
+            try { await iframe.requestFullscreen(); } catch { status.textContent = tourCopy.fullscreenFailed; }
+          });
+          button.remove(); viewer.querySelector("[data-vtour-fullscreen]")?.focus();
+        };
+        target.after(button, viewer, Object.assign(document.createElement("p"), { textContent: t.sample }));
+      }
+    });
+  }
+  mediaDialog.addEventListener("close", () => { ++mediaVersion; mediaDialog.innerHTML = ""; const action = afterMediaClose; afterMediaClose = null; opener?.focus(); action?.(); });
+  function rebuildUnits() {
+    const previous = units;
+    units = options.flatMap(o => Array.from({ length: quantities[o.roomType.id] || 0 }, (_, i) =>
+      previous.find(u => u.key === o.roomType.id + ":" + i) || { key: o.roomType.id + ":" + i, adults: 1, children: 0 }));
+  }
+  function drawPlanner() {
+    const q = getQuery(), total = units.length;
+    const currencies = new Set(options.filter(o => quantities[o.roomType.id]).map(o => o.ratePlan?.currency));
+    const currency = currencies.size === 1 ? [...currencies][0] : null;
+    const sum = currencies.size > 1 ? null : options.reduce((n, o) => { const count = quantities[o.roomType.id] || 0; if (!count) return n; const a = amount(o.totalRate); return n === null || a === null ? null : n + a * BigInt(count); }, 0n);
+    const capacity = options.reduce((n, o) => n + roomGuestLimit(o.roomType) * (quantities[o.roomType.id] || 0), 0);
+    const valid = validateRoomSelection(options, quantities, units, q.occupancy.adults, q.occupancy.children);
+    planner.innerHTML = `<header><h2>${esc(t.plan)}</h2>${closeButton()}</header><p>${esc(t.preview)}</p>
+      <div class="booking-room-planner-list">${options.map((o, i) => {
+        const count = quantities[o.roomType.id] || 0, max = Math.min(MAX_ROOM_UNITS - total + count, o.availableRoomCount);
+        return `<article><h3>${esc(o.roomType.name)}</h3>${facts(o)}<label>${esc(t.qty)} <select data-quantity="${i}">${Array.from({ length: Math.max(0, max) + 1 }, (_, n) => `<option value="${n}" ${n === count ? "selected" : ""}>${n}</option>`).join("")}</select></label><button type="button" data-planner-media="${i}">${esc(t.details)}</button></article>`;
+      }).join("")}</div><h3>${esc(t.assign)}</h3>
+      ${units.map((u, i) => `<fieldset class="booking-room-unit"><legend>${esc(t.unit)} ${i + 1} · ${esc(options.find(o => u.key.startsWith(o.roomType.id + ":"))?.roomType.name)}</legend><label>${esc(t.adults)} <input type="number" min="1" max="12" value="${u.adults}" data-unit-adults="${i}"></label><label>${esc(t.child)} <input type="number" min="0" max="12" value="${u.children}" data-unit-children="${i}"></label></fieldset>`).join("")}
+      <section aria-live="polite"><h3>${esc(t.summary)}</h3><p>${options.filter(o => quantities[o.roomType.id]).map(o => esc(o.roomType.name) + " × " + quantities[o.roomType.id]).join(" · ")}</p><p>${esc(t.capacity)}: ${capacity} · ${esc(t.duration)}: ${esc(options[0]?.nights?.length ?? "—")}</p><p>${esc(t.estimate)}: ${sum === null || !currencies.size ? "—" : esc(formatMoney(String(sum), currency, locale))}</p><p>${valid ? esc(t.preview) : esc(t.invalid)}</p></section>`;
+    planner.querySelector("[data-room-close]").onclick = () => planner.close();
+    planner.querySelectorAll("[data-quantity]").forEach(el => el.onchange = () => { quantities[options[+el.dataset.quantity].roomType.id] = +el.value; rebuildUnits(); drawPlanner(); planner.querySelector(`[data-quantity="${el.dataset.quantity}"]`)?.focus(); });
+    planner.querySelectorAll("[data-planner-media]").forEach(el => el.onclick = () => openMedia(options[+el.dataset.plannerMedia], o => {
+      const id = o.roomType.id;
+      if (units.length < MAX_ROOM_UNITS && (quantities[id] || 0) < o.availableRoomCount) {
+        quantities[id] = (quantities[id] || 0) + 1; rebuildUnits(); drawPlanner();
+      }
+      planner.querySelectorAll("[data-quantity]")[options.findIndex(item => item.roomType.id === id)]?.focus();
+    }, options));
+    planner.querySelectorAll("[data-unit-adults],[data-unit-children]").forEach(el => el.onchange = () => {
+      const adult = el.dataset.unitAdults !== undefined, i = +(adult ? el.dataset.unitAdults : el.dataset.unitChildren);
+      units[i][adult ? "adults" : "children"] = Number(el.value); drawPlanner();
+      planner.querySelector(`[data-unit-${adult ? "adults" : "children"}="${i}"]`)?.focus();
+    });
+  }
+  planner.addEventListener("close", () => {
+    ++plannerVersion;
+    root.querySelectorAll("[data-room-quantity]").forEach(el => { el.value = String(quantities[el.dataset.roomId] || 0); });
+    plannerOpener?.focus();
+  });
+  async function openPlanner(initialId, initialCount) {
+    const q = getQuery(); if (!q) return;
+    plannerOpener = document.activeElement; const version = ++plannerVersion;
+    planner.innerHTML = `<header><h2>${esc(t.plan)}</h2>${closeButton()}</header><p role="status">${esc(t.loading)}</p>`;
+    planner.querySelector("[data-room-close]").onclick = () => planner.close(); planner.showModal();
+    // A one-adult availability search discovers sellable room types for a multi-room plan.
+    // Each unit is validated against its own capacity. No request or hold is submitted.
+    try {
+      const response = await search({ ...q, occupancy: { adults: 1, children: 0, childAges: [] } });
+      if (version !== plannerVersion || !planner.open) return;
+      if (!response.ok) throw Error();
+      options = uniqueRoomOptions((response.data?.options || []).filter(o => o.isAvailable !== false && o.availableRoomCount > 0));
+      const key = JSON.stringify(q);
+      if (key !== planKey) { quantities = {}; units = []; planKey = key; }
+      for (const id of Object.keys(quantities)) {
+        const o = options.find(item => item.roomType.id === id);
+        if (!o) delete quantities[id]; else quantities[id] = Math.min(quantities[id], o.availableRoomCount);
+      }
+      if (initialId && Number.isInteger(initialCount)) {
+        const o = options.find(item => item.roomType.id === initialId);
+        if (o) quantities[initialId] = Math.min(initialCount, o.availableRoomCount, MAX_ROOM_UNITS - options.filter(item => item.roomType.id !== initialId).reduce((n, item) => n + (quantities[item.roomType.id] || 0), 0));
+      }
+      rebuildUnits(); drawPlanner();
+    } catch { if (version === plannerVersion && planner.open) planner.querySelector('[role="status"]').textContent = t.unavailable; }
+  }
+  function decorate(container, list) {
+    media().then(rows => container.querySelectorAll("[data-room-photo]").forEach(img => {
+      const option = list[+img.dataset.roomPhoto], src = photo(galleryFor(rows, option?.roomType));
+      if (src) { img.src = src; img.hidden = false; }
+    }));
+  }
+  return { labels: t, openMedia, openPlanner, decorate, facts, specifications, quantity: id => JSON.stringify(getQuery()) === planKey ? quantities[id] || 0 : 0 };
+}

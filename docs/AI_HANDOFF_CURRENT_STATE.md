@@ -1,5 +1,9 @@
 # AI Handoff — Current Project State
 
+## Hotel Booking PR 1 — room selection and media (candidate)
+
+The candidate adds room-type cards using the existing availability and pricing service, a unified gallery and lazy Andarama viewer, and a planning-only multi-room summary with inventory and per-room occupancy checks. Existing single-room selection remains available. The public booking activation gate remains unchanged. Multi-room submission, durable requests, management review and allocation await Booking PR 2. Downloadable and printable documents remain in PR 3. No database migration or Production activation is included. Local browser tests use synthetic responses and a test-only activation fixture.
+
 ## Damoon media rendering — production public acceptance closed (2026-12-19)
 
 [PR #346](https://github.com/QComputer/shadcn-rtl/pull/346) squash-merged as `7cfda26338a26d6f6a9821b471ee8578f35bfdf1`. The public production gallery returned four configured images. Chromium at 1440px and 390px confirmed all four loaded in API order, the same four homepage slides, no lower gallery, and one loaded virtual-tour hero matching each device slot. The gallery viewer displayed the available Persian title and description. A tour card opened its viewer.

@@ -38,6 +38,7 @@ ARG APP_BUILD_REVISION
 ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     MEDIA_STORAGE_ROOT=/var/lib/bazarbaaz/storage \
     APP_BUILD_REVISION=${APP_BUILD_REVISION}
 
@@ -45,6 +46,9 @@ RUN mkdir -p /var/lib/bazarbaaz/storage && chown node:node /var/lib/bazarbaaz/st
 
 COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
+RUN node node_modules/playwright/cli.js install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && chmod -R a+rX /ms-playwright
 COPY --from=build --chown=node:node /app/.next ./.next
 COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build --chown=root:root /app/.build-revision ./.build-revision

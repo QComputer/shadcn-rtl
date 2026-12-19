@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/hotel-phase1-operational-pg.yml"
       - "lib/hotel/**"
+      - "lib/documents/**"
       - "app/api/organizations/**/hotels/**"
       - "app/**/hotel-reservations/**"
       - "components/hotel-operations/**"
@@ -16,6 +17,10 @@ on:
       - "tests/integration/hotel-hold-r2b.local.test.ts"
       - "tests/integration/hotel-operational-reservations.local.test.ts"
       - "tests/integration/hotel-multi-room-request.local.test.ts"
+      - "tests/e2e/hotel-multi-room-browser.ts"
+      - "tests/unit/hotel-booking-documents.test.ts"
+      - "tests/fixtures/hotel-documents.ts"
+      - "app/api/hotel/v1/documents/**"
       - "tests/integration/hotel-customer-dashboard-http.local.test.ts"
       - "tests/integration/hotel-offline-payments.local.test.ts"
       - "tests/integration/hotel-offline-payment-rollback.local.test.ts"
@@ -42,6 +47,7 @@ on:
     paths:
       - ".github/workflows/hotel-phase1-operational-pg.yml"
       - "lib/hotel/**"
+      - "lib/documents/**"
       - "prisma/**"
       - "scripts/db/guard-local-prisma-env.mjs"
       - "scripts/e2e/register-server-only.cjs"
@@ -50,6 +56,10 @@ on:
       - "tests/integration/hotel-hold-r2b.local.test.ts"
       - "tests/integration/hotel-operational-reservations.local.test.ts"
       - "tests/integration/hotel-multi-room-request.local.test.ts"
+      - "tests/e2e/hotel-multi-room-browser.ts"
+      - "tests/unit/hotel-booking-documents.test.ts"
+      - "tests/fixtures/hotel-documents.ts"
+      - "app/api/hotel/v1/documents/**"
       - "tests/unit/hotel-operational-guest-request-allocation.test.ts"
       - "tests/integration/hotel-customer-dashboard-http.local.test.ts"
       - "tests/integration/hotel-offline-payments.local.test.ts"
@@ -166,7 +176,10 @@ jobs:
       - name: Run multi-room booking request PostgreSQL acceptance
         env:
           HOTEL_MULTI_ROOM_ACCEPTANCE: "1"
+          HOTEL_MULTI_ROOM_BROWSER_ACCEPTANCE: "1"
         run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/integration/hotel-multi-room-request.local.test.ts
+      - name: Verify localized hotel booking documents
+        run: pnpm exec tsx --require=./scripts/e2e/register-server-only.cjs --test tests/unit/hotel-booking-documents.test.ts
       - name: Run isolated Hotel customer dashboard browser acceptance
         env:
           HOTEL_CUSTOMER_DASHBOARD_HTTP_ACCEPTANCE: "1"

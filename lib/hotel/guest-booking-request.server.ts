@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api-guards";
 import { prisma } from "@/lib/db-runtime";
@@ -9,6 +9,17 @@ import { isApprovedHotelPublicationAvailable } from "@/lib/hotel/services/public
 import { recordGuestRequestNotifications, pushGuestRequestNotifications } from "@/lib/hotel/guest-request-notifications.server";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+
+export function legacyRequestDocumentToken(reference: string) {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || Buffer.byteLength(secret) < 32) throw new ApiError(503, "Guest request tracking is unavailable");
+  return "l." + createHmac("sha256", secret).update("hotel-request-document:v1:" + reference).digest("base64url");
+}
+
+export function verifyLegacyRequestDocumentToken(reference: string, token: string) {
+  const expected = legacyRequestDocumentToken(reference);
+  return Buffer.byteLength(token) === Buffer.byteLength(expected) && timingSafeEqual(Buffer.from(token), Buffer.from(expected));
+}
 
 function referenceFor(organizationId: string, idempotencyHash: string) {
   const secret = process.env.AUTH_SECRET;
@@ -52,7 +63,7 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
     if (existing.requestFingerprint !== requestFingerprint || existing.trackingReferenceHash !== trackingReferenceHash) {
       throw new ApiError(409, "Idempotency-Key was used with a different request");
     }
-    return { reference, status: existing.status, availabilityHint: coordination ? undefined : existing.availabilityHint, replay: true };
+    return { reference, documentToken: legacyRequestDocumentToken(reference), status: existing.status, availabilityHint: coordination ? undefined : existing.availabilityHint, replay: true };
   };
 
   const existing = await findExisting();
@@ -124,7 +135,7 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
   }
 
   await pushGuestRequestNotifications(tenant.organizationId, notificationPropertyId, notificationRecipients).catch(() => undefined);
-  return { reference, status: "RECEIVED" as const, availabilityHint: coordination ? undefined : "AVAILABLE", replay: false };
+  return { reference, documentToken: legacyRequestDocumentToken(reference), status: "RECEIVED" as const, availabilityHint: coordination ? undefined : "AVAILABLE", replay: false };
 }
 
 export async function readHotelGuestBookingRequestStatus(reference: string, host: string | null) {

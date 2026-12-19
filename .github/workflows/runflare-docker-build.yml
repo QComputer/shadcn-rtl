@@ -11,6 +11,10 @@ on:
       - docker/runflare-database-url.mjs
       - lib/deployment-context.ts
       - lib/deployment-revision.server.ts
+      - lib/hotel/documents/**
+      - lib/documents/**
+      - app/api/hotel/v1/documents/**
+      - public/fonts/Vazirmatn-*.ttf
       - app/api/health/route.ts
       - tests/unit/deployment-revision.test.ts
       - package.json
@@ -98,6 +102,33 @@ jobs:
           docker history --no-trunc bazarbaaz-runflare-ci:${GITHUB_SHA} | tee /tmp/runflare-docker-history.txt
           if grep -nE 'docker-runtime-ci-only-secret-not-for-production|local-ci-compilation-only-secret' /tmp/runflare-docker-history.txt; then exit 1; fi
           docker run --rm --entrypoint node bazarbaaz-runflare-ci:${GITHUB_SHA} -e "const fs=require('node:fs'); const assert=require('node:assert/strict'); assert.equal(require('xlsx').version,'0.20.3'); require('@prisma/client'); assert.ok(fs.existsSync('.next/server')); assert.ok(fs.existsSync('public')); assert.ok(!fs.existsSync('.env')); assert.ok(!fs.existsSync('.git')); console.log('runtime dependency and image-boundary checks passed')"
+      - name: Verify pinned Chromium and embedded fonts in the runtime image
+        run: |
+          docker run --rm -i --user node --entrypoint node bazarbaaz-runflare-ci:${GITHUB_SHA} - <<'NODE'
+          const assert = require("node:assert/strict");
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const {createRequire} = require("node:module");
+          const {chromium} = require("playwright");
+          const localRequire = createRequire(require.resolve("playwright/package.json"));
+          const core = path.dirname(localRequire.resolve("playwright-core/package.json"));
+          const expected = JSON.parse(fs.readFileSync(path.join(core, "browsers.json"))).browsers.find(b => b.name === "chromium").browserVersion;
+          const font = weight => fs.readFileSync("/app/public/fonts/Vazirmatn-" + weight + ".ttf").toString("base64");
+          (async () => {
+            const browser = await chromium.launch({channel: "chromium", headless: true});
+            try {
+              assert.equal(browser.version(), expected);
+              const page = await browser.newPage();
+              await page.setContent('<html dir="rtl"><style>@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64,' + font("Regular") + ')}@font-face{font-family:Vazirmatn;font-weight:700;src:url(data:font/ttf;base64,' + font("Bold") + ')}body{font-family:Vazirmatn}</style><b>رسید درخواست رزرو</b><p>قسيمة حجز ۱۲٬۳۴۵٬۶۷۸</p></html>');
+              await page.evaluate(async () => { await document.fonts.ready; });
+              assert.ok(await page.evaluate(() => Array.from(document.fonts).every(f => f.status === "loaded")));
+              const pdf = await page.pdf({format: "A4", printBackground: true});
+              assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+              assert.ok(pdf.toString("latin1").includes("/ToUnicode"));
+              console.log("Runtime Chromium", browser.version(), "generated searchable A4 PDF");
+            } finally { await browser.close(); }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
       - name: Start the actual production container on isolated PostgreSQL
         run: |
           psql "$PSQL_DATABASE_URL" -X -At -c 'SELECT count(*) FROM "_prisma_migrations"' > /tmp/migrations-before-runtime.txt

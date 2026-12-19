@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -26,6 +26,7 @@ export async function runMultiRoomBrowser(f: {
   const env = { ...Object.fromEntries(allowed.flatMap(key => process.env[key] === undefined ? [] : [[key, process.env[key]]])), NODE_ENV: "development" } as NodeJS.ProcessEnv;
   Object.assign(env, {
     DATABASE_URL: process.env.DATABASE_URL, DIRECT_URL: process.env.DIRECT_URL, DATABASE_RUNTIME_ADAPTER: "postgresql",
+    HOTEL_BROWSER_CI_FIXTURE: process.env.CI === "true" ? "1" : "0",
     NODE_ENV: "development", NEXT_TELEMETRY_DISABLED: "1", DAMOON_NEXT_DIST_DIR: dist,
     NEXTAUTH_URL: base, NEXTAUTH_URL_INTERNAL: base, AUTH_SECRET: process.env.AUTH_SECRET, NEXTAUTH_SECRET: process.env.AUTH_SECRET, AUTH_TRUST_HOST: "true",
     NEXT_PUBLIC_APP_URL: base, NEXT_PUBLIC_DEPLOYED_APP_URL: base, BAZAR_BAZ_PLATFORM_HOSTS: "localhost,127.0.0.1",
@@ -45,16 +46,46 @@ export async function runMultiRoomBrowser(f: {
       await delay(1000);
     }
     assert.ok(ready, "isolated Next server started");
-    browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-sandbox", "--no-proxy-server", `--host-resolver-rules=MAP ${f.host} 127.0.0.1`] });
+    browser = await chromium.launch({ channel: process.env.CI === "true" ? "chromium" : "chrome", headless: true, args: ["--no-sandbox", "--no-proxy-server", `--host-resolver-rules=MAP ${f.host} 127.0.0.1`] });
     const publicContext = await browser.newContext();
+    // Headless Chromium cannot show the OS print dialog.
+    await publicContext.addInitScript(() => {
+      const open = window.open.bind(window);
+      window.open = (...args) => {
+        const popup = open(...args);
+        if (!popup) return null;
+        return new Proxy(popup, {
+          set(target, key, value) { return Reflect.set(target, key, value, target); },
+          get(target, key) {
+            if (key === "print") return () => { target.document.documentElement.dataset.printRequested = "true"; };
+            const value = Reflect.get(target, key);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      };
+    });
     const publicPage = await publicContext.newPage();
     await publicPage.route("**/multi-room-smoke?**", route => route.fulfill({ contentType: "text/html", body:
       '<!doctype html><html><body><main></main><script type="module">import {mountBooking} from "/damoon-front/booking.js";mountBooking(document.querySelector("main"),{locale:new URLSearchParams(location.search).get("locale")||"en",coordinationOnly:false});</script></body></html>' }));
     await publicPage.route("**/damoon-front/booking-activation.js", route => route.fulfill({ contentType: "text/javascript", body:
       'export const isDamoonPublicBookingActivated=()=>true;export const isDamoonDemoBookingActivated=()=>false;export const getDamoonDemoBookingCopy=()=>({});' }));
+    // Synthetic media and a stub tour prevent external requests during acceptance.
+    await publicPage.route("**/api/hotel/v1/room-type-media?**", route => route.fulfill({ json: {
+      roomGalleries: [{ roomTypeSlug: "standard", virtualTourUrl: "https://andarama.bazarbaaz.ir/t/vip-01",
+        items: [{ src: "/uploads/synthetic-room.png", slot: "GALLERY", altText: { en: "Synthetic room" } }] }],
+    } }));
+    await publicPage.route("**/uploads/synthetic-room.png", route => route.fulfill({ contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><rect width="100" height="60" fill="gray"/></svg>' }));
+    await publicContext.route("https://andarama.bazarbaaz.ir/**", route => route.fulfill({ contentType: "text/html", body: "<p>Synthetic tour</p>" }));
     await publicPage.goto(publicBase + `/multi-room-smoke?checkIn=${f.checkIn}&checkOut=${f.checkOut}&adults=2&children=0`);
     const submit = async (name: string) => {
       await publicPage.locator(".booking-form button[type=submit]").click();
+      await publicPage.locator("[data-room-details]").first().click();
+      const media = publicPage.locator("dialog[open]").filter({ has: publicPage.locator("[data-room-media]") });
+      await media.locator("img").waitFor();
+      await media.getByRole("button", { name: "Virtual tour" }).click();
+      await media.locator("iframe").waitFor();
+      await media.locator("[data-room-close]").click();
       await publicPage.locator("[data-plan-rooms]").click();
       const dialog = publicPage.locator("dialog.booking-room-dialog[open]");
       await dialog.locator("[data-quantity='0']").selectOption("1");
@@ -69,6 +100,15 @@ export async function runMultiRoomBrowser(f: {
       return { reference: await publicPage.locator("[data-receipt-reference]").innerText(), token: await publicPage.locator("[data-receipt-token]").innerText() };
     };
     const first = await submit("Browser Guest One");
+    const downloadPdf = async (container: ReturnType<typeof publicPage.locator>) => {
+      const event = publicPage.waitForEvent("download");
+      await container.getByRole("button", { name: "Download PDF" }).click();
+      const download = await event;
+      assert.match(download.suggestedFilename(), /^HD-.*\.pdf$/);
+      const file = await download.path(); assert.ok(file);
+      assert.equal((await readFile(file)).subarray(0, 5).toString(), "%PDF-");
+    };
+    await downloadPdf(publicPage.locator("dialog[open]"));
     await publicPage.locator("dialog[open] [data-room-close]").click();
     const second = await submit("Browser Guest Two");
     await publicPage.locator("dialog[open] [data-room-close]").click();
@@ -111,8 +151,16 @@ export async function runMultiRoomBrowser(f: {
     };
     await track(first);
     await publicPage.locator("[data-track-result]").getByText(/standard[1-4]|suite[1-4]/).first().waitFor({ timeout: 60000 });
+    await downloadPdf(publicPage.locator("[data-track-result]"));
+    const popupEvent = publicPage.waitForEvent("popup");
+    await publicPage.locator("[data-track-result]").getByRole("button", { name: "Print document" }).click();
+    const popup = await popupEvent;
+    await popup.waitForFunction(() => document.documentElement.dataset.printRequested === "true");
+    assert.ok((await popup.content()).includes("size:A4"));
+    await popup.close();
     await track(second);
     await publicPage.locator("[data-track-result]").getByText(/Declined/).first().waitFor({ timeout: 60000 });
+    await downloadPdf(publicPage.locator("[data-track-result]"));
     for (const [locale, label] of [["fa", "پذیرفته نشد"], ["ar", "مرفوض"]]) {
       await publicPage.goto(publicBase + `/multi-room-smoke?locale=${locale}`);
       await publicPage.locator(".booking-tracking summary").click();

@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { test } from "node:test";
+import { after, test } from "node:test";
+import { closePdfRenderer } from "../../lib/documents/chromium-pdf.server";
 import { prisma } from "../../lib/db-runtime";
 import { quoteMultiRoomRequest, submitMultiRoomRequest, readMultiRoomProjection } from "../../lib/hotel/multi-room-request.server";
 import { approveHotelPublication } from "../../lib/hotel/services/hotel-publication.service";
 import { HotelOperationalReservationService } from "../../lib/hotel/services/hotel-operational-reservation.service";
 import { HotelManagementService } from "../../lib/hotel/management/hotel-management.service";
-import { readHotelGuestBookingRequestStatus } from "../../lib/hotel/guest-booking-request.server";
+import { readHotelGuestBookingRequestStatus, submitHotelGuestBookingRequest } from "../../lib/hotel/guest-booking-request.server";
+import { readHotelRequestDocument } from "../../lib/hotel/documents/projection.server";
+import { renderHotelDocumentHtml, renderHotelDocumentPdf } from "../../lib/hotel/documents/render.server";
+
+after(closePdfRenderer);
 
 test("multi-room requests preserve scope, price, atomic allocation and private tracking", {
   skip: process.env.HOTEL_MULTI_ROOM_ACCEPTANCE !== "1", concurrency: false,
@@ -30,6 +35,7 @@ test("multi-room requests preserve scope, price, atomic allocation and private t
     AUTH_SECRET: randomUUID() + randomUUID(), HOTEL_PUBLICATION_OPERATIONAL_ENABLED: "1",
     HOTEL_GUEST_BOOKING_REQUEST_ENABLED: "1", HOTEL_MULTI_ROOM_REQUEST_ENABLED: "1",
     HOTEL_MANUAL_ROOM_MANAGEMENT_ENABLED: "1",
+    WEB_PUSH_ENABLED: "false", WEB_PUSH_REAL_SEND_ENABLED: "false",
   });
   const tag = randomUUID().slice(0, 8);
   const org = await prisma.organization.create({ data: { type: "SHOP", vertical: "HOTEL", capabilitiesInitializedAt: new Date(), name: "Synthetic " + tag, slug: "multi-" + tag } });
@@ -72,6 +78,13 @@ test("multi-room requests preserve scope, price, atomic allocation and private t
   await assert.rejects(() => submitMultiRoomRequest({ ...body, specialRequests: "Changed" }, host, key));
   const request = await prisma.hotelGuestBookingRequest.findFirstOrThrow({ where: { organizationId: org.id }, include: { lines: { orderBy: { position: "asc" } } } });
   const tracking = { reference: submitted.reference, trackingToken: submitted.trackingToken };
+  const pendingDocument = await readHotelRequestDocument(tracking.reference, tracking.trackingToken, host);
+  assert.equal(pendingDocument.kind, "REQUEST");
+  assert.equal(pendingDocument.lines.length, 3);
+  assert.deepEqual(pendingDocument.lines.flatMap(l => l.guests), ["Guest One", "Guest Two", "Guest Three"]);
+  assert.ok(pendingDocument.lines.every(l => l.assigned === null));
+  await assert.rejects(() => readHotelRequestDocument(tracking.reference, "x".repeat(43), host));
+  await assert.rejects(() => readHotelRequestDocument(tracking.reference, tracking.trackingToken, otherHost));
   await assert.rejects(() => readHotelGuestBookingRequestStatus(submitted.reference, host));
   await assert.rejects(() => readMultiRoomProjection({ ...tracking, trackingToken: "x".repeat(43) }, host));
   await assert.rejects(() => readMultiRoomProjection(tracking, otherHost));
@@ -91,6 +104,14 @@ test("multi-room requests preserve scope, price, atomic allocation and private t
   assert.deepEqual(projection.lines.map(line => line.assignedRoom), ["standard1", "suite1", "standard2"]);
   assert.equal(projection.paymentStatus, "UNPAID"); assert.equal(projection.message, "Welcome");
   assert.equal(projection.lines[0].policy.name, "Flexible");
+  const voucher = await readHotelRequestDocument(tracking.reference, tracking.trackingToken, host);
+  assert.equal(voucher.kind, "VOUCHER");
+  assert.deepEqual(voucher.lines.map(l => l.assigned), ["standard1", "suite1", "standard2"]);
+  assert.equal(voucher.lines[0].policyTerms?.cutoffHours, 24);
+  assert.equal(voucher.paid, "0");
+  assert.equal(voucher.message, "Welcome");
+  assert.ok(!renderHotelDocumentHtml(voucher, "fa").includes("Private"));
+  assert.equal((await renderHotelDocumentPdf(voucher, "fa")).subarray(0, 5).toString(), "%PDF-");
   const oneQuote = await quoteMultiRoomRequest({ ...stay, units: [unit(0)] }, host);
   const contenders = await Promise.all([1, 2].map(() => submitMultiRoomRequest({ ...body, token: oneQuote.token, guests: [["Guest One"]] }, host, randomUUID())));
   const competingRows = await Promise.all(contenders.map(async result => {
@@ -111,6 +132,28 @@ test("multi-room requests preserve scope, price, atomic allocation and private t
   const outcome = await readMultiRoomProjection({ reference: rejected.reference, trackingToken: rejected.trackingToken }, host);
   assert.equal(outcome.status, "DECLINED"); assert.equal(outcome.message, "Unavailable for your dates");
   assert.ok(!JSON.stringify(outcome).includes("Private"));
+  const rejectedDocument = await readHotelRequestDocument(rejected.reference, rejected.trackingToken, host);
+  assert.equal(rejectedDocument.kind, "OUTCOME");
+  assert.equal(rejectedDocument.message, "Unavailable for your dates");
+  assert.ok(!JSON.stringify(rejectedDocument).includes("Private"));
+  const member = await prisma.hotelGuestBookingRequestLine.findFirstOrThrow({ where: { requestId: request.id }, select: { reservationId: true } });
+  assert.ok(member.reservationId);
+  await ops.execute(actor, org.id, property.id, { action: "cancel", reservationId: member.reservationId }, randomUUID());
+  const cancelled = await readHotelRequestDocument(tracking.reference, tracking.trackingToken, host);
+  assert.equal(cancelled.kind, "OUTCOME");
+  assert.ok(cancelled.status.includes("CANCELLED"));
+  const single = await submitHotelGuestBookingRequest({
+    property: "damoon-hotel", roomType: "standard", ratePlan: "standard",
+    checkIn: stay.checkIn, checkOut: stay.checkOut, occupancy: { adults: 1, children: 0 },
+    guestNames: ["Single Guest"], contact: { fullName: "Single Guest", phone: "+989123456789" },
+  }, new Headers({ host }), randomUUID());
+  const singleDocument = await readHotelRequestDocument(single.reference, single.documentToken, host);
+  assert.equal(singleDocument.kind, "REQUEST");
+  assert.equal(singleDocument.lines.length, 1);
+  assert.equal(singleDocument.lines[0].room, "standard");
+  assert.deepEqual(singleDocument.lines[0].guests, ["Single Guest"]);
+  await assert.rejects(() => readHotelRequestDocument(single.reference, single.documentToken, otherHost));
+  await assert.rejects(() => readHotelRequestDocument(single.reference, "l." + "x".repeat(43), host));
   if (process.env.HOTEL_MULTI_ROOM_BROWSER_ACCEPTANCE === "1") {
     const { runMultiRoomBrowser } = await import("../e2e/hotel-multi-room-browser");
     await runMultiRoomBrowser({ host, organizationId: org.id, propertyId: property.id, username: admin.name!, password, checkIn: stay.checkIn, checkOut: stay.checkOut });

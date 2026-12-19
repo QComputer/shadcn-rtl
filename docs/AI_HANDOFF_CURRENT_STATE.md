@@ -1,10 +1,16 @@
 # AI Handoff — Current Project State
 
-## Hotel Booking PR 2 — multi-room requests (candidate)
+## Hotel Booking PR 3 — localized documents (draft, owner review pending)
+
+[PR #349](https://github.com/QComputer/shadcn-rtl/pull/349) merged as `b181a5938568cb1c3818dd411e5982a959c7e94e`. Booking PR 3 adds authorized request receipts, confirmed vouchers and outcome documents in Persian, Arabic and English, with shared A4 HTML and selectable PDF output. The shared renderer uses pinned Playwright Chromium, native bidirectional layout, isolated identifiers and packaged Vazirmatn fonts. The owner approved the visual direction and requested final refinements. Local PostgreSQL and Chromium acceptance cover submission, management allocation, tracking, document download, print and rejection using synthetic data. Browser activation, media and external tour responses are simulated.
+
+The owner requested visual approval before merge. Review the synthetic samples and the [release plan and offline payment capability matrix](handoffs/HOTEL-BOOKING-PR3.md). Verify the draft PR's exact-head CI and Docker runtime result before any merge decision. Production migration, deployment and activation remain unauthorized. The source migration inventory has 154 entries and the actual Production pending set is unverified.
+
+## Hotel Booking PR 2 — multi-room requests (merged)
 
 [PR #348](https://github.com/QComputer/shadcn-rtl/pull/348) merged as `3d880c3b7c6c88f4c1dc5c3fca33a9873ce277de`. Its PostgreSQL acceptance failure was the pre-existing accommodation workspace navigation timeout also seen on PR #343. The other engineering checks passed, and Vercel Preview remains suspended under the existing exception.
 
-The Booking PR 2 candidate extends existing Hotel requests with durable per-room lines, scoped physical allocation, private notes and customer-visible messages. Approval reuses the manual reservation service in one transaction. Tracking requires a separate capability token and provides a shared projection for future documents. The additive migration is `20261219190000_hotel_guest_request_lines`. Multi-room submission remains disabled unless `HOTEL_MULTI_ROOM_REQUEST_ENABLED=1` and the existing publication, request and property gates allow it. No Production migration or activation is authorized. PDF generation remains in PR 3. Local PostgreSQL 17 migration and allocation checks and integrated Chromium acceptance passed with synthetic data. The browser fixture simulates the public activation module and uses real local APIs, authentication and PostgreSQL. Candidate CI must be verified before merge.
+Booking PR 2 extends existing Hotel requests with durable per-room lines, scoped physical allocation, private notes and customer-visible messages. Approval reuses the manual reservation service in one transaction. Tracking requires a separate capability token. The additive migration is `20261219190000_hotel_guest_request_lines`. Multi-room submission remains disabled unless `HOTEL_MULTI_ROOM_REQUEST_ENABLED=1` and the existing publication, request and property gates allow it. No Production migration or activation is authorized. Local PostgreSQL 17 migration and allocation checks and integrated Chromium acceptance passed with synthetic data.
 
 ## Hotel Booking PR 1 — room selection and media
 

@@ -10,6 +10,7 @@ import {
 import { accommodationCategories, localeForPath, normalizePath, roomForPath } from "./content.js";
 import translations from "./translations.js";
 import { mountRoomSelectionTools, uniqueRoomOptions } from "./booking-room-selection.js";
+import { mountDocumentActions } from "./booking-documents.js";
 import {
   availableOptions,
   buildReservationEntryUrl,
@@ -403,7 +404,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       <div class="booking-flow" data-booking-flow aria-live="polite"></div>
       <p class="booking-message" role="status" aria-live="polite"></p>
     </form>
-    ${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-tracking__summary"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><span class="booking-tracking__chevron" aria-hidden="true">⌄</span></summary><form class="booking-tracking__form" data-track-request novalidate><label class="booking-field booking-field--text"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><input data-track-reference type="text" inputmode="text" autocomplete="off" minlength="40" maxlength="64" dir="ltr" /></label><label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "رمز پیگیری چند اتاق" : locale === "ar" ? "رمز تتبع الغرف المتعددة" : "Multi-room tracking token")}</span><input data-track-token type="password" autocomplete="off" maxlength="43" dir="ltr" /></label><button class="booking-link" type="submit">${escapeHtml(requestCopy[locale]?.trackButton || requestCopy.en.trackButton)}</button><div data-track-result role="status" aria-live="polite"></div></form></details>` : ""}
+    ${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-tracking__summary"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><span class="booking-tracking__chevron" aria-hidden="true">⌄</span></summary><form class="booking-tracking__form" data-track-request novalidate><label class="booking-field booking-field--text"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><input data-track-reference type="text" inputmode="text" autocomplete="off" minlength="40" maxlength="64" dir="ltr" /></label><label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "رمز امن سند" : locale === "ar" ? "رمز التتبع الآمن" : "Secure tracking token")}</span><input data-track-token type="password" autocomplete="off" maxlength="45" dir="ltr" /></label><button class="booking-link" type="submit">${escapeHtml(requestCopy[locale]?.trackButton || requestCopy.en.trackButton)}</button><div data-track-result role="status" aria-live="polite"></div></form></details>` : ""}
     <dialog id="booking-calendar" class="booking-calendar" aria-labelledby="booking-calendar-title">
       <div class="booking-calendar__panel">
         <div class="booking-calendar__top"><div><p class="booking-kicker" data-calendar-active-label></p><h3 id="booking-calendar-title">${escapeHtml(ui.calendar)}</h3></div><button class="booking-calendar__close" type="button" data-calendar-close aria-label="${escapeHtml(ui.closeCalendar)}">×</button></div>
@@ -682,7 +683,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       const request = flow.request;
       const status = flow.requestStatus || request.status;
       const copy = requestCopy[locale] || requestCopy.en;
-      return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(copy.received)}</h4><p><strong>${escapeHtml(copy.reference)}:</strong> <span dir="ltr">${escapeHtml(request.reference)}</span></p><p>${escapeHtml(copy.keepReference)}</p><button type="button" class="booking-link" data-copy-request-reference>${escapeHtml(requestReferenceCopy[locale]?.copy || requestReferenceCopy.en.copy)}</button><p data-copy-reference-feedback role="status" aria-live="polite"></p><p><strong>${escapeHtml(copy.status)}:</strong> ${escapeHtml(copy.statuses[status] || status)}</p>${request.managerMessage ? `<p class="booking-policy__text">${escapeHtml(request.managerMessage)}</p>` : ""}<div class="booking-step__actions"><button type="button" class="booking-link" data-check-request-status ${flow.busy ? "disabled" : ""}>${escapeHtml(copy.check)}</button><button type="button" class="booking-link" data-flow-reset>${escapeHtml(copy.newRequest)}</button></div></section>`;
+      return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(copy.received)}</h4><p><strong>${escapeHtml(copy.reference)}:</strong> <span dir="ltr">${escapeHtml(request.reference)}</span></p><p>${escapeHtml(copy.keepReference)}</p>${request.documentToken ? `<p>${escapeHtml(locale === "fa" ? "رمز امن سند" : locale === "ar" ? "رمز التتبع الآمن" : "Secure document token")}: <code dir="ltr">${escapeHtml(request.documentToken)}</code></p>` : ""}<button type="button" class="booking-link" data-copy-request-reference>${escapeHtml(requestReferenceCopy[locale]?.copy || requestReferenceCopy.en.copy)}</button><p data-copy-reference-feedback role="status" aria-live="polite"></p><p><strong>${escapeHtml(copy.status)}:</strong> ${escapeHtml(copy.statuses[status] || status)}</p>${request.managerMessage ? `<p class="booking-policy__text">${escapeHtml(request.managerMessage)}</p>` : ""}<div class="booking-step__actions"><button type="button" class="booking-link" data-check-request-status ${flow.busy ? "disabled" : ""}>${escapeHtml(copy.check)}</button><button type="button" class="booking-link" data-flow-reset>${escapeHtml(copy.newRequest)}</button></div></section>`;
     }
     const h = flow.hold; if (!h) return "";
     const expires = h.expiresAt ? new Date(h.expiresAt) : null;
@@ -695,7 +696,15 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   function renderFlow() {
     if (message) message.textContent = flow.message || ""; else message.textContent = "";
     message.classList.toggle("is-error", Boolean(flow.error));
-    if (flow.step === "confirmed" || flow.step === "legacy-confirmed") { flowNode.innerHTML = confirmationPanel(); bindFlow(); return; }
+    if (flow.step === "confirmed" || flow.step === "legacy-confirmed") {
+      flowNode.innerHTML = confirmationPanel(); bindFlow();
+      if (requestOnly && flow.request?.documentToken) {
+        const panel = flowNode.querySelector(".booking-step");
+        if (panel) mountDocumentActions(panel, { kind: "request", reference: flow.request.reference, trackingToken: flow.request.documentToken }, locale,
+          ["DECLINED", "UNAVAILABLE"].includes(flow.requestStatus) ? "OUTCOME" : "REQUEST");
+      }
+      return;
+    }
     if (flow.step === "refreshing-option") { flowNode.innerHTML = `<section class="booking-step" aria-busy="true"><p role="status" aria-live="polite">${escapeHtml(refreshCopy.checking)}</p></section>`; return; }
     if (flow.step === "account-review") { flowNode.innerHTML = accountReviewPanel(); bindFlow(); return; }
     if (flow.step === "coordination-details") { flowNode.innerHTML = coordinationRequestPanel(); bindFlow(); return; }
@@ -790,6 +799,14 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
     output.textContent = copy.checking;
     try {
       const token = slot.querySelector("[data-track-token]")?.value.trim();
+      if (token?.startsWith("l.")) {
+        const result = await postJson("/api/hotel/v1/requests/status", { reference });
+        if (trackingAttempt !== trackingAttemptId) return;
+        if (!result.ok || typeof result.data?.status !== "string") { output.textContent = copy.trackError; return; }
+        output.textContent = copy.statuses[result.data.status] || result.data.status;
+        mountDocumentActions(output, { kind: "request", reference, trackingToken: token }, locale, ["DECLINED", "UNAVAILABLE"].includes(result.data.status) ? "OUTCOME" : "REQUEST");
+        return;
+      }
       if (token) {
         const result = await postJson("/api/hotel/v1/requests/multi", { action: "track", data: { reference, trackingToken: token } });
         if (trackingAttempt !== trackingAttemptId) return;
@@ -811,6 +828,10 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
           p.hotel?.name, p.hotel?.address, p.hotel?.contact?.phone, p.hotel?.contact?.email, words[13] + ": " + p.hotel?.checkInTime + " / " + p.hotel?.checkOutTime,
           p.message && words[10] + ": " + p.message, p.specialRequests && words[11] + ": " + p.specialRequests];
         output.replaceChildren(...rows.filter(Boolean).map(row => { const line = document.createElement("p"); line.textContent = row; return line; }));
+        const states = p.reservationStatuses || [];
+        const kind = states.some(s => ["CANCELLED", "NO_SHOW", "REFUNDED", "EXPIRED"].includes(s)) || ["DECLINED", "UNAVAILABLE"].includes(p.status) ? "OUTCOME" :
+          states.length && states.every(s => ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT"].includes(s)) ? "VOUCHER" : "REQUEST";
+        mountDocumentActions(output, { kind: "request", reference, trackingToken: token }, locale, kind);
         return;
       }
       const result = await postJson("/api/hotel/v1/requests/status", { reference });

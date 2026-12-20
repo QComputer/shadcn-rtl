@@ -94,3 +94,59 @@ test("room cards, gallery and planning work across locales and themes", async ()
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+
+test("home anchor and field edits survive a delayed published catalog", async () => {
+  const searches = [];
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    const send = (type, body) => { res.writeHead(200, { "content-type": type }); res.end(body); };
+    if (url.pathname === "/api/hotel/v1/availability/search") {
+      let body = ""; for await (const chunk of req) body += chunk;
+      searches.push(JSON.parse(body));
+      return send("application/json", JSON.stringify({ options: rooms, multiRoomRequestsEnabled: true }));
+    }
+    if (/^\/[a-z][a-z0-9-]*\.(js|css)$/.test(url.pathname)) {
+      try { return send(url.pathname.endsWith(".css") ? "text/css" : "text/javascript", await readFile(new URL(url.pathname.slice(1), root))); }
+      catch { res.writeHead(404); return res.end(); }
+    }
+    return send("text/html", '<!doctype html><html lang="en" dir="ltr"><body><a href="#booking-title">Plan your stay</a><main><div id="slot"></div></main><script type="module">import {mountBooking} from "/booking.js"; mountBooking(document.querySelector("#slot"), { locale: "en", coordinationOnly: false, requestOnly: true, homeEntry: true });</script></body></html>');
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route("**/api/hotel/v1/properties/damoon-hotel/room-types?locale=en", async route => {
+      await gate;
+      await route.fulfill({ json: { source: "PUBLISHED", locale: "en", property: { slug: "damoon-hotel" }, roomCategories: [{ slug: "standard", name: "Standard", maxAdults: 2, maxOccupancy: 3 }], amenities: [] } });
+    });
+    await page.goto(`http://127.0.0.1:${server.address().port}/?checkIn=2030-05-10&checkOut=2030-05-12&adults=4&guests=4&children=0`, { waitUntil: "domcontentloaded" });
+    const form = page.locator(".booking-form");
+    await form.waitFor();
+    assert.equal(await form.count(), 1);
+    assert.equal(await form.locator("button[type=submit]").isDisabled(), true);
+    assert.match(await form.locator("button[type=submit]").innerText(), /Preparing/);
+    await page.getByRole("link", { name: "Plan your stay" }).click();
+    await form.locator("[data-adult-count]").selectOption("3");
+    release();
+    await form.getByRole("button", { name: "Check availability" }).waitFor();
+    assert.equal(await form.locator("[data-adult-count]").inputValue(), "3");
+    await form.getByRole("button", { name: "Check availability" }).click();
+    await page.locator("[data-room-row]").first().waitFor();
+    assert.equal(searches.length, 1);
+    assert.equal(searches[0].occupancy.adults, 1);
+    await page.unroute("**/api/hotel/v1/properties/damoon-hotel/room-types?locale=en");
+    await page.route("**/api/hotel/v1/properties/damoon-hotel/room-types?locale=en", route => route.fulfill({ status: 503, body: "" }));
+    await page.goto(`http://127.0.0.1:${server.address().port}/?checkIn=2030-05-10&checkOut=2030-05-12&adults=4&guests=4&children=0`);
+    const fallback = page.getByRole("button", { name: "Continue to coordination request" });
+    await fallback.waitFor();
+    assert.equal(await fallback.isEnabled(), true);
+    assert.equal(await page.locator(".booking-form").count(), 1);
+
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

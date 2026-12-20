@@ -29,7 +29,7 @@ import {
   validateContact,
   withStaySelection,
 } from "./booking-flow.js";
-import { getDamoonDemoBookingCopy, isDamoonDemoBookingActivated, isDamoonPublicBookingActivated, isDamoonPublicMultiRoomRequestActivated } from "./booking-activation.js";
+import { getDamoonDemoBookingCopy, isDamoonDemoBookingActivated, isDamoonPublicBookingActivated, isDamoonPublicMultiRoomRequestActivated, isDamoonPublishedMultiRoomCatalog } from "./booking-activation.js";
 
 const STORAGE_KEY = "damoon-stay-selection-v2";
 const LEGACY_STORAGE_KEY = "damoon-stay-selection-v1";
@@ -257,10 +257,38 @@ function readAvailabilityReturnState({ enabled, property, returnPath, historySta
 }
 function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
 
-export function mountBooking(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, demoMode = false } = {}) {
+export function mountBooking(slot, options = {}) {
+  if (!(slot instanceof Element)) return () => {};
+  if (!options.reservationEntry || options.demoMode || !isDamoonPublicMultiRoomRequestActivated()) {
+    return mountBookingContent(slot, options);
+  }
+  const entryUrl = window.location.href;
+  const locale = options.locale || localeForPath(window.location.pathname);
+  const controller = new AbortController();
+  let disposed = false, interacted = false;
+  let unmount = mountBookingContent(slot, { ...options, publicMultiRoomReady: false });
+  const events = ["pointerdown", "keydown", "input", "change", "submit", "focusin"];
+  const markInteraction = () => { interacted = true; };
+  const removeListeners = () => events.forEach(event => slot.removeEventListener(event, markInteraction, true));
+  events.forEach(event => slot.addEventListener(event, markInteraction, true));
+  const timeout = window.setTimeout(() => controller.abort(), 3000);
+  fetch(`/api/hotel/v1/properties/damoon-hotel/room-types?locale=${encodeURIComponent(locale)}`, {
+    credentials: "same-origin", cache: "no-store", signal: controller.signal,
+  }).then(response => response.ok ? response.json() : null).then(data => {
+    if (!isDamoonPublishedMultiRoomCatalog(data, locale) || disposed || interacted
+      || controller.signal.aborted || !slot.isConnected || window.location.href !== entryUrl) return;
+    removeListeners();
+    unmount();
+    unmount = mountBookingContent(slot, { ...options, publicMultiRoomReady: true });
+  }).catch(() => { /* Keep the coordination fallback when publication cannot be verified. */ })
+    .finally(() => { window.clearTimeout(timeout); removeListeners(); });
+  return () => { disposed = true; controller.abort(); window.clearTimeout(timeout); removeListeners(); unmount(); };
+}
+
+function mountBookingContent(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, demoMode = false, publicMultiRoomReady = false } = {}) {
   if (!(slot instanceof Element)) return () => {};
   const demoModeActive = demoMode === true && isDamoonDemoBookingActivated(window.location.hostname);
-  const multiRoomRequestOnly = !demoModeActive && reservationEntry && isDamoonPublicMultiRoomRequestActivated();
+  const multiRoomRequestOnly = !demoModeActive && reservationEntry && publicMultiRoomReady && isDamoonPublicMultiRoomRequestActivated();
   const bookingPropertySlug = demoModeActive ? DAMOON_DEMO_PROPERTY_SLUG : DAMOON_PROPERTY_SLUG;
   if (demoModeActive) { coordinationOnly = false; requestOnly = false; }
   const selectedRoom = roomForPath(normalizePath(window.location.pathname))?.slug;
@@ -272,7 +300,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   // Public booking stays disabled until the checked-in activation record contains
   // explicit property-owner approval. This central gate prevents a public route
   // from opting into availability, holds, reservations, or payment on its own.
-  if (!demoModeActive && !isDamoonPublicBookingActivated()) requestOnly = true;
+  if (!demoModeActive && (!isDamoonPublicBookingActivated() || (reservationEntry && isDamoonPublicMultiRoomRequestActivated() && !publicMultiRoomReady))) requestOnly = true;
   const availabilityReturn = readAvailabilityReturnState({
     enabled: reservationEntry && !requestOnly && !coordinationOnly,
     property: bookingPropertySlug,
@@ -400,7 +428,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
         <button class="booking-submit" type="submit">${escapeHtml(ui.bookingSubmit)}${submitArrow}</button>
       </div>
       ${!requestOnly && !coordinationOnly ? `<details class="booking-preferences" data-search-preferences><summary>${escapeHtml(searchPreferencesText.title)}</summary><div class="booking-preferences__body"><label class="booking-preferences__budget"><span>${escapeHtml(searchPreferencesText.maxNightlyRate)}</span><input data-max-nightly-rate type="text" inputmode="numeric" autocomplete="off" maxlength="16" pattern="[0-9۰-۹٠-٩]{0,16}" /></label><fieldset class="booking-preferences__amenities"><legend>${escapeHtml(searchPreferencesText.requiredAmenities)}</legend>${searchableAmenityKeys.map(key => `<label><input type="checkbox" data-required-amenity value="${escapeHtml(key)}" /><span>${escapeHtml(localizedAmenityLabel(key, locale) || key)}</span></label>`).join("")}</fieldset><p class="booking-preferences__hint">${escapeHtml(searchPreferencesText.helper)}</p></div></details>` : ""}
-      ${reservationEntry && isDamoonPublicBookingActivated() ? `<button class="booking-link" type="button" data-reservation-entry>${escapeHtml(locale === "fa" ? "ادامه برای مشاهده گزینه‌های رزرو" : locale === "ar" ? "المتابعة لعرض خيارات الحجز" : "Continue to reservation options")}</button>` : ""}
+      ${reservationEntry && !requestOnly && isDamoonPublicBookingActivated() ? `<button class="booking-link" type="button" data-reservation-entry>${escapeHtml(locale === "fa" ? "ادامه برای مشاهده گزینه‌های رزرو" : locale === "ar" ? "المتابعة لعرض خيارات الحجز" : "Continue to reservation options")}</button>` : ""}
       <div class="booking-child-ages-search" data-child-ages-root aria-live="polite"></div>
       <div class="booking-flow" data-booking-flow aria-live="polite"></div>
       <p class="booking-message" role="status" aria-live="polite"></p>

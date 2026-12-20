@@ -35,6 +35,16 @@ export function isDamoonPublicMultiRoomRequestActivated(activation = DAMOON_PUBL
   return isDamoonPublicBookingActivated(activation) && activation.mode === "MULTI_ROOM_REQUEST_ONLY";
 }
 
+// The catalog includes only rooms with an approved rate under an approved property.
+export function isDamoonPublishedMultiRoomCatalog(data, locale) {
+  return data?.source === "PUBLISHED" && data.locale === locale && data.property?.slug === "damoon-hotel"
+    && Array.isArray(data.roomCategories) && data.roomCategories.some(room =>
+      typeof room?.slug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(room.slug)
+      && typeof room.name === "string" && room.name.trim().length > 0
+      && Number.isInteger(room.maxAdults) && room.maxAdults > 0
+      && Number.isInteger(room.maxOccupancy) && room.maxOccupancy > 0);
+}
+
 const demoReservationCopy = Object.freeze({
   fa: Object.freeze({
     title: "نمایش رزرو آنلاین هتل دامون",

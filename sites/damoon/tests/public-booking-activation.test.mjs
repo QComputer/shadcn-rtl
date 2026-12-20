@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DAMOON_DEMO_BOOKING_ACTIVATION, DAMOON_PUBLIC_BOOKING_ACTIVATION, getDamoonDemoBookingCopy, getDamoonReservationPageCopy, isDamoonDemoBookingActivated, isDamoonPublicBookingActivated, isDamoonPublicMultiRoomRequestActivated } from "../booking-activation.js";
+import { DAMOON_DEMO_BOOKING_ACTIVATION, DAMOON_PUBLIC_BOOKING_ACTIVATION, getDamoonDemoBookingCopy, getDamoonReservationPageCopy, isDamoonDemoBookingActivated, isDamoonPublicBookingActivated, isDamoonPublicMultiRoomRequestActivated, isDamoonPublishedMultiRoomCatalog } from "../booking-activation.js";
 
 test("public Damoon booking activation requires validated owner approval", () => {
   assert.equal(isDamoonPublicBookingActivated(), true);
@@ -54,4 +54,12 @@ test("approved multi-room mode is explicit", () => {
   assert.equal(isDamoonPublicMultiRoomRequestActivated(), true);
   assert.equal(isDamoonPublicMultiRoomRequestActivated({ ...DAMOON_PUBLIC_BOOKING_ACTIVATION, mode: undefined }), false);
   assert.equal(isDamoonPublicMultiRoomRequestActivated({ ...DAMOON_PUBLIC_BOOKING_ACTIVATION, ownerApproval: null }), false);
+});
+
+test("published multi-room catalog requires matching property, locale and usable approved rooms", () => {
+  const catalog = { source: "PUBLISHED", locale: "en", property: { slug: "damoon-hotel" }, roomCategories: [{ slug: "suite", name: "Suite", maxAdults: 2, maxOccupancy: 2 }] };
+  assert.equal(isDamoonPublishedMultiRoomCatalog(catalog, "en"), true);
+  for (const invalid of [null, {}, { ...catalog, source: "DEMO" }, { ...catalog, locale: "fa" }, { ...catalog, property: { slug: "other" } }, { ...catalog, roomCategories: [] }, { ...catalog, roomCategories: [{ slug: "suite", name: "Suite", maxAdults: 0, maxOccupancy: 2 }] }]) {
+    assert.equal(isDamoonPublishedMultiRoomCatalog(invalid, "en"), false);
+  }
 });

@@ -862,6 +862,7 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     await page.route("**/api/hotel/v1/**", async route => {
       const req = route.request(), path = new URL(req.url()).pathname;
       if (req.method() === "POST") posts.push({ path, action: req.postDataJSON()?.action });
+      if (path.endsWith("/properties/damoon-hotel/room-types")) return route.fulfill({ json: { source: "PUBLISHED", locale: "en", property: { slug: "damoon-hotel" }, roomCategories: [{ slug: "suite-3-person", name: "Suite", maxAdults: 2, maxOccupancy: 2 }] } });
       if (path.endsWith("/availability/search")) return route.fulfill({ json: { options: [option], multiRoomRequestsEnabled: true, inventoryReserved: false } });
       if (path.endsWith("/room-type-media")) return route.fulfill({ json: { roomGalleries: [] } });
       if (path.endsWith("/requests/multi") && req.postDataJSON()?.action === "quote") return route.fulfill({ json: { token: "synthetic", totals: ["200", "200"], currency: "TOMAN", policies: [] } });
@@ -878,5 +879,23 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     await page.locator("[data-multi-request]").waitFor();
     assert.deepEqual(posts.map(p => p.path), ["/api/hotel/v1/availability/search", "/api/hotel/v1/availability/search", "/api/hotel/v1/requests/multi"]);
     assert.equal(posts.at(-1).action, "quote", "no hold, reservation, payment or submit is dispatched");
+    const pendingPage = await browser.newPage();
+    let releaseCatalog, catalogStarted, catalogRequests = 0;
+    const release = new Promise(resolve => { releaseCatalog = resolve; });
+    const started = new Promise(resolve => { catalogStarted = resolve; });
+    await pendingPage.route("**/properties/damoon-hotel/room-types?*", async route => {
+      catalogRequests++; catalogStarted(); await release;
+      await route.fulfill({ json: { source: "PUBLISHED", locale: "en", property: { slug: "damoon-hotel" }, roomCategories: [{ slug: "suite-3-person", name: "Suite", maxAdults: 2, maxOccupancy: 2 }] } });
+    });
+    await pendingPage.goto(`http://127.0.0.1:${server.address().port}/en/hotel-reservations/start`, { waitUntil: "domcontentloaded" });
+    await started;
+    await pendingPage.locator("[data-adult-count]").selectOption("3");
+    const received = pendingPage.waitForResponse(response => response.url().includes("/room-types?"));
+    releaseCatalog(); await received;
+    await pendingPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await pendingPage.locator("[data-adult-count]").inputValue(), "3", "a pending catalog must not replace an interacted form");
+    assert.equal(await pendingPage.locator("[data-search-preferences]").count(), 0, "coordination remains active after interaction");
+    assert.equal(catalogRequests, 1, "one catalog probe per entry");
+    await pendingPage.close();
   } finally { await browser?.close(); await new Promise(done => server.close(done)); }
 });

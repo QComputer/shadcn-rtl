@@ -55,7 +55,20 @@ const requestReferenceCopy = {
   en: { copy: "Copy tracking code", copied: "Tracking code copied.", failed: "Could not copy. Select the code and copy it manually." },
   ar: { copy: "نسخ رمز المتابعة", copied: "تم نسخ رمز المتابعة.", failed: "تعذر النسخ. حدد الرمز وانسخه يدوياً." },
 };
-const shortTrackingLabel = { fa: "کد کوتاه پیگیری (اختیاری)", en: "Short tracking code (optional)", ar: "رمز المتابعة المختصر (اختياري)" };
+const publicTrackingCopy = {
+  en: { label: "Tracking code", track: "Track request", keep: "Keep this six-digit code to track your request.", invalid: "Enter the six-digit tracking code.", missing: "No request was found for this code.", busy: "Tracking is temporarily unavailable. Try again later.", network: "Could not check the status. Please try again." },
+  fa: { label: "کد پیگیری", track: "پیگیری درخواست", keep: "این کد شش‌رقمی را برای پیگیری درخواست نگه دارید.", invalid: "کد پیگیری شش‌رقمی را وارد کنید.", missing: "درخواستی با این کد پیدا نشد.", busy: "پیگیری موقتاً در دسترس نیست. کمی بعد تلاش کنید.", network: "بررسی وضعیت ناموفق بود. دوباره تلاش کنید." },
+  ar: { label: "رمز المتابعة", track: "متابعة الطلب", keep: "احتفظ بهذا الرمز المكون من ستة أرقام لمتابعة الطلب.", invalid: "أدخل رمز المتابعة المكون من ستة أرقام.", missing: "لم يتم العثور على طلب بهذا الرمز.", busy: "المتابعة غير متاحة مؤقتاً. حاول لاحقاً.", network: "تعذر التحقق من الحالة. حاول مجدداً." }
+};
+function publicTrackingStatus(status, locale) {
+  const confirmed = { en: "Confirmed", fa: "تأییدشده", ar: "مؤكد" };
+  if (status === "CONFIRMED") return confirmed[locale] || confirmed.en;
+  const statuses = (requestCopy[locale] || requestCopy.en).statuses;
+  return Object.hasOwn(statuses, status) ? statuses[status] : "";
+}
+function normalizePublicTrackingCode(value) {
+  return String(value || "").replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) - (digit >= "۰" ? 0x6f0 : 0x660)));
+}
 const requestConflictCopy = {
   fa: "این کلید قبلاً با اطلاعات دیگری استفاده شده است؛ برای جلوگیری از درخواست تکراری، آن را دوباره ارسال نکنید و با پذیرش تماس بگیرید.",
   en: "This request key was already used with different details. To avoid a duplicate, do not submit a new request; contact reception.",
@@ -383,7 +396,10 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
   let monthCursor = range.checkIn || today;
   let dialogOpener = null;
   let focusISO = "";
-  let flow = { step: savedCoordination?.step || "search", options: [], selected: null, hold: null, busy: false, message: "", error: false, draftContact: savedCoordination?.draftContact || { fullName: "", phone: "", email: "" }, draftSpecialRequests: savedCoordination?.draftSpecialRequests || "", request: savedCoordination?.request || null, requestStatus: savedCoordination?.request?.status || "", policyAccepted: false };
+  const queryDates = new URLSearchParams(window.location.search);
+  const staleArrival = validateStayRange({ checkIn: queryDates.get("checkIn") || "", checkOut: queryDates.get("checkOut") || "" }, today) === "PAST"
+    || (queryDates.get("checkIn") && validArrival(queryDates.get("checkIn"), today) === false && /^\d{4}-\d{2}-\d{2}$/.test(queryDates.get("checkIn")));
+  let flow = { step: savedCoordination?.step || "search", options: [], selected: null, hold: null, busy: false, message: staleArrival && !savedCoordination ? ui.arrivalCannotBePast : "", error: Boolean(staleArrival && !savedCoordination), draftContact: savedCoordination?.draftContact || { fullName: "", phone: "", email: "" }, draftSpecialRequests: savedCoordination?.draftSpecialRequests || "", request: savedCoordination?.request || null, requestStatus: savedCoordination?.request?.status || "", policyAccepted: false };
   let lastAvailabilityQuery = null;
   let recoveryIssuanceAvailable = false;
   let recoveryOptIn = false;
@@ -469,7 +485,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
       <div class="booking-flow" data-booking-flow aria-live="polite"></div>
       <p class="booking-message" role="status" aria-live="polite"></p>
     </form>
-${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-tracking__summary"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><span class="booking-tracking__chevron" aria-hidden="true">⌄</span></summary><form class="booking-tracking__form" data-track-request novalidate><label class="booking-field booking-field--text"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><input data-track-reference type="text" inputmode="text" autocomplete="off" minlength="40" maxlength="64" dir="ltr" /></label><label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "رمز امن سند" : locale === "ar" ? "رمز التتبع الآمن" : "Secure tracking token")}</span><input data-track-token type="password" autocomplete="off" maxlength="45" dir="ltr" /></label><label class="booking-field booking-field--text"><span>${escapeHtml(shortTrackingLabel[locale] || shortTrackingLabel.en)}</span><input data-track-code type="text" autocomplete="off" maxlength="12" dir="ltr" /></label><button class="booking-link" type="submit">${escapeHtml(requestCopy[locale]?.trackButton || requestCopy.en.trackButton)}</button><div data-track-result role="status" aria-live="polite"></div></form></details>` : ""}
+${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-tracking__summary"><span>${escapeHtml((publicTrackingCopy[locale] || publicTrackingCopy.en).track)}</span><span class="booking-tracking__chevron" aria-hidden="true">⌄</span></summary><form class="booking-tracking__form" data-track-request novalidate><label class="booking-field booking-field--text"><span>${escapeHtml((publicTrackingCopy[locale] || publicTrackingCopy.en).label)}</span><input data-track-code type="text" inputmode="numeric" autocomplete="off" maxlength="6" dir="ltr" /></label><button class="booking-link" type="submit">${escapeHtml((publicTrackingCopy[locale] || publicTrackingCopy.en).track)}</button><div data-track-result role="status" aria-live="polite"></div></form></details>` : ""}
     <dialog id="booking-calendar" class="booking-calendar" aria-labelledby="booking-calendar-title">
       <div class="booking-calendar__panel">
         <div class="booking-calendar__top"><div><p class="booking-kicker" data-calendar-active-label></p><h3 id="booking-calendar-title">${escapeHtml(ui.calendar)}</h3></div><button class="booking-calendar__close" type="button" data-calendar-close aria-label="${escapeHtml(ui.closeCalendar)}">×</button></div>
@@ -756,7 +772,7 @@ ${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-t
       const request = flow.request;
       const status = flow.requestStatus || request.status;
       const copy = requestCopy[locale] || requestCopy.en;
-return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(copy.received)}</h4><p><strong>${escapeHtml(copy.reference)}:</strong> <span dir="ltr">${escapeHtml(request.reference)}</span></p>${request.trackingCode ? `<p><strong>${escapeHtml(shortTrackingLabel[locale] || shortTrackingLabel.en)}:</strong> <code dir="ltr">${escapeHtml(request.trackingCode)}</code></p>` : ""}<p>${escapeHtml(copy.keepReference)}</p>${request.documentToken ? `<p>${escapeHtml(locale === "fa" ? "رمز امن سند" : locale === "ar" ? "رمز التتبع الآمن" : "Secure document token")}: <code dir="ltr">${escapeHtml(request.documentToken)}</code></p>` : ""}<button type="button" class="booking-link" data-copy-request-reference>${escapeHtml(requestReferenceCopy[locale]?.copy || requestReferenceCopy.en.copy)}</button><p data-copy-reference-feedback role="status" aria-live="polite"></p><p><strong>${escapeHtml(copy.status)}:</strong> ${escapeHtml(copy.statuses[status] || status)}</p>${request.managerMessage ? `<p class="booking-policy__text">${escapeHtml(request.managerMessage)}</p>` : ""}<div class="booking-step__actions"><button type="button" class="booking-link" data-check-request-status ${flow.busy ? "disabled" : ""}>${escapeHtml(copy.check)}</button><button type="button" class="booking-link" data-flow-reset>${escapeHtml(copy.newRequest)}</button></div></section>`;
+return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(copy.received)}</h4>${/^[0-9]{6}$/.test(request.trackingCode || "") ? `<p><strong>${escapeHtml((publicTrackingCopy[locale] || publicTrackingCopy.en).label)}:</strong> <code dir="ltr">${escapeHtml(request.trackingCode)}</code></p><p>${escapeHtml((publicTrackingCopy[locale] || publicTrackingCopy.en).keep)}</p>` : ""}<p><strong>${escapeHtml(copy.status)}:</strong> ${escapeHtml(copy.statuses[status] || status)}</p><div class="booking-step__actions"><button type="button" class="booking-link" data-check-request-status>${escapeHtml((publicTrackingCopy[locale] || publicTrackingCopy.en).track)}</button><button type="button" class="booking-link" data-flow-reset>${escapeHtml(copy.newRequest)}</button></div></section>`;
     }
     const h = flow.hold; if (!h) return "";
     const expires = h.expiresAt ? new Date(h.expiresAt) : null;
@@ -866,59 +882,35 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
     return { state: acceptedOptionTerms(selected) === acceptedOptionTerms(fresh) ? "UNCHANGED" : "CHANGED", option: fresh };
   }
   let trackingAttemptId = 0;
-  slot.querySelector("[data-track-request]")?.addEventListener("submit", async (event) => {
+  const trackingInput = slot.querySelector("[data-track-code]");
+  trackingInput?.addEventListener("input", () => { trackingInput.value = normalizePublicTrackingCode(trackingInput.value); });
+  slot.querySelector("[data-track-request]")?.addEventListener("submit", async event => {
     event.preventDefault();
-    const trackingAttempt = ++trackingAttemptId;
+    const attempt = ++trackingAttemptId;
+    const words = publicTrackingCopy[locale] || publicTrackingCopy.en;
     const copy = requestCopy[locale] || requestCopy.en;
-    const reference = slot.querySelector("[data-track-reference]")?.value.trim() || "";
-    const trackingCode = slot.querySelector("[data-track-code]")?.value.trim().toUpperCase() || "";
+    const code = normalizePublicTrackingCode(trackingInput?.value.trim());
     const output = slot.querySelector("[data-track-result]");
-    if (!reference || reference.length < 40 || (trackingCode && !/^[A-Z0-9]{6,12}$/.test(trackingCode))) { output.textContent = copy.trackError; return; }
+    if (!/^[0-9]{6}$/.test(code)) { output.textContent = words.invalid; return; }
     output.textContent = copy.checking;
     try {
-      const token = slot.querySelector("[data-track-token]")?.value.trim();
-      if (token?.startsWith("l.")) {
-        const result = await postJson("/api/hotel/v1/requests/status", { reference, ...(trackingCode ? { trackingCode } : {}) });
-        if (trackingAttempt !== trackingAttemptId) return;
-        if (!result.ok || typeof result.data?.status !== "string") { output.textContent = copy.trackError; return; }
-        output.textContent = copy.statuses[result.data.status] || result.data.status;
-        mountDocumentActions(output, { kind: "request", reference, trackingToken: token }, locale, ["DECLINED", "UNAVAILABLE"].includes(result.data.status) ? "OUTCOME" : "REQUEST");
+      const result = await postJson("/api/hotel/v1/requests/status", { property: bookingPropertySlug, trackingCode: code });
+      if (attempt !== trackingAttemptId) return;
+      if (!result.ok || typeof result.data?.status !== "string") {
+        output.textContent = result.status === 404 ? words.missing : result.status === 429 || result.status >= 500 ? words.busy : words.network;
         return;
       }
-      if (token) {
-        const result = await postJson("/api/hotel/v1/requests/multi", { action: "track", data: { reference, trackingToken: token, ...(trackingCode ? { trackingCode } : {}) } });
-        if (trackingAttempt !== trackingAttemptId) return;
-        if (!result.ok || !Array.isArray(result.data?.lines)) { output.textContent = copy.trackError; return; }
-        const p = result.data;
-        const words = locale === "fa" ? ["وضعیت", "تاریخ", "ورود / خروج", "شب", "اتاق", "مهمان", "مبلغ", "پرداخت‌شده", "مانده", "وضعیت پرداخت", "پیام", "درخواست ویژه", "شرایط", "ساعت ورود / خروج"] :
-          locale === "ar" ? ["الحالة", "التاريخ", "الوصول / المغادرة", "ليالٍ", "الغرفة", "الضيف", "المبلغ", "المدفوع", "المتبقي", "حالة الدفع", "الرسالة", "طلبات خاصة", "الشروط", "وقت الوصول / المغادرة"] :
-          ["Status", "Date", "Check-in / check-out", "Nights", "Room", "Guests", "Total", "Paid", "Balance", "Payment status", "Message", "Special requests", "Policy", "Check-in / check-out time"];
-        const payment = locale === "fa" ? { UNPAID: "پرداخت‌نشده", PAID: "پرداخت‌شده", PARTIALLY_PAID: "پرداخت جزئی", REFUNDED: "بازپرداخت‌شده", PARTIALLY_REFUNDED: "بازپرداخت جزئی" } : locale === "ar" ? { UNPAID: "غير مدفوع", PAID: "مدفوع", PARTIALLY_PAID: "مدفوع جزئياً", REFUNDED: "مسترد", PARTIALLY_REFUNDED: "مسترد جزئياً" } : { UNPAID: "Unpaid", PAID: "Paid", PARTIALLY_PAID: "Partially paid", REFUNDED: "Refunded", PARTIALLY_REFUNDED: "Partially refunded" };
-        const reservationStates = locale === "fa" ? { CONFIRMED: "تأییدشده", CANCELLED: "لغوشده", CHECKED_IN: "پذیرش‌شده", CHECKED_OUT: "پایان اقامت", NO_SHOW: "عدم مراجعه" } : locale === "ar" ? { CONFIRMED: "مؤكد", CANCELLED: "ملغى", CHECKED_IN: "تم الوصول", CHECKED_OUT: "تمت المغادرة", NO_SHOW: "لم يحضر" } : { CONFIRMED: "Confirmed", CANCELLED: "Cancelled", CHECKED_IN: "Checked in", CHECKED_OUT: "Checked out", NO_SHOW: "No show" };
-        const rows = [reference, words[0] + ": " + (p.reservationStatuses?.length ? p.reservationStatuses.map(s => reservationStates[s] || s).join(" / ") : (copy.statuses[p.status] || p.status)),
-          ...p.timeline.map(e => words[1] + ": " + (copy.statuses[e.status] || e.status) + " · " + new Date(e.at).toLocaleString(locale)),
-          words[2] + ": " + p.checkIn + " / " + p.checkOut, words[3] + ": " + p.nights,
-          ...p.lines.map(l => [words[4] + ": " + (l.room?.room?.name || ""), l.assignedRoom || "", l.room?.room?.sizeSqm ? l.room.room.sizeSqm + " m²" : "", l.room?.rate?.name,
-            Array.isArray(l.room?.room?.beds) ? l.room.room.beds.map(b => b.count + " × " + b.kind).join(", ") : "",
-            words[5] + ": " + l.guestNames.join(", "), formatMoney(l.totalAmount, l.currency, locale), words[12] + ": " + (l.policy?.description || l.policy?.name || "")].filter(Boolean).join(" · ")),
-          words[6] + ": " + formatMoney(p.totalAmount, p.lines[0].currency, locale), words[7] + ": " + formatMoney(p.paidAmount, p.lines[0].currency, locale),
-          words[8] + ": " + formatMoney(p.outstandingAmount, p.lines[0].currency, locale), words[9] + ": " + (payment[p.paymentStatus] || p.paymentStatus),
-          p.hotel?.name, p.hotel?.address, p.hotel?.contact?.phone, p.hotel?.contact?.email, words[13] + ": " + p.hotel?.checkInTime + " / " + p.hotel?.checkOutTime,
-          p.message && words[10] + ": " + p.message, p.specialRequests && words[11] + ": " + p.specialRequests];
-        output.replaceChildren(...rows.filter(Boolean).map(row => { const line = document.createElement("p"); line.textContent = row; return line; }));
-        const states = p.reservationStatuses || [];
-        const kind = states.some(s => ["CANCELLED", "NO_SHOW", "REFUNDED", "EXPIRED"].includes(s)) || ["DECLINED", "UNAVAILABLE"].includes(p.status) ? "OUTCOME" :
-          states.length && states.every(s => ["CONFIRMED", "CHECKED_IN", "CHECKED_OUT"].includes(s)) ? "VOUCHER" : "REQUEST";
-        mountDocumentActions(output, { kind: "request", reference, trackingToken: token }, locale, kind);
-        return;
-      }
-      const result = await postJson("/api/hotel/v1/requests/status", { reference, ...(trackingCode ? { trackingCode } : {}) });
-      if (trackingAttempt !== trackingAttemptId) return;
-      if (!result.ok || typeof result.data?.status !== "string") { output.textContent = copy.trackError; return; }
-      const label = copy.statuses[result.data.status] || result.data.status;
-      output.textContent = result.data.managerMessage ? `${label} · ${result.data.managerMessage}` : label;
-    } catch { if (trackingAttempt === trackingAttemptId) output.textContent = copy.trackError; }
+      output.textContent = publicTrackingStatus(result.data.status, locale) || words.network;
+    } catch { if (attempt === trackingAttemptId) output.textContent = words.network; }
   });
+  function openPublicTracking(code) {
+    const details = slot.querySelector(".booking-tracking");
+    if (!details || !trackingInput) return;
+    details.open = true;
+    if (/^[0-9]{6}$/.test(code || "")) trackingInput.value = code;
+    details.scrollIntoView({ block: "nearest" });
+    trackingInput.focus();
+  }
   function apiErrorMessage(status, data, fallback) {
     const err = typeof data?.error === "string" ? data.error : data?.error?.message || "";
     if (requestOnly && status === 429) return locale === "fa" ? "درخواست‌های زیادی ثبت شده است. کمی بعد دوباره تلاش کنید." : locale === "ar" ? "تم إرسال طلبات كثيرة. حاول مرة أخرى بعد قليل." : "Too many requests. Try again shortly.";
@@ -928,6 +920,7 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
     if (requestOnly && status === 409) return locale === "fa" ? "این درخواست با پیگیری قبلی هم‌خوان نیست. اطلاعات را بررسی و دوباره تلاش کنید." : locale === "ar" ? "لا يتطابق الطلب مع المحاولة السابقة. راجع البيانات وحاول مجدداً." : "This request does not match the previous attempt. Review the details and try again.";
     if (requestOnly && status === 503) return requestCopy[locale]?.unavailable || requestCopy.en.unavailable;
     if (requestOnly && status >= 500) return locale === "fa" ? "ثبت درخواست موقتاً ناموفق بود. کمی بعد با همان اطلاعات دوباره تلاش کنید." : locale === "ar" ? "تعذر إرسال الطلب مؤقتاً. حاول لاحقاً بالمعلومات نفسها." : "The request could not be sent temporarily. Retry later with the same details.";
+    if (status === 422 && /stay outside property limits/i.test(err)) return locale === "fa" ? "تاریخ ورود یا مدت اقامت خارج از محدوده مجاز است. تاریخ‌ها را دوباره انتخاب کنید." : locale === "ar" ? "تاريخ الوصول أو مدة الإقامة خارج الحدود المسموحة. اختر التواريخ مجدداً." : "The arrival date or stay length is outside the allowed range. Select your dates again.";
     if (err && status < 500) return `${status}: ${err}`;
     if (status === 400) return locale === "fa" ? "درخواست نامعتبر است. تاریخ‌ها و اطلاعات را بررسی کنید." : locale === "ar" ? "طلب غير صالح. تحقق من التواريخ والمعلومات." : "Invalid request. Check dates and details.";
     if (status === 404) return locale === "fa" ? "این اقامتگاه یا انتشار آن در دسترس نیست." : locale === "ar" ? "هذا العقار أو نشره غير متاح." : "This property or its publication is unavailable.";
@@ -1301,27 +1294,7 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
     }));
     slot.querySelector("[data-flow-back]")?.addEventListener("click", () => { clearHoldAttempt(); flow = { ...flow, step: "options", selected: null, hold: null, message: "", error: false }; renderFlow(); });
     slot.querySelector("[data-flow-reset]")?.addEventListener("click", () => { clearHoldAttempt(); coordinationAttempt = null; flow = { step: requestOnly ? "search" : "options", options: flow.options, selected: null, hold: null, busy: false, message: "", error: false, draftContact: { fullName: "", phone: "", email: "" }, draftSpecialRequests: "", request: null, requestStatus: "", policyAccepted: false }; persistCoordinationDraft(); renderFlow(); });
-    slot.querySelector("[data-check-request-status]")?.addEventListener("click", async () => {
-      if (flow.busy || !flow.request?.reference) return;
-      flow.busy = true; renderFlow();
-      const copy = requestCopy[locale] || requestCopy.en;
-      setMessage(copy.checking);
-      try {
-        const result = await postJson("/api/hotel/v1/requests/status", { reference: flow.request.reference, ...(flow.request.trackingCode ? { trackingCode: flow.request.trackingCode } : {}) });
-        if (!result.ok || typeof result.data?.status !== "string") {
-          setMessage(apiErrorMessage(result.status, result.data, copy.check), true);
-          return;
-        }
-        flow.requestStatus = result.data.status;
-        flow.request.managerMessage = typeof result.data.managerMessage === "string" ? result.data.managerMessage : "";
-        persistCoordinationDraft();
-        setMessage("");
-      } catch {
-        setMessage(locale === "fa" ? "بررسی وضعیت ناموفق بود؛ دوباره تلاش کنید." : locale === "ar" ? "تعذر التحقق من الحالة؛ حاول مرة أخرى." : "Status check failed. Try again.", true);
-      } finally {
-        flow.busy = false; renderFlow();
-      }
-    });
+    slot.querySelector("[data-check-request-status]")?.addEventListener("click", () => openPublicTracking(flow.request?.trackingCode));
     slot.querySelector(`[data-create-${requestOnly ? "request" : "hold"}]`)?.addEventListener("click", async () => {
       if (multiRoomRequestOnly || flow.busy || !flow.selected) return;
       const agesResult = collectChildAgesFromInputs();

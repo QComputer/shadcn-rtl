@@ -1,4 +1,6 @@
 import { Prisma } from "@prisma/client";
+import { createHash } from "node:crypto";
+import { getClientIp } from "@/lib/rate-limit";
 
 export type HotelGuestRequestEndpoint = "create" | "status";
 type Db = { $queryRaw(query: Prisma.Sql): Promise<unknown> };
@@ -23,11 +25,17 @@ export async function checkHotelGuestRequestRateLimit(input: {
   db?: Db;
 }): Promise<HotelGuestRequestRate> {
   const { limit, windowMs } = budgets[input.endpoint];
+  return checkPersistentHotelRate(input.organizationId, input.endpoint, limit, windowMs, input.db);
+}
+
+async function checkPersistentHotelRate(
+  organizationId: string, endpoint: string, limit: number, windowMs: number, database?: Db,
+): Promise<HotelGuestRequestRate> {
   try {
-    const db = input.db ?? (await import("@/lib/db-runtime")).prisma;
+    const db = database ?? (await import("@/lib/db-runtime")).prisma;
     const rows = await db.$queryRaw(Prisma.sql`
       INSERT INTO "HotelGuestRequestRateLimit" ("organizationId", "endpoint", "count", "windowStartedAt")
-      VALUES (${input.organizationId}, ${input.endpoint}, 1, CURRENT_TIMESTAMP)
+      VALUES (${organizationId}, ${endpoint}, 1, CURRENT_TIMESTAMP)
       ON CONFLICT ("organizationId", "endpoint") DO UPDATE SET
         "count" = CASE
           WHEN "HotelGuestRequestRateLimit"."windowStartedAt" + (${windowMs}::double precision * INTERVAL '1 millisecond') <= CURRENT_TIMESTAMP THEN 1
@@ -54,4 +62,16 @@ export async function checkHotelGuestRequestRateLimit(input: {
     const now = Date.now();
     return { allowed: false, remaining: 0, resetAt: now + 1000, retryAfterSeconds: 1, storeUnavailable: true };
   }
+}
+
+/** Six-digit lookups have a separate, tighter budget. Fixed buckets bound row growth.
+ * Forwarded IP headers may be spoofed, so the tenant-wide limit is also enforced.
+ */
+export async function checkHotelPublicCodeRateLimit(input: {
+  organizationId: string; headers: Headers; db?: Db;
+}): Promise<HotelGuestRequestRate> {
+  const shared = await checkPersistentHotelRate(input.organizationId, "public-code-status", 30, 60_000, input.db);
+  if (!shared.allowed) return shared;
+  const bucket = createHash("sha256").update(getClientIp(input.headers).slice(0, 128)).digest().readUInt16BE(0) % 1024;
+  return checkPersistentHotelRate(input.organizationId, `public-code-status-ip-${bucket}`, 5, 60_000, input.db);
 }

@@ -10,6 +10,8 @@ import type { AvailabilitySearchInputDto } from "@/lib/hotel/validation/hotel-co
 import { HOTEL_AMENITY_KEY_PATTERN } from "@/lib/hotel/amenity-key";
 import { prisma } from "@/lib/db-runtime";
 import { physicalWindowCapacities } from "./automatic-inventory";
+import { isPublicStayWindowAllowed } from "@/lib/hotel/domain/public-stay-window";
+import { ApiError } from "@/lib/api-guards";
 
 export type PublicHotelReadRepositories = HotelCatalogueRepository & HotelAvailabilityRepository;
 export type PublicHotelSearchInput = { readonly scope: TenantScope; readonly propertySlug: string; readonly query: AvailabilityQuery };
@@ -113,6 +115,9 @@ export async function searchPublishedHotelAvailability(host: string | null | und
   const readRepositories = repositories ?? (client ? new PrismaHotelRepositories(client) : new PrismaHotelRepositories());
   const property = await readRepositories.findPropertyBySlug({ organizationId: tenant.organizationId }, input.property);
   if (!property || !(await isCurrentHotelPublicationApproved({ organizationId: tenant.organizationId, propertyId: property.id, resourceType: "PROPERTY", resourceId: property.id, scope: "availability" }, client))) return null;
+  if (!isPublicStayWindowAllowed(property, input.checkIn, input.checkOut)) {
+    throw new ApiError(422, "Stay outside property limits");
+  }
   const result = await searchPublicHotelAvailability({ scope: { organizationId: tenant.organizationId }, propertySlug: input.property, query: { propertyId: property.id, window: { checkIn: input.checkIn, checkOut: input.checkOut }, occupancy: input.occupancy, roomTypeIds: input.roomTypes, ratePlanId: input.ratePlan, requiredAmenities: input.amenities, maxNightlyRate: input.maxNightlyRate } }, readRepositories);
   if (!result) return null;
   const scopedDb = client ?? prisma;

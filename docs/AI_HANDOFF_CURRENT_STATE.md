@@ -1,3 +1,9 @@
+## Damoon compact requests and public tracking — 2026-12-21
+
+This release candidate limits the room planner to selected room types, validates dates against property limits, and uses one six-digit code for public status. Private document access and legacy tracking APIs remain separately protected. The request settings page no longer offers a configurable public code length. No migration or payment activation is included.
+
+Local focused browser and backend checks passed with synthetic fixtures. Exact-head CI, deployment identity and the owner-authorized live synthetic request and manager allocation remain to be verified. No Production acceptance is inferred from this source change.
+
 ## Damoon guest requests and media — release candidate (2026-12-20)
 
 The pending candidate unifies the homepage stay request with an optional preferred unit type, keeps no-preference coordination distinct from property operational mode, and preserves private tracking proof alongside a configurable short display code. It adds property media navigation and a scoped test-reset capability that is disabled by default. Existing reservation and payment gates remain in force.

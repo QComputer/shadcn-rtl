@@ -4,7 +4,6 @@ import { z } from "zod";
 import { ApiError, jsonError, requireAuthSession, requireSameOriginMutation } from "@/lib/api-guards";
 import { managementPrincipal } from "@/lib/hotel/management/api-adapter";
 import { authorizeHotelBookingActor } from "@/lib/hotel/services/booking-context";
-import { trackingCodeLengthSchema } from "@/lib/hotel/tracking-display-code";
 import { prisma } from "@/lib/db-runtime";
 import { readBoundedJson } from "@/lib/security/bounded-json";
 
@@ -22,28 +21,17 @@ export async function GET(request: NextRequest, { params }: Context) {
   try {
     const { id, propertyId } = await params;
     await authorize(request, id, propertyId);
-    const property = await prisma.hotelProperty.findFirst({ where: { id: propertyId, organizationId: id, isActive: true, deletedAt: null }, select: { trackingCodeLength: true } });
+    const property = await prisma.hotelProperty.findFirst({ where: { id: propertyId, organizationId: id, isActive: true, deletedAt: null }, select: { id: true } });
     if (!property) throw new ApiError(404, "Property not found");
-    return NextResponse.json(property, { headers });
+    return NextResponse.json({ trackingCodeLength: 6 }, { headers });
   } catch (error) { return jsonError(error); }
 }
 export async function PATCH(request: NextRequest, { params }: Context) {
   try {
     requireSameOriginMutation(request);
     const { id, propertyId } = await params;
-    const input = z.object({ trackingCodeLength: trackingCodeLengthSchema }).strict().parse(await readBoundedJson(request, { maxBytes: 1024 }));
-    const property = await prisma.$transaction(async tx => {
-      await authorize(request, id, propertyId, tx);
-      // This private preference is independent of the public property revision.
-      // Prisma's @updatedAt would invalidate the current publication approval.
-      const rows = await tx.$queryRaw<Array<{ trackingCodeLength: number }>>(Prisma.sql`
-        UPDATE "HotelProperty" SET "trackingCodeLength" = ${input.trackingCodeLength}
-        WHERE "id" = ${propertyId} AND "organizationId" = ${id} AND "isActive" AND "deletedAt" IS NULL
-        RETURNING "trackingCodeLength"
-      `);
-      if (!rows[0]) throw new ApiError(404, "Property not found");
-      return rows[0];
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-    return NextResponse.json(property, { headers });
+    await authorize(request, id, propertyId);
+    z.object({ trackingCodeLength: z.literal(6) }).strict().parse(await readBoundedJson(request, { maxBytes: 1024 }));
+    return NextResponse.json({ trackingCodeLength: 6 }, { headers });
   } catch (error) { return jsonError(error); }
 }

@@ -156,13 +156,13 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
     await page.locator("[data-track-request]").waitFor({ state: "attached" });
     assert.equal(await page.locator("[data-track-request]").isVisible(), false, "tracking starts collapsed");
     await page.locator(".booking-tracking > summary").click();
-    await page.locator("[data-track-reference]").fill("r".repeat(48));
+    await page.locator("[data-track-code]").fill("012345");
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.status() === 200),
       page.locator("[data-track-request] button[type=submit]").click(),
     ]);
     await page.locator("[data-track-result]").getByText("دریافت‌شده").waitFor();
-    assert.deepEqual(requests, [{ reference: "r".repeat(48) }]);
+    assert.deepEqual(requests, [{ property: "damoon-hotel", trackingCode: "012345" }]);
 
     // Exercise the coordination fallback with public activation explicitly closed.
     await page.route("**/damoon-front/booking-activation.js", async route => {
@@ -878,7 +878,7 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     await page.locator("[data-room-row]").first().click();
     const media = page.locator("dialog[open]:has([data-dialog-quantity])");
     await media.waitFor();
-    assert.deepEqual(await media.locator("[data-dialog-quantity] option").allTextContents(), ["1", "2", "3"], "quantity is bounded by the available physical units");
+    assert.deepEqual(await media.locator("[data-dialog-quantity] option").allTextContents(), ["1", "2"], "quantity is bounded by adults and available physical units");
     await media.locator("[data-dialog-quantity]").selectOption("2");
     await media.locator("[data-room-select]").click();
     await page.locator("[data-review-request]").waitFor();

@@ -151,7 +151,7 @@ test("shared public Damoon bundle submits and tracks a persisted request through
 
     const statusResponsePromise = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.request().method() === "POST", { timeout: 15000 });
     await page.locator(".booking-tracking > summary").click();
-    await page.locator("[data-track-reference]").fill(result.reference);
+    await page.locator("[data-track-code]").fill(result.trackingCode);
     await page.locator("[data-track-request] button[type=submit]").click();
     const statusResponse = await statusResponsePromise;
     assert.equal(statusResponse.status(), 200, await statusResponse.text());

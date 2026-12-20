@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { getPublishedHotelProperty, listPublishedHotelRoomCategories, listPublishedHotelRoomPolicies, type PublicHotelCatalogDependencies } from "@/lib/hotel/services/public-catalog.service";
+import { hotelAmenityKeySchema } from "@/lib/hotel/validation/hotel-contracts";
+import { publicHotelRoomCategoriesResponseSchema } from "@/lib/hotel/public-api-contract";
 
 const propertyA = {
   id: "property-a-internal",
@@ -24,8 +26,16 @@ const propertyA = {
 };
 
 const rooms = [
-  { id: "room-published", organizationId: "org-a-internal", propertyId: propertyA.id, slug: "standard", name: "Standard", description: null, localizedContent: { fa: "استاندارد", en: "Standard room" }, maxAdults: 2, maxChildren: 1, maxOccupancy: 3, beds: [{ kind: "queen", count: 1 }], sizeSqm: 28, isActive: true, deletedAt: null, sortOrder: 1, internalNote: "do not leak" },
-  { id: "room-draft", organizationId: "org-a-internal", propertyId: propertyA.id, slug: "draft", name: "Draft", description: null, localizedContent: null, maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [], sizeSqm: null, isActive: true, deletedAt: null, sortOrder: 2 },
+  { id: "room-published", organizationId: "org-a-internal", propertyId: propertyA.id, slug: "standard", name: "Standard", description: null, localizedContent: { fa: "استاندارد", en: "Standard room" }, maxAdults: 2, maxChildren: 1, maxOccupancy: 3, beds: [{ kind: "queen", count: 1 }], sizeSqm: 28, isActive: true, deletedAt: null, sortOrder: 1, internalNote: "do not leak",
+    amenities: [
+      { amenity: { key: "western_toilet", label: "Western toilet", localizedContent: { fa: "توالت فرنگی" }, organizationId: "org-a-internal", propertyId: propertyA.id, isActive: true } },
+      { amenity: { key: "window", label: "Window", localizedContent: null, organizationId: "org-a-internal", propertyId: propertyA.id, isActive: true } },
+      { amenity: { key: "inactive", label: "Inactive", localizedContent: null, organizationId: "org-a-internal", propertyId: propertyA.id, isActive: false } },
+      { amenity: { key: "foreign", label: "Foreign", localizedContent: null, organizationId: "org-b", propertyId: "other", isActive: true } },
+      { amenity: { key: "Invalid key", label: "Invalid", localizedContent: null, organizationId: "org-a-internal", propertyId: propertyA.id, isActive: true } },
+    ] },
+  { id: "room-draft", organizationId: "org-a-internal", propertyId: propertyA.id, slug: "draft", name: "Draft", description: null, localizedContent: null, maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [], sizeSqm: null, isActive: true, deletedAt: null, sortOrder: 2,
+    amenities: [{ amenity: { key: "draft_only", label: "Draft", localizedContent: null, organizationId: "org-a-internal", propertyId: propertyA.id, isActive: true } }] },
   { id: "room-archived", organizationId: "org-a-internal", propertyId: propertyA.id, slug: "archived", name: "Archived", description: null, localizedContent: null, maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [], sizeSqm: null, isActive: false, deletedAt: new Date(), sortOrder: 3 },
 ];
 
@@ -121,6 +131,7 @@ test("room categories require current room and rate approvals and exclude archiv
     locale: "fa",
     property: { slug: "alpha-hotel" },
     roomCategories: [{ slug: "standard", name: "Standard", description: null, localizedText: "استاندارد", maxAdults: 2, maxChildren: 1, maxOccupancy: 3, beds: [{ kind: "queen", count: 1 }], sizeSqm: 28 }],
+    amenities: [{ key: "western_toilet", label: "Western toilet", localizedText: "توالت فرنگی" }, { key: "window", label: "Window", localizedText: null }],
   });
   assert.equal(JSON.stringify(result).includes("room-published"), false);
   assert.equal(JSON.stringify(result).includes("internalNote"), false);
@@ -131,10 +142,12 @@ test("room categories without approved room or rate revisions are omitted; missi
   const noRoomApproval = createHarness({ approved: ["PROPERTY:property-a-internal", "RATE_PLAN:plan-published"] });
   const noRoom = await listPublishedHotelRoomCategories({ host: "alpha.example", propertySlug: "alpha-hotel", locale: "ar", db: noRoomApproval.db }, noRoomApproval.dependencies);
   assert.deepEqual(noRoom?.roomCategories, []);
+  assert.deepEqual(noRoom?.amenities, []);
 
   const noRateApproval = createHarness({ approved: ["PROPERTY:property-a-internal", "ROOM_TYPE:room-published"] });
   const noRate = await listPublishedHotelRoomCategories({ host: "alpha.example", propertySlug: "alpha-hotel", locale: "ar", db: noRateApproval.db }, noRateApproval.dependencies);
   assert.deepEqual(noRate?.roomCategories, []);
+  assert.deepEqual(noRate?.amenities, []);
 
   const missing = createHarness({ property: null });
   assert.equal(await listPublishedHotelRoomCategories({ host: "alpha.example", propertySlug: "missing", locale: "ar", db: missing.db }, missing.dependencies), null);
@@ -145,6 +158,17 @@ test("catalog reads do not call any inventory or booking mutation surface", asyn
   const result = await listPublishedHotelRoomCategories({ host: "alpha.example", propertySlug: "alpha-hotel", locale: "en", db: harness.db }, harness.dependencies);
   assert.ok(result);
   assert.deepEqual(harness.reads, ["property", "roomTypes", "ratePlans"]);
+});
+
+test("amenity keys remain extensible and public catalog contains only active scoped approved assignments", async () => {
+  for (const key of ["wifi", "western_toilet", "window", "step_free_entry"]) assert.equal(hotelAmenityKeySchema.safeParse(key).success, true);
+  for (const key of ["", "Window", "a".repeat(65), "../private"]) assert.equal(hotelAmenityKeySchema.safeParse(key).success, false);
+  const harness = createHarness();
+  const result = await listPublishedHotelRoomCategories({ host: "alpha.example", propertySlug: "alpha-hotel", locale: "fa", db: harness.db }, harness.dependencies);
+  assert.ok(result);
+  assert.deepEqual(publicHotelRoomCategoriesResponseSchema.parse(result).amenities?.map(item => item.key), ["western_toilet", "window"]);
+  const serialized = JSON.stringify(result);
+  for (const key of ["draft_only", "inactive", "foreign", "Invalid key", "org-a-internal"]) assert.equal(serialized.includes(key), false);
 });
 
 test("published room policies require approved room, rate plan, and policy and whitelist persisted terms", async () => {

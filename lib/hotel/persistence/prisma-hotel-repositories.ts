@@ -313,7 +313,7 @@ export class PrismaHotelRepositories
       select: {
         id: true, propertyId: true, slug: true, name: true, description: true, maxAdults: true, maxChildren: true,
         maxOccupancy: true, beds: true, sizeSqm: true, totalAllotment: true, isActive: true,
-        amenities: { select: { amenity: { select: { key: true, label: true, description: true } } } },
+        amenities: { where: { organizationId: scope.organizationId, amenity: { is: { organizationId: scope.organizationId, propertyId, isActive: true } } }, select: { amenity: { select: { key: true, label: true, description: true } } } },
       },
       orderBy: { sortOrder: "asc" },
     });
@@ -327,7 +327,7 @@ export class PrismaHotelRepositories
       select: {
         id: true, propertyId: true, slug: true, name: true, description: true, maxAdults: true, maxChildren: true,
         maxOccupancy: true, beds: true, sizeSqm: true, totalAllotment: true, isActive: true,
-        amenities: { select: { amenity: { select: { key: true, label: true, description: true } } } },
+        amenities: { where: { organizationId: scope.organizationId, amenity: { is: { organizationId: scope.organizationId, propertyId, isActive: true } } }, select: { amenity: { select: { key: true, label: true, description: true } } } },
       },
     });
     return row ? roomType(row) : null;

@@ -20,6 +20,7 @@ import {
   formatMoney,
   holdAttemptFingerprint,
   localizedAmenityLabel,
+  publishedAmenityOptions,
   parseTomanAmount as parseBudgetAmount,
   parseChildAges,
   policySummary,
@@ -233,7 +234,7 @@ function nightsLabel(count, locale, ui) {
   const key = `nightsCount${category[0].toUpperCase()}${category.slice(1)}`;
   return (ui[key] || ui.nightsCountOther || "{count} nights").replace("{count}", formattedCount(count, locale));
 }
-function readAvailabilityReturnState({ enabled, property, returnPath, historyState, navigationType }) {
+function readAvailabilityReturnState({ enabled, property, returnPath, historyState, navigationType, amenityKeys }) {
   const marker = historyState && typeof historyState === "object" ? historyState[AVAILABILITY_RETURN_STATE] : null;
   if (!marker || typeof marker !== "object") return null;
   try {
@@ -247,7 +248,7 @@ function readAvailabilityReturnState({ enabled, property, returnPath, historySta
   const rawPreferences = marker.preferences && typeof marker.preferences === "object" ? marker.preferences : {};
   const budget = rawPreferences.maxNightlyRate;
   const amenities = Array.isArray(rawPreferences.amenities)
-    ? [...new Set(rawPreferences.amenities.filter(key => searchableAmenityKeys.includes(key)))].slice(0, searchableAmenityKeys.length)
+    ? [...new Set(rawPreferences.amenities.filter(key => amenityKeys.includes(key)))].slice(0, amenityKeys.length)
     : [];
   if (budget !== undefined && (!Number.isSafeInteger(budget) || budget <= 0)) return null;
   return {
@@ -279,16 +280,18 @@ export function mountBooking(slot, options = {}) {
       || controller.signal.aborted || !slot.isConnected || window.location.href !== entryUrl) return;
     removeListeners();
     unmount();
-    unmount = mountBookingContent(slot, { ...options, publicMultiRoomReady: true });
+    unmount = mountBookingContent(slot, { ...options, publicMultiRoomReady: true, publishedAmenities: publishedAmenityOptions(data.amenities, locale) });
   }).catch(() => { /* Keep the coordination fallback when publication cannot be verified. */ })
     .finally(() => { window.clearTimeout(timeout); removeListeners(); });
   return () => { disposed = true; controller.abort(); window.clearTimeout(timeout); removeListeners(); unmount(); };
 }
 
-function mountBookingContent(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, demoMode = false, publicMultiRoomReady = false } = {}) {
+function mountBookingContent(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, demoMode = false, publicMultiRoomReady = false, publishedAmenities = [] } = {}) {
   if (!(slot instanceof Element)) return () => {};
   const demoModeActive = demoMode === true && isDamoonDemoBookingActivated(window.location.hostname);
   const multiRoomRequestOnly = !demoModeActive && reservationEntry && publicMultiRoomReady && isDamoonPublicMultiRoomRequestActivated();
+  const searchAmenities = multiRoomRequestOnly ? publishedAmenities : searchableAmenityKeys.map(key => ({ key, label: localizedAmenityLabel(key, locale) || key }));
+  const amenityKeys = searchAmenities.map(item => item.key);
   const bookingPropertySlug = demoModeActive ? DAMOON_DEMO_PROPERTY_SLUG : DAMOON_PROPERTY_SLUG;
   if (demoModeActive) { coordinationOnly = false; requestOnly = false; }
   const selectedRoom = roomForPath(normalizePath(window.location.pathname))?.slug;
@@ -301,8 +304,9 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
   // explicit property-owner approval. This central gate prevents a public route
   // from opting into availability, holds, reservations, or payment on its own.
   if (!demoModeActive && (!isDamoonPublicBookingActivated() || (reservationEntry && isDamoonPublicMultiRoomRequestActivated() && !publicMultiRoomReady))) requestOnly = true;
-  const availabilityReturn = readAvailabilityReturnState({
+  const availabilityReturn = reservationEntry && isDamoonPublicMultiRoomRequestActivated() && !publicMultiRoomReady ? null : readAvailabilityReturnState({
     enabled: reservationEntry && !requestOnly && !coordinationOnly,
+    amenityKeys,
     property: bookingPropertySlug,
     returnPath: window.location.pathname,
     historyState: window.history.state,
@@ -382,7 +386,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
     if (!budget.ok) return;
     const amenities = [...slot.querySelectorAll("[data-required-amenity]:checked")]
       .map(input => input.value)
-      .filter((key, index, list) => searchableAmenityKeys.includes(key) && list.indexOf(key) === index);
+      .filter((key, index, list) => amenityKeys.includes(key) && list.indexOf(key) === index);
     const marker = {
       property: bookingPropertySlug,
       returnPath: window.location.pathname,
@@ -427,7 +431,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
         <label class="booking-field booking-field--children"><span>${escapeHtml(ui.children)}</span><select data-child-count aria-label="${escapeHtml(ui.children)}">${CHILD_OPTIONS.map((c) => `<option value="${c}">${escapeHtml(formattedCount(c, locale))}</option>`).join("")}</select><span class="booking-field__icon" aria-hidden="true">⌄</span></label>
         <button class="booking-submit" type="submit">${escapeHtml(ui.bookingSubmit)}${submitArrow}</button>
       </div>
-      ${!requestOnly && !coordinationOnly ? `<details class="booking-preferences" data-search-preferences><summary>${escapeHtml(searchPreferencesText.title)}</summary><div class="booking-preferences__body"><label class="booking-preferences__budget"><span>${escapeHtml(searchPreferencesText.maxNightlyRate)}</span><input data-max-nightly-rate type="text" inputmode="numeric" autocomplete="off" maxlength="16" pattern="[0-9۰-۹٠-٩]{0,16}" /></label><fieldset class="booking-preferences__amenities"><legend>${escapeHtml(searchPreferencesText.requiredAmenities)}</legend>${searchableAmenityKeys.map(key => `<label><input type="checkbox" data-required-amenity value="${escapeHtml(key)}" /><span>${escapeHtml(localizedAmenityLabel(key, locale) || key)}</span></label>`).join("")}</fieldset><p class="booking-preferences__hint">${escapeHtml(searchPreferencesText.helper)}</p></div></details>` : ""}
+      ${!requestOnly && !coordinationOnly ? `<details class="booking-preferences" data-search-preferences><summary>${escapeHtml(searchPreferencesText.title)}</summary><div class="booking-preferences__body"><label class="booking-preferences__budget"><span>${escapeHtml(searchPreferencesText.maxNightlyRate)}</span><input data-max-nightly-rate type="text" inputmode="numeric" autocomplete="off" maxlength="16" pattern="[0-9۰-۹٠-٩]{0,16}" /></label>${searchAmenities.length ? `<fieldset class="booking-preferences__amenities"><legend>${escapeHtml(searchPreferencesText.requiredAmenities)}</legend>${searchAmenities.map(({ key, label }) => `<label><input type="checkbox" data-required-amenity value="${escapeHtml(key)}" /><span>${escapeHtml(label)}</span></label>`).join("")}</fieldset>` : ""}<p class="booking-preferences__hint">${escapeHtml(searchPreferencesText.helper)}</p></div></details>` : ""}
       ${reservationEntry && !requestOnly && isDamoonPublicBookingActivated() ? `<button class="booking-link" type="button" data-reservation-entry>${escapeHtml(locale === "fa" ? "ادامه برای مشاهده گزینه‌های رزرو" : locale === "ar" ? "المتابعة لعرض خيارات الحجز" : "Continue to reservation options")}</button>` : ""}
       <div class="booking-child-ages-search" data-child-ages-root aria-live="polite"></div>
       <div class="booking-flow" data-booking-flow aria-live="polite"></div>
@@ -1507,7 +1511,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
       budgetInput?.focus();
       return;
     }
-    const requiredAmenities = [...slot.querySelectorAll("[data-required-amenity]:checked")].map((input) => input.value);
+    const requiredAmenities = [...slot.querySelectorAll("[data-required-amenity]:checked")].map(input => input.value).filter(key => amenityKeys.includes(key));
     const searchPreferences = {
       ...(budget.value !== null ? { maxNightlyRate: budget.value } : {}),
       ...(requiredAmenities.length ? { amenities: requiredAmenities } : {}),

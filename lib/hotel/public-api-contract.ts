@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HOTEL_AMENITY_KEY_PATTERN } from "./amenity-key";
 
 export const hotelPublicLocales = ["fa", "en", "ar"] as const;
 export const hotelPublicLocaleSchema = z.enum(hotelPublicLocales);
@@ -58,6 +59,11 @@ export const publicHotelRoomCategoriesResponseSchema = z.object({
   locale: hotelPublicLocaleSchema,
   property: z.object({ slug: z.string() }).strict(),
   roomCategories: z.array(publicHotelRoomCategorySchema),
+  amenities: z.array(z.object({
+    key: z.string().regex(HOTEL_AMENITY_KEY_PATTERN),
+    label: z.string().min(1),
+    localizedText: z.string().nullable(),
+  }).strict()).optional(),
 }).strict();
 
 export const publicHotelRoomPoliciesResponseSchema = z.object({

@@ -1,8 +1,20 @@
-# Bazarbaaz Delivery Roadmap — Hotel First
+## Owner execution order — 2026-12-20
 
-## Hotel booking closure — 2026-12-20
+1. Complete the current Hotel amenity release and live verification through the existing release gates.
+2. SnappPay for Aka Shoes is the first task in the next phase. Use the existing checkout and payment contracts and the [SnappPay requirements](../integrations/snapppay/OWNER-REQUIREMENTS.md). Validate tenant scope, amounts, idempotency, provider confirmation and failure recovery before any authorized release. Real provider transactions and activation require separate authorization.
+   PR #351’s accepted rollout is recorded in [Hotel status](../hotel/damoon/STATUS-AND-DECISIONS.md).
+3. Resume bounded Retail/Shop review after the payment priority. Restaurant product saving is owner-confirmed fixed. The empty-variant explanation is a hypothesis. Preserve existing Retail, identity, PWA and shared commerce acceptance gates.
+4. Keep cleanup and Housekeeping frozen, Searchwise last, and Neon migration closed. Runflare remains authoritative.
 
-Booking PRs #346, #349 and #350 are merged. PR #350 merged as `dd6f79a9af3ea35649348ea996726f477d99cb70` after owner PDF approval and successful exact-head engineering CI, including Docker Chromium and Hotel operational acceptance. Vercel Preview remains suspended. Development is complete. Production migration, deployment, activation and acceptance remain pending separate authorization. The 154-entry source inventory is verified, and the Production ledger remains unverified. See [the release procedure and acceptance checklist](../handoffs/HOTEL-BOOKING-PR3.md). Next owner-directed phase is Shop/Retail.
+The older roadmap entries below are dated history. Their priorities and pending-release statements are superseded by this execution order and [canonical status](../AI_HANDOFF_CURRENT_STATE.md).
+
+# Bazarbaaz Delivery Roadmap
+
+## Hotel booking rollout — 2026-12-20
+
+PR #351 rollout and date-specific synthetic acceptance are recorded in [Hotel status](../hotel/damoon/STATUS-AND-DECISIONS.md). The original PR #350 release-pending checkpoint is superseded by that evidence. The amenity correction remains pending release and live verification.
+
+## Historical delivery checkpoints
 
 Updated 2026-12-01 21:54 UTC against verified main `e71771a8164d8e1aefb2e29873bd07751b248016` (PR270 squash merge). PR274 and PR270 close the Accommodation Management code milestone; exact merges and hosted evidence are in the canonical status. Runflare confirms app `90895` on `main` with Auto Pull enabled and DB service `87429` (`maindb`); the application internal DB host and provider external endpoint map to the same database. The external endpoint declined TLS negotiation and the available URI uses `postgres`, so no Production DB query or migration was attempted. PR255 and PR268 migrations remain pending; apply in repository order after a provider-supported, certificate-verified read-only access path is provided and the current ledger/schema preflight passes. Reuse accepted backup/restore/lineage evidence. Exact running app SHA is unverified. Guest Experience/Customer Dashboard is the next planned product priority, but no feature work is authorized before owner retirement/phase instructions.
 

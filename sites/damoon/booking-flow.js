@@ -91,6 +91,8 @@ const recommendationLabels = {
 };
 
 const amenityLabels = {
+  western_toilet: { fa: "توالت فرنگی", en: "Western toilet", ar: "مرحاض غربي" },
+  window: { fa: "پنجره", en: "Window", ar: "نافذة" },
   wifi: { fa: "وای‌فای", en: "Wi-Fi", ar: "واي فاي" },
   breakfast_included: { fa: "صبحانه", en: "Breakfast included", ar: "الإفطار مشمول" },
   breakfast_optional: { fa: "صبحانه با انتخاب مهمان", en: "Breakfast available", ar: "الإفطار متاح" },
@@ -157,6 +159,21 @@ export function optionComparisonFacts(option, locale = "fa") {
 
 export function localizedAmenityLabel(key, locale = "fa") {
   return typeof key === "string" ? amenityLabels[key]?.[locale] || amenityLabels[key]?.en || null : null;
+}
+
+/** Only display amenities supplied by the approved property catalog. */
+export function publishedAmenityOptions(amenities, locale = "fa") {
+  if (!Array.isArray(amenities)) return [];
+  const seen = new Set();
+  return amenities.flatMap(item => {
+    const key = item?.key;
+    if (typeof key !== "string" || !/^[a-z][a-z0-9_]{0,63}$/.test(key) || seen.has(key)) return [];
+    const label = (typeof item.localizedText === "string" && item.localizedText.trim())
+      || localizedAmenityLabel(key, locale) || (typeof item.label === "string" && item.label.trim());
+    if (!label) return [];
+    seen.add(key);
+    return [{ key, label }];
+  });
 }
 
 /** Parse a non-negative integer Toman amount without accepting localized separators. */

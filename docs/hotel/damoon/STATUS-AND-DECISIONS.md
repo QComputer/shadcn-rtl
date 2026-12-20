@@ -1,3 +1,18 @@
+## Current rollout — 2026-12-20
+
+PR #351 merged at `d35bd0c235732e3f668f2c47daaea74dd3970c29`. The owner approved Damoon multi-room request activation and minimal existing synthetic resource approvals. The scoped publication approval does not change prices or cancellation terms. Availability depends on the selected dates and current approval revisions.
+
+Read-only scoped review found seven room types and rates eligible for the public availability query, with one approved policy and two categories unavailable for the tested dates. A separate live multi-room acceptance exercised the request flow using controlled synthetic data. Preserve tenant and property scope, existing payment gates and the separation between request submission and reservation confirmation.
+
+
+The PR #351 approved head `d36bef59f1122d3050f22fe892ecfe31cdab1ae8` passed all engineering CI, including PostgreSQL and browser acceptance. Vercel Preview remains suspended under the existing exception. Runflare v174 was active, deep health passed, and the three booking JavaScript hashes and full public manifest matched merged main. These observations establish provider and asset evidence; the public runtime does not independently attest an embedded SHA.
+
+Production applied `20261219190000_hotel_guest_request_lines` once using Prisma 6.19.3. Readback verified the finished ledger checksum against Git, zero unfinished entries, the request-line table, four validated scoped foreign keys, five line indexes and two new columns. Two earlier checksum divergences were reconciled using historical source blobs, including a historical line-ending variant. No historical ledger rows were rewritten. The owner deferred a fresh backup rehearsal for this release only.
+
+The authorized admin publication for December 22-23 yielded seven approved room/rate combinations and one policy; two categories lacked capacity for those dates. The mode was RESERVATION. A controlled synthetic two-unit request reached RECEIVED and UNPAID and was tracked in a separate tab in the same browser profile. No payment, SMS or inventory hold was created. Keep request references and tracking capabilities private.
+
+The amenity correction is a candidate pending release and live activation verification. It preserves scoped active room amenities and supports stable property amenity keys in public search and localized booking labels. Live acceptance must verify the configured amenity filter and resulting room projection. Keep dated records below for historical evidence and decisions.
+
 ## Damoon website media and unit links — proposed
 
 The owner confirmed that the eight public categories correspond to Damoon's operational unit types and that the Persian display name for VIP is ویژه. The website CMS draft provides explicit active-property unit-type links, category hero image upload/selection and an allowlisted Andarama tour URL. Publication remains under the existing review workflow; unit-type selections must be configured by an authorized manager. Tours appear beside the category gallery and legacy URLs remain supported. Local tests and CI do not establish Production publication or live media acceptance. Concept-image and actual booking/payment state remain honestly identified.

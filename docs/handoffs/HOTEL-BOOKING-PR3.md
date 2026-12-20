@@ -1,3 +1,7 @@
+## Rollout follow-up — 2026-12-20
+
+PR #351 merged at `d35bd0c235732e3f668f2c47daaea74dd3970c29`. The release plan below is the original PR 3 checkpoint. Current rollout evidence and outstanding amenity release status are tracked in [Hotel status](../hotel/damoon/STATUS-AND-DECISIONS.md) and [canonical status](../AI_HANDOFF_CURRENT_STATE.md). Preserve the recovery, migration and activation safeguards for future releases.
+
 # Hotel Booking PR 3
 
 ## Release gate — 2026-12-20

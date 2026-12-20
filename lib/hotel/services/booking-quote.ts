@@ -1,5 +1,5 @@
 import "server-only";
-import { physicalNightCapacities } from "./automatic-inventory";
+import { physicalNightCapacities, physicalWindowCapacities } from "./automatic-inventory";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api-guards";
@@ -15,7 +15,7 @@ const date = (value: string) => new Date(value + "T00:00:00.000Z");
 const dateOnly = (value: Date) => value.toISOString().slice(0, 10);
 const fail = (message: string, status = 409): never => { throw new ApiError(status, message); };
 /** Server-only pricing; no hold, reservation, payment or inventory mutation. */
-export async function priceHotelStay(tx: Prisma.TransactionClient, property: HotelPricingProperty, actorUserId: string, command: HotelStayCriteria, now: Date, options: { requireAvailability?: boolean } = {}): Promise<{ quote?: HotelPricedQuote; available?: boolean; remaining?: number }> {
+export async function priceHotelStay(tx: Prisma.TransactionClient, property: HotelPricingProperty, actorUserId: string, command: HotelStayCriteria, now: Date, options: { requireAvailability?: boolean; requirePhysicalContinuity?: boolean } = {}): Promise<{ quote?: HotelPricedQuote; available?: boolean; remaining?: number }> {
 const organizationId = property.organizationId; const propertyId = property.id;
         const count = (date(command.checkOut).getTime() - date(command.checkIn).getTime()) / 86_400_000;
         if (!Number.isInteger(count) || count < 1 || count > 31) fail("Stay must be 1 to 31 nights", 422);
@@ -41,11 +41,15 @@ const organizationId = property.organizationId; const propertyId = property.id;
         const byNight = new Map(inventory.map(row => [dateOnly(row.date), row]));
         const physical = await physicalNightCapacities(tx, organizationId, propertyId, room!.id, nights);
         if (physical.configured === 0 && room!.totalAllotment <= 0) return command.action === "search" ? { available: false, remaining: 0 } : fail("No inventory");
-        const remaining = Math.min(...nights.map(night => {
+        const nightlyRemaining = Math.min(...nights.map(night => {
           const row = byNight.get(night); const cap = physical.configured ? (physical.capacity.get(night) ?? 0) : null;
           if (!row && !physical.configured) return 0;
           return sellableUnitsForNight({ scope: { kind: "ROOM_TYPE", roomTypeId: room!.id }, date: night, allotment: !row || row.automatic ? (cap ?? 0) : row.allotment, booked: row?.booked ?? 0, held: row?.held ?? 0, outOfService: row?.outOfService ?? 0, closedToArrival: row?.closedToArrival ?? false, closedToDeparture: row?.closedToDeparture ?? false }, cap);
         }));
+        const physicalWindow = options.requirePhysicalContinuity
+          ? await physicalWindowCapacities(tx, organizationId, propertyId, [room!.id], command.checkIn, command.checkOut)
+          : null;
+        const remaining = physicalWindow ? Math.min(nightlyRemaining, physicalWindow.get(room!.id) ?? 0) : nightlyRemaining;
         if (command.action === "search") return { available: remaining > 0, remaining };
           if (!remaining && options.requireAvailability !== false) fail("No inventory");
           const policy = plan!.cancellationPolicy;

@@ -86,13 +86,18 @@ export async function runMultiRoomBrowser(f: {
     await publicPage.locator("[data-search-preferences]").waitFor();
     const submit = async (name: string) => {
       await publicPage.locator(".booking-form button[type=submit]").click();
-      await publicPage.locator("[data-room-details]").first().click();
+      const rows = publicPage.locator(".booking-room-list [data-room-row]");
+      await rows.first().waitFor();
+      assert.equal(await rows.count() >= 2, true);
+      assert.equal(await publicPage.locator(".booking-room-list img").count(), 0);
+      assert.equal(await rows.first().getAttribute("aria-haspopup"), "dialog");
+      await rows.first().click();
       const media = publicPage.locator("dialog[open]").filter({ has: publicPage.locator("[data-room-media]") });
       await media.locator("img").waitFor();
       await media.getByRole("button", { name: "Virtual tour" }).click();
       await media.locator("iframe").waitFor();
-      await media.locator("[data-room-close]").click();
-      await publicPage.locator("[data-plan-rooms]").click();
+      await media.locator("[data-dialog-quantity]").selectOption("1");
+      await media.locator("[data-room-select]").click();
       const dialog = publicPage.locator("dialog.booking-room-dialog[open]");
       await dialog.locator("[data-quantity='0']").selectOption("1");
       await dialog.locator("[data-quantity='1']").selectOption("1");

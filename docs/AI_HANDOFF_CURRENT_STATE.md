@@ -1,3 +1,9 @@
+## Damoon guest requests and media — release candidate (2026-12-20)
+
+The pending candidate unifies the homepage stay request with an optional preferred unit type, keeps no-preference coordination distinct from property operational mode, and preserves private tracking proof alongside a configurable short display code. It adds property media navigation and a scoped test-reset capability that is disabled by default. Existing reservation and payment gates remain in force.
+
+The tracking-code schema migration must be applied and verified before deploying the application. Exact-head CI, migration readiness and live acceptance remain pending. No production activation is implied. See [Hotel status](hotel/damoon/STATUS-AND-DECISIONS.md).
+
 ## Owner priority — SnappPay for Aka Shoes (2026-12-20)
 
 Finish the current Hotel amenity release and live verification first. The first task in the next phase is the bounded SnappPay integration for Aka Shoes. Follow [SnappPay requirements](integrations/snapppay/OWNER-REQUIREMENTS.md) and [integration contract](integrations/snapppay/SNAPPPAY-INTEGRATION.md). Coordinate the payment contract and existing Retail checkout before implementation. Preserve tenant ownership, amount/currency validation, idempotency, provider verification and existing payment gates. Production provider activation or real transactions require separate authorization.

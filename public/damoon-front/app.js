@@ -175,7 +175,7 @@ function hero(page, path, { skipVisual = false } = {}) {
     : `<img src="${safeText(src)}" alt="${safeText(note)}" fetchpriority="high" decoding="async">`;
   const actions = (page.actions || []).map(([href, label], index) => link(href, label, `button ${index ? "button--outline" : "button--primary"}`)).join("");
   const homeActionLabel = locale === "fa" ? "برنامه‌ریزی اقامت" : locale === "ar" ? "خطط لإقامتك" : "Plan your stay";
-  const homeAction = `<a class="button button--primary" href="${safeText(stayHref("/rooms"))}">${safeText(homeActionLabel)}<span class="page-hero__arrow" aria-hidden="true"></span></a>`;
+  const homeAction = `<a class="button button--primary" href="#booking-title">${safeText(homeActionLabel)}<span class="page-hero__arrow" aria-hidden="true"></span></a>`;
   const homeEyebrow = locale === "fa" ? "اقامتی آرام در قلب شهرکرد" : safeText(ui.homeEyebrow);
   return `<section class="page-hero${isHome ? " page-hero--home" : ""}" aria-labelledby="page-title">
     <div class="page-hero__copy">${breadcrumb(path, page.title)}<p class="eyebrow">${isHome ? homeEyebrow : safeText(site.eyebrow)}</p>${page.badge ? `<p class="status-badge">${safeText(page.badge)}</p>` : ""}<h1 id="page-title">${safeText(isHome ? site.name : page.intro || page.title)}</h1>${isHome ? "" : `<p class="page-hero__lead">${safeText(page.text || "")}</p>`}<div class="page-hero__actions">${isHome ? homeAction : actions || link("/contact", ui.coordinateWithHotel, "button button--primary")}</div></div>${skipVisual ? "" : `<figure class="page-hero__visual">${visual}<figcaption>${safeText(note)}</figcaption></figure>`}
@@ -887,7 +887,7 @@ function wireInteractions() {
   document.querySelectorAll("button[data-brand-choice]").forEach(button => button.addEventListener("click", () => applyDamoonAppearance(button.dataset.brandChoice, document.documentElement.dataset.mode, document, appearanceStorage())));
   const bookingSlot = document.querySelector("[data-booking-slot]");
   const reservationEntry = window.location.pathname.replace(/\/+$/, "").endsWith("/hotel-reservations/start");
-  if (bookingSlot) mountBooking(bookingSlot, { routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, demoMode: new URLSearchParams(window.location.search).get("mode") === "DEMO_BOOKING" });
+  if (bookingSlot) mountBooking(bookingSlot, { routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, homeEntry: normalizePath(window.location.pathname) === "/", demoMode: new URLSearchParams(window.location.search).get("mode") === "DEMO_BOOKING" });
   const isRtl = document.documentElement.dir === "rtl";
   const prevArrow = isRtl ? "›" : "‹";
   const nextArrow = isRtl ? "‹" : "›";

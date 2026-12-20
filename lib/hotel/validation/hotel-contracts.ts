@@ -134,6 +134,7 @@ export type HotelGuestBookingRequestInput = z.infer<typeof hotelGuestBookingRequ
 
 export const hotelGuestBookingRequestStatusSchema = z.object({
   reference: z.string().min(40).max(64).regex(/^[A-Za-z0-9_-]+$/),
+  trackingCode: z.string().trim().transform(value => value.toUpperCase()).refine(value => /^(?:[A-Z0-9]{6}|[A-Z0-9]{8}|[A-Z0-9]{10}|[A-Z0-9]{12})$/.test(value)).optional(),
 });
 
 export const hotelGuestBookingRequestUpdateSchema = z.object({

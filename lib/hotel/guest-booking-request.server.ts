@@ -1,9 +1,10 @@
+import { assertTrackingDisplayCode, createTrackingDisplayCode } from "@/lib/hotel/tracking-display-code";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "@/lib/api-guards";
 import { prisma } from "@/lib/db-runtime";
 import type { HotelGuestBookingRequestInput } from "@/lib/hotel/validation/hotel-contracts";
-import { resolveHotelTenantForHost } from "@/lib/hotel/services/hotel-publication.service";
+import { resolveHotelTenantForHost, isCurrentHotelPublicationApproved } from "@/lib/hotel/services/hotel-publication.service";
 import { searchPublishedHotelAvailability } from "@/lib/hotel/services/public-availability.service";
 import { isApprovedHotelPublicationAvailable } from "@/lib/hotel/services/public-publication-gate";
 import { recordGuestRequestNotifications, pushGuestRequestNotifications } from "@/lib/hotel/guest-request-notifications.server";
@@ -57,13 +58,13 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
   const where = { organizationId: tenant.organizationId, idempotencyHash };
   const findExisting = () => prisma.hotelGuestBookingRequest.findFirst({
     where,
-    select: { requestFingerprint: true, trackingReferenceHash: true, status: true, availabilityHint: true },
+    select: { requestFingerprint: true, trackingReferenceHash: true, trackingCode: true, status: true, availabilityHint: true },
   });
   const replay = (existing: NonNullable<Awaited<ReturnType<typeof findExisting>>>) => {
     if (existing.requestFingerprint !== requestFingerprint || existing.trackingReferenceHash !== trackingReferenceHash) {
       throw new ApiError(409, "Idempotency-Key was used with a different request");
     }
-    return { reference, documentToken: legacyRequestDocumentToken(reference), status: existing.status, availabilityHint: coordination ? undefined : existing.availabilityHint, replay: true };
+    return { reference, trackingCode: existing.trackingCode, documentToken: legacyRequestDocumentToken(reference), status: existing.status, availabilityHint: coordination ? undefined : existing.availabilityHint, replay: true };
   };
 
   const existing = await findExisting();
@@ -86,21 +87,45 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
     guestNote: input.specialRequests?.trim() || null,
   };
 
+  let trackingCode: string | null = null;
   let notificationRecipients: string[] = [];
   let notificationPropertyId = "";
-  try {
+  for (let attempt = 0; ; attempt++) try {
     if (coordination) {
       await prisma.$transaction(async (tx) => {
         // Serialize submission with property disablement and scope the property to the verified host.
-        const [property] = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-          SELECT "id" FROM "HotelProperty"
+        const [property] = await tx.$queryRaw<Array<{ id: string; trackingCodeLength: number; operationalMode: "REQUEST_ONLY" | "RESERVATION" }>>(Prisma.sql`
+          SELECT "id", "trackingCodeLength", "operationalMode" FROM "HotelProperty"
           WHERE "organizationId" = ${tenant.organizationId} AND "slug" = ${input.property}
-            AND "isActive" AND "deletedAt" IS NULL AND "operationalMode" = 'REQUEST_ONLY'
+            AND "isActive" AND "deletedAt" IS NULL AND "operationalMode" IN ('REQUEST_ONLY', 'RESERVATION')
           FOR SHARE
         `);
         if (!property) throw new ApiError(404, "Stay requests are not enabled for this property");
+        if (property.operationalMode === "RESERVATION" && input.preferredCategory) {
+          const scope = { organizationId: tenant.organizationId, propertyId: property.id };
+          const room = await tx.hotelRoomType.findFirst({
+            where: { ...scope, slug: input.preferredCategory, isActive: true, deletedAt: null },
+            select: { id: true },
+          });
+          if (!room || !await isCurrentHotelPublicationApproved({ ...scope, resourceType: "PROPERTY", resourceId: property.id, scope: "availability" }, tx) ||
+              !await isCurrentHotelPublicationApproved({ ...scope, resourceType: "ROOM_TYPE", resourceId: room.id, scope: "availability" }, tx)) {
+            throw new ApiError(404, "Room category is not available for this property");
+          }
+          const plans = await tx.hotelRatePlan.findMany({
+            where: { ...scope, roomTypeId: room.id, isActive: true }, select: { id: true },
+          });
+          let publishedRate = false;
+          for (const plan of plans) {
+            if (await isCurrentHotelPublicationApproved({ ...scope, resourceType: "RATE_PLAN", resourceId: plan.id, scope: "availability" }, tx)) {
+              publishedRate = true;
+              break;
+            }
+          }
+          if (!publishedRate) throw new ApiError(404, "Room category is not available for this property");
+        }
+        trackingCode = createTrackingDisplayCode(property.trackingCodeLength);
         await tx.hotelGuestBookingRequest.create({
-          data: { ...data, propertyId: property.id, preferredCategory: input.preferredCategory },
+          data: { ...data, trackingCode, propertyId: property.id, preferredCategory: input.preferredCategory },
         });
         notificationPropertyId = property.id;
         notificationRecipients = await recordGuestRequestNotifications(tx, tenant.organizationId);
@@ -118,38 +143,43 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
       if (!availability || !option) throw new ApiError(409, "The selected room is not currently listed as available. Check the dates and request again.");
 
       await prisma.$transaction(async (tx) => {
+        const property = await tx.hotelProperty.findFirst({ where: { id: availability.property.id, organizationId: tenant.organizationId, isActive: true, deletedAt: null }, select: { trackingCodeLength: true } });
+        if (!property) throw new ApiError(404, "Hotel is not available");
+        trackingCode = createTrackingDisplayCode(property.trackingCodeLength);
         await tx.hotelGuestBookingRequest.create({ data: {
-          ...data, propertyId: availability.property.id, roomTypeSlug: option.roomType.slug,
+          ...data, trackingCode, propertyId: availability.property.id, roomTypeSlug: option.roomType.slug,
           ratePlanCode: option.ratePlan.code, availabilityHint: "AVAILABLE",
         } });
         notificationPropertyId = availability.property.id;
         notificationRecipients = await recordGuestRequestNotifications(tx, tenant.organizationId);
       });
     }
+    break;
   } catch (error) {
     // Concurrent identical submissions resolve to the single tenant-scoped row.
     if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
     const concurrent = await findExisting();
-    if (!concurrent) throw error;
-    return replay(concurrent);
+    if (concurrent) return replay(concurrent);
+    if (attempt < 5) continue;
+    throw error;
   }
 
   await pushGuestRequestNotifications(tenant.organizationId, notificationPropertyId, notificationRecipients).catch(() => undefined);
-  return { reference, documentToken: legacyRequestDocumentToken(reference), status: "RECEIVED" as const, availabilityHint: coordination ? undefined : "AVAILABLE", replay: false };
+  return { reference, trackingCode, documentToken: legacyRequestDocumentToken(reference), status: "RECEIVED" as const, availabilityHint: coordination ? undefined : "AVAILABLE", replay: false };
 }
 
-export async function readHotelGuestBookingRequestStatus(reference: string, host: string | null) {
+export async function readHotelGuestBookingRequestStatus(reference: string, host: string | null, trackingCode?: string) {
   const tenant = await resolveHotelTenantForHost(host);
   if (!tenant) throw new ApiError(404, "Hotel is not available");
   const trackingReferenceHash = sha256(reference);
   const request = await prisma.hotelGuestBookingRequest.findFirst({
     where: { organizationId: tenant.organizationId, trackingReferenceHash, lines: { none: {} } },
-    select: { status: true, availabilityHint: true, managerMessage: true, roomTypeSlug: true, ratePlanCode: true, createdAt: true, updatedAt: true },
+    select: { trackingCode: true, status: true, availabilityHint: true, managerMessage: true, roomTypeSlug: true, ratePlanCode: true, createdAt: true, updatedAt: true },
   });
-  if (!request) throw new ApiError(404, "Request not found");
+  if (!request || !assertTrackingDisplayCode(request.trackingCode, trackingCode)) throw new ApiError(404, "Request not found");
   // This capability lookup deliberately returns no name, contact, dates, room,
   // price, note, or organization data before guest OTP is activated.
-  const status = { status: request.status, createdAt: request.createdAt.toISOString(), updatedAt: request.updatedAt.toISOString() };
+  const status = { trackingCode: request.trackingCode, status: request.status, createdAt: request.createdAt.toISOString(), updatedAt: request.updatedAt.toISOString() };
   if (request.roomTypeSlug === null && request.ratePlanCode === null) return status;
   return { ...status, availabilityHint: request.availabilityHint, managerMessage: request.managerMessage };
 }

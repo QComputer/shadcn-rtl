@@ -20,6 +20,11 @@ const requestCopy = {
   fa: { review: "بررسی درخواست", contact: "اطلاعات تماس", name: "نام کامل", phone: "تلفن", email: "ایمیل (اختیاری)", note: "درخواست ویژه", send: "ارسال درخواست رزرو", received: "درخواست دریافت شد. هر دو مقدار را برای پیگیری امن نگه دارید.", failed: "درخواست در دسترس نیست. موجودی را بررسی و دوباره تلاش کنید.", back: "بازگشت", total: "مبلغ پیشنهاد", track: "رمز پیگیری" },
   ar: { review: "مراجعة الطلب", contact: "بيانات الاتصال", name: "الاسم الكامل", phone: "الهاتف", email: "البريد (اختياري)", note: "طلبات خاصة", send: "إرسال طلب الحجز", received: "تم استلام الطلب. احتفظ بالقيمتين للتتبع الآمن.", failed: "الطلب غير متاح. تحقق من التوفر وحاول مجدداً.", back: "رجوع", total: "السعر المعروض", track: "رمز التتبع" },
 };
+const preferenceCopy = {
+  fa: { title: "نوع اتاق ترجیحی", hint: "نوع اتاق را برای بررسی مدیریت انتخاب کنید. انتخاب شما رزرو یا تضمین موجودی نیست.", none: "بدون ترجیح، انتخاب با مدیریت", done: "تأیید ترجیح" },
+  en: { title: "Preferred room type", hint: "Choose a room type for management to review. Your selection does not reserve or guarantee availability.", none: "No preference, let management choose", done: "Confirm preference" },
+  ar: { title: "نوع الغرفة المفضل", hint: "اختر نوع الغرفة لمراجعة الإدارة. الاختيار لا يحجز الغرفة أو يضمن توفرها.", none: "بلا تفضيل، تختار الإدارة", done: "تأكيد التفضيل" },
+};
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const localized = (value, locale) => typeof value === "string" ? value : value?.[locale] || value?.en || value?.fa || "";
 const imageUrl = value => typeof value === "string" && (/^\/api\/media\/[A-Za-z0-9_/-]+\/[A-Za-z0-9_.-]+$/.test(value) || /^\/uploads\/[A-Za-z0-9_.-]+$/.test(value) || /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//i.test(value)) ? value : "";
@@ -63,11 +68,32 @@ export function validateRoomSelection(options, quantities, units, adults, childr
 export function mountRoomSelectionTools({ root, locale, property, getQuery, search, formatMoney, minimumUnits = 1 }) {
   const t = copy[locale] || copy.en;
   const rt = requestCopy[locale] || requestCopy.en;
+  const pref = preferenceCopy[locale] || preferenceCopy.en;
   let multiEnabled = false;
   const mediaDialog = document.createElement("dialog"), planner = document.createElement("dialog");
   mediaDialog.className = planner.className = "booking-room-dialog";
   mediaDialog.setAttribute("aria-label", t.details); planner.setAttribute("aria-label", t.plan);
   root.append(mediaDialog, planner);
+  // The same room planner can collect unpriced preferences for management.
+  // Catalog slugs identify types; this mode never searches, quotes or holds inventory.
+  function openPreferences(catalog, selected, onConfirm) {
+    const rooms = Array.isArray(catalog) ? catalog.filter(room =>
+      typeof room?.slug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(room.slug)
+      && room.slug.length <= 80 && typeof room.name === "string" && room.name.trim()) : [];
+    if (!rooms.length) return;
+    plannerOpener = document.activeElement;
+    const draft = rooms.some(room => room.slug === selected) ? selected : "";
+    planner.innerHTML = `<header><h2>${esc(pref.title)}</h2>${closeButton()}</header><p>${esc(pref.hint)}</p>
+      <fieldset class="booking-room-unit"><legend>${esc(pref.title)}</legend>
+      ${rooms.map(room => `<label><input type="radio" name="damoon-preferred-type" data-preferred-type value="${esc(room.slug)}" ${draft === room.slug ? "checked" : ""}> ${esc(room.name)}</label>`).join("")}
+      <label><input type="radio" name="damoon-preferred-type" data-preferred-none value="" ${draft ? "" : "checked"}> ${esc(pref.none)}</label></fieldset>
+      <button type="button" class="booking-submit" data-preferred-confirm>${esc(pref.done)}</button>`;
+    planner.querySelector("[data-room-close]").onclick = () => planner.close();
+    planner.querySelector("[data-preferred-confirm]").onclick = () => {
+      onConfirm(planner.querySelector('input[name="damoon-preferred-type"]:checked')?.value || ""); planner.close();
+    };
+    planner.showModal();
+  }
   let mediaPromise, mediaVersion = 0, plannerVersion = 0, quantities = {}, units = [], options = [], rateOptions = [], opener = null, plannerOpener = null, afterMediaClose = null, planKey = "";
   function media() {
     if (!mediaPromise) mediaPromise = fetch("/api/hotel/v1/room-type-media?propertySlug=" + encodeURIComponent(property), { credentials: "same-origin" })
@@ -221,7 +247,8 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
         const button = form.querySelector("[type=submit]"); button.disabled = true;
         try {
           const result = await call("submit", { token: quote.token, policyAccepted: values.get("policy") === "on", guests, contact: { fullName: values.get("name"), phone: values.get("phone"), ...(values.get("email") ? { email: values.get("email") } : {}) }, specialRequests: values.get("note") }, key);
-          planner.innerHTML = `<header><h2>${esc(rt.received)}</h2>${closeButton()}</header><p data-receipt-reference>${esc(result.reference)}</p><p>${esc(rt.track)}: <code data-receipt-token>${esc(result.trackingToken)}</code></p>`;
+          const shortCodeLabel = locale === "fa" ? "کد کوتاه پیگیری" : locale === "ar" ? "رمز المتابعة المختصر" : "Short tracking code";
+          planner.innerHTML = `<header><h2>${esc(rt.received)}</h2>${closeButton()}</header><p data-receipt-reference>${esc(result.reference)}</p><p>${esc(rt.track)}: <code data-receipt-token>${esc(result.trackingToken)}</code></p>${result.trackingCode ? `<p>${esc(shortCodeLabel)}: <code dir="ltr">${esc(result.trackingCode)}</code></p>` : ""}`;
           mountDocumentActions(planner, { kind: "request", reference: result.reference, trackingToken: result.trackingToken }, locale);
           planner.querySelector("[data-room-close]").onclick = () => planner.close();
           planner.querySelector("[data-room-close]").focus();
@@ -268,5 +295,5 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
       if (src) { img.src = src; img.hidden = false; }
     }));
   }
-  return { labels: t, rateLabel: rateLabel[locale] || rateLabel.en, openMedia, openPlanner, decorate, facts, specifications, quantity: id => JSON.stringify(getQuery()) === planKey ? quantities[id] || 0 : 0 };
+  return { labels: t, rateLabel: rateLabel[locale] || rateLabel.en, openMedia, openPlanner, openPreferences, decorate, facts, specifications, quantity: id => JSON.stringify(getQuery()) === planKey ? quantities[id] || 0 : 0 };
 }

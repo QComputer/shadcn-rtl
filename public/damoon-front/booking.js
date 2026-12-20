@@ -55,6 +55,7 @@ const requestReferenceCopy = {
   en: { copy: "Copy tracking code", copied: "Tracking code copied.", failed: "Could not copy. Select the code and copy it manually." },
   ar: { copy: "نسخ رمز المتابعة", copied: "تم نسخ رمز المتابعة.", failed: "تعذر النسخ. حدد الرمز وانسخه يدوياً." },
 };
+const shortTrackingLabel = { fa: "کد کوتاه پیگیری (اختیاری)", en: "Short tracking code (optional)", ar: "رمز المتابعة المختصر (اختياري)" };
 const requestConflictCopy = {
   fa: "این کلید قبلاً با اطلاعات دیگری استفاده شده است؛ برای جلوگیری از درخواست تکراری، آن را دوباره ارسال نکنید و با پذیرش تماس بگیرید.",
   en: "This request key was already used with different details. To avoid a duplicate, do not submit a new request; contact reception.",
@@ -69,6 +70,11 @@ const searchPreferenceCopy = {
   fa: { title: "ترجیحات اختیاری", maxNightlyRate: "حداکثر میانگین قیمت هر شب (ریال)", requiredAmenities: "امکانات ضروری", helper: "گزینه‌هایی نمایش داده می‌شوند که همهٔ امکانات انتخاب‌شده را داشته باشند و از سقف قیمت بیشتر نباشند.", noMatches: "گزینه‌ای با این ترجیحات پیدا نشد.", clearAndSearch: "پاک‌کردن ترجیحات و جست‌وجوی دوباره", invalidBudget: "برای سقف قیمت، عدد صحیح و معتبر وارد کنید." },
   en: { title: "Optional preferences", maxNightlyRate: "Maximum average nightly price (IRR)", requiredAmenities: "Must-have amenities", helper: "Only options with every selected amenity and an average nightly price within your limit are shown.", noMatches: "No options matched these preferences.", clearAndSearch: "Clear preferences and search again", invalidBudget: "Enter a valid whole number for the nightly price limit." },
   ar: { title: "تفضيلات اختيارية", maxNightlyRate: "الحد الأقصى لمتوسط السعر لكل ليلة (ريال إيراني)", requiredAmenities: "المرافق المطلوبة", helper: "تظهر الخيارات التي تشمل جميع المرافق المحددة ولا يتجاوز متوسط سعرها الليلي الحد الذي اخترته.", noMatches: "لم يتم العثور على خيارات تطابق هذه التفضيلات.", clearAndSearch: "مسح التفضيلات وإعادة البحث", invalidBudget: "أدخل رقماً صحيحاً صالحاً للحد الأقصى للسعر الليلي." },
+};
+const roomPreferenceCopy = {
+  fa: { title: "نوع اتاق ترجیحی", none: "بدون ترجیح، انتخاب با مدیریت", choose: "انتخاب نوع اتاق", submit: "ادامه برای درخواست اقامت", hint: "ترجیح شما برای بررسی مدیریت ارسال می‌شود. رزرو، موجودی یا پرداخت تأیید نمی‌شود." },
+  en: { title: "Preferred room type", none: "No preference, let management choose", choose: "Choose room type", submit: "Continue to stay request", hint: "Management will review your preference. This does not confirm availability, a reservation or payment." },
+  ar: { title: "نوع الغرفة المفضل", none: "بلا تفضيل، تختار الإدارة", choose: "اختيار نوع الغرفة", submit: "المتابعة لطلب الإقامة", hint: "تراجع الإدارة تفضيلك. لا يؤكد هذا التوفر أو الحجز أو الدفع." },
 };
 const accountReservationCopy = {
   fa: { start: "رزرو در حساب مشتری", reserveGuest: "ادامه به‌عنوان مهمان", signIn: "ورود امن به حساب هتل", guestsTitle: "نام همهٔ مهمانان اقامت", guest: (index) => `نام مهمان ${formattedCount(index, "fa")}`, child: (index) => `نام کودک ${formattedCount(index, "fa")}`, quote: "بررسی قیمت نهایی", quotePending: "در حال بررسی قیمت نهایی…", accountUnavailable: "رزرو حساب کاربری اکنون در دسترس نیست. اگر مایلید، جداگانه مسیر مهمان را ادامه دهید.", namesRequired: "نام تمام مهمانان را وارد کنید.", quoteChanged: "قیمت یا شرایط تغییر کرده است. قیمت نهایی را دوباره بررسی کنید.", reviewTitle: "بازبینی قیمت نهایی", stayDates: "تاریخ اقامت", party: "ترکیب مهمانان", adultsCount: "{count} بزرگسال", adultsCountOther: "{count} بزرگسال", childrenCount: "{count} کودک", childrenCountOther: "{count} کودک", childAges: "سن کودکان", roomCategory: "گروه اقامتی", ratePlan: "طرح قیمت", averageNightly: "میانگین هر شب بر پایهٔ قیمت نهایی", accepted: "قیمت و شرایط لغو را بررسی کردم و ادامه می‌دهم.", confirm: "ثبت اقامت در حساب", confirming: "در حال ثبت اقامت در حساب…", pendingTitle: "اقامت در حساب ثبت شد؛ در انتظار پرداخت", pendingText: "این اقامت در وضعیت انتظار پرداخت است؛ هنوز پرداخت یا تأیید نهایی ثبت نشده است.", dashboard: "دیدن اقامت‌های حساب", edit: "ویرایش نام مهمانان", reserveFailed: "ثبت اقامت در حساب انجام نشد. شرایط را دوباره بررسی کنید." },
@@ -260,7 +266,7 @@ function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, (cha
 
 export function mountBooking(slot, options = {}) {
   if (!(slot instanceof Element)) return () => {};
-  if (!options.reservationEntry || options.demoMode || !isDamoonPublicMultiRoomRequestActivated()) {
+  if ((!options.reservationEntry && !options.homeEntry) || options.demoMode || !isDamoonPublicMultiRoomRequestActivated()) {
     return mountBookingContent(slot, options);
   }
   const entryUrl = window.location.href;
@@ -276,17 +282,21 @@ export function mountBooking(slot, options = {}) {
   fetch(`/api/hotel/v1/properties/damoon-hotel/room-types?locale=${encodeURIComponent(locale)}`, {
     credentials: "same-origin", cache: "no-store", signal: controller.signal,
   }).then(response => response.ok ? response.json() : null).then(data => {
-    if (!isDamoonPublishedMultiRoomCatalog(data, locale) || disposed || interacted
+    if (!isDamoonPublishedMultiRoomCatalog(data, locale) || disposed
       || controller.signal.aborted || !slot.isConnected || window.location.href !== entryUrl) return;
+    if (interacted) {
+      if (options.homeEntry) unmount.enableRoomPreferences?.(data.roomCategories);
+      return;
+    }
     removeListeners();
     unmount();
-    unmount = mountBookingContent(slot, { ...options, publicMultiRoomReady: true, publishedAmenities: publishedAmenityOptions(data.amenities, locale) });
+    unmount = mountBookingContent(slot, { ...options, publicMultiRoomReady: true, publishedAmenities: publishedAmenityOptions(data.amenities, locale), publishedPreferences: options.homeEntry ? data.roomCategories : [] });
   }).catch(() => { /* Keep the coordination fallback when publication cannot be verified. */ })
     .finally(() => { window.clearTimeout(timeout); removeListeners(); });
   return () => { disposed = true; controller.abort(); window.clearTimeout(timeout); removeListeners(); unmount(); };
 }
 
-function mountBookingContent(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, demoMode = false, publicMultiRoomReady = false, publishedAmenities = [] } = {}) {
+function mountBookingContent(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, homeEntry = false, demoMode = false, publicMultiRoomReady = false, publishedAmenities = [], publishedPreferences = [] } = {}) {
   if (!(slot instanceof Element)) return () => {};
   const demoModeActive = demoMode === true && isDamoonDemoBookingActivated(window.location.hostname);
   const multiRoomRequestOnly = !demoModeActive && reservationEntry && publicMultiRoomReady && isDamoonPublicMultiRoomRequestActivated();
@@ -315,9 +325,18 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
   const ui = { ...faUi, ...(translations[locale]?.ui || {}) };
   Object.assign(ui, comparisonCopy[locale] || comparisonCopy.en);
   const searchPreferencesText = searchPreferenceCopy[locale] || searchPreferenceCopy.en;
+  const roomPreferenceText = roomPreferenceCopy[locale] || roomPreferenceCopy.en;
+  let preferenceEntry = homeEntry && requestOnly && publicMultiRoomReady && !demoModeActive && publishedPreferences.length > 0;
+  let preferredCategory = "";
+  const preferredRoomName = () => publishedPreferences.find(room => room.slug === preferredCategory)?.name || roomPreferenceText.none;
+  const preferenceControl = () => `<div class="booking-preferences" data-room-preference><span>${escapeHtml(roomPreferenceText.title)} · <strong data-preferred-name>${escapeHtml(preferredRoomName())}</strong></span> <button type="button" class="booking-link" data-open-preferences>${escapeHtml(roomPreferenceText.choose)}</button></div>`;
   if (requestOnly) {
     ui.datePlanningOnly = locale === "fa" ? "تاریخ و تعداد مهمانان را برای درخواست هماهنگی با پذیرش انتخاب کنید؛ این فرم نرخ یا موجودی نشان نمی‌دهد." : locale === "ar" ? "اختر التواريخ وعدد الضيوف لإرسال طلب تنسيق إلى الاستقبال؛ لا يعرض هذا النموذج الأسعار أو التوفر." : "Choose dates and guest counts for reception coordination; this form does not show rates or availability.";
     ui.bookingSubmit = locale === "fa" ? "ادامه برای ثبت درخواست هماهنگی" : locale === "ar" ? "المتابعة لإرسال طلب التنسيق" : "Continue to coordination request";
+  }
+  if (preferenceEntry) {
+    ui.datePlanningOnly = roomPreferenceText.hint;
+    ui.bookingSubmit = roomPreferenceText.submit;
   }
   if (coordinationOnly) {
     ui.datePlanningOnly = locale === "fa" ? "تاریخ و مهمانان را برای هماهنگی با پذیرش انتخاب کنید؛ این انتخاب تأیید اتاق، نرخ یا موجودی نیست." : locale === "ar" ? "اختر التواريخ والضيوف للتنسيق مع الاستقبال؛ هذا الاختيار لا يؤكد الغرفة أو السعر أو التوفر." : "Choose dates and guests to coordinate with reception; this does not confirm a room, rate or availability.";
@@ -431,13 +450,14 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
         <label class="booking-field booking-field--children"><span>${escapeHtml(ui.children)}</span><select data-child-count aria-label="${escapeHtml(ui.children)}">${CHILD_OPTIONS.map((c) => `<option value="${c}">${escapeHtml(formattedCount(c, locale))}</option>`).join("")}</select><span class="booking-field__icon" aria-hidden="true">⌄</span></label>
         <button class="booking-submit" type="submit">${escapeHtml(ui.bookingSubmit)}${submitArrow}</button>
       </div>
+      ${preferenceEntry ? preferenceControl() : ""}
       ${!requestOnly && !coordinationOnly ? `<details class="booking-preferences" data-search-preferences><summary>${escapeHtml(searchPreferencesText.title)}</summary><div class="booking-preferences__body"><label class="booking-preferences__budget"><span>${escapeHtml(searchPreferencesText.maxNightlyRate)}</span><input data-max-nightly-rate type="text" inputmode="numeric" autocomplete="off" maxlength="16" pattern="[0-9۰-۹٠-٩]{0,16}" /></label>${searchAmenities.length ? `<fieldset class="booking-preferences__amenities"><legend>${escapeHtml(searchPreferencesText.requiredAmenities)}</legend>${searchAmenities.map(({ key, label }) => `<label><input type="checkbox" data-required-amenity value="${escapeHtml(key)}" /><span>${escapeHtml(label)}</span></label>`).join("")}</fieldset>` : ""}<p class="booking-preferences__hint">${escapeHtml(searchPreferencesText.helper)}</p></div></details>` : ""}
       ${reservationEntry && !requestOnly && isDamoonPublicBookingActivated() ? `<button class="booking-link" type="button" data-reservation-entry>${escapeHtml(locale === "fa" ? "ادامه برای مشاهده گزینه‌های رزرو" : locale === "ar" ? "المتابعة لعرض خيارات الحجز" : "Continue to reservation options")}</button>` : ""}
       <div class="booking-child-ages-search" data-child-ages-root aria-live="polite"></div>
       <div class="booking-flow" data-booking-flow aria-live="polite"></div>
       <p class="booking-message" role="status" aria-live="polite"></p>
     </form>
-    ${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-tracking__summary"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><span class="booking-tracking__chevron" aria-hidden="true">⌄</span></summary><form class="booking-tracking__form" data-track-request novalidate><label class="booking-field booking-field--text"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><input data-track-reference type="text" inputmode="text" autocomplete="off" minlength="40" maxlength="64" dir="ltr" /></label><label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "رمز امن سند" : locale === "ar" ? "رمز التتبع الآمن" : "Secure tracking token")}</span><input data-track-token type="password" autocomplete="off" maxlength="45" dir="ltr" /></label><button class="booking-link" type="submit">${escapeHtml(requestCopy[locale]?.trackButton || requestCopy.en.trackButton)}</button><div data-track-result role="status" aria-live="polite"></div></form></details>` : ""}
+${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-tracking__summary"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><span class="booking-tracking__chevron" aria-hidden="true">⌄</span></summary><form class="booking-tracking__form" data-track-request novalidate><label class="booking-field booking-field--text"><span>${escapeHtml(requestCopy[locale]?.trackLabel || requestCopy.en.trackLabel)}</span><input data-track-reference type="text" inputmode="text" autocomplete="off" minlength="40" maxlength="64" dir="ltr" /></label><label class="booking-field booking-field--text"><span>${escapeHtml(locale === "fa" ? "رمز امن سند" : locale === "ar" ? "رمز التتبع الآمن" : "Secure tracking token")}</span><input data-track-token type="password" autocomplete="off" maxlength="45" dir="ltr" /></label><label class="booking-field booking-field--text"><span>${escapeHtml(shortTrackingLabel[locale] || shortTrackingLabel.en)}</span><input data-track-code type="text" autocomplete="off" maxlength="12" dir="ltr" /></label><button class="booking-link" type="submit">${escapeHtml(requestCopy[locale]?.trackButton || requestCopy.en.trackButton)}</button><div data-track-result role="status" aria-live="polite"></div></form></details>` : ""}
     <dialog id="booking-calendar" class="booking-calendar" aria-labelledby="booking-calendar-title">
       <div class="booking-calendar__panel">
         <div class="booking-calendar__top"><div><p class="booking-kicker" data-calendar-active-label></p><h3 id="booking-calendar-title">${escapeHtml(ui.calendar)}</h3></div><button class="booking-calendar__close" type="button" data-calendar-close aria-label="${escapeHtml(ui.closeCalendar)}">×</button></div>
@@ -457,6 +477,16 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
     root: slot, locale, property: bookingPropertySlug, minimumUnits: multiRoomRequestOnly ? 2 : 1, getQuery: () => lastAvailabilityQuery,
     search: query => postJson("/api/hotel/v1/availability/search", query), formatMoney,
   });
+  function bindPreferenceControl() {
+    slot.querySelector("[data-open-preferences]")?.addEventListener("click", () => {
+      roomTools.openPreferences(publishedPreferences, preferredCategory, slug => {
+        preferredCategory = publishedPreferences.some(room => room.slug === slug) ? slug : "";
+        const name = slot.querySelector("[data-preferred-name]");
+        if (name) name.textContent = preferredRoomName();
+      });
+    });
+  }
+  bindPreferenceControl();
   flowNode.addEventListener("click", event => {
     if (event.target.closest("[data-plan-rooms]")) { void roomTools.openPlanner(); return; }
     const details = event.target.closest("[data-room-details]");
@@ -688,7 +718,8 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
     const copy = requestCopy[locale] || requestCopy.en;
     const draft = flow.draftContact || { fullName: "", phone: "", email: "" };
     return `<section class="booking-step booking-step--coordination"><div class="booking-step__head"><h4>${escapeHtml(copy.submit)}</h4><button type="button" class="booking-link" data-coordination-back>${escapeHtml(ui.backToOptions || "Back")}</button></div>
-      <p class="booking-policy__text">${escapeHtml(copy.notBooking)}</p>
+      <p class="booking-policy__text">${escapeHtml(preferenceEntry ? roomPreferenceText.hint : copy.notBooking)}</p>
+      ${preferenceEntry ? `<p>${escapeHtml(roomPreferenceText.title)} · <strong>${escapeHtml(preferredRoomName())}</strong></p>` : ""}
       <div class="booking-guest-form"><p class="booking-step__label">${escapeHtml(ui.guestDetails || "Guest details")}</p>
         <label class="booking-field booking-field--text"><span>${escapeHtml(ui.fullName || "Full name")}</span><input data-coordination-name type="text" autocomplete="name" required minlength="2" maxlength="120" value="${escapeHtml(draft.fullName || "")}" /></label>
         ${coordinationGuestNameFields(flow.draftGuestNames || [])}
@@ -716,7 +747,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
       const request = flow.request;
       const status = flow.requestStatus || request.status;
       const copy = requestCopy[locale] || requestCopy.en;
-      return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(copy.received)}</h4><p><strong>${escapeHtml(copy.reference)}:</strong> <span dir="ltr">${escapeHtml(request.reference)}</span></p><p>${escapeHtml(copy.keepReference)}</p>${request.documentToken ? `<p>${escapeHtml(locale === "fa" ? "رمز امن سند" : locale === "ar" ? "رمز التتبع الآمن" : "Secure document token")}: <code dir="ltr">${escapeHtml(request.documentToken)}</code></p>` : ""}<button type="button" class="booking-link" data-copy-request-reference>${escapeHtml(requestReferenceCopy[locale]?.copy || requestReferenceCopy.en.copy)}</button><p data-copy-reference-feedback role="status" aria-live="polite"></p><p><strong>${escapeHtml(copy.status)}:</strong> ${escapeHtml(copy.statuses[status] || status)}</p>${request.managerMessage ? `<p class="booking-policy__text">${escapeHtml(request.managerMessage)}</p>` : ""}<div class="booking-step__actions"><button type="button" class="booking-link" data-check-request-status ${flow.busy ? "disabled" : ""}>${escapeHtml(copy.check)}</button><button type="button" class="booking-link" data-flow-reset>${escapeHtml(copy.newRequest)}</button></div></section>`;
+return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(copy.received)}</h4><p><strong>${escapeHtml(copy.reference)}:</strong> <span dir="ltr">${escapeHtml(request.reference)}</span></p>${request.trackingCode ? `<p><strong>${escapeHtml(shortTrackingLabel[locale] || shortTrackingLabel.en)}:</strong> <code dir="ltr">${escapeHtml(request.trackingCode)}</code></p>` : ""}<p>${escapeHtml(copy.keepReference)}</p>${request.documentToken ? `<p>${escapeHtml(locale === "fa" ? "رمز امن سند" : locale === "ar" ? "رمز التتبع الآمن" : "Secure document token")}: <code dir="ltr">${escapeHtml(request.documentToken)}</code></p>` : ""}<button type="button" class="booking-link" data-copy-request-reference>${escapeHtml(requestReferenceCopy[locale]?.copy || requestReferenceCopy.en.copy)}</button><p data-copy-reference-feedback role="status" aria-live="polite"></p><p><strong>${escapeHtml(copy.status)}:</strong> ${escapeHtml(copy.statuses[status] || status)}</p>${request.managerMessage ? `<p class="booking-policy__text">${escapeHtml(request.managerMessage)}</p>` : ""}<div class="booking-step__actions"><button type="button" class="booking-link" data-check-request-status ${flow.busy ? "disabled" : ""}>${escapeHtml(copy.check)}</button><button type="button" class="booking-link" data-flow-reset>${escapeHtml(copy.newRequest)}</button></div></section>`;
     }
     const h = flow.hold; if (!h) return "";
     const expires = h.expiresAt ? new Date(h.expiresAt) : null;
@@ -827,13 +858,14 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
     const trackingAttempt = ++trackingAttemptId;
     const copy = requestCopy[locale] || requestCopy.en;
     const reference = slot.querySelector("[data-track-reference]")?.value.trim() || "";
+    const trackingCode = slot.querySelector("[data-track-code]")?.value.trim().toUpperCase() || "";
     const output = slot.querySelector("[data-track-result]");
-    if (!reference || reference.length < 40) { output.textContent = copy.trackError; return; }
+    if (!reference || reference.length < 40 || (trackingCode && !/^[A-Z0-9]{6,12}$/.test(trackingCode))) { output.textContent = copy.trackError; return; }
     output.textContent = copy.checking;
     try {
       const token = slot.querySelector("[data-track-token]")?.value.trim();
       if (token?.startsWith("l.")) {
-        const result = await postJson("/api/hotel/v1/requests/status", { reference });
+        const result = await postJson("/api/hotel/v1/requests/status", { reference, ...(trackingCode ? { trackingCode } : {}) });
         if (trackingAttempt !== trackingAttemptId) return;
         if (!result.ok || typeof result.data?.status !== "string") { output.textContent = copy.trackError; return; }
         output.textContent = copy.statuses[result.data.status] || result.data.status;
@@ -841,7 +873,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
         return;
       }
       if (token) {
-        const result = await postJson("/api/hotel/v1/requests/multi", { action: "track", data: { reference, trackingToken: token } });
+        const result = await postJson("/api/hotel/v1/requests/multi", { action: "track", data: { reference, trackingToken: token, ...(trackingCode ? { trackingCode } : {}) } });
         if (trackingAttempt !== trackingAttemptId) return;
         if (!result.ok || !Array.isArray(result.data?.lines)) { output.textContent = copy.trackError; return; }
         const p = result.data;
@@ -867,7 +899,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
         mountDocumentActions(output, { kind: "request", reference, trackingToken: token }, locale, kind);
         return;
       }
-      const result = await postJson("/api/hotel/v1/requests/status", { reference });
+      const result = await postJson("/api/hotel/v1/requests/status", { reference, ...(trackingCode ? { trackingCode } : {}) });
       if (trackingAttempt !== trackingAttemptId) return;
       if (!result.ok || typeof result.data?.status !== "string") { output.textContent = copy.trackError; return; }
       const label = copy.statuses[result.data.status] || result.data.status;
@@ -1121,6 +1153,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
       const payload = {
         kind: "coordination",
         property: bookingPropertySlug,
+        ...(preferenceEntry && publishedPreferences.some(room => room.slug === preferredCategory) ? { preferredCategory } : {}),
         checkIn: range.checkIn,
         checkOut: range.checkOut,
         occupancy: { adults, children, ...(children ? { childAges } : {}) },
@@ -1262,7 +1295,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
       const copy = requestCopy[locale] || requestCopy.en;
       setMessage(copy.checking);
       try {
-        const result = await postJson("/api/hotel/v1/requests/status", { reference: flow.request.reference });
+        const result = await postJson("/api/hotel/v1/requests/status", { reference: flow.request.reference, ...(flow.request.trackingCode ? { trackingCode: flow.request.trackingCode } : {}) });
         if (!result.ok || typeof result.data?.status !== "string") {
           setMessage(apiErrorMessage(result.status, result.data, copy.check), true);
           return;
@@ -1558,5 +1591,17 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
     if (availabilityReturn.maxNightlyRate !== undefined || availabilityReturn.amenities?.length) slot.querySelector("[data-search-preferences]")?.setAttribute("open", "");
     if (bookingIsValid()) window.queueMicrotask(() => form.requestSubmit());
   }
-  return () => { if (dialog.open) dialog.close(); slot.replaceChildren(); };
+  const dispose = () => { if (dialog.open) dialog.close(); slot.replaceChildren(); };
+  // A slow catalog must not discard dates or input already entered on the homepage.
+  dispose.enableRoomPreferences = rooms => {
+    if (!homeEntry || !requestOnly || demoModeActive || preferenceEntry || !rooms.length) return;
+    publishedPreferences = rooms; preferenceEntry = true;
+    form.querySelector(".booking-form__fields")?.insertAdjacentHTML("afterend", preferenceControl());
+    const headingHint = slot.querySelector(".booking-strip__heading > p:last-child");
+    if (headingHint) headingHint.textContent = roomPreferenceText.hint;
+    const submit = form.querySelector(".booking-submit");
+    if (submit) submit.innerHTML = escapeHtml(roomPreferenceText.submit) + submitArrow;
+    bindPreferenceControl();
+  };
+  return dispose;
 }

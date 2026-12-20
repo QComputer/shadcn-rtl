@@ -102,9 +102,18 @@ test("shared public Damoon bundle submits and tracks a persisted request through
     const page = await browser.newPage();
     const appErrors = [];
     page.on("pageerror", error => appErrors.push(error.message));
+    // Exercise the coordination fallback with the public gate explicitly closed.
+    // The API and database remain the real isolated acceptance services.
+    await page.route("**/damoon-front/booking-activation.js", async route => {
+      const response = await route.fetch();
+      const source = await response.text();
+      const closed = source.replace("enabled: true,", "enabled: false,");
+      assert.notEqual(closed, source, "fallback fixture closes the public activation gate");
+      await route.fulfill({ response, body: closed });
+    });
     const stayQuery = new URLSearchParams({ property: process.env.DAMOON_PROPERTY_SLUG, checkIn, checkOut, adults: "2", children: "0" });
     await page.goto(new URL(`fa/hotel-reservations/start?${stayQuery}`, sharedUrl).href, { waitUntil: "networkidle" });
-    assert.equal(new URL(page.url()).pathname, "/fa/hotel-reservations/start", "direct anonymous GET must stay on the standalone request-only route");
+    assert.equal(new URL(page.url()).pathname, "/fa/hotel-reservations/start", "direct anonymous GET must stay on the standalone route");
     await expect(page.locator("html")).toHaveAttribute("lang", "fa");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await expect(page.locator(".booking-tracking > summary")).toBeVisible();

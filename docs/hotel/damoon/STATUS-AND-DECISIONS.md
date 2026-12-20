@@ -1,3 +1,9 @@
+## Damoon guest request, tracking and media candidate — 2026-12-20
+
+The candidate adds an optional single preferred unit type to the homepage request, retains no-preference coordination, and displays a configurable short tracking code alongside the existing private proof. Media management sections are grouped under the existing property navigation. Test reset is separately guarded and disabled by default.
+
+The additive tracking-code migration must precede application rollout. Exact-head CI, migration verification and live acceptance are pending. No real payment, SMS, inventory hold or destructive reset is part of acceptance.
+
 ## Current rollout — 2026-12-20
 
 PR #351 merged at `d35bd0c235732e3f668f2c47daaea74dd3970c29`. The owner approved Damoon multi-room request activation and minimal existing synthetic resource approvals. The scoped publication approval does not change prices or cancellation terms. Availability depends on the selected dates and current approval revisions.

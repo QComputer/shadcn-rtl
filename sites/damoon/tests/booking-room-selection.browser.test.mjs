@@ -32,7 +32,7 @@ test("room cards, gallery and planning work across locales and themes", async ()
     })) }));
     if (url.pathname.startsWith("/api/media/")) return send("image/svg+xml", '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><rect width="100" height="60" fill="green"/></svg>');
     // Simulate an approved activation only in this isolated test server.
-    if (url.pathname === "/booking-activation.js") return send("text/javascript", 'export const isDamoonPublicBookingActivated = () => true; export const isDamoonDemoBookingActivated = () => false; export const getDamoonDemoBookingCopy = () => ({});');
+    if (url.pathname === "/booking-activation.js") return send("text/javascript", 'export const isDamoonPublicBookingActivated = () => true; export const isDamoonDemoBookingActivated = () => false; export const isDamoonPublicMultiRoomRequestActivated = () => false; export const isDamoonPublishedMultiRoomCatalog = () => false; export const getDamoonDemoBookingCopy = () => ({});');
     if (/^\/[a-z][a-z0-9-]*\.(js|css)$/.test(url.pathname)) {
       try { return send(url.pathname.endsWith(".css") ? "text/css" : "text/javascript", await readFile(new URL(url.pathname.slice(1), root))); }
       catch { res.writeHead(404); return res.end(); }

@@ -15,6 +15,7 @@ type GuestRequest = {
   childAges: number[];
   guestNames?: string[];
   preferredCategory: string | null;
+  trackingCode?: string | null;
   roomTypeSlug: string | null;
   ratePlanCode: string | null;
   availabilityHint: "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN";
@@ -358,6 +359,7 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
           "studio-suite": { fa: "سوئیت استودیو", en: "Studio Suite", ar: "جناح استوديو" },
         };
         const category = request.preferredCategory ? categoryLabels[request.preferredCategory]?.[language] ?? request.preferredCategory : null;
+        const noPreference = language === "fa" ? "ترجیح اتاق ثبت نشده" : language === "ar" ? "لم يُسجّل تفضيل للغرفة" : "No room preference recorded";
         const availabilityText = request.availabilityHint === "AVAILABLE" ? text.available : request.availabilityHint === "UNAVAILABLE" ? text.noAvailability : text.unknown;
         const allocationOpen = needsAction(request.status) || request.status === "OPTION_OFFERED";
         return <article key={request.id} className={`space-y-3 rounded-lg border p-4 ${needsAction(request.status) ? "border-amber-500 bg-amber-50/40 dark:bg-amber-950/20" : ""}`}>
@@ -368,9 +370,10 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div><dt className="font-medium">{text.dates}</dt><dd>{date(request.checkIn)} – {date(request.checkOut)}</dd></div>
             <div><dt className="font-medium">{text.party}</dt><dd>{request.adults} + {request.children}{request.childAges.length ? ` (${request.childAges.join(", ")})` : ""}</dd>{request.guestNames?.some((name) => name.trim()) && <ul className="mt-1 list-inside list-disc">{request.guestNames.map((name, index) => name.trim() && <li key={`${request.id}-guest-name-${index}`}>{name} <span className="text-muted-foreground">({index < request.adults ? (language === "fa" ? "بزرگسال" : language === "ar" ? "بالغ" : "Adult") : (language === "fa" ? "کودک" : language === "ar" ? "طفل" : "Child")})</span></li>)}</ul>}</div>
-            <div><dt className="font-medium">{text.room}</dt><dd>{multi ? <ul>{request.lines!.map(line => <li key={line.id}>{line.roomSnapshot?.room?.name || line.roomTypeId} · {line.roomSnapshot?.rate?.name || line.ratePlanId} · {line.totalAmount} {line.currency} · {line.guestNames.join(", ")}</li>)}</ul> : coordination ? category || "—" : [request.roomTypeSlug, request.ratePlanCode].filter(Boolean).join(" · ") || "—"}</dd></div>
+            <div><dt className="font-medium">{text.room}</dt><dd>{multi ? <ul>{request.lines!.map(line => <li key={line.id}>{line.roomSnapshot?.room?.name || line.roomTypeId} · {line.roomSnapshot?.rate?.name || line.ratePlanId} · {line.totalAmount} {line.currency} · {line.guestNames.join(", ")}</li>)}</ul> : coordination ? category || noPreference : [request.roomTypeSlug, request.ratePlanCode].filter(Boolean).join(" · ") || "—"}</dd></div>
             {!coordination && !multi && <div><dt className="font-medium">{text.availability}</dt><dd>{availabilityText} <button type="button" className="ms-2 underline" disabled={busyId === request.id} onClick={() => void recheckAvailability(request)}>{busyId === request.id ? text.checking : text.checkAvailability}</button></dd></div>}
           </dl>
+          {request.trackingCode && <p className="text-sm">{language === "fa" ? "کد پیگیری" : language === "ar" ? "رمز التتبع" : "Tracking code"} <bdi dir="ltr" className="font-mono">{request.trackingCode}</bdi></p>}
           {multi && <MultiRoomRequestReview base={base} request={request} language={language} open={allocationOpen} message={messages[request.id] ?? request.managerMessage ?? ""}
             onVersion={(version, internalNote) => setRequests(current => current.map(item => item.id === request.id ? { ...item, version, internalNote } : item))}
             onComplete={() => { dirtyMessages.current.delete(request.id); void load(); }} />}

@@ -5219,6 +5219,7 @@ model HotelProperty {
   checkOutTime   String  @default("11:00")
   minStayNights  Int     @default(1)
   maxStayNights  Int     @default(30)
+  trackingCodeLength Int @default(6)
   operationalMode HotelOperationalMode @default(DISABLED)
   manualConfirmationPolicy HotelManualConfirmationPolicy @default(DISABLED)
   allowedOfflinePaymentMethods HotelOfflinePaymentMethod[] @default([])
@@ -6283,6 +6284,7 @@ model HotelGuestBookingRequest {
   id                    String   @id @default(cuid())
   organizationId        String
   propertyId            String
+  trackingCode          String?  @db.VarChar(12)
   trackingReferenceHash String   @unique
   idempotencyHash       String
   requestFingerprint    String
@@ -6310,6 +6312,7 @@ model HotelGuestBookingRequest {
 
   property HotelProperty @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
 
+  @@unique([organizationId, propertyId, trackingCode], map: "HotelGuestBookingRequest_org_property_trackingCode_key")
   @@unique([id, organizationId, propertyId])
   @@unique([organizationId, idempotencyHash])
   @@unique([id, organizationId])

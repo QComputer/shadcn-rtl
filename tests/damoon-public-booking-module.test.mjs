@@ -87,7 +87,7 @@ test("shared-runtime home page opens the authenticated preview and preserves req
 
   assert.match(home, /src="\/damoon-front\/app\.js"/);
   assert.match(app, /endsWith\("\/hotel-reservations\/start"\)/);
-  assert.match(app, /mountBooking\(bookingSlot, \{ routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, demoMode: new URLSearchParams\(window\.location\.search\)\.get\("mode"\) === "DEMO_BOOKING" \}\)/);
+  assert.match(app, /mountBooking\(bookingSlot, \{ routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, homeEntry: normalizePath\(window\.location\.pathname\) === "\/", demoMode: new URLSearchParams\(window\.location\.search\)\.get\("mode"\) === "DEMO_BOOKING" \}\)/);
   assert.match(booking, /\/api\/hotel\/v1\/requests/);
   assert.match(booking, /data-reservation-entry/);
   assert.match(booking, /postJson\("\/api\/hotel\/v1\/availability\/search"/);

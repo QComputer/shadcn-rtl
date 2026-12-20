@@ -1,3 +1,4 @@
+import { assertTrackingDisplayCode, createTrackingDisplayCode, trackingDisplayCodeInput } from "@/lib/hotel/tracking-display-code";
 import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -94,14 +95,16 @@ export async function submitMultiRoomRequest(input: unknown, host: string | null
     const prior = await tx.hotelGuestBookingRequest.findUnique({ where: { organizationId_idempotencyHash: { organizationId: property.organizationId, idempotencyHash: hash } } });
     if (prior) {
       if (prior.requestFingerprint !== fingerprint) throw new ApiError(409, "Idempotency conflict");
-      return { reference, trackingToken: mac("hotel-multi-track:" + reference), status: prior.status };
+      return { reference, trackingCode: prior.trackingCode, trackingToken: mac("hotel-multi-track:" + reference), status: prior.status };
     }
     if (signed.expiresAt <= Date.now()) throw new ApiError(409, "Quote expired");
     const fresh = await price(tx, host, requested);
     if (fresh.quotes.some((q, i) => q.totalAmount !== signed.quotes[i]?.totalAmount || q.currency !== signed.quotes[i]?.currency || q.policy.id !== signed.quotes[i]?.policy.id || q.policyVersion !== signed.quotes[i]?.policyVersion)) throw new ApiError(409, "Price or policy changed; request a new quote");
     const roomTypes = await tx.hotelRoomType.findMany({ where: { organizationId: property.organizationId, propertyId: property.id, id: { in: requested.units.map(u => u.roomTypeId) } }, select: { id: true, name: true, localizedContent: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, sizeSqm: true } });
     const plans = await tx.hotelRatePlan.findMany({ where: { organizationId: property.organizationId, propertyId: property.id, id: { in: requested.units.map(u => u.ratePlanId) } }, select: { id: true, name: true, code: true, mealPlan: true } });
+    const trackingCode = createTrackingDisplayCode(property.trackingCodeLength);
     const request = await tx.hotelGuestBookingRequest.create({ data: {
+      trackingCode,
       organizationId: property.organizationId, propertyId: property.id, idempotencyHash: hash, requestFingerprint: fingerprint, trackingReferenceHash: digest(reference),
       checkIn: new Date(requested.checkIn), checkOut: new Date(requested.checkOut),
       adults: requested.units.reduce((n, u) => n + u.adults, 0), children: requested.units.reduce((n, u) => n + u.childAges.length, 0),
@@ -116,7 +119,7 @@ export async function submitMultiRoomRequest(input: unknown, host: string | null
         currency: fresh.quotes[i].currency, policySnapshot: JSON.parse(JSON.stringify(fresh.quotes[i].policy)) as Prisma.InputJsonValue,
         roomSnapshot: JSON.parse(JSON.stringify({ room: roomTypes.find(r => r.id === u.roomTypeId), rate: plans.find(p => p.id === u.ratePlanId) })) as Prisma.InputJsonValue,
       })) });
-    return { reference, trackingToken: mac("hotel-multi-track:" + reference), status: "RECEIVED" };
+    return { reference, trackingCode, trackingToken: mac("hotel-multi-track:" + reference), status: "RECEIVED" };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20000 });
   for (let attempt = 0; ; attempt++) {
     try { return await transact(); }
@@ -130,7 +133,7 @@ export async function submitMultiRoomRequest(input: unknown, host: string | null
 
 /** The tracking capability is separate from the human-facing reference. */
 export async function readMultiRoomProjection(input: unknown, host: string | null) {
-  const { reference, trackingToken } = z.object({ reference: z.string().regex(/^[A-Za-z0-9_-]{43}$/), trackingToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).strict().parse(input);
+  const { reference, trackingToken, trackingCode } = z.object({ trackingCode: trackingDisplayCodeInput.optional(), reference: z.string().regex(/^[A-Za-z0-9_-]{43}$/), trackingToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).strict().parse(input);
   const expected = mac("hotel-multi-track:" + reference);
   if (!timingSafeEqual(Buffer.from(expected), Buffer.from(trackingToken))) throw new ApiError(404, "Request not found");
   const tenant = await resolveHotelTenantForHost(host);
@@ -139,7 +142,7 @@ export async function readMultiRoomProjection(input: unknown, host: string | nul
     where: { organizationId: tenant.organizationId, trackingReferenceHash: digest(reference) },
     include: { lines: { orderBy: { position: "asc" }, include: { reservation: { include: { nights: { select: { room: { select: { code: true } } } } } } } }, property: true },
   });
-  if (!request?.lines.length) throw new ApiError(404, "Request not found");
+  if (!request?.lines.length || !assertTrackingDisplayCode(request.trackingCode, trackingCode)) throw new ApiError(404, "Request not found");
   const lines = request.lines.map(line => ({
     roomTypeId: line.roomTypeId, ratePlanId: line.ratePlanId, adults: line.adults, childAges: line.childAges,
     guestNames: line.guestNames, totalAmount: String(line.totalAmount), currency: line.currency,
@@ -156,7 +159,7 @@ export async function readMultiRoomProjection(input: unknown, host: string | nul
   ]);
   const content = publication ? hotelWebsiteContentSchema.safeParse(publication.revision.content) : null;
   return {
-    reference, status: request.status, createdAt: request.createdAt, decisionAt: request.decisionAt,
+    reference, trackingCode: request.trackingCode, status: request.status, createdAt: request.createdAt, decisionAt: request.decisionAt,
     reservationStatuses: [...new Set(lines.flatMap(line => line.reservationStatus ? [line.reservationStatus] : []))],
     timeline: [{ status: "RECEIVED", at: request.createdAt }, ...events.flatMap(event => {
       const value = event.newValue as { status?: unknown } | null;

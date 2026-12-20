@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     const result = await submitHotelGuestBookingRequest(input, request.headers, idempotencyKey);
     return Response.json({
       reference: result.reference,
+      trackingCode: result.trackingCode,
       status: result.status,
       availabilityHint: result.availabilityHint,
       inventoryReserved: false,

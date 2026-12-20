@@ -1018,12 +1018,13 @@ export class HotelManagementService {
         ...(search ? { OR: [
           { guestName: { contains: search, mode: "insensitive" } },
           { guestPhone: { contains: search } },
+          { trackingCode: { contains: search.toUpperCase() } },
         ] } : {}),
       },
       orderBy: [{ createdAt: options.sort === "oldest" ? "asc" : "desc" }, { id: options.sort === "oldest" ? "asc" : "desc" }],
       ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
       take: 50,
-      select: { id: true, status: true, checkIn: true, checkOut: true, adults: true, children: true, childAges: true, roomTypeSlug: true, ratePlanCode: true, preferredCategory: true, availabilityHint: true, managerMessage: true, internalNote: true, guestName: true, guestNames: true, guestPhone: true, guestEmail: true, guestNote: true, version: true, createdAt: true, updatedAt: true, lines: { orderBy: { position: "asc" }, select: { id: true, roomTypeId: true, ratePlanId: true, roomSnapshot: true, adults: true, childAges: true, guestNames: true, totalAmount: true, currency: true, reservationId: true } } },
+      select: { id: true, trackingCode: true, status: true, checkIn: true, checkOut: true, adults: true, children: true, childAges: true, roomTypeSlug: true, ratePlanCode: true, preferredCategory: true, availabilityHint: true, managerMessage: true, internalNote: true, guestName: true, guestNames: true, guestPhone: true, guestEmail: true, guestNote: true, version: true, createdAt: true, updatedAt: true, lines: { orderBy: { position: "asc" }, select: { id: true, roomTypeId: true, ratePlanId: true, roomSnapshot: true, adults: true, childAges: true, guestNames: true, totalAmount: true, currency: true, reservationId: true } } },
     });
     return { requests: rows, nextCursor: rows.length === 50 ? rows[rows.length - 1]?.id ?? null : null };
   }

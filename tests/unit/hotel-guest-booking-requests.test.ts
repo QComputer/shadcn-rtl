@@ -88,6 +88,7 @@ test("guest request search matches name or phone within the property and status 
     OR: [
       { guestName: { contains: "Ali", mode: "insensitive" } },
       { guestPhone: { contains: "Ali" } },
+      { trackingCode: { contains: "ALI" } },
     ],
   });
 });
@@ -120,7 +121,7 @@ test("needs action search and pagination remain scoped to the property", async (
   await service.listGuestBookingRequests(principal, { organizationId }, propertyId, { status: "NEEDS_ACTION", search: "Ali" });
   await service.listGuestBookingRequests(principal, { organizationId }, propertyId, { status: "NEEDS_ACTION", search: "Ali", cursor: "page-1" });
   for (const query of queries) {
-    assert.deepEqual(query.where, { organizationId, propertyId, status: { in: ["RECEIVED", "IN_REVIEW"] }, OR: [{ guestName: { contains: "Ali", mode: "insensitive" } }, { guestPhone: { contains: "Ali" } }] });
+    assert.deepEqual(query.where, { organizationId, propertyId, status: { in: ["RECEIVED", "IN_REVIEW"] }, OR: [{ guestName: { contains: "Ali", mode: "insensitive" } }, { guestPhone: { contains: "Ali" } }, { trackingCode: { contains: "ALI" } }] });
     assert.equal(query.take, 50);
   }
   assert.deepEqual(queries[1]?.cursor, { id: "page-1" });
@@ -139,7 +140,7 @@ test("oldest-first sorting keeps needs-action search and cursor scoped", async (
   await service.listGuestBookingRequests(principal, { organizationId }, propertyId, { status: "NEEDS_ACTION", search: "Ali", cursor: "last", sort: "oldest" });
   assert.deepEqual(query?.orderBy, [{ createdAt: "asc" }, { id: "asc" }]);
   assert.deepEqual(query?.cursor, { id: "last" });
-  assert.deepEqual(query?.where, { organizationId, propertyId, status: { in: ["RECEIVED", "IN_REVIEW"] }, OR: [{ guestName: { contains: "Ali", mode: "insensitive" } }, { guestPhone: { contains: "Ali" } }] });
+  assert.deepEqual(query?.where, { organizationId, propertyId, status: { in: ["RECEIVED", "IN_REVIEW"] }, OR: [{ guestName: { contains: "Ali", mode: "insensitive" } }, { guestPhone: { contains: "Ali" } }, { trackingCode: { contains: "ALI" } }] });
   await assert.rejects(() => service.listGuestBookingRequests(principal, { organizationId }, propertyId, { sort: "invalid" }), HotelManagementValidationError);
 });
 

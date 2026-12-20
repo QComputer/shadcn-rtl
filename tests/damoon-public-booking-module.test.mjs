@@ -6,7 +6,7 @@ import { extname, resolve, sep } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright";
 import { mountBooking } from "../public/damoon-front/booking.js";
-import { getDamoonDemoBookingCopy } from "../public/damoon-front/booking-activation.js";
+import { getDamoonDemoBookingCopy, DAMOON_PUBLIC_BOOKING_ACTIVATION, isDamoonPublicMultiRoomRequestActivated } from "../public/damoon-front/booking-activation.js";
 import {
   buildReservationEntryUrl,
   buildGuestRequestPayload,
@@ -15,6 +15,10 @@ import {
   requestAttemptFingerprint,
 } from "../public/damoon-front/booking-flow.js";
 
+test("public multi-room activation remains separate from the standard booking fixture", () => {
+  assert.equal(isDamoonPublicMultiRoomRequestActivated(), true);
+  assert.equal(isDamoonPublicMultiRoomRequestActivated({ ...DAMOON_PUBLIC_BOOKING_ACTIVATION, mode: "STANDARD_BOOKING" }), false);
+});
 test("shared Damoon browser module graph loads its guest-request entry points", () => {
   assert.equal(typeof mountBooking, "function");
   assert.equal(typeof buildReservationEntryUrl, "function");
@@ -159,6 +163,14 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
     await page.locator("[data-track-result]").getByText("دریافت‌شده").waitFor();
     assert.deepEqual(requests, [{ reference: "r".repeat(48) }]);
 
+    // Exercise the coordination fallback with public activation explicitly closed.
+    await page.route("**/damoon-front/booking-activation.js", async route => {
+      const response = await route.fetch();
+      const source = await response.text();
+      const closed = source.replace("enabled: true,", "enabled: false,");
+      assert.notEqual(closed, source, "fallback fixture closes the public activation gate");
+      await route.fulfill({ response, body: closed });
+    });
     await page.goto(`http://127.0.0.1:${server.address().port}/fa/hotel-reservations/start?property=damoon-hotel&checkIn=2027-01-10&checkOut=2027-01-11&adults=2&children=1&childAges=7`, { waitUntil: "domcontentloaded" });
     assert.equal(await page.locator("[data-search-preferences]").count(), 0, "request-only journey does not expose availability filters");
     assert.equal(await page.locator("[data-compare-option]").count(), 0, "request-only coordination does not show inventory comparison controls");
@@ -339,7 +351,7 @@ test("availability comparison cards and shortlist localize approved facts across
       if (pathname === "/damoon-front/booking-activation.js") {
         const source = content.toString("utf8");
         const demoPatched = source.replace('hosts: ["damoon-hotel.ir", "www.damoon-hotel.ir"]', 'hosts: ["127.0.0.1"]');
-        const publicPatched = demoPatched.replace('enabled: false,\n  property: "damoon-hotel",\n  ownerApproval: null,', 'enabled: true,\n  property: "damoon-hotel",\n  ownerApproval: { approvedBy: "property_owner", reference: "DAMOON-BOOKING-TEST123", approvedAt: "2026-12-01T00:00:00.000Z" },');
+        const publicPatched = demoPatched.replace('mode: "MULTI_ROOM_REQUEST_ONLY",', 'mode: "STANDARD_BOOKING",').replace(/ownerApproval: \{ approvedBy: "property_owner", reference: "[A-Z0-9-]+", approvedAt: "[^"]+" \}/, 'ownerApproval: { approvedBy: "property_owner", reference: "DAMOON-BOOKING-TEST123", approvedAt: "2026-01-01T00:00:00.000Z" }');
         assert.notEqual(demoPatched, source, "test-only demo host override is applied to this local server response");
         assert.notEqual(publicPatched, demoPatched, "test-only public booking activation is applied only to the local acceptance server");
         content = Buffer.from(publicPatched);
@@ -827,4 +839,63 @@ test("availability comparison cards and shortlist localize approved facts across
     await browser?.close();
     await new Promise(resolveClose => server.close(resolveClose));
   }
+});
+
+test("approved public entry plans two rooms without dispatching a hold or reservation", { timeout: 30000 }, async () => {
+  const root = resolve("public/damoon-front");
+  const mime = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png", ".webp": "image/webp", ".ttf": "font/ttf" };
+  const server = createServer(async (req, res) => {
+    const path = new URL(req.url, "http://localhost").pathname;
+    const relative = path.startsWith("/damoon-front/") ? path.slice("/damoon-front/".length) : "index.html";
+    const file = resolve(root, relative);
+    if (!file.startsWith(root + sep)) { res.writeHead(404).end(); return; }
+    try { const bytes = await readFile(file); res.writeHead(200, { "content-type": mime[extname(file)] || "application/octet-stream" }); res.end(bytes); }
+    catch { res.writeHead(404).end(); }
+  });
+  server.listen(0, "127.0.0.1"); await once(server, "listening");
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    const posts = [];
+    const option = { isAvailable: true, availableRoomCount: 3, roomType: { id: "room", slug: "suite-3-person", name: "Suite", capacity: { maxAdults: 2, maxChildren: 0, maxOccupancy: 2 }, beds: [{ kind: "queen", count: 1 }] }, ratePlan: { id: "rate", code: "flex", name: "Flexible", currency: "TOMAN" }, nights: ["2027-01-15", "2027-01-16"], totalRate: "200", averageNightlyRate: "100" };
+    await page.route("**/api/hotel/v1/**", async route => {
+      const req = route.request(), path = new URL(req.url()).pathname;
+      if (req.method() === "POST") posts.push({ path, action: req.postDataJSON()?.action });
+      if (path.endsWith("/properties/damoon-hotel/room-types")) return route.fulfill({ json: { source: "PUBLISHED", locale: "en", property: { slug: "damoon-hotel" }, roomCategories: [{ slug: "suite-3-person", name: "Suite", maxAdults: 2, maxOccupancy: 2 }] } });
+      if (path.endsWith("/availability/search")) return route.fulfill({ json: { options: [option], multiRoomRequestsEnabled: true, inventoryReserved: false } });
+      if (path.endsWith("/room-type-media")) return route.fulfill({ json: { roomGalleries: [] } });
+      if (path.endsWith("/requests/multi") && req.postDataJSON()?.action === "quote") return route.fulfill({ json: { token: "synthetic", totals: ["200", "200"], currency: "TOMAN", policies: [] } });
+      return route.fulfill({ status: 503, json: { error: "UNEXPECTED" } });
+    });
+    await page.goto(`http://127.0.0.1:${server.address().port}/en/hotel-reservations/start?property=damoon-hotel&checkIn=2027-01-15&checkOut=2027-01-17&adults=2&children=0`);
+    await page.locator(".booking-form .booking-submit[type=submit]").click();
+    await page.locator("[data-select-option]").first().click();
+    await page.locator("[data-quantity]").first().waitFor();
+    assert.equal(await page.locator("[data-review-request]").isDisabled(), true, "one unit cannot be reviewed");
+    await page.locator("[data-quantity]").first().selectOption("2");
+    assert.equal(await page.locator("[data-review-request]").isEnabled(), true);
+    await page.locator("[data-review-request]").click();
+    await page.locator("[data-multi-request]").waitFor();
+    assert.deepEqual(posts.map(p => p.path), ["/api/hotel/v1/availability/search", "/api/hotel/v1/availability/search", "/api/hotel/v1/requests/multi"]);
+    assert.equal(posts.at(-1).action, "quote", "no hold, reservation, payment or submit is dispatched");
+    const pendingPage = await browser.newPage();
+    let releaseCatalog, catalogStarted, catalogRequests = 0;
+    const release = new Promise(resolve => { releaseCatalog = resolve; });
+    const started = new Promise(resolve => { catalogStarted = resolve; });
+    await pendingPage.route("**/properties/damoon-hotel/room-types?*", async route => {
+      catalogRequests++; catalogStarted(); await release;
+      await route.fulfill({ json: { source: "PUBLISHED", locale: "en", property: { slug: "damoon-hotel" }, roomCategories: [{ slug: "suite-3-person", name: "Suite", maxAdults: 2, maxOccupancy: 2 }] } });
+    });
+    await pendingPage.goto(`http://127.0.0.1:${server.address().port}/en/hotel-reservations/start`, { waitUntil: "domcontentloaded" });
+    await started;
+    await pendingPage.locator("[data-adult-count]").selectOption("3");
+    const received = pendingPage.waitForResponse(response => response.url().includes("/room-types?"));
+    releaseCatalog(); await received;
+    await pendingPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await pendingPage.locator("[data-adult-count]").inputValue(), "3", "a pending catalog must not replace an interacted form");
+    assert.equal(await pendingPage.locator("[data-search-preferences]").count(), 0, "coordination remains active after interaction");
+    assert.equal(catalogRequests, 1, "one catalog probe per entry");
+    await pendingPage.close();
+  } finally { await browser?.close(); await new Promise(done => server.close(done)); }
 });

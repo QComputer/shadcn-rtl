@@ -9,8 +9,8 @@ import { resolve, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 
-/** Real local Next APIs, PostgreSQL and management UI. Only the public activation
- * module is simulated for the synthetic property. No external providers run. */
+/** Real local Next APIs, PostgreSQL and management UI. The public catalog and
+ * activation gate use the synthetic property. No external providers run. */
 export async function runMultiRoomBrowser(f: {
   host: string; organizationId: string; propertyId: string; username: string; password: string; checkIn: string; checkOut: string;
 }) {
@@ -66,9 +66,7 @@ export async function runMultiRoomBrowser(f: {
     });
     const publicPage = await publicContext.newPage();
     await publicPage.route("**/multi-room-smoke?**", route => route.fulfill({ contentType: "text/html", body:
-      '<!doctype html><html><body><main></main><script type="module">import {mountBooking} from "/damoon-front/booking.js";mountBooking(document.querySelector("main"),{locale:new URLSearchParams(location.search).get("locale")||"en",coordinationOnly:false});</script></body></html>' }));
-    await publicPage.route("**/damoon-front/booking-activation.js", route => route.fulfill({ contentType: "text/javascript", body:
-      'export const isDamoonPublicBookingActivated=()=>true;export const isDamoonDemoBookingActivated=()=>false;export const getDamoonDemoBookingCopy=()=>({});' }));
+      '<!doctype html><html><body><main></main><script type="module">import {mountBooking} from "/damoon-front/booking.js";mountBooking(document.querySelector("main"),{locale:new URLSearchParams(location.search).get("locale")||"en",coordinationOnly:false,reservationEntry:true});</script></body></html>' }));
     // Synthetic media and a stub tour prevent external requests during acceptance.
     await publicPage.route("**/api/hotel/v1/room-type-media?**", route => route.fulfill({ json: {
       roomGalleries: [{ roomTypeSlug: "standard", virtualTourUrl: "https://andarama.bazarbaaz.ir/t/vip-01",
@@ -77,7 +75,15 @@ export async function runMultiRoomBrowser(f: {
     await publicPage.route("**/uploads/synthetic-room.png", route => route.fulfill({ contentType: "image/svg+xml",
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60"><rect width="100" height="60" fill="gray"/></svg>' }));
     await publicContext.route("https://andarama.bazarbaaz.ir/**", route => route.fulfill({ contentType: "text/html", body: "<p>Synthetic tour</p>" }));
+    const catalogResponse = publicPage.waitForResponse(r => r.url().includes("/properties/damoon-hotel/room-types?"));
     await publicPage.goto(publicBase + `/multi-room-smoke?checkIn=${f.checkIn}&checkOut=${f.checkOut}&adults=2&children=0`);
+    const catalog = await catalogResponse;
+    assert.equal(catalog.status(), 200, "synthetic approved catalog is reachable");
+    const catalogBody = await catalog.json();
+    assert.equal(catalogBody.source, "PUBLISHED");
+    assert.equal(catalogBody.property?.slug, "damoon-hotel");
+    assert.ok(catalogBody.roomCategories?.length >= 2, "two approved synthetic categories");
+    await publicPage.locator("[data-search-preferences]").waitFor();
     const submit = async (name: string) => {
       await publicPage.locator(".booking-form button[type=submit]").click();
       await publicPage.locator("[data-room-details]").first().click();

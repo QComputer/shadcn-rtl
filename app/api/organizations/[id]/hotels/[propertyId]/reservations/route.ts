@@ -28,6 +28,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   try {
     requireSameOriginMutation(request);
     const { id, propertyId } = await params;
-    return NextResponse.json(await new HotelOperationalReservationService().configure(await actor(request), id, propertyId, await readBoundedJson(request, { maxBytes: 64 * 1024 })), { headers: { "Cache-Control": "private, no-store" } });
+    const principal = await actor(request);
+    const input = await readBoundedJson(request, { maxBytes: 64 * 1024 });
+    const service = new HotelOperationalReservationService();
+    const result = input && typeof input === "object" && "approveAvailability" in input
+      ? await service.configureWithAvailabilityApproval(principal, id, propertyId, request.headers.get("host"), input)
+      : await service.configure(principal, id, propertyId, input);
+    return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return jsonError(error); }
 }

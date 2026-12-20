@@ -158,8 +158,10 @@ test("Damoon public content uses owner-confirmed hospitality facts in fa/en/ar",
   const publicHospitality = await readFile(resolve(publicRoot, "hospitality.js"), "utf8");
   const publicManifest = JSON.parse(await readFile(resolve(publicRoot, "release-manifest.json"), "utf8"));
   assert.match(publicBooking, /booking-activation\.js/);
-  assert.match(publicBookingActivation, /enabled: false/);
-  assert.ok(publicManifest.files["booking-activation.js"], "release manifest includes the disabled public booking activation gate");
+  assert.match(publicBookingActivation, /DAMOON_PUBLIC_BOOKING_ACTIVATION = Object\.freeze\(\{\s*enabled: true,\s*property: "damoon-hotel",\s*mode: "MULTI_ROOM_REQUEST_ONLY"/);
+  assert.match(publicBookingActivation, /ownerApproval: \{ approvedBy: "property_owner", reference: "DAMOON-BOOKING-[A-Z0-9-]+", approvedAt: "\d{4}-\d{2}-\d{2}T/);
+  assert.match(publicBookingActivation, /isDamoonPublicMultiRoomRequestActivated/);
+  assert.ok(publicManifest.files["booking-activation.js"], "release manifest includes the approved multi-room activation gate");
   assert.match(publicBookingActivation, /Request stay coordination/);
   assert.match(publicApp, /getDamoonReservationPageCopy/);
   assert.match(publicApp, /demo-booking/);

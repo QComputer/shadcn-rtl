@@ -264,11 +264,30 @@ export function mountBooking(slot, options = {}) {
   if ((!options.reservationEntry && !options.homeEntry) || options.demoMode || !isDamoonPublicMultiRoomRequestActivated()) {
     return mountBookingContent(slot, options);
   }
-  const entryUrl = window.location.href;
+  // An in-page anchor must not invalidate the pending catalog request.
+  const entryUrl = new URL(window.location.href);
+  entryUrl.hash = "";
+  const currentEntryUrl = () => {
+    const url = new URL(window.location.href);
+    url.hash = "";
+    return url.href;
+  };
   const locale = options.locale || localeForPath(window.location.pathname);
   const controller = new AbortController();
   let disposed = false, interacted = false;
   let unmount = mountBookingContent(slot, { ...options, publicMultiRoomReady: false });
+  // Keep the existing fields usable while publication is being checked.
+  // Restore the coordination fallback only if the catalog cannot be verified.
+  const headingHint = options.homeEntry ? slot.querySelector(".booking-strip__heading > p:last-child") : null;
+  const submit = options.homeEntry ? slot.querySelector(".booking-form .booking-submit") : null;
+  const fallbackHint = headingHint?.textContent;
+  const fallbackSubmit = submit?.innerHTML;
+  let ready = false;
+  if (headingHint) headingHint.textContent = locale === "fa" ? "در حال بررسی اطلاعات اتاق‌ها..." : locale === "ar" ? "جارٍ التحقق من معلومات الغرف..." : "Checking room information...";
+  if (submit) {
+    submit.textContent = locale === "fa" ? "در حال آماده‌سازی..." : locale === "ar" ? "جارٍ التحضير..." : "Preparing...";
+    submit.disabled = true;
+  }
   const events = ["pointerdown", "keydown", "input", "change", "submit", "focusin"];
   const markInteraction = () => { interacted = true; };
   const removeListeners = () => events.forEach(event => slot.removeEventListener(event, markInteraction, true));
@@ -278,7 +297,8 @@ export function mountBooking(slot, options = {}) {
     credentials: "same-origin", cache: "no-store", signal: controller.signal,
   }).then(response => response.ok ? response.json() : null).then(data => {
     if (!isDamoonPublishedMultiRoomCatalog(data, locale) || disposed
-      || controller.signal.aborted || !slot.isConnected || window.location.href !== entryUrl) return;
+      || controller.signal.aborted || !slot.isConnected || currentEntryUrl() !== entryUrl.href) return;
+    ready = true;
     if (interacted) {
       unmount.enableReservationFlow?.(publishedAmenityOptions(data.amenities, locale));
       return;
@@ -287,7 +307,14 @@ export function mountBooking(slot, options = {}) {
     unmount();
     unmount = mountBookingContent(slot, { ...options, reservationEntry: true, requestOnly: false, publicMultiRoomReady: true, publishedAmenities: publishedAmenityOptions(data.amenities, locale) });
   }).catch(() => { /* Keep the coordination fallback when publication cannot be verified. */ })
-    .finally(() => { window.clearTimeout(timeout); removeListeners(); });
+    .finally(() => {
+      window.clearTimeout(timeout);
+      removeListeners();
+      if (!ready && !disposed && slot.isConnected) {
+        if (headingHint) headingHint.textContent = fallbackHint;
+        if (submit) { submit.innerHTML = fallbackSubmit; submit.disabled = false; }
+      }
+    });
   return () => { disposed = true; controller.abort(); window.clearTimeout(timeout); removeListeners(); unmount(); };
 }
 
@@ -1579,7 +1606,10 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
     const headingHint = slot.querySelector(".booking-strip__heading > p:last-child");
     if (headingHint) headingHint.textContent = hint;
     const submit = form.querySelector(".booking-submit");
-    if (submit) submit.innerHTML = escapeHtml(ui.searchAvailability || (locale === "fa" ? "بررسی موجودی" : locale === "ar" ? "تحقق من التوفر" : "Check availability")) + submitArrow;
+    if (submit) {
+      submit.innerHTML = escapeHtml(ui.searchAvailability || (locale === "fa" ? "بررسی موجودی" : locale === "ar" ? "تحقق من التوفر" : "Check availability")) + submitArrow;
+      submit.disabled = false;
+    }
   };
   return dispose;
 }

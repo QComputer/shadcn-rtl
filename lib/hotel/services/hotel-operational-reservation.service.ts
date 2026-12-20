@@ -15,6 +15,7 @@ import { amendManualHotelStay } from "./hotel-stay-amendment";
 import { decideReservationTransition } from "../domain/booking-state";
 import { HOTEL_BOOKING_BASE_PROPERTY_SELECT } from "./booking-context";
 import { assertHotelOperationalReservationSchemaReady } from "./hotel-schema-readiness";
+import { approveHotelPublication, isCurrentHotelPublicationApproved, resolveHotelTenantForHost } from "./hotel-publication.service";
 import { HOTEL_MAINTENANCE_SCHEMA_NOT_READY, isMissingHotelMaintenanceTableError } from "./hotel-maintenance-schema";
 import { hashCustomerIdentifier, normalizeCustomerPhone } from "@/lib/customer-identity/customer-identity.service";
 import { isDamoonDemoOrganizationSlug } from "./damoon-demo-booking";
@@ -82,9 +83,84 @@ type Tx = Prisma.TransactionClient;
 
 /** Deployable orchestration around the existing pricing, inventory and reservation repositories. */
 export class HotelOperationalReservationService {
-  constructor(private readonly db: PrismaClient = prisma, private readonly now = () => new Date()) {}
+  constructor(private readonly db: PrismaClient = prisma, private readonly now = () => new Date(), private readonly price = priceHotelStay) {}
 
-  async configure(actor: HotelBookingActor, organizationId: string, propertyId: string, input: unknown) {
+  async configureWithAvailabilityApproval(actor: HotelBookingActor, organizationId: string, propertyId: string, host: string | null, input: unknown) {
+    const command = z.object({
+      mode: z.literal("RESERVATION"), approveAvailability: z.literal(true),
+      approveAllEligible: z.literal(true), checkIn: z.iso.date(), checkOut: z.iso.date(),
+    }).strict().parse(input);
+    if (!["ADMIN", "SUPER_ADMIN"].includes(actor.role)) fail("Organization administrator required", 403);
+    return this.db.$transaction(async tx => {
+      const tenant = await resolveHotelTenantForHost(host, tx);
+      if (!tenant || tenant.organizationId !== organizationId) fail("Hotel property not found", 404);
+      const scopedProperty = await authorizeHotelBookingActor(tx, actor, organizationId, propertyId);
+      const property = await tx.hotelProperty.findFirst({
+        where: { id: propertyId, organizationId, isActive: true, deletedAt: null },
+        select: { operationalMode: true },
+      });
+      if (!property || property.operationalMode !== "REQUEST_ONLY") fail("Property must be in request-only mode", 409);
+      const today = propertyCalendarDate(scopedProperty.timezone, this.now());
+      const nights = (Date.parse(command.checkOut) - Date.parse(command.checkIn)) / 86_400_000;
+      if (command.checkIn < today || !Number.isInteger(nights) || nights < scopedProperty.minStayNights || nights > Math.min(31, scopedProperty.maxStayNights)) fail("Invalid approval verification dates", 422);
+      const plans = await tx.hotelRatePlan.findMany({
+        where: { organizationId, propertyId, isActive: true },
+        orderBy: { id: "asc" }, take: 101,
+        select: { id: true, roomTypeId: true, cancellationPolicyId: true,
+          roomType: { select: { isActive: true, deletedAt: true } },
+          cancellationPolicy: { select: { isActive: true, organizationId: true, propertyId: true } } },
+      });
+      if (plans.length > 100) fail("Too many rate plans for one approval", 409);
+      const eligible: Array<{ roomTypeId: string; ratePlanId: string; cancellationPolicyId: string }> = [];
+      const capacity = new Map<string, number>();
+      const skipped = { invalidLink: 0, unavailable: 0, invalidPriceOrPolicy: 0 };
+      for (const plan of plans) {
+        if (!plan.roomType.isActive || plan.roomType.deletedAt || !plan.cancellationPolicyId || !plan.cancellationPolicy?.isActive ||
+          plan.cancellationPolicy.organizationId !== organizationId || plan.cancellationPolicy.propertyId !== propertyId) {
+          skipped.invalidLink++; continue;
+        }
+        const physical = await tx.hotelRoom.count({ where: { organizationId, propertyId, roomTypeId: plan.roomTypeId, isActive: true, deletedAt: null, isOutOfService: false } });
+        if (!physical) { skipped.unavailable++; continue; }
+        const criteria = { roomTypeId: plan.roomTypeId, ratePlanId: plan.id, checkIn: command.checkIn, checkOut: command.checkOut, adults: 1, childAges: [] };
+        try {
+          const availability = await this.price(tx, scopedProperty, actor.userId, { ...criteria, action: "search" }, this.now());
+          if ((availability.remaining ?? 0) < 1) { skipped.unavailable++; continue; }
+          const priced = await this.price(tx, scopedProperty, actor.userId, { ...criteria, action: "quote" }, this.now());
+          if (!priced.quote || BigInt(priced.quote.totalAmount) <= BigInt(0)) { skipped.invalidPriceOrPolicy++; continue; }
+          capacity.set(plan.roomTypeId, Math.max(capacity.get(plan.roomTypeId) ?? 0, Math.min(physical, availability.remaining ?? 0)));
+          eligible.push({ roomTypeId: plan.roomTypeId, ratePlanId: plan.id, cancellationPolicyId: plan.cancellationPolicyId });
+        } catch (error) {
+          if (!(error instanceof ApiError) || ![409, 422].includes(error.status)) throw error;
+          skipped.invalidPriceOrPolicy++;
+        }
+      }
+      if ([...capacity.values()].reduce((sum, count) => sum + count, 0) < 2) fail("Two units are not available for the selected dates", 409);
+      const result = await this.configure(actor, organizationId, propertyId, { mode: "RESERVATION" }, tx);
+      await approveHotelPublication({
+        organizationId, propertyId, resourceType: "PROPERTY", resourceId: propertyId,
+        scope: { availability: true, quote: false, policies: false },
+        userId: actor.userId, role: actor.role,
+      }, tx);
+      const resources = [
+        ...[...new Set(eligible.map(item => item.roomTypeId))].map(resourceId => ({ resourceType: "ROOM_TYPE" as const, resourceId })),
+        ...[...new Set(eligible.map(item => item.ratePlanId))].map(resourceId => ({ resourceType: "RATE_PLAN" as const, resourceId })),
+        ...[...new Set(eligible.map(item => item.cancellationPolicyId))].map(resourceId => ({ resourceType: "CANCELLATION_POLICY" as const, resourceId })),
+      ];
+      for (const { resourceType, resourceId } of resources) {
+        const scope = resourceType === "CANCELLATION_POLICY" ? { availability: false, quote: false, policies: true } : { availability: true, quote: false, policies: false };
+        await approveHotelPublication({ organizationId, propertyId, resourceType, resourceId, scope, userId: actor.userId, role: actor.role }, tx);
+        if (!await isCurrentHotelPublicationApproved({ organizationId, propertyId, resourceType, resourceId, scope: resourceType === "CANCELLATION_POLICY" ? "policies" : "availability" }, tx)) {
+          fail("Selected resource approval could not be verified", 409);
+        }
+      }
+      if (!await isCurrentHotelPublicationApproved({ organizationId, propertyId, resourceType: "PROPERTY", resourceId: propertyId, scope: "availability" }, tx)) {
+        fail("Property availability approval could not be verified", 409);
+      }
+      return { ...result, approved: { roomTypes: new Set(eligible.map(item => item.roomTypeId)).size, ratePlans: new Set(eligible.map(item => item.ratePlanId)).size, policies: new Set(eligible.map(item => item.cancellationPolicyId)).size }, skipped };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });
+  }
+
+  async configure(actor: HotelBookingActor, organizationId: string, propertyId: string, input: unknown, db: PrismaClient | Prisma.TransactionClient = this.db) {
     const parsed = z.object({
       mode: z.enum(["DISABLED", "REQUEST_ONLY", "RESERVATION"]),
       manualConfirmationPolicy: z.enum(["DISABLED", "CASH_ON_ARRIVAL", "MINIMUM_VERIFIED_DEPOSIT"]).optional(),
@@ -94,10 +170,10 @@ export class HotelOperationalReservationService {
       pendingPaymentMinutes: z.number().int().min(5).max(10080).optional(),
     }).strict().parse(input);
     const { mode } = parsed;
-    await authorizeHotelBookingActor(this.db, actor, organizationId, propertyId);
+    await authorizeHotelBookingActor(db, actor, organizationId, propertyId);
     if (!["ADMIN", "SUPER_ADMIN"].includes(actor.role)) fail("Organization administrator required", 403);
-    if (actor.role !== "SUPER_ADMIN" && !await this.db.organizationMember.findFirst({ where: { organizationId, userId: actor.userId, isActive: true, role: "ADMIN" } })) fail("Organization administrator required", 403);
-    await assertHotelOperationalReservationSchemaReady(this.db);
+    if (actor.role !== "SUPER_ADMIN" && !await db.organizationMember.findFirst({ where: { organizationId, userId: actor.userId, isActive: true, role: "ADMIN" } })) fail("Organization administrator required", 403);
+    await assertHotelOperationalReservationSchemaReady(db);
     const hasPaymentConfig = parsed.manualConfirmationPolicy !== undefined || parsed.allowedOfflinePaymentMethods !== undefined || parsed.minimumVerifiedDepositAmount !== undefined;
     const data: Prisma.HotelPropertyUpdateInput = { operationalMode: mode };
     if (parsed.pendingPaymentMinutes !== undefined) data.pendingPaymentMinutes = parsed.pendingPaymentMinutes;
@@ -115,7 +191,7 @@ export class HotelOperationalReservationService {
       data.allowedOfflinePaymentMethods = methods;
       data.minimumVerifiedDepositAmount = minimum;
     }
-    const updated = await this.db.hotelProperty.update({ where: { id: propertyId, organizationId }, data });
+    const updated = await db.hotelProperty.update({ where: { id: propertyId, organizationId }, data });
     return { mode, manualConfirmationPolicy: updated.manualConfirmationPolicy, allowedOfflinePaymentMethods: updated.allowedOfflinePaymentMethods, minimumVerifiedDepositAmount: updated.minimumVerifiedDepositAmount?.toString() ?? null, pendingPaymentMinutes: updated.pendingPaymentMinutes };
   }
   private async authorize(actor: HotelBookingActor, organizationId: string, propertyId: string) {

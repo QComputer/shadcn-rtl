@@ -20,15 +20,20 @@ const requestCopy = {
   fa: { review: "بررسی درخواست", contact: "اطلاعات تماس", name: "نام کامل", phone: "تلفن", email: "ایمیل (اختیاری)", note: "درخواست ویژه", send: "ارسال درخواست رزرو", received: "درخواست دریافت شد. هر دو مقدار را برای پیگیری امن نگه دارید.", failed: "درخواست در دسترس نیست. موجودی را بررسی و دوباره تلاش کنید.", back: "بازگشت", total: "مبلغ پیشنهاد", track: "رمز پیگیری" },
   ar: { review: "مراجعة الطلب", contact: "بيانات الاتصال", name: "الاسم الكامل", phone: "الهاتف", email: "البريد (اختياري)", note: "طلبات خاصة", send: "إرسال طلب الحجز", received: "تم استلام الطلب. احتفظ بالقيمتين للتتبع الآمن.", failed: "الطلب غير متاح. تحقق من التوفر وحاول مجدداً.", back: "رجوع", total: "السعر المعروض", track: "رمز التتبع" },
 };
-const preferenceCopy = {
-  fa: { title: "نوع اتاق ترجیحی", hint: "نوع اتاق را برای بررسی مدیریت انتخاب کنید. انتخاب شما رزرو یا تضمین موجودی نیست.", none: "بدون ترجیح، انتخاب با مدیریت", done: "تأیید ترجیح" },
-  en: { title: "Preferred room type", hint: "Choose a room type for management to review. Your selection does not reserve or guarantee availability.", none: "No preference, let management choose", done: "Confirm preference" },
-  ar: { title: "نوع الغرفة المفضل", hint: "اختر نوع الغرفة لمراجعة الإدارة. الاختيار لا يحجز الغرفة أو يضمن توفرها.", none: "بلا تفضيل، تختار الإدارة", done: "تأكيد التفضيل" },
-};
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const localized = (value, locale) => typeof value === "string" ? value : value?.[locale] || value?.en || value?.fa || "";
 const imageUrl = value => typeof value === "string" && (/^\/api\/media\/[A-Za-z0-9_/-]+\/[A-Za-z0-9_.-]+$/.test(value) || /^\/uploads\/[A-Za-z0-9_.-]+$/.test(value) || /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\//i.test(value)) ? value : "";
 const amount = value => typeof value === "string" && /^\d+$/.test(value) ? BigInt(value) : null;
+const metricCopy = {
+  en: { available: "Available units", beds: "Beds", capacity: "Maximum guests", next: "Continue with selection", quoted: "Price is verified for the assigned guests at review." },
+  fa: { available: "واحدهای موجود", beds: "تعداد تخت‌ها", capacity: "حداکثر مهمان", next: "ادامه با انتخاب", quoted: "قیمت برای مهمانان هر اتاق هنگام بررسی تأیید می‌شود." },
+  ar: { available: "الوحدات المتاحة", beds: "الأسرة", capacity: "الحد الأقصى للضيوف", next: "المتابعة بالاختيار", quoted: "يتم التحقق من السعر للضيوف الموزعين عند المراجعة." },
+};
+const metricIcons = {
+  available: '<path d="M3 21V5l9-2v18M12 5h8v16M7 12h1m8-3h1m-1 4h1m-1 4h1M2 21h20"/>',
+  beds: '<path d="M3 19V8m18 11v-7H3m0 4h18M6 12V8h5v4m2 0V8h5a3 3 0 0 1 3 3v1"/>',
+  capacity: '<circle cx="9" cy="8" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2H2Zm14-15a3 3 0 0 1 0 6m2 3a6 6 0 0 1 4 6"/>',
+};
 
 /** One card per room type, preserving the server's rate order. */
 export function uniqueRoomOptions(options) {
@@ -67,34 +72,22 @@ export function validateRoomSelection(options, quantities, units, adults, childr
 
 export function mountRoomSelectionTools({ root, locale, property, getQuery, search, formatMoney, minimumUnits = 1 }) {
   const t = copy[locale] || copy.en;
+  const metric = metricCopy[locale] || metricCopy.en;
   const rt = requestCopy[locale] || requestCopy.en;
-  const pref = preferenceCopy[locale] || preferenceCopy.en;
   let multiEnabled = false;
   const mediaDialog = document.createElement("dialog"), planner = document.createElement("dialog");
   mediaDialog.className = planner.className = "booking-room-dialog";
   mediaDialog.setAttribute("aria-label", t.details); planner.setAttribute("aria-label", t.plan);
   root.append(mediaDialog, planner);
-  // The same room planner can collect unpriced preferences for management.
-  // Catalog slugs identify types; this mode never searches, quotes or holds inventory.
-  function openPreferences(catalog, selected, onConfirm) {
-    const rooms = Array.isArray(catalog) ? catalog.filter(room =>
-      typeof room?.slug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(room.slug)
-      && room.slug.length <= 80 && typeof room.name === "string" && room.name.trim()) : [];
-    if (!rooms.length) return;
-    plannerOpener = document.activeElement;
-    const draft = rooms.some(room => room.slug === selected) ? selected : "";
-    planner.innerHTML = `<header><h2>${esc(pref.title)}</h2>${closeButton()}</header><p>${esc(pref.hint)}</p>
-      <fieldset class="booking-room-unit"><legend>${esc(pref.title)}</legend>
-      ${rooms.map(room => `<label><input type="radio" name="damoon-preferred-type" data-preferred-type value="${esc(room.slug)}" ${draft === room.slug ? "checked" : ""}> ${esc(room.name)}</label>`).join("")}
-      <label><input type="radio" name="damoon-preferred-type" data-preferred-none value="" ${draft ? "" : "checked"}> ${esc(pref.none)}</label></fieldset>
-      <button type="button" class="booking-submit" data-preferred-confirm>${esc(pref.done)}</button>`;
-    planner.querySelector("[data-room-close]").onclick = () => planner.close();
-    planner.querySelector("[data-preferred-confirm]").onclick = () => {
-      onConfirm(planner.querySelector('input[name="damoon-preferred-type"]:checked')?.value || ""); planner.close();
-    };
-    planner.showModal();
+  function compactRow(option, index) {
+    const room = option.roomType || {}, capacity = room.capacity?.maxOccupancy;
+    const beds = Array.isArray(room.beds) ? room.beds.reduce((sum, bed) => sum + (Number.isInteger(bed.count) && bed.count > 0 ? bed.count : 0), 0) : 0;
+    const values = [["available", option.availableRoomCount], ["beds", beds || null], ["capacity", capacity]];
+    const facts = values.filter(([, count]) => Number.isInteger(count) && count > 0).map(([key, count]) =>
+      `<span class="booking-room-list__metric" title="${esc(metric[key])}"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${metricIcons[key]}</svg><span class="booking-room-list__sr">${esc(metric[key])}: </span><b>${new Intl.NumberFormat(locale).format(count)}</b></span>`).join("");
+    return `<button type="button" class="booking-room-list__row" data-room-row="${index}" aria-haspopup="dialog"><strong>${esc(room.name || room.slug)}</strong><span class="booking-room-list__metrics">${facts}</span></button>`;
   }
-  let mediaPromise, mediaVersion = 0, plannerVersion = 0, quantities = {}, units = [], options = [], rateOptions = [], opener = null, plannerOpener = null, afterMediaClose = null, planKey = "";
+  let mediaPromise, mediaVersion = 0, plannerVersion = 0, quantities = {}, units = [], options = [], rateOptions = [], opener = null, plannerOpener = null, afterMediaClose = null, planKey = "", compactPlanner = false;
   function media() {
     if (!mediaPromise) mediaPromise = fetch("/api/hotel/v1/room-type-media?propertySlug=" + encodeURIComponent(property), { credentials: "same-origin" })
       .then(r => { if (!r.ok) throw Error(); return r.json(); }).then(data => Array.isArray(data.roomGalleries) ? data.roomGalleries : [])
@@ -109,13 +102,13 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
       return priority(a.slot) - priority(b.slot) || (a.sortOrder || 0) - (b.sortOrder || 0);
     });
   const photo = gallery => imageUrl(galleryImages(gallery)[0]?.src);
-  function facts(o) {
+  function facts(o, showPrice = true) {
     const r = o.roomType, c = r.capacity || {};
     const beds = Array.isArray(r.beds) ? r.beds.filter(b => bedPlaces[b.kind] && b.count > 0).map(b => b.count + " × " + (bedNames[locale]?.[b.kind] || b.kind)).join(" · ") : "";
     const amenities = Array.isArray(r.amenities) ? r.amenities.map(a => localizedAmenityLabel(a.key, locale) || a.label || a.key).filter(Boolean).join(" · ") : "";
     const rows = [[t.capacity, c.maxOccupancy], [t.beds, beds], [t.size, r.sizeSqm ? r.sizeSqm + " " + t.sqm : ""], [t.amenities, amenities],
-      [t.nightly, o.averageNightlyRate == null ? "" : formatMoney(o.averageNightlyRate, o.ratePlan?.currency, locale)],
-      [t.total, o.totalRate == null ? "" : formatMoney(o.totalRate, o.ratePlan?.currency, locale)]];
+      [t.nightly, !showPrice || o.averageNightlyRate == null ? "" : formatMoney(o.averageNightlyRate, o.ratePlan?.currency, locale)],
+      [t.total, !showPrice || o.totalRate == null ? "" : formatMoney(o.totalRate, o.ratePlan?.currency, locale)]];
     return "<dl class=\"booking-room-facts\">" + rows.filter(([, v]) => v !== "" && v != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("") + "</dl>";
   }
   function closeButton() { return `<button type="button" class="booking-link" data-room-close>${esc(t.close)}</button>`; }
@@ -124,14 +117,15 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
     return [[t.beds, beds], [t.size, room?.sizeSqm ? room.sizeSqm + " " + t.sqm : ""]]
       .filter(([, value]) => value).map(([label, value]) => `<p>${esc(label)} · ${esc(value)}</p>`).join("");
   }
-  function openMedia(o, select, siblings = []) {
+  function openMedia(o, select, siblings = [], planning = false) {
     if (!mediaDialog.open) opener = document.activeElement;
     const version = ++mediaVersion;
-    mediaDialog.innerHTML = `<header><h2>${esc(o.roomType.name)}</h2>${closeButton()}</header>${siblings.length > 1 ? `<label>${esc(t.unit)} <select data-media-room>${siblings.map((item, i) => `<option value="${i}" ${item.roomType.id === o.roomType.id ? "selected" : ""}>${esc(item.roomType.name)}</option>`).join("")}</select></label>` : ""}${facts(o)}<div data-room-media><p role="status">${esc(t.loading)}</p></div><button type="button" class="booking-submit" data-room-select>${esc(t.select)}</button>`;
+    const max = Math.min(MAX_ROOM_UNITS, Math.max(0, o.availableRoomCount || 0));
+    mediaDialog.innerHTML = `<header><h2>${esc(o.roomType.name)}</h2>${closeButton()}</header>${siblings.length > 1 ? `<label>${esc(t.unit)} <select data-media-room>${siblings.map((item, i) => `<option value="${i}" ${item.roomType.id === o.roomType.id ? "selected" : ""}>${esc(item.roomType.name)}</option>`).join("")}</select></label>` : ""}${facts(o, !planning)}<div data-room-media><p role="status">${esc(t.loading)}</p></div>${planning ? `<label>${esc(t.qty)} <select data-dialog-quantity>${Array.from({ length: max }, (_, n) => `<option value="${n + 1}">${n + 1}</option>`).join("")}</select></label>` : ""}<button type="button" class="booking-submit" data-room-select ${planning && !max ? "disabled" : ""}>${esc(planning ? metric.next : t.select)}</button>`;
     mediaDialog.querySelector("[data-room-close]").onclick = () => mediaDialog.close();
-    mediaDialog.querySelector("[data-room-select]").onclick = () => { afterMediaClose = () => select?.(o); mediaDialog.close(); };
+    mediaDialog.querySelector("[data-room-select]").onclick = () => { const count = Number(mediaDialog.querySelector("[data-dialog-quantity]")?.value || 1); afterMediaClose = () => select?.(o, count); mediaDialog.close(); };
     const switcher = mediaDialog.querySelector("[data-media-room]");
-    if (switcher) switcher.onchange = () => { openMedia(siblings[+switcher.value], select, siblings); mediaDialog.querySelector("[data-media-room]")?.focus(); };
+    if (switcher) switcher.onchange = () => { openMedia(siblings[+switcher.value], select, siblings, planning); mediaDialog.querySelector("[data-media-room]")?.focus(); };
     if (!mediaDialog.open) mediaDialog.showModal();
     media().then(rows => {
       if (version !== mediaVersion || !mediaDialog.open) return;
@@ -167,6 +161,21 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
     const previous = units;
     units = options.flatMap(o => Array.from({ length: quantities[o.roomType.id] || 0 }, (_, i) =>
       previous.find(u => u.key === o.roomType.id + ":" + i) || { key: o.roomType.id + ":" + i, adults: 1, children: 0 }));
+    const party = getQuery()?.occupancy;
+    if (!party) return;
+    // Rebalance when quantities change. The guest can adjust the resulting allocation.
+    units.forEach(u => { u.adults = 1; u.children = 0; });
+    let adults = Math.max(0, party.adults - units.length), children = party.children;
+    for (const u of units) {
+      const room = options.find(o => u.key.startsWith(o.roomType.id + ":"))?.roomType;
+      const extra = Math.max(0, Math.min(adults, (room?.capacity?.maxAdults || 0) - 1, roomGuestLimit(room) - 1));
+      u.adults += extra; adults -= extra;
+    }
+    for (const u of units) {
+      const room = options.find(o => u.key.startsWith(o.roomType.id + ":"))?.roomType;
+      const count = Math.max(0, Math.min(children, room?.capacity?.maxChildren || 0, roomGuestLimit(room) - u.adults));
+      u.children = count; children -= count;
+    }
   }
   function drawPlanner() {
     const q = getQuery(), total = units.length;
@@ -179,10 +188,10 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
       <div class="booking-room-planner-list">${options.map((o, i) => {
         const count = quantities[o.roomType.id] || 0, max = Math.min(MAX_ROOM_UNITS - total + count, o.availableRoomCount);
         const rates = rateOptions.filter(r => r.roomType.id === o.roomType.id);
-        return `<article><h3>${esc(o.roomType.name)}</h3>${facts(o)}${rates.length > 1 ? `<label>${esc(rateLabel[locale] || rateLabel.en)} <select data-plan-rate="${i}">${rates.map(r => `<option value="${esc(r.ratePlan.id)}" ${r.ratePlan.id === o.ratePlan.id ? "selected" : ""}>${esc(r.ratePlan.name)}</option>`).join("")}</select></label>` : ""}<label>${esc(t.qty)} <select data-quantity="${i}">${Array.from({ length: Math.max(0, max) + 1 }, (_, n) => `<option value="${n}" ${n === count ? "selected" : ""}>${n}</option>`).join("")}</select></label><button type="button" data-planner-media="${i}">${esc(t.details)}</button></article>`;
+        return `<article><h3>${esc(o.roomType.name)}</h3>${facts(o, !compactPlanner)}${rates.length > 1 ? `<label>${esc(rateLabel[locale] || rateLabel.en)} <select data-plan-rate="${i}">${rates.map(r => `<option value="${esc(r.ratePlan.id)}" ${r.ratePlan.id === o.ratePlan.id ? "selected" : ""}>${esc(r.ratePlan.name)}</option>`).join("")}</select></label>` : ""}<label>${esc(t.qty)} <select data-quantity="${i}">${Array.from({ length: Math.max(0, max) + 1 }, (_, n) => `<option value="${n}" ${n === count ? "selected" : ""}>${n}</option>`).join("")}</select></label>${compactPlanner ? "" : `<button type="button" data-planner-media="${i}">${esc(t.details)}</button>`}</article>`;
       }).join("")}</div><h3>${esc(t.assign)}</h3>
       ${units.map((u, i) => `<fieldset class="booking-room-unit"><legend>${esc(t.unit)} ${i + 1} · ${esc(options.find(o => u.key.startsWith(o.roomType.id + ":"))?.roomType.name)}</legend><label>${esc(t.adults)} <input type="number" min="1" max="12" value="${u.adults}" data-unit-adults="${i}"></label><label>${esc(t.child)} <input type="number" min="0" max="12" value="${u.children}" data-unit-children="${i}"></label></fieldset>`).join("")}
-      <section aria-live="polite"><h3>${esc(t.summary)}</h3><p>${options.filter(o => quantities[o.roomType.id]).map(o => esc(o.roomType.name) + " × " + quantities[o.roomType.id]).join(" · ")}</p><p>${esc(t.capacity)}: ${capacity} · ${esc(t.duration)}: ${esc(options[0]?.nights?.length ?? "—")}</p><p>${esc(t.estimate)}: ${sum === null || !currencies.size ? "—" : esc(formatMoney(String(sum), currency, locale))}</p><p>${valid ? (multiEnabled ? esc(rt.review) : esc(t.preview)) : esc(t.invalid)}</p>${multiEnabled ? `<button type="button" data-review-request ${valid ? "" : "disabled"}>${esc(rt.review)}</button>` : ""}</section>`;
+      <section aria-live="polite"><h3>${esc(t.summary)}</h3><p>${options.filter(o => quantities[o.roomType.id]).map(o => esc(o.roomType.name) + " × " + quantities[o.roomType.id]).join(" · ")}</p><p>${compactPlanner ? esc(metric.quoted) : `${esc(t.estimate)}: ${sum === null || !currencies.size ? "—" : esc(formatMoney(String(sum), currency, locale))}`}</p><p>${valid ? (multiEnabled ? esc(rt.review) : esc(t.preview)) : esc(t.invalid)}</p>${multiEnabled ? `<button type="button" data-review-request ${valid ? "" : "disabled"}>${esc(rt.review)}</button>` : ""}</section>`;
     const reviewButton = planner.querySelector("[data-review-request]");
     if (reviewButton) reviewButton.onclick = () => void reviewRequest();
     planner.querySelector("[data-room-close]").onclick = () => planner.close();
@@ -262,15 +271,16 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
     root.querySelectorAll("[data-room-quantity]").forEach(el => { el.value = String(quantities[el.dataset.roomId] || 0); });
     plannerOpener?.focus();
   });
-  async function openPlanner(initialId, initialCount) {
+  async function openPlanner(initialId, initialCount, discovered) {
     const q = getQuery(); if (!q) return;
+    compactPlanner = Boolean(discovered);
     plannerOpener = document.activeElement; const version = ++plannerVersion;
     planner.innerHTML = `<header><h2>${esc(t.plan)}</h2>${closeButton()}</header><p role="status">${esc(t.loading)}</p>`;
     planner.querySelector("[data-room-close]").onclick = () => planner.close(); planner.showModal();
     // A one-adult availability search discovers sellable room types for a multi-room plan.
     // Each unit is validated against its own capacity. No request or hold is submitted.
     try {
-      const response = await search({ ...q, occupancy: { adults: 1, children: 0, childAges: [] } });
+      const response = discovered ? { ok: true, data: discovered } : await search({ ...q, occupancy: { adults: 1, children: 0, childAges: [] } });
       if (version !== plannerVersion || !planner.open) return;
       if (!response.ok) throw Error();
       multiEnabled = response.data?.multiRoomRequestsEnabled === true;
@@ -295,5 +305,5 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
       if (src) { img.src = src; img.hidden = false; }
     }));
   }
-  return { labels: t, rateLabel: rateLabel[locale] || rateLabel.en, openMedia, openPlanner, openPreferences, decorate, facts, specifications, quantity: id => JSON.stringify(getQuery()) === planKey ? quantities[id] || 0 : 0 };
+  return { labels: t, rateLabel: rateLabel[locale] || rateLabel.en, openMedia, openPlanner, compactRow, decorate, facts, specifications, quantity: id => JSON.stringify(getQuery()) === planKey ? quantities[id] || 0 : 0 };
 }

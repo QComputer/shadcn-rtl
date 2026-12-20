@@ -71,11 +71,6 @@ const searchPreferenceCopy = {
   en: { title: "Optional preferences", maxNightlyRate: "Maximum average nightly price (IRR)", requiredAmenities: "Must-have amenities", helper: "Only options with every selected amenity and an average nightly price within your limit are shown.", noMatches: "No options matched these preferences.", clearAndSearch: "Clear preferences and search again", invalidBudget: "Enter a valid whole number for the nightly price limit." },
   ar: { title: "تفضيلات اختيارية", maxNightlyRate: "الحد الأقصى لمتوسط السعر لكل ليلة (ريال إيراني)", requiredAmenities: "المرافق المطلوبة", helper: "تظهر الخيارات التي تشمل جميع المرافق المحددة ولا يتجاوز متوسط سعرها الليلي الحد الذي اخترته.", noMatches: "لم يتم العثور على خيارات تطابق هذه التفضيلات.", clearAndSearch: "مسح التفضيلات وإعادة البحث", invalidBudget: "أدخل رقماً صحيحاً صالحاً للحد الأقصى للسعر الليلي." },
 };
-const roomPreferenceCopy = {
-  fa: { title: "نوع اتاق ترجیحی", none: "بدون ترجیح، انتخاب با مدیریت", choose: "انتخاب نوع اتاق", submit: "ادامه برای درخواست اقامت", hint: "ترجیح شما برای بررسی مدیریت ارسال می‌شود. رزرو، موجودی یا پرداخت تأیید نمی‌شود." },
-  en: { title: "Preferred room type", none: "No preference, let management choose", choose: "Choose room type", submit: "Continue to stay request", hint: "Management will review your preference. This does not confirm availability, a reservation or payment." },
-  ar: { title: "نوع الغرفة المفضل", none: "بلا تفضيل، تختار الإدارة", choose: "اختيار نوع الغرفة", submit: "المتابعة لطلب الإقامة", hint: "تراجع الإدارة تفضيلك. لا يؤكد هذا التوفر أو الحجز أو الدفع." },
-};
 const accountReservationCopy = {
   fa: { start: "رزرو در حساب مشتری", reserveGuest: "ادامه به‌عنوان مهمان", signIn: "ورود امن به حساب هتل", guestsTitle: "نام همهٔ مهمانان اقامت", guest: (index) => `نام مهمان ${formattedCount(index, "fa")}`, child: (index) => `نام کودک ${formattedCount(index, "fa")}`, quote: "بررسی قیمت نهایی", quotePending: "در حال بررسی قیمت نهایی…", accountUnavailable: "رزرو حساب کاربری اکنون در دسترس نیست. اگر مایلید، جداگانه مسیر مهمان را ادامه دهید.", namesRequired: "نام تمام مهمانان را وارد کنید.", quoteChanged: "قیمت یا شرایط تغییر کرده است. قیمت نهایی را دوباره بررسی کنید.", reviewTitle: "بازبینی قیمت نهایی", stayDates: "تاریخ اقامت", party: "ترکیب مهمانان", adultsCount: "{count} بزرگسال", adultsCountOther: "{count} بزرگسال", childrenCount: "{count} کودک", childrenCountOther: "{count} کودک", childAges: "سن کودکان", roomCategory: "گروه اقامتی", ratePlan: "طرح قیمت", averageNightly: "میانگین هر شب بر پایهٔ قیمت نهایی", accepted: "قیمت و شرایط لغو را بررسی کردم و ادامه می‌دهم.", confirm: "ثبت اقامت در حساب", confirming: "در حال ثبت اقامت در حساب…", pendingTitle: "اقامت در حساب ثبت شد؛ در انتظار پرداخت", pendingText: "این اقامت در وضعیت انتظار پرداخت است؛ هنوز پرداخت یا تأیید نهایی ثبت نشده است.", dashboard: "دیدن اقامت‌های حساب", edit: "ویرایش نام مهمانان", reserveFailed: "ثبت اقامت در حساب انجام نشد. شرایط را دوباره بررسی کنید." },
   en: { start: "Reserve to my customer account", reserveGuest: "Continue as a guest", signIn: "Secure hotel account access", guestsTitle: "Names of everyone staying", guest: (index) => `Guest ${index} name`, child: (index) => `Child ${index} name`, quote: "Check final price", quotePending: "Checking the final price…", accountUnavailable: "Account reservation is unavailable now. You can choose the separate guest path if you wish.", namesRequired: "Enter a name for every guest.", quoteChanged: "The price or terms changed. Check the final price again.", reviewTitle: "Review final price", stayDates: "Stay dates", party: "Guests", adultsCount: "{count} adults", adultsCountOne: "{count} adult", adultsCountOther: "{count} adults", childrenCount: "{count} children", childrenCountOne: "{count} child", childrenCountOther: "{count} children", childAges: "Children's ages", roomCategory: "Room category", ratePlan: "Rate plan", averageNightly: "Average per night based on final quote", accepted: "I reviewed the final price and cancellation terms.", confirm: "Save stay to my account", confirming: "Saving the stay to your account…", pendingTitle: "Stay saved to your account · payment pending", pendingText: "This stay is pending payment; payment and final confirmation have not been recorded.", dashboard: "View account stays", edit: "Edit guest names", reserveFailed: "The account stay could not be saved. Review the terms and try again." },
@@ -285,21 +280,21 @@ export function mountBooking(slot, options = {}) {
     if (!isDamoonPublishedMultiRoomCatalog(data, locale) || disposed
       || controller.signal.aborted || !slot.isConnected || window.location.href !== entryUrl) return;
     if (interacted) {
-      if (options.homeEntry) unmount.enableRoomPreferences?.(data.roomCategories);
+      unmount.enableReservationFlow?.(publishedAmenityOptions(data.amenities, locale));
       return;
     }
     removeListeners();
     unmount();
-    unmount = mountBookingContent(slot, { ...options, publicMultiRoomReady: true, publishedAmenities: publishedAmenityOptions(data.amenities, locale), publishedPreferences: options.homeEntry ? data.roomCategories : [] });
+    unmount = mountBookingContent(slot, { ...options, reservationEntry: true, requestOnly: false, publicMultiRoomReady: true, publishedAmenities: publishedAmenityOptions(data.amenities, locale) });
   }).catch(() => { /* Keep the coordination fallback when publication cannot be verified. */ })
     .finally(() => { window.clearTimeout(timeout); removeListeners(); });
   return () => { disposed = true; controller.abort(); window.clearTimeout(timeout); removeListeners(); unmount(); };
 }
 
-function mountBookingContent(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, homeEntry = false, demoMode = false, publicMultiRoomReady = false, publishedAmenities = [], publishedPreferences = [] } = {}) {
+function mountBookingContent(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, homeEntry = false, demoMode = false, publicMultiRoomReady = false, publishedAmenities = [] } = {}) {
   if (!(slot instanceof Element)) return () => {};
   const demoModeActive = demoMode === true && isDamoonDemoBookingActivated(window.location.hostname);
-  const multiRoomRequestOnly = !demoModeActive && reservationEntry && publicMultiRoomReady && isDamoonPublicMultiRoomRequestActivated();
+  let multiRoomRequestOnly = !demoModeActive && reservationEntry && publicMultiRoomReady && isDamoonPublicMultiRoomRequestActivated();
   const searchAmenities = multiRoomRequestOnly ? publishedAmenities : searchableAmenityKeys.map(key => ({ key, label: localizedAmenityLabel(key, locale) || key }));
   const amenityKeys = searchAmenities.map(item => item.key);
   const bookingPropertySlug = demoModeActive ? DAMOON_DEMO_PROPERTY_SLUG : DAMOON_PROPERTY_SLUG;
@@ -325,18 +320,9 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
   const ui = { ...faUi, ...(translations[locale]?.ui || {}) };
   Object.assign(ui, comparisonCopy[locale] || comparisonCopy.en);
   const searchPreferencesText = searchPreferenceCopy[locale] || searchPreferenceCopy.en;
-  const roomPreferenceText = roomPreferenceCopy[locale] || roomPreferenceCopy.en;
-  let preferenceEntry = homeEntry && requestOnly && publicMultiRoomReady && !demoModeActive && publishedPreferences.length > 0;
-  let preferredCategory = "";
-  const preferredRoomName = () => publishedPreferences.find(room => room.slug === preferredCategory)?.name || roomPreferenceText.none;
-  const preferenceControl = () => `<div class="booking-preferences" data-room-preference><span>${escapeHtml(roomPreferenceText.title)} · <strong data-preferred-name>${escapeHtml(preferredRoomName())}</strong></span> <button type="button" class="booking-link" data-open-preferences>${escapeHtml(roomPreferenceText.choose)}</button></div>`;
   if (requestOnly) {
     ui.datePlanningOnly = locale === "fa" ? "تاریخ و تعداد مهمانان را برای درخواست هماهنگی با پذیرش انتخاب کنید؛ این فرم نرخ یا موجودی نشان نمی‌دهد." : locale === "ar" ? "اختر التواريخ وعدد الضيوف لإرسال طلب تنسيق إلى الاستقبال؛ لا يعرض هذا النموذج الأسعار أو التوفر." : "Choose dates and guest counts for reception coordination; this form does not show rates or availability.";
     ui.bookingSubmit = locale === "fa" ? "ادامه برای ثبت درخواست هماهنگی" : locale === "ar" ? "المتابعة لإرسال طلب التنسيق" : "Continue to coordination request";
-  }
-  if (preferenceEntry) {
-    ui.datePlanningOnly = roomPreferenceText.hint;
-    ui.bookingSubmit = roomPreferenceText.submit;
   }
   if (coordinationOnly) {
     ui.datePlanningOnly = locale === "fa" ? "تاریخ و مهمانان را برای هماهنگی با پذیرش انتخاب کنید؛ این انتخاب تأیید اتاق، نرخ یا موجودی نیست." : locale === "ar" ? "اختر التواريخ والضيوف للتنسيق مع الاستقبال؛ هذا الاختيار لا يؤكد الغرفة أو السعر أو التوفر." : "Choose dates and guests to coordinate with reception; this does not confirm a room, rate or availability.";
@@ -344,6 +330,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
   }
   if (reservationEntry) {
     if (!requestOnly) ui.datePlanningOnly = locale === "fa" ? "این جست‌وجو موجودی فعلی را بررسی می‌کند؛ انتخاب گزینه به‌تنهایی اتاق را نگه نمی‌دارد یا رزرو را تأیید نمی‌کند." : locale === "ar" ? "يتحقق هذا البحث من التوفر الحالي؛ اختيار الخيار وحده لا يحجز غرفة أو يؤكد الإقامة." : "This search checks current availability; selecting an option alone does not hold a room or confirm the stay.";
+    if (!requestOnly && multiRoomRequestOnly) ui.bookingSubmit = locale === "fa" ? "بررسی موجودی" : locale === "ar" ? "تحقق من التوفر" : "Check availability";
   }
   if (demoModeActive) {
     const demoCopy = getDamoonDemoBookingCopy(locale);
@@ -450,9 +437,7 @@ function mountBookingContent(slot, { routeHref = (path) => path, locale = locale
         <label class="booking-field booking-field--children"><span>${escapeHtml(ui.children)}</span><select data-child-count aria-label="${escapeHtml(ui.children)}">${CHILD_OPTIONS.map((c) => `<option value="${c}">${escapeHtml(formattedCount(c, locale))}</option>`).join("")}</select><span class="booking-field__icon" aria-hidden="true">⌄</span></label>
         <button class="booking-submit" type="submit">${escapeHtml(ui.bookingSubmit)}${submitArrow}</button>
       </div>
-      ${preferenceEntry ? preferenceControl() : ""}
       ${!requestOnly && !coordinationOnly ? `<details class="booking-preferences" data-search-preferences><summary>${escapeHtml(searchPreferencesText.title)}</summary><div class="booking-preferences__body"><label class="booking-preferences__budget"><span>${escapeHtml(searchPreferencesText.maxNightlyRate)}</span><input data-max-nightly-rate type="text" inputmode="numeric" autocomplete="off" maxlength="16" pattern="[0-9۰-۹٠-٩]{0,16}" /></label>${searchAmenities.length ? `<fieldset class="booking-preferences__amenities"><legend>${escapeHtml(searchPreferencesText.requiredAmenities)}</legend>${searchAmenities.map(({ key, label }) => `<label><input type="checkbox" data-required-amenity value="${escapeHtml(key)}" /><span>${escapeHtml(label)}</span></label>`).join("")}</fieldset>` : ""}<p class="booking-preferences__hint">${escapeHtml(searchPreferencesText.helper)}</p></div></details>` : ""}
-      ${reservationEntry && !requestOnly && isDamoonPublicBookingActivated() ? `<button class="booking-link" type="button" data-reservation-entry>${escapeHtml(locale === "fa" ? "ادامه برای مشاهده گزینه‌های رزرو" : locale === "ar" ? "المتابعة لعرض خيارات الحجز" : "Continue to reservation options")}</button>` : ""}
       <div class="booking-child-ages-search" data-child-ages-root aria-live="polite"></div>
       <div class="booking-flow" data-booking-flow aria-live="polite"></div>
       <p class="booking-message" role="status" aria-live="polite"></p>
@@ -474,20 +459,17 @@ ${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-t
   const message = slot.querySelector(".booking-message");
   const flowNode = slot.querySelector("[data-booking-flow]");
   const roomTools = mountRoomSelectionTools({
-    root: slot, locale, property: bookingPropertySlug, minimumUnits: multiRoomRequestOnly ? 2 : 1, getQuery: () => lastAvailabilityQuery,
+    root: slot, locale, property: bookingPropertySlug, minimumUnits: 1, getQuery: () => lastAvailabilityQuery,
     search: query => postJson("/api/hotel/v1/availability/search", query), formatMoney,
   });
-  function bindPreferenceControl() {
-    slot.querySelector("[data-open-preferences]")?.addEventListener("click", () => {
-      roomTools.openPreferences(publishedPreferences, preferredCategory, slug => {
-        preferredCategory = publishedPreferences.some(room => room.slug === slug) ? slug : "";
-        const name = slot.querySelector("[data-preferred-name]");
-        if (name) name.textContent = preferredRoomName();
-      });
-    });
-  }
-  bindPreferenceControl();
   flowNode.addEventListener("click", event => {
+    const row = event.target.closest("[data-room-row]");
+    if (row && multiRoomRequestOnly) {
+      const options = availableOptions({ options: flow.options });
+      const option = options[Number(row.dataset.roomRow)];
+      if (option) roomTools.openMedia(option, (selected, count) => void roomTools.openPlanner(selected.roomType.id, count, { options: flow.rateOptions, multiRoomRequestsEnabled: flow.multiEnabled }), options, true);
+      return;
+    }
     if (event.target.closest("[data-plan-rooms]")) { void roomTools.openPlanner(); return; }
     const details = event.target.closest("[data-room-details]");
     if (details) {
@@ -571,6 +553,7 @@ ${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-t
     }));
   }
   function optionCard(option, index) {
+    if (multiRoomRequestOnly) return roomTools.compactRow(option, index);
     const nights = Array.isArray(option.nights) ? option.nights.length : 0;
     const policy = option.ratePlan?.cancellationPolicy;
     const summary = policySummary(policy, locale);
@@ -718,8 +701,7 @@ ${!demoModeActive ? `<details class="booking-tracking"><summary class="booking-t
     const copy = requestCopy[locale] || requestCopy.en;
     const draft = flow.draftContact || { fullName: "", phone: "", email: "" };
     return `<section class="booking-step booking-step--coordination"><div class="booking-step__head"><h4>${escapeHtml(copy.submit)}</h4><button type="button" class="booking-link" data-coordination-back>${escapeHtml(ui.backToOptions || "Back")}</button></div>
-      <p class="booking-policy__text">${escapeHtml(preferenceEntry ? roomPreferenceText.hint : copy.notBooking)}</p>
-      ${preferenceEntry ? `<p>${escapeHtml(roomPreferenceText.title)} · <strong>${escapeHtml(preferredRoomName())}</strong></p>` : ""}
+      <p class="booking-policy__text">${escapeHtml(copy.notBooking)}</p>
       <div class="booking-guest-form"><p class="booking-step__label">${escapeHtml(ui.guestDetails || "Guest details")}</p>
         <label class="booking-field booking-field--text"><span>${escapeHtml(ui.fullName || "Full name")}</span><input data-coordination-name type="text" autocomplete="name" required minlength="2" maxlength="120" value="${escapeHtml(draft.fullName || "")}" /></label>
         ${coordinationGuestNameFields(flow.draftGuestNames || [])}
@@ -786,6 +768,10 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
           form.requestSubmit();
         });
         if (lastAvailabilityQuery) flowNode.insertAdjacentHTML("beforeend", `<button type="button" class="booking-link" data-plan-rooms>${escapeHtml(roomTools.labels.plan)}</button>`);
+        return;
+      }
+      if (multiRoomRequestOnly) {
+        flowNode.innerHTML = `<section class="booking-room-list" aria-label="${escapeHtml(ui.bookingSubmit)}">${items.map((o, i) => optionCard(o, i)).join("")}</section>`;
         return;
       }
       flowNode.innerHTML = `<section class="booking-options" aria-label="${escapeHtml(ui.bookingSubmit)}">${items.map((o, i) => optionCard(o, i)).join("")}</section>${comparisonPanel(items)}<button type="button" class="booking-link" data-plan-rooms>${escapeHtml(roomTools.labels.plan)}</button>`;
@@ -1153,7 +1139,6 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
       const payload = {
         kind: "coordination",
         property: bookingPropertySlug,
-        ...(preferenceEntry && publishedPreferences.some(room => room.slug === preferredCategory) ? { preferredCategory } : {}),
         checkIn: range.checkIn,
         checkOut: range.checkOut,
         occupancy: { adults, children, ...(children ? { childAges } : {}) },
@@ -1478,25 +1463,6 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
     flow = { step: "search", options: [], selected: null, hold: null, busy: false, message: "", error: false }; persist(); renderSearchChildAges(); renderFlow();
   });
 
-  slot.querySelector("[data-reservation-entry]")?.addEventListener("click", () => {
-    if (flow.busy) return;
-    const validation = validateStayRange(range, today);
-    if (validation !== "OK") {
-      setMessage(validation === "PAST" ? ui.arrivalCannotBePast : validation === "ORDER" ? ui.departureAfterArrival : ui.selectBothDates, true);
-      if (validation === "MISSING") openCalendar(range.checkIn ? "checkOut" : "checkIn");
-      return;
-    }
-    const ageInputs = [...slot.querySelectorAll("[data-child-age]")].map((input) => input.value);
-    const agesResult = children ? parseChildAges(ageInputs, children) : { ok: true, ages: [] };
-    if (!agesResult.ok) {
-      setMessage(ui.childAgeRequired || "Enter a valid age (0-17) for each child.", true);
-      slot.querySelector("[data-child-age]")?.focus();
-      return;
-    }
-    const target = buildReservationEntryUrl(new URL(routeHref("/hotel-reservations/start"), window.location.href), bookingPropertySlug, { range, adults, children, childAges: agesResult.ages });
-    window.location.assign(target.href);
-  });
-
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (flow.busy) return;
@@ -1554,13 +1520,25 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
     const submitButton = form.querySelector(".booking-submit[type=submit]"); if (submitButton) submitButton.disabled = true;
     try {
       const availabilityQuery = { property: bookingPropertySlug, checkIn: range.checkIn, checkOut: range.checkOut, occupancy: { adults, children, childAges: validatedAges }, ...searchPreferences };
-      const { ok, status, data } = await postJson("/api/hotel/v1/availability/search", availabilityQuery);
+      // Discover types for one unit, then validate the original party across selected units.
+      const discoveryQuery = multiRoomRequestOnly ? { ...availabilityQuery, occupancy: { adults: 1, children: 0, childAges: [] } } : availabilityQuery;
+      const { ok, status, data } = await postJson("/api/hotel/v1/availability/search", discoveryQuery);
       const items = ok ? uniqueRoomOptions(availableOptions(data)) : [];
       if (ok) lastAvailabilityQuery = availabilityQuery;
       if (!ok) {
         flow = { step: "search", options: [], selected: null, hold: null, busy: false, message: apiErrorMessage(status, data, locale === "fa" ? "دریافت موجودی ناموفق بود." : locale === "ar" ? "فشل التحقق من التوفر." : "Availability check failed."), error: true };
         renderFlow();
         return;
+      }
+      if (multiRoomRequestOnly && data?.multiRoomRequestsEnabled !== true) {
+        requestOnly = true; multiRoomRequestOnly = false; lastAvailabilityQuery = null;
+        ui.datePlanningOnly = locale === "fa" ? "انتخاب اتاق در دسترس نیست؛ می‌توانید درخواست هماهنگی به پذیرش بفرستید." : locale === "ar" ? "اختيار الغرفة غير متاح؛ يمكنك إرسال طلب تنسيق إلى الاستقبال." : "Room selection is unavailable. You can send a coordination request to reception.";
+        ui.bookingSubmit = locale === "fa" ? "ادامه برای درخواست هماهنگی" : locale === "ar" ? "المتابعة لطلب التنسيق" : "Continue to coordination request";
+        const headingHint = slot.querySelector(".booking-strip__heading > p:last-child");
+        if (headingHint) headingHint.textContent = ui.datePlanningOnly;
+        if (submitButton) submitButton.innerHTML = escapeHtml(ui.bookingSubmit) + submitArrow;
+        flow = { step: "search", options: [], selected: null, hold: null, busy: false, message: ui.datePlanningOnly, error: false };
+        renderFlow(); return;
       }
       // Successful response with no bookable options is genuine sold-out/unavailable inventory.
       if (!items.length) {
@@ -1576,7 +1554,7 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
         return;
       }
       lastAvailabilityQuery = availabilityQuery;
-      flow = { step: "options", options: items, rateOptions: availableOptions(data), recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [], selected: null, hold: null, busy: false, message: (locale === "fa" ? "گزینه‌های موجود: " : locale === "ar" ? "الخيارات المتاحة: " : "Available options: ") + items.length, error: false, draftContact: flow.draftContact, policyAccepted: false }; renderFlow();
+      flow = { step: "options", options: items, rateOptions: availableOptions(data), multiEnabled: data?.multiRoomRequestsEnabled === true, recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [], selected: null, hold: null, busy: false, message: multiRoomRequestOnly ? "" : (locale === "fa" ? "گزینه‌های موجود: " : locale === "ar" ? "الخيارات المتاحة: " : "Available options: ") + items.length, error: false, draftContact: flow.draftContact, policyAccepted: false }; renderFlow();
       slot.querySelector("[data-booking-flow]")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
     } catch {
       flow = { step: "search", options: [], selected: null, hold: null, busy: false, message: locale === "fa" ? "خطای شبکه در دریافت موجودی. وضعیت نامشخص است؛ دوباره تلاش کنید." : locale === "ar" ? "خطأ في الشبكة أثناء التحقق من التوفر. أعد المحاولة." : "Network error while checking availability. Try again.", error: true }; renderFlow();
@@ -1593,15 +1571,15 @@ return `<section class="booking-step booking-step--confirmed"><h4>${escapeHtml(c
   }
   const dispose = () => { if (dialog.open) dialog.close(); slot.replaceChildren(); };
   // A slow catalog must not discard dates or input already entered on the homepage.
-  dispose.enableRoomPreferences = rooms => {
-    if (!homeEntry || !requestOnly || demoModeActive || preferenceEntry || !rooms.length) return;
-    publishedPreferences = rooms; preferenceEntry = true;
-    form.querySelector(".booking-form__fields")?.insertAdjacentHTML("afterend", preferenceControl());
+  dispose.enableReservationFlow = amenities => {
+    if (demoModeActive || (!homeEntry && !reservationEntry) || flow.step !== "search") return;
+    reservationEntry = true; requestOnly = false; publicMultiRoomReady = true; multiRoomRequestOnly = isDamoonPublicMultiRoomRequestActivated();
+    publishedAmenities = amenities;
+    const hint = locale === "fa" ? "تاریخ و تعداد مهمانان را برای بررسی موجودی انتخاب کنید؛ انتخاب اتاق رزرو را تأیید نمی‌کند." : locale === "ar" ? "اختر التواريخ وعدد الضيوف للتحقق من التوفر؛ الاختيار لا يؤكد الحجز." : "Choose dates and guests to check availability. Selecting a room does not confirm a reservation.";
     const headingHint = slot.querySelector(".booking-strip__heading > p:last-child");
-    if (headingHint) headingHint.textContent = roomPreferenceText.hint;
+    if (headingHint) headingHint.textContent = hint;
     const submit = form.querySelector(".booking-submit");
-    if (submit) submit.innerHTML = escapeHtml(roomPreferenceText.submit) + submitArrow;
-    bindPreferenceControl();
+    if (submit) submit.innerHTML = escapeHtml(ui.searchAvailability || (locale === "fa" ? "بررسی موجودی" : locale === "ar" ? "تحقق من التوفر" : "Check availability")) + submitArrow;
   };
   return dispose;
 }

@@ -89,12 +89,13 @@ test("shared-runtime home page opens the authenticated preview and preserves req
   assert.match(app, /endsWith\("\/hotel-reservations\/start"\)/);
   assert.match(app, /mountBooking\(bookingSlot, \{ routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, homeEntry: normalizePath\(window\.location\.pathname\) === "\/", demoMode: new URLSearchParams\(window\.location\.search\)\.get\("mode"\) === "DEMO_BOOKING" \}\)/);
   assert.match(booking, /\/api\/hotel\/v1\/requests/);
-  assert.match(booking, /data-reservation-entry/);
+  assert.match(booking, /enableReservationFlow/);
+  assert.match(booking, /data-room-row/);
   assert.match(booking, /postJson\("\/api\/hotel\/v1\/availability\/search"/);
   assert.match(booking, /recommendations: Array\.isArray\(data\?\.recommendations\)/);
   assert.match(booking, /booking-option__recommendation/);
   assert.match(booking, /aria-label=/);
-  assert.match(booking, /buildReservationEntryUrl\(new URL\(routeHref\("\/hotel-reservations\/start"\)/);
+  assert.match(booking, /mountRoomSelectionTools/);
   assert.match(booking, /data-create-\$\{requestOnly \? "request" : "hold"\}/);
   assert.match(booking, /data-track-request/);
   assert.match(booking, /isDamoonDemoBookingActivated\(window\.location\.hostname\)/);
@@ -874,14 +875,17 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     await page.locator("[data-search-preferences] summary").click();
     await page.locator('[data-required-amenity][value="western_toilet"]').check();
     await page.locator(".booking-form .booking-submit[type=submit]").click();
-    await page.locator("[data-select-option]").first().click();
-    await page.locator("[data-quantity]").first().waitFor();
-    assert.equal(await page.locator("[data-review-request]").isDisabled(), true, "one unit cannot be reviewed");
-    await page.locator("[data-quantity]").first().selectOption("2");
+    await page.locator("[data-room-row]").first().click();
+    const media = page.locator("dialog[open]:has([data-dialog-quantity])");
+    await media.waitFor();
+    assert.deepEqual(await media.locator("[data-dialog-quantity] option").allTextContents(), ["1", "2", "3"], "quantity is bounded by the available physical units");
+    await media.locator("[data-dialog-quantity]").selectOption("2");
+    await media.locator("[data-room-select]").click();
+    await page.locator("[data-review-request]").waitFor();
     assert.equal(await page.locator("[data-review-request]").isEnabled(), true);
     await page.locator("[data-review-request]").click();
     await page.locator("[data-multi-request]").waitFor();
-    assert.deepEqual(posts.map(p => p.path), ["/api/hotel/v1/availability/search", "/api/hotel/v1/availability/search", "/api/hotel/v1/requests/multi"]);
+    assert.deepEqual(posts.map(p => p.path), ["/api/hotel/v1/availability/search", "/api/hotel/v1/requests/multi"]);
     assert.deepEqual(posts[0].amenities, ["western_toilet"], "only the selected published amenity is searched");
     assert.equal(posts.at(-1).action, "quote", "no hold, reservation, payment or submit is dispatched");
     const pendingPage = await browser.newPage();
@@ -899,7 +903,7 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     releaseCatalog(); await received;
     await pendingPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await pendingPage.locator("[data-adult-count]").inputValue(), "3", "a pending catalog must not replace an interacted form");
-    assert.equal(await pendingPage.locator("[data-search-preferences]").count(), 0, "coordination remains active after interaction");
+    assert.equal(await pendingPage.locator("[data-search-preferences]").count(), 0, "a late catalog preserves the existing form without duplicating controls");
     assert.equal(catalogRequests, 1, "one catalog probe per entry");
     await pendingPage.close();
   } finally { await browser?.close(); await new Promise(done => server.close(done)); }

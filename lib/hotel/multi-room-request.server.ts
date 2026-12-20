@@ -65,9 +65,9 @@ async function price(db: Prisma.TransactionClient, host: string | null, input: z
         !(await isCurrentHotelPublicationApproved({ ...scope, resourceType: "CANCELLATION_POLICY", resourceId: plan.cancellationPolicyId, scope: "policies" }, db))) throw new ApiError(404, "Room unavailable");
     const count = (counts.get(unit.roomTypeId) ?? 0) + 1;
     counts.set(unit.roomTypeId, count);
-    const availability = await priceHotelStay(db, property, "guest-request", { action: "search", ...unit, checkIn: input.checkIn, checkOut: input.checkOut }, new Date());
+    const availability = await priceHotelStay(db, property, "guest-request", { action: "search", ...unit, checkIn: input.checkIn, checkOut: input.checkOut }, new Date(), { requirePhysicalContinuity: true });
     if (!availability.available || (availability.remaining ?? 0) < count) throw new ApiError(409, "Insufficient inventory");
-    const result = await priceHotelStay(db, property, "guest-request", { action: "quote", ...unit, checkIn: input.checkIn, checkOut: input.checkOut }, new Date());
+    const result = await priceHotelStay(db, property, "guest-request", { action: "quote", ...unit, checkIn: input.checkIn, checkOut: input.checkOut }, new Date(), { requirePhysicalContinuity: true });
     if (!result.quote) throw new ApiError(409, "Room unavailable");
     quotes[index] = result.quote;
   }

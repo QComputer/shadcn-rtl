@@ -6,7 +6,7 @@ import { extname, resolve, sep } from "node:path";
 import test from "node:test";
 import { chromium } from "playwright";
 import { mountBooking } from "../public/damoon-front/booking.js";
-import { getDamoonDemoBookingCopy } from "../public/damoon-front/booking-activation.js";
+import { getDamoonDemoBookingCopy, DAMOON_PUBLIC_BOOKING_ACTIVATION, isDamoonPublicMultiRoomRequestActivated } from "../public/damoon-front/booking-activation.js";
 import {
   buildReservationEntryUrl,
   buildGuestRequestPayload,
@@ -15,6 +15,10 @@ import {
   requestAttemptFingerprint,
 } from "../public/damoon-front/booking-flow.js";
 
+test("public multi-room activation remains separate from the standard booking fixture", () => {
+  assert.equal(isDamoonPublicMultiRoomRequestActivated(), true);
+  assert.equal(isDamoonPublicMultiRoomRequestActivated({ ...DAMOON_PUBLIC_BOOKING_ACTIVATION, mode: "STANDARD_BOOKING" }), false);
+});
 test("shared Damoon browser module graph loads its guest-request entry points", () => {
   assert.equal(typeof mountBooking, "function");
   assert.equal(typeof buildReservationEntryUrl, "function");
@@ -339,7 +343,7 @@ test("availability comparison cards and shortlist localize approved facts across
       if (pathname === "/damoon-front/booking-activation.js") {
         const source = content.toString("utf8");
         const demoPatched = source.replace('hosts: ["damoon-hotel.ir", "www.damoon-hotel.ir"]', 'hosts: ["127.0.0.1"]');
-        const publicPatched = demoPatched.replace('enabled: false,\n  property: "damoon-hotel",\n  ownerApproval: null,', 'enabled: true,\n  property: "damoon-hotel",\n  ownerApproval: { approvedBy: "property_owner", reference: "DAMOON-BOOKING-TEST123", approvedAt: "2026-12-01T00:00:00.000Z" },');
+        const publicPatched = demoPatched.replace('mode: "MULTI_ROOM_REQUEST_ONLY",', 'mode: "STANDARD_BOOKING",').replace(/ownerApproval: \{ approvedBy: "property_owner", reference: "[A-Z0-9-]+", approvedAt: "[^"]+" \}/, 'ownerApproval: { approvedBy: "property_owner", reference: "DAMOON-BOOKING-TEST123", approvedAt: "2026-01-01T00:00:00.000Z" }');
         assert.notEqual(demoPatched, source, "test-only demo host override is applied to this local server response");
         assert.notEqual(publicPatched, demoPatched, "test-only public booking activation is applied only to the local acceptance server");
         content = Buffer.from(publicPatched);

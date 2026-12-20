@@ -861,14 +861,18 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     const option = { isAvailable: true, availableRoomCount: 3, roomType: { id: "room", slug: "suite-3-person", name: "Suite", capacity: { maxAdults: 2, maxChildren: 0, maxOccupancy: 2 }, beds: [{ kind: "queen", count: 1 }] }, ratePlan: { id: "rate", code: "flex", name: "Flexible", currency: "TOMAN" }, nights: ["2027-01-15", "2027-01-16"], totalRate: "200", averageNightlyRate: "100" };
     await page.route("**/api/hotel/v1/**", async route => {
       const req = route.request(), path = new URL(req.url()).pathname;
-      if (req.method() === "POST") posts.push({ path, action: req.postDataJSON()?.action });
-      if (path.endsWith("/properties/damoon-hotel/room-types")) return route.fulfill({ json: { source: "PUBLISHED", locale: "en", property: { slug: "damoon-hotel" }, roomCategories: [{ slug: "suite-3-person", name: "Suite", maxAdults: 2, maxOccupancy: 2 }] } });
+      if (req.method() === "POST") posts.push({ path, action: req.postDataJSON()?.action, amenities: req.postDataJSON()?.amenities });
+      if (path.endsWith("/properties/damoon-hotel/room-types")) return route.fulfill({ json: { source: "PUBLISHED", locale: "en", property: { slug: "damoon-hotel" }, roomCategories: [{ slug: "suite-3-person", name: "Suite", maxAdults: 2, maxOccupancy: 2 }], amenities: [{ key: "western_toilet", label: "Western toilet" }, { key: "window", label: "Window" }] } });
       if (path.endsWith("/availability/search")) return route.fulfill({ json: { options: [option], multiRoomRequestsEnabled: true, inventoryReserved: false } });
       if (path.endsWith("/room-type-media")) return route.fulfill({ json: { roomGalleries: [] } });
       if (path.endsWith("/requests/multi") && req.postDataJSON()?.action === "quote") return route.fulfill({ json: { token: "synthetic", totals: ["200", "200"], currency: "TOMAN", policies: [] } });
       return route.fulfill({ status: 503, json: { error: "UNEXPECTED" } });
     });
     await page.goto(`http://127.0.0.1:${server.address().port}/en/hotel-reservations/start?property=damoon-hotel&checkIn=2027-01-15&checkOut=2027-01-17&adults=2&children=0`);
+    await page.locator("[data-search-preferences]").waitFor();
+    assert.deepEqual(await page.locator("[data-required-amenity]").evaluateAll(items => items.map(item => item.value)), ["western_toilet", "window"], "only catalog amenities are offered");
+    await page.locator("[data-search-preferences] summary").click();
+    await page.locator('[data-required-amenity][value="western_toilet"]').check();
     await page.locator(".booking-form .booking-submit[type=submit]").click();
     await page.locator("[data-select-option]").first().click();
     await page.locator("[data-quantity]").first().waitFor();
@@ -878,6 +882,7 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     await page.locator("[data-review-request]").click();
     await page.locator("[data-multi-request]").waitFor();
     assert.deepEqual(posts.map(p => p.path), ["/api/hotel/v1/availability/search", "/api/hotel/v1/availability/search", "/api/hotel/v1/requests/multi"]);
+    assert.deepEqual(posts[0].amenities, ["western_toilet"], "only the selected published amenity is searched");
     assert.equal(posts.at(-1).action, "quote", "no hold, reservation, payment or submit is dispatched");
     const pendingPage = await browser.newPage();
     let releaseCatalog, catalogStarted, catalogRequests = 0;

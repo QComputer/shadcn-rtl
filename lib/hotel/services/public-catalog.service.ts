@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma as defaultPrisma } from "@/lib/db-runtime";
 import type { HotelPublicLocale } from "@/lib/hotel/public-api-contract";
 import { isCurrentHotelPublicationApproved, resolveHotelTenantForHost, type HotelPublicationResource } from "@/lib/hotel/services/hotel-publication.service";
+import { HOTEL_AMENITY_KEY_PATTERN } from "@/lib/hotel/amenity-key";
 
 type ReadClient = PrismaClient;
 type PublicationScope = "availability" | "quote" | "policies";
@@ -78,9 +79,15 @@ export async function listPublishedHotelRoomCategories(input: { host: string | n
     const candidates = await tx.hotelRoomType.findMany({
       where: { organizationId, propertyId: property.id, isActive: true, deletedAt: null },
       orderBy: [{ sortOrder: "asc" }, { slug: "asc" }],
-      select: { id: true, slug: true, name: true, description: true, localizedContent: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, sizeSqm: true },
+      select: { id: true, slug: true, name: true, description: true, localizedContent: true, maxAdults: true, maxChildren: true, maxOccupancy: true, beds: true, sizeSqm: true,
+        amenities: {
+          where: { organizationId, amenity: { is: { organizationId, propertyId: property.id, isActive: true } } },
+          select: { amenity: { select: { key: true, label: true, localizedContent: true, organizationId: true, propertyId: true, isActive: true } } },
+        },
+      },
     });
     const roomCategories = [];
+    const amenities = new Map<string, { key: string; label: string; localizedText: string | null }>();
     for (const room of candidates) {
       const roomApproved = await dependencies.isApproved({ organizationId, propertyId: property.id, resourceType: "ROOM_TYPE", resourceId: room.id, scope: "availability" }, tx);
       if (!roomApproved) continue;
@@ -98,6 +105,11 @@ export async function listPublishedHotelRoomCategories(input: { host: string | n
       }
       if (!hasPublishedPlan) continue;
 
+      for (const { amenity } of room.amenities ?? []) {
+        if (!amenity.isActive || amenity.organizationId !== organizationId || amenity.propertyId !== property.id ||
+          !HOTEL_AMENITY_KEY_PATTERN.test(amenity.key) || !amenity.label.trim()) continue;
+        amenities.set(amenity.key, { key: amenity.key, label: amenity.label, localizedText: localizedText(amenity.localizedContent, input.locale) });
+      }
       const beds = publicBeds(room.beds);
       roomCategories.push({
         slug: room.slug,
@@ -111,7 +123,8 @@ export async function listPublishedHotelRoomCategories(input: { host: string | n
         sizeSqm: room.sizeSqm,
       });
     }
-    return { source: "PUBLISHED" as const, locale: input.locale, property: { slug: property.slug }, roomCategories };
+    return { source: "PUBLISHED" as const, locale: input.locale, property: { slug: property.slug }, roomCategories,
+      amenities: [...amenities.values()].sort((a, b) => a.key.localeCompare(b.key)) };
   }, dependencies);
 }
 

@@ -1,3 +1,24 @@
+## Owner priority — SnappPay for Aka Shoes (2026-12-20)
+
+Finish the current Hotel amenity release and live verification first. The first task in the next phase is the bounded SnappPay integration for Aka Shoes. Follow [SnappPay requirements](integrations/snapppay/OWNER-REQUIREMENTS.md) and [integration contract](integrations/snapppay/SNAPPPAY-INTEGRATION.md). Coordinate the payment contract and existing Retail checkout before implementation. Preserve tenant ownership, amount/currency validation, idempotency, provider verification and existing payment gates. Production provider activation or real transactions require separate authorization.
+
+PR #310 remains a draft at `c2e1fbc1fed2723ee11735481d8bec5131c9df0e`. Its adapter uses a test fixture and abstract storage, callback returns 503 and readiness is false. Exact-head TypeScript, focused, vault PostgreSQL, migration-gap, Retail, Docker and request-to-reception checks passed. Hotel operational PostgreSQL was cancelled. Reconcile the candidate against current main and review additive migrations and exact-head CI. Official Self contract, Stage credentials and test scenarios, callback/egress and merchant readiness, and separate owner activation remain open. No live provider traffic is established.
+
+Hotel rollout evidence below remains valid for its recorded conditions. The amenity correction remains pending release and live verification until separately evidenced. Broader Retail/Shop work follows the owner’s SnappPay priority. Restaurant product saving was owner-confirmed fixed; the empty-variant explanation remains unverified. Housekeeping and cleanup remain frozen. Searchwise remains last and Runflare remains authoritative.
+
+See the [active handoff](handoffs/BAZARBAAZ-ACTIVE-HANDOFF.md) and [delivery roadmap](roadmaps/BAZARBAAZ-DELIVERY-ROADMAP.md) for the execution order. Historical checkpoints below retain their original scope and are superseded where their next-phase instructions conflict with this update.
+
+## Current Hotel rollout and next phase — 2026-12-20
+
+PR #351 merged at `d35bd0c235732e3f668f2c47daaea74dd3970c29`. It scopes Damoon public multi-room requests to the owner-approved property and retains the existing publication, request and payment gates. Earlier PR #350 release-pending statements below describe the preceding checkpoint.
+
+
+The approved PR #351 head `d36bef59f1122d3050f22fe892ecfe31cdab1ae8` passed engineering CI including PostgreSQL and browser acceptance. Runflare v174 was active, deep health passed, and all three booking JavaScript hashes and the public manifest matched merged main. Runtime SHA attestation remains unavailable. The request-lines migration was applied once and verified against the Git checksum and scoped schema; no unfinished migrations remained. The owner deferred a fresh backup rehearsal for this release only. Authorized synthetic two-unit request acceptance passed through RECEIVED/UNPAID tracking without payment, SMS or holds. See Hotel status for the date-specific publication and availability results.
+
+Production evidence and the remaining amenity correction are recorded in [Hotel status](hotel/damoon/STATUS-AND-DECISIONS.md). Public availability is date-specific and remains subject to resource approval and inventory checks. No real payment or customer data is part of acceptance.
+
+Retail/Shop is the next development focus. The owner confirmed Restaurant product saving is fixed. An empty variant was a hypothesis, and its cause remains unverified. Begin with the existing Retail contracts and locked acceptance gates, preserve tenant isolation and shared commerce/media behavior, and scope the next change from evidence. No Retail code or provider configuration is changed by this handoff.
+
 # AI Handoff — Current Project State
 
 ## Hotel Booking PR 3 — development complete, production pending

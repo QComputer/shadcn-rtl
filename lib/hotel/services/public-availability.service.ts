@@ -7,6 +7,7 @@ import { PrismaHotelRepositories } from "@/lib/hotel/persistence/prisma-hotel-re
 import type { HotelAvailabilityRepository, HotelCatalogueRepository, TenantScope } from "@/lib/hotel/persistence/hotel-repositories";
 import { isCurrentHotelPublicationApproved, resolveHotelTenantForHost } from "@/lib/hotel/services/hotel-publication.service";
 import type { AvailabilitySearchInputDto } from "@/lib/hotel/validation/hotel-contracts";
+import { HOTEL_AMENITY_KEY_PATTERN } from "@/lib/hotel/amenity-key";
 
 export type PublicHotelReadRepositories = HotelCatalogueRepository & HotelAvailabilityRepository;
 export type PublicHotelSearchInput = { readonly scope: TenantScope; readonly propertySlug: string; readonly query: AvailabilityQuery };
@@ -123,7 +124,10 @@ export async function searchPublishedHotelAvailability(host: string | null | und
     if (policyId) {
       policyApproved = await isCurrentHotelPublicationApproved({ organizationId: tenant.organizationId, propertyId: property.id, resourceType: "CANCELLATION_POLICY", resourceId: policyId, scope: "policies" }, client);
     }
-    if (roomApproved && rateApproved && policyApproved) approvedOptions.push(option);
+    if (roomApproved && rateApproved && policyApproved) approvedOptions.push({
+      ...option,
+      roomType: { ...option.roomType, amenities: option.roomType.amenities.filter(amenity => HOTEL_AMENITY_KEY_PATTERN.test(amenity.key)) },
+    });
   }
   return {
     ...result,

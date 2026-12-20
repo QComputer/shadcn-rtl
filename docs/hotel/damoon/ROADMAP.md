@@ -1,3 +1,9 @@
+## Current phase — 2026-12-20
+
+PR #351 merged at `d35bd0c235732e3f668f2c47daaea74dd3970c29`. Hotel Booking PRs 1–3 and the scoped multi-room activation correction are merged. The remaining amenity correction requires release and live verification. See [current Hotel status](STATUS-AND-DECISIONS.md) and [canonical status](../../AI_HANDOFF_CURRENT_STATE.md) for evidence and gates.
+
+Retail/Shop follows the Hotel rollout. Keep Housekeeping deferred and preserve the historical Hotel decisions below as dated checkpoints.
+
 ## Damoon public media — PR #346 closed (2026-12-19)
 
 PR #346 merged at `7cfda26338a26d6f6a9821b471ee8578f35bfdf1`. Production browser checks confirmed gallery order and image loading, the first four homepage slides, responsive hero selection and gallery metadata in the viewer. Deployed asset hashes match the approved manifest. Health and deep database connectivity passed. The exact runtime SHA is unavailable. Dashboard verification requires an authorized session; external tour playback remains unverified. No production mutation or deployment was performed.

@@ -32,37 +32,8 @@ export type StayWindow = {
   readonly checkOut: StayDate
 }
 
-export type HotelAmenityKey =
-  | "wifi"
-  | "breakfast_included"
-  | "breakfast_optional"
-  | "air_conditioning"
-  | "heating"
-  | "private_bathroom"
-  | "bathtub"
-  | "shower"
-  | "kettle"
-  | "minibar"
-  | "safe_box"
-  | "airport_shuttle"
-  | "parking"
-  | "pool"
-  | "gym"
-  | "spa"
-  | "restaurant"
-  | "bar"
-  | "room_service"
-  | "laundry"
-  | "iron"
-  | "tv"
-  | "work_desk"
-  | "elevator"
-  | "wheelchair_accessible"
-  | "connecting_rooms"
-  | "family_room"
-  | "sea_view"
-  | "city_view"
-  | "garden_view"
+/** A stable property catalog key, validated at public API boundaries. */
+export type HotelAmenityKey = string;
 
 /**
  * A bed configuration. `count` is the number of physical beds of that shape,

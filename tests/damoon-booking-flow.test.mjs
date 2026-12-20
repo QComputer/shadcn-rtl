@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { availableOptions, buildGuestRequestPayload, buildHoldPayload, createIdempotencyKey, formatMoney, holdAttemptFingerprint, optionComparisonFacts, parseChildAges, parseTomanAmount, policySummary, recommendationForOption, requestAttemptFingerprint, validateContact } from "../sites/damoon/booking-flow.js";
+import { availableOptions, buildGuestRequestPayload, buildHoldPayload, createIdempotencyKey, formatMoney, holdAttemptFingerprint, optionComparisonFacts, parseChildAges, parseTomanAmount, policySummary, publishedAmenityOptions, recommendationForOption, requestAttemptFingerprint, validateContact } from "../sites/damoon/booking-flow.js";
+
+test("published amenity filters use only valid catalog keys and localized labels", () => {
+  assert.deepEqual(publishedAmenityOptions(undefined), []);
+  assert.deepEqual(publishedAmenityOptions([{ key: "western_toilet", label: "Western toilet" }, { key: "window", label: "Window", localizedText: "پنجرهٔ اتاق" }, { key: "window", label: "Duplicate" }, { key: "bad-key", label: "Invalid" }, { key: "future_feature", label: "Future feature" }, { key: "missing_label" }], "fa"), [
+    { key: "western_toilet", label: "توالت فرنگی" }, { key: "window", label: "پنجرهٔ اتاق" }, { key: "future_feature", label: "Future feature" },
+  ]);
+  assert.deepEqual(publishedAmenityOptions([{ key: "window", label: "Window" }], "ar"), [{ key: "window", label: "نافذة" }]);
+});
 
 test("parseTomanAmount accepts plain FA/EN/AR integer digits and rejects separators or unsafe values", () => {
   assert.deepEqual(parseTomanAmount("1200000"), { ok: true, value: 1200000 });

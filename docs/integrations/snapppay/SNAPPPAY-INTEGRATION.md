@@ -324,3 +324,13 @@ These decisions supersede earlier discovery suggestions wherever they conflict. 
 - Advanced storefront search must include a first-class product tag facet. This is a local Retail search requirement, independent of Searchwise's external feed. Implement via existing tenant-aware catalog/search infrastructure.
 - Searchwise remains independently gated, optional follow-up after installment payment and advanced tag search. No live feed activation without authorization.
 - Official Self contract, Stage, missing secrets, egress IP and callback registration remain open. All features requiring provider acceptance default OFF.
+
+## 13. Current delivery priority — Aka Shoes (2026-12-20)
+
+Owner prioritizes the first Aka Shoes SnappPay connection next. This authorizes engineering preparation and reconciliation of the existing candidate. Live payment activation, credentials, provider calls and Production changes require separate authorization.
+
+- GitHub observation: [PR 310](https://github.com/QComputer/shadcn-rtl/pull/310) is open and draft at `c2e1fbc1fed2723ee11735481d8bec5131c9df0e`; its base is `1defeb6fd6dd1d582a9fe69172942d5a662a2704`. Current main observed at `d35bd0c235732e3f668f2c47daaea74dd3970c29`.
+- Exact PR head checks reported success for TypeScript, focused regressions, credential-vault PostgreSQL, migration gap, Retail acceptance, Docker and request-to-reception. Hotel operational PostgreSQL was cancelled. These results cover the old head only; Vercel comments do not establish deployment.
+- The candidate includes additive installment, payment lifecycle, tenant credential vault and order-binding migrations. Review migration ordering and ordinary checkout compatibility against current main before release. The provider adapter uses fixture transport and an abstract store; the callback returns 503 and readiness remains false. No live gateway is established.
+- Next, reconcile the draft with current main and review its exact diff and migration lineage, then run required checks for the resulting head. Resume provider-specific implementation only with the assigned official Self contract, Stage origin and secure test access, approved callback/redirect and static egress details. Validate amount units, discounts, settlement, ambiguous outcomes and recovery against that contract. Keep tenant isolation, ordinary payments and guest checkout intact.
+- The 11% installment merchandise uplift is the owner-selected merchant policy, subject to applicable merchant agreement and disclosure requirements. It is not a provider fee. Stage acceptance, operational persistence and recovery, reviewed release/migration evidence and separate owner authorization remain required before live activation. Searchwise remains deferred.

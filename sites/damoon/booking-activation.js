@@ -1,7 +1,8 @@
 export const DAMOON_PUBLIC_BOOKING_ACTIVATION = Object.freeze({
-  enabled: false,
+  enabled: true,
   property: "damoon-hotel",
-  ownerApproval: null,
+  mode: "MULTI_ROOM_REQUEST_ONLY",
+  ownerApproval: { approvedBy: "property_owner", reference: "DAMOON-BOOKING-20261220-OWNER-AUTHORIZATION", approvedAt: "2026-12-20T02:05:42.438Z" },
 });
 
 // Owner-authorized demonstration is isolated to the separate synthetic property.
@@ -28,6 +29,10 @@ export function isDamoonPublicBookingActivated(activation = DAMOON_PUBLIC_BOOKIN
   if (typeof approval.reference !== "string" || !/^DAMOON-BOOKING-[A-Z0-9-]{6,40}$/.test(approval.reference)) return false;
   if (typeof approval.approvedAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(approval.approvedAt)) return false;
   return Number.isFinite(Date.parse(approval.approvedAt)) && new Date(approval.approvedAt).toISOString() === approval.approvedAt;
+}
+
+export function isDamoonPublicMultiRoomRequestActivated(activation = DAMOON_PUBLIC_BOOKING_ACTIVATION) {
+  return isDamoonPublicBookingActivated(activation) && activation.mode === "MULTI_ROOM_REQUEST_ONLY";
 }
 
 const demoReservationCopy = Object.freeze({

@@ -25,3 +25,9 @@ test("validates inventory, eight-unit limit, and each room's bed and occupancy l
   assert.equal(validateRoomSelection([a], { a: 1 }, [{ adults: 1, children: 0 }], 2, 0), false);
   assert.equal(validateRoomSelection([a], { a: 1 }, [{ adults: 0, children: 1 }], 0, 1), false);
 });
+
+test("multi-room-only selection requires two units while standard selection remains available", () => {
+  assert.equal(validateRoomSelection([a], { a: 1 }, [{ adults: 1, children: 0 }], 1, 0), true);
+  assert.equal(validateRoomSelection([a], { a: 1 }, [{ adults: 1, children: 0 }], 1, 0, 2), false);
+  assert.equal(validateRoomSelection([a, b], { a: 1, b: 1 }, [{ adults: 1, children: 0 }, { adults: 1, children: 0 }], 2, 0, 2), true);
+});

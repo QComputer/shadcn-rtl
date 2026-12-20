@@ -29,7 +29,7 @@ import {
   validateContact,
   withStaySelection,
 } from "./booking-flow.js";
-import { getDamoonDemoBookingCopy, isDamoonDemoBookingActivated, isDamoonPublicBookingActivated } from "./booking-activation.js";
+import { getDamoonDemoBookingCopy, isDamoonDemoBookingActivated, isDamoonPublicBookingActivated, isDamoonPublicMultiRoomRequestActivated } from "./booking-activation.js";
 
 const STORAGE_KEY = "damoon-stay-selection-v2";
 const LEGACY_STORAGE_KEY = "damoon-stay-selection-v1";
@@ -260,6 +260,7 @@ function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, (cha
 export function mountBooking(slot, { routeHref = (path) => path, locale = localeForPath(window.location.pathname), coordinationOnly = true, requestOnly = false, reservationEntry = false, demoMode = false } = {}) {
   if (!(slot instanceof Element)) return () => {};
   const demoModeActive = demoMode === true && isDamoonDemoBookingActivated(window.location.hostname);
+  const multiRoomRequestOnly = !demoModeActive && reservationEntry && isDamoonPublicMultiRoomRequestActivated();
   const bookingPropertySlug = demoModeActive ? DAMOON_DEMO_PROPERTY_SLUG : DAMOON_PROPERTY_SLUG;
   if (demoModeActive) { coordinationOnly = false; requestOnly = false; }
   const selectedRoom = roomForPath(normalizePath(window.location.pathname))?.slug;
@@ -421,7 +422,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
   const message = slot.querySelector(".booking-message");
   const flowNode = slot.querySelector("[data-booking-flow]");
   const roomTools = mountRoomSelectionTools({
-    root: slot, locale, property: bookingPropertySlug, getQuery: () => lastAvailabilityQuery,
+    root: slot, locale, property: bookingPropertySlug, minimumUnits: multiRoomRequestOnly ? 2 : 1, getQuery: () => lastAvailabilityQuery,
     search: query => postJson("/api/hotel/v1/availability/search", query), formatMoney,
   });
   flowNode.addEventListener("click", event => {
@@ -1184,6 +1185,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       if (flow.busy) return;
       const option = availableOptions({ options: flow.options })[Number(btn.dataset.selectOption)];
       if (!option) return;
+      if (multiRoomRequestOnly) { void roomTools.openPlanner(option.roomType.id, 1); return; }
       if (!Array.isArray(childAges) || childAges.length !== children) childAges = [];
       clearHoldAttempt();
       if (!reservationEntry && !demoModeActive) {
@@ -1244,7 +1246,7 @@ export function mountBooking(slot, { routeHref = (path) => path, locale = locale
       }
     });
     slot.querySelector(`[data-create-${requestOnly ? "request" : "hold"}]`)?.addEventListener("click", async () => {
-      if (flow.busy || !flow.selected) return;
+      if (multiRoomRequestOnly || flow.busy || !flow.selected) return;
       const agesResult = collectChildAgesFromInputs();
       if (!agesResult.ok) { setMessage(ui.childAgeRequired || "Enter valid ages for each child.", true); slot.querySelector("[data-child-age]")?.focus(); return; }
       childAges = agesResult.ages;

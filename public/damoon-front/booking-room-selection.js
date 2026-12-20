@@ -44,13 +44,13 @@ export function roomGuestLimit(room) {
 }
 
 /** Preview validation mirrors the server's per-room adult, child and bed limits. */
-export function validateRoomSelection(options, quantities, units, adults, children) {
+export function validateRoomSelection(options, quantities, units, adults, children, minimumUnits = 1) {
   if (!Array.isArray(options) || !Array.isArray(units) || !quantities) return false;
   const ids = new Set(options.map(o => o.roomType.id));
   if (Object.keys(quantities).some(id => !ids.has(id))) return false;
   if (options.some(o => !Number.isInteger(quantities[o.roomType.id] ?? 0) || (quantities[o.roomType.id] ?? 0) < 0 || (quantities[o.roomType.id] ?? 0) > Math.min(MAX_ROOM_UNITS, o.availableRoomCount))) return false;
   const expected = options.flatMap(o => Array.from({ length: quantities[o.roomType.id] || 0 }, () => o));
-  if (!expected.length || expected.length > MAX_ROOM_UNITS || expected.length !== units.length) return false;
+  if (expected.length < minimumUnits || expected.length > MAX_ROOM_UNITS || expected.length !== units.length) return false;
   let adultCount = 0, childCount = 0;
   for (let i = 0; i < units.length; i++) {
     const u = units[i], room = expected[i].roomType, c = room.capacity;
@@ -60,7 +60,7 @@ export function validateRoomSelection(options, quantities, units, adults, childr
   return adultCount === adults && childCount === children;
 }
 
-export function mountRoomSelectionTools({ root, locale, property, getQuery, search, formatMoney }) {
+export function mountRoomSelectionTools({ root, locale, property, getQuery, search, formatMoney, minimumUnits = 1 }) {
   const t = copy[locale] || copy.en;
   const rt = requestCopy[locale] || requestCopy.en;
   let multiEnabled = false;
@@ -148,7 +148,7 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
     const currency = currencies.size === 1 ? [...currencies][0] : null;
     const sum = currencies.size > 1 ? null : options.reduce((n, o) => { const count = quantities[o.roomType.id] || 0; if (!count) return n; const a = amount(o.totalRate); return n === null || a === null ? null : n + a * BigInt(count); }, 0n);
     const capacity = options.reduce((n, o) => n + roomGuestLimit(o.roomType) * (quantities[o.roomType.id] || 0), 0);
-    const valid = validateRoomSelection(options, quantities, units, q.occupancy.adults, q.occupancy.children);
+    const valid = validateRoomSelection(options, quantities, units, q.occupancy.adults, q.occupancy.children, minimumUnits);
     planner.innerHTML = `<header><h2>${esc(t.plan)}</h2>${closeButton()}</header><p>${esc(t.preview)}</p>
       <div class="booking-room-planner-list">${options.map((o, i) => {
         const count = quantities[o.roomType.id] || 0, max = Math.min(MAX_ROOM_UNITS - total + count, o.availableRoomCount);
@@ -181,7 +181,9 @@ export function mountRoomSelectionTools({ root, locale, property, getQuery, sear
     });
   }
   async function reviewRequest() {
-    const q = getQuery(), childAges = [...(q.occupancy.childAges || [])];
+    const selection = getQuery();
+    if (!multiEnabled || !selection || !validateRoomSelection(options, quantities, units, selection.occupancy.adults, selection.occupancy.children, minimumUnits)) return;
+    const q = selection, childAges = [...(q.occupancy.childAges || [])];
     let childIndex = 0;
     const requestedUnits = units.map(u => {
       const option = options.find(o => u.key.startsWith(o.roomType.id + ":"));

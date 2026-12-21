@@ -126,8 +126,8 @@ test("home anchor and field edits survive a delayed published catalog", async ()
     const form = page.locator(".booking-form");
     await form.waitFor();
     assert.equal(await form.count(), 1);
-    assert.equal(await form.locator("button[type=submit]").isDisabled(), true);
-    assert.match(await form.locator("button[type=submit]").innerText(), /Preparing/);
+    assert.equal(await form.locator("button[type=submit]").isDisabled(), false);
+    await form.getByRole("button", { name: "Check availability" }).waitFor();
     await page.getByRole("link", { name: "Plan your stay" }).click();
     await form.locator("[data-adult-count]").selectOption("3");
     release();
@@ -140,9 +140,10 @@ test("home anchor and field edits survive a delayed published catalog", async ()
     await page.unroute("**/api/hotel/v1/properties/damoon-hotel/room-types?locale=en");
     await page.route("**/api/hotel/v1/properties/damoon-hotel/room-types?locale=en", route => route.fulfill({ status: 503, body: "" }));
     await page.goto(`http://127.0.0.1:${server.address().port}/?checkIn=2030-05-10&checkOut=2030-05-12&adults=4&guests=4&children=0`);
-    const fallback = page.getByRole("button", { name: "Continue to coordination request" });
-    await fallback.waitFor();
-    assert.equal(await fallback.isEnabled(), true);
+    const search = page.getByRole("button", { name: "Check availability" });
+    await search.waitFor();
+    assert.equal(await search.isEnabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Continue to coordination request" }).count(), 0);
     assert.equal(await page.locator(".booking-form").count(), 1);
 
   } finally {

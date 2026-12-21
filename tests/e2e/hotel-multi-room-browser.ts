@@ -99,9 +99,11 @@ export async function runMultiRoomBrowser(f: {
       await media.locator("[data-dialog-quantity]").selectOption("1");
       await media.locator("[data-room-select]").click();
       const dialog = publicPage.locator("dialog.booking-room-dialog[open]");
+      await dialog.locator("[data-quantity]").first().waitFor();
       assert.equal(await dialog.locator("[data-quantity]").count(), 1);
       await dialog.locator("[data-add-room]").click();
       await dialog.locator("[data-add-type]").first().click();
+      await dialog.locator("[data-quantity]").nth(1).waitFor();
       assert.equal(await dialog.locator("[data-quantity]").count(), 2);
       await dialog.locator("[data-review-request]").click();
       await dialog.locator("[name=name]").fill(name);

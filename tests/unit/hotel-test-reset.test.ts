@@ -42,7 +42,7 @@ test("reset rejects non-admin and protected data before any writes", async () =>
   const previous = { enabled: process.env.HOTEL_PRELAUNCH_TEST_RESET_ENABLED, scope: process.env.HOTEL_PRELAUNCH_TEST_RESET_SCOPE };
   Object.assign(process.env, enabled);
   try {
-    const { service, writes } = fixture("CHECKED_OUT");
+    const { service, writes } = fixture("REFUNDED");
     await assert.rejects(service.preview({ ...actor, role: "MANAGER" }, "org", "property"));
     const preview = await service.preview(actor, "org", "property");
     assert.equal(preview.blockers.protectedReservations, 1);

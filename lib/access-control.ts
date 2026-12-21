@@ -168,6 +168,12 @@ export const dashboardRouteConfig: Record<string, RouteAccessConfig> = {
     requiredCapability: "HOTEL_BOOKING",
   },
 
+  "/dashboard/hotel-operations/[organizationId]/[propertyId]/test-reset": {
+    allowedRoles: ["ADMIN", "SUPER_ADMIN"],
+    requiresOrgMembership: true,
+    requiredCapability: "HOTEL_BOOKING",
+  },
+
   "/dashboard/hotel-operations/[organizationId]/[propertyId]/request-settings": {
     allowedRoles: ORG_MANAGEMENT_ROLES,
     requiresOrgMembership: true,

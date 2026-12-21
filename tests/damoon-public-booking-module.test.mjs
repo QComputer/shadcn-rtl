@@ -89,7 +89,7 @@ test("shared-runtime home page opens the authenticated preview and preserves req
   assert.match(app, /endsWith\("\/hotel-reservations\/start"\)/);
   assert.match(app, /mountBooking\(bookingSlot, \{ routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, homeEntry: normalizePath\(window\.location\.pathname\) === "\/", demoMode: new URLSearchParams\(window\.location\.search\)\.get\("mode"\) === "DEMO_BOOKING" \}\)/);
   assert.match(booking, /\/api\/hotel\/v1\/requests/);
-  assert.match(booking, /enableReservationFlow/);
+  assert.match(booking, /updateAmenities/);
   assert.match(booking, /data-room-row/);
   assert.match(booking, /postJson\("\/api\/hotel\/v1\/availability\/search"/);
   assert.match(booking, /recommendations: Array\.isArray\(data\?\.recommendations\)/);
@@ -903,7 +903,7 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     releaseCatalog(); await received;
     await pendingPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await pendingPage.locator("[data-adult-count]").inputValue(), "3", "a pending catalog must not replace an interacted form");
-    assert.equal(await pendingPage.locator("[data-search-preferences]").count(), 0, "a late catalog preserves the existing form without duplicating controls");
+    assert.equal(await pendingPage.locator("[data-search-preferences]").count(), 1, "a late catalog preserves the existing form without duplicating controls");
     assert.equal(catalogRequests, 1, "one catalog probe per entry");
     await pendingPage.close();
   } finally { await browser?.close(); await new Promise(done => server.close(done)); }

@@ -157,28 +157,83 @@ test("homepage and reservation entry use compact rows and allocate two doubles f
       }
       await page.close();
     }
-    for (const unavailable of ["catalog", "multi"]) {
+    await browser.close(); browser = null;
+  } finally { await browser?.close(); server.kill(); }
+});
+
+test("activated home keeps availability search through delayed metadata and retry", { timeout: 60000 }, async () => {
+  const port = await freePort(), base = "http://127.0.0.1:" + port;
+  const server = spawn(process.execPath, [join(root, "server.mjs")], {
+    cwd: root, env: { ...process.env, PORT: String(port) }, windowsHide: true, stdio: "ignore",
+  });
+  let browser;
+  try {
+    for (let i = 0; i < 50; i++) {
+      if (server.exitCode !== null) throw Error("Damoon server exited");
+      try { if ((await fetch(base + "/healthz")).ok) break; } catch {}
+      if (i === 49) throw Error("Damoon server did not start");
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    const chrome = process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe";
+    browser = await chromium.launch({ headless: true, ...(existsSync(chrome) ? { executablePath: chrome } : {}) });
+    for (const path of ["/fa", "/"]) {
       const page = await browser.newPage();
-      const writes = [];
+      const searches = [], writes = [];
+      let releaseCatalog;
+      const catalogGate = new Promise(resolve => { releaseCatalog = resolve; });
       await page.route("**/api/hotel/v1/**", async route => {
-        const request = route.request(), path = new URL(request.url()).pathname;
-        if (path.endsWith("/room-types")) return route.fulfill(unavailable === "catalog"
-          ? { status: 503, json: {} }
-          : { json: { source: "PUBLISHED", locale: "en", property: { slug: "damoon-hotel" }, roomCategories: [{ slug: "double", name: "Double", maxAdults: 2, maxOccupancy: 2 }] } });
-        if (path.endsWith("/availability/search")) return route.fulfill({ json: { options: [], multiRoomRequestsEnabled: false } });
-        if (request.method() !== "GET") writes.push(path);
+        const request = route.request(), pathname = new URL(request.url()).pathname;
+        if (pathname.endsWith("/room-types")) {
+          await catalogGate;
+          return route.fulfill({ status: 503, json: {} });
+        }
+        if (pathname.endsWith("/availability/search")) {
+          searches.push(request.postDataJSON());
+          return route.fulfill(searches.length === 1 ? { status: 503, json: {} }
+            : { json: { options: rooms, multiRoomRequestsEnabled: searches.length > 2 } });
+        }
+        if (request.method() !== "GET") writes.push(pathname);
         return route.abort();
       });
-      await page.goto(base + "/en?checkIn=2030-05-10&checkOut=2030-05-11&adults=4&children=0");
-      if (unavailable === "multi") await page.getByRole("button", { name: "Check availability", exact: true }).waitFor();
-      await page.locator(".booking-form .booking-submit").click();
-      if (unavailable === "multi") await page.locator(".booking-form .booking-submit").click();
-      await page.locator("[data-coordination-name]").waitFor();
-      assert.equal(await page.locator(".booking-form").count(), 1);
-      assert.equal(await page.locator("[data-room-row]").count(), 0);
-      assert.deepEqual(writes, [], "fallback must not submit or hold inventory");
+      await page.goto(base + path + "?checkIn=2030-05-10&checkOut=2030-05-11&adults=1&children=0", { waitUntil: "domcontentloaded" });
+      const cta = page.getByRole("button", { name: "بررسی موجودی", exact: true });
+      // The root locale defaults to Persian in the public site.
+      await cta.waitFor();
+      assert.equal(await cta.isEnabled(), true);
+      assert.equal(await page.getByText("ادامه برای ثبت درخواست هماهنگی", { exact: true }).count(), 0);
+      await page.locator("[data-adult-count]").selectOption("2");
+      await page.locator("[data-adult-count]").selectOption("1");
+      await page.waitForTimeout(3300);
+      assert.equal(await cta.isEnabled(), true);
+      releaseCatalog();
+      await cta.click();
+      await page.getByText("بررسی موجودی موقتاً در دسترس نیست. دوباره تلاش کنید.", { exact: true }).waitFor();
+      assert.equal(await cta.isEnabled(), true);
+      assert.equal(await page.locator("[data-coordination-name]").count(), 0);
+      await cta.click();
+      await page.getByText("بررسی موجودی موقتاً در دسترس نیست. دوباره تلاش کنید.", { exact: true }).waitFor();
+      assert.equal(await cta.isEnabled(), true);
+      assert.equal(await page.locator("[data-coordination-name]").count(), 0);
+      await cta.click();
+      await page.locator("[data-room-row]").first().waitFor();
+      assert.equal(searches.length, 3);
+      assert.equal(searches[2].occupancy.adults, 1);
+      assert.equal(searches[2].checkIn, "2030-05-10");
+      assert.deepEqual(writes, [], "search must not submit or hold inventory");
       await page.close();
     }
-    await browser.close(); browser = null;
+    const closed = await browser.newPage();
+    await closed.route("**/booking-activation.js", async route => {
+      const response = await route.fetch();
+      const original = await response.text();
+      const body = original.replace("enabled: true,", "enabled: false,");
+      assert.notEqual(body, original);
+      await route.fulfill({ response, body });
+    });
+    await closed.goto(base + "/fa", { waitUntil: "domcontentloaded" });
+    await closed.getByText("رزرو آنلاین موقتاً در دسترس نیست.", { exact: true }).waitFor();
+    assert.equal(await closed.locator(".booking-form").count(), 0);
+    assert.equal(await closed.getByText("ادامه برای ثبت درخواست هماهنگی", { exact: true }).count(), 0);
+    await closed.close();
   } finally { await browser?.close(); server.kill(); }
 });

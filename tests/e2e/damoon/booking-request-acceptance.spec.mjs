@@ -59,6 +59,18 @@ function newContext(browser) {
   });
 }
 
+// Legacy coordination remains available on the explicit entry when public booking is closed.
+async function openLegacyCoordination(page, locale) {
+  await page.route("**/booking-activation.js", async route => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const closed = source.replace("enabled: true,", "enabled: false,");
+    expect(closed).not.toBe(source);
+    await route.fulfill({ response, body: closed });
+  });
+  await page.goto(`${standaloneUrl.origin}/${locale}/hotel-reservations/start`, { waitUntil: "domcontentloaded" });
+}
+
 async function loginManager(browser) {
   const context = await newContext(browser);
   const page = await context.newPage();
@@ -252,7 +264,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     guestContexts.push(context);
     const page = await context.newPage();
-    await page.goto(`${standaloneUrl.origin}/fa/`, { waitUntil: "domcontentloaded" });
+    await openLegacyCoordination(page, "fa");
     await expect(page.locator("[data-booking-slot]")).toBeVisible();
     await chooseStayDates(page, checkIn, checkOut);
     await page.locator("[data-adult-count]").selectOption("2");
@@ -272,7 +284,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     guestContexts.push(c);
     const page = await c.newPage();
 
-    await page.goto(`${standaloneUrl.origin}/fa/`, { waitUntil: "domcontentloaded" });
+    await openLegacyCoordination(page, "fa");
     await page.locator("html").waitFor({ state: "visible" });
     await expect(page.locator("html")).toHaveAttribute("lang", "fa");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
@@ -396,7 +408,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     guestContexts.push(c);
     const guestPage = await c.newPage();
 
-    await guestPage.goto(`${standaloneUrl.origin}/fa/`, { waitUntil: "domcontentloaded" });
+    await openLegacyCoordination(guestPage, "fa");
     await chooseStayDates(guestPage, checkIn, checkOut);
 
     await guestPage.locator("[data-adult-count]").selectOption("2");
@@ -557,7 +569,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     page.on("request", (request) => {
       if (/\/api\/hotel\/v1\/(availability|holds|reservations|sandbox-payments)(\/|$)/.test(new URL(request.url()).pathname)) forbiddenCalls.push(request.url());
     });
-    await page.goto(`${standaloneUrl.origin}/fa/`, { waitUntil: "domcontentloaded" });
+    await openLegacyCoordination(page, "fa");
     await chooseStayDates(page, checkIn, checkOut);
     await page.locator("[data-adult-count]").selectOption("2");
     await page.locator("[data-child-count]").selectOption("1");
@@ -685,7 +697,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
       const context = await newContext(browser);
       guestContexts.push(context);
       const page = await context.newPage();
-      await page.goto(`${standaloneUrl.origin}/${locale}/`, { waitUntil: "domcontentloaded" });
+      await openLegacyCoordination(page, locale);
       await chooseStayDates(page, checkIn, checkOut);
       await page.locator("[data-adult-count]").selectOption("2");
       await page.locator(".booking-form .booking-submit[type=submit]").click();
@@ -712,7 +724,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     const context = await newContext(browser);
     guestContexts.push(context);
     const page = await context.newPage();
-    await page.goto(`${standaloneUrl.origin}/fa/`, { waitUntil: "domcontentloaded" });
+    await openLegacyCoordination(page, "fa");
     await page.evaluate(({ checkIn, checkOut, legacyContact, legacyNote, legacyReference }) => {
       sessionStorage.setItem("damoon-stay-selection-v2", JSON.stringify({ checkIn, checkOut, adults: 2, children: 0, childAges: [] }));
       sessionStorage.setItem("damoon-coordination-request-v1", JSON.stringify({

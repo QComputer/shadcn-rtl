@@ -257,6 +257,7 @@ export const DASHBOARD_ROUTE_POLICY = {
   "/hotel-operations/[organizationId]/[propertyId]": ROLE_NAVIGATION_POLICY.hotelOperations,
   "/hotel-operations/[organizationId]/[propertyId]/today": ROLE_NAVIGATION_POLICY.hotelToday,
   "/hotel-operations/[organizationId]/[propertyId]/guest-requests": ROLE_NAVIGATION_POLICY.hotelGuestRequests,
+  "/hotel-operations/[organizationId]/[propertyId]/test-reset": ["ADMIN", "SUPER_ADMIN"],
   "/hotel-operations/[organizationId]/[propertyId]/request-settings": ROLE_NAVIGATION_POLICY.hotelRequestSettings,
   "/hotel-operations/[organizationId]/[propertyId]/accommodation-drafts": ROLE_NAVIGATION_POLICY.hotelDrafts,
   "/hotel-operations/[organizationId]/[propertyId]/rooms": ROLE_NAVIGATION_POLICY.hotelRooms,

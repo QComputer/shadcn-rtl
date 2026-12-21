@@ -134,3 +134,16 @@ test("legacy dashboard access guard recognizes every new property workspace with
   assert.equal(checkRouteAccess("/dashboard/hotel-website/org/property/requests", { userId: "manager", userRole: "MANAGER", organizationId: "org", organizationCapabilities: ["HOTEL_WEBSITE"] }).hasAccess, true);
   assert.equal(checkRouteAccess("/dashboard/hotel-website/org/property/requests", { userId: "manager", userRole: "MANAGER", organizationId: "org", organizationCapabilities: ["HOTEL_BOOKING"] }).hasAccess, false);
 });
+
+test("prelaunch reset requires an admin role and hotel capability in both dashboard policies", () => {
+  const path = "/dashboard/hotel-operations/org/property/test-reset";
+  for (const role of ["ADMIN", "SUPER_ADMIN", "MANAGER", "STAFF"] as const) {
+    const allowed = role === "ADMIN" || role === "SUPER_ADMIN";
+    const context = { userId: "user", userRole: role, organizationId: "org" };
+    assert.equal(getDashboardRouteAccessDecision({ locale: "fa", pathname: "/fa" + path, role, capabilities: ["HOTEL_BOOKING"] }).isAllowed, allowed, role);
+    assert.equal(checkRouteAccess(path, { ...context, organizationCapabilities: ["HOTEL_BOOKING"] }).hasAccess, allowed, role);
+  }
+  assert.equal(getDashboardRouteAccessDecision({ locale: "fa", pathname: "/fa" + path, role: "ADMIN", capabilities: [] }).isAllowed, false);
+  assert.equal(checkRouteAccess(path, { userId: "user", userRole: "ADMIN", organizationId: "org", organizationCapabilities: [] }).hasAccess, false);
+  assert.equal(checkRouteAccess(path, { userId: "user", userRole: "ADMIN", organizationCapabilities: ["HOTEL_BOOKING"] }).hasAccess, false);
+});

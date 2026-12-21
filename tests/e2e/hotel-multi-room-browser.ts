@@ -126,11 +126,14 @@ export async function runMultiRoomBrowser(f: {
     const first = await submit("Browser Guest One");
     const documentCheck = async (item: typeof first, kind: string) => {
       const result = await publicPage.evaluate(async ({ reference, token }) => {
-        const get = (format: string) => fetch("/api/hotel/v1/documents", {
+        const pdf = await fetch("/api/hotel/v1/documents", {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ kind: "request", reference, trackingToken: token, locale: "en", format }),
+          body: JSON.stringify({ kind: "request", reference, trackingToken: token, locale: "en", format: "pdf" }),
         });
-        const pdf = await get("pdf"), html = await get("html");
+        const html = await fetch("/api/hotel/v1/documents", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "request", reference, trackingToken: token, locale: "en", format: "html" }),
+        });
         return { pdfStatus: pdf.status, pdfPrefix: new TextDecoder().decode((await pdf.arrayBuffer()).slice(0, 5)), htmlStatus: html.status, html: await html.text() };
       }, item);
       assert.equal(result.pdfStatus, 200);

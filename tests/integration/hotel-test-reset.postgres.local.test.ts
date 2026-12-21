@@ -15,14 +15,18 @@ test("prelaunch reset releases inventory and purges only the reviewed property",
   assert.equal(url.protocol, "postgresql:"); assert.equal(url.hostname, "127.0.0.1");
   assert.match(process.env.LOCAL_PRISMA_EXPECTED_PORT ?? "", /^\d{2,5}$/);
   assert.equal(url.port, process.env.LOCAL_PRISMA_EXPECTED_PORT);
-  assert.equal(url.pathname, "/hotel_reset_test"); assert.equal(url.username, "reset_test");
-  assert.equal(url.password, "local_fixture_only"); assert.equal(url.search, "");
+  const hostedFixture = process.env.CI === "true" && process.env.HOTEL_TEST_DATABASE_NAME === "retail_hero_test" &&
+    process.env.LOCAL_PRISMA_EXPECTED_PORT === "55439";
+  const expectedDatabase = hostedFixture ? "retail_hero_test" : "hotel_reset_test";
+  const expectedRole = hostedFixture ? "hero_test" : "reset_test";
+  assert.equal(url.pathname, "/" + expectedDatabase); assert.equal(url.username, expectedRole);
+  assert.equal(url.password, hostedFixture ? "local_admin_fixture_only" : "local_fixture_only"); assert.equal(url.search, "");
   assert.equal(process.env.DIRECT_URL, url.toString());
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.toString(), max: 4 }), log: [] });
   const previous = { enabled: process.env.HOTEL_PRELAUNCH_TEST_RESET_ENABLED, scope: process.env.HOTEL_PRELAUNCH_TEST_RESET_SCOPE };
   try {
     const identity = await db.$queryRaw<Array<{ database: string; role: string }>>`SELECT current_database()::text AS database, current_user::text AS role`;
-    assert.deepEqual(identity, [{ database: "hotel_reset_test", role: "reset_test" }]);
+    assert.deepEqual(identity, [{ database: expectedDatabase, role: expectedRole }]);
     const tag = randomUUID();
     const orgs = await Promise.all(["target", "foreign"].map(side => db.organization.create({ data: { type: "SHOP", vertical: "HOTEL", name: `Fixture ${side}`, slug: `reset-${side}-${tag}` } })));
     const admin = await db.user.create({ data: { name: `reset-admin-${tag}`, password: "fixture-only", role: "ADMIN", isTeamMember: true } });
@@ -43,6 +47,22 @@ test("prelaunch reset releases inventory and purges only the reviewed property",
       fixtures.push({ org, property, type, rate, reservation, request });
     }
     const target = fixtures[0]!, foreign = fixtures[1]!;
+    // Exercise the same state and inventory shape produced by reception checkout.
+    for (const status of ["CHECKED_IN", "CHECKED_OUT"]) {
+      const hold = await db.hotelBookingHold.create({ data: {
+        organizationId: target.org.id, propertyId: target.property.id, roomTypeId: target.type.id,
+        reference: `hold-${status}-${tag}`, checkIn: date, checkOut: out, expiresAt: out, status: "CONSUMED",
+      } });
+      const reservation = await db.hotelReservation.create({ data: {
+        organizationId: target.org.id, propertyId: target.property.id, roomTypeId: target.type.id, ratePlanId: target.rate.id,
+        reference: `reservation-${status}-${tag}`, idempotencyKey: `reservation-${status}-${tag}`,
+        status, checkIn: date, checkOut: out, totalAmount: BigInt(100), cancellationPolicyKey: "fixture",
+        cancellationPolicySnapshot: {}, holdId: hold.id, checkedInAt: date,
+        ...(status === "CHECKED_OUT" ? { checkedOutAt: out } : {}),
+      } });
+      await db.hotelReservationRoom.create({ data: { organizationId: target.org.id, reservationId: reservation.id, roomTypeId: target.type.id, date, rate: BigInt(100) } });
+    }
+    await db.hotelInventory.updateMany({ where: { organizationId: target.org.id, propertyId: target.property.id }, data: { booked: { increment: 2 }, allotment: 5 } });
     process.env.HOTEL_PRELAUNCH_TEST_RESET_ENABLED = "1";
     process.env.HOTEL_PRELAUNCH_TEST_RESET_SCOPE = JSON.stringify({ organizationId: target.org.id, propertyId: target.property.id });
     const actor = { userId: admin.id, role: "ADMIN", organizationId: target.org.id };
@@ -54,13 +74,19 @@ test("prelaunch reset releases inventory and purges only the reviewed property",
     await assert.rejects(service.reset(actor, target.org.id, target.property.id, randomUUID(), protectedPreview.review));
     await db.hotelReservation.update({ where: { id: target.reservation.id }, data: { paidAmount: BigInt(0) } });
     const preview = await service.preview(actor, target.org.id, target.property.id);
-    assert.equal(preview.reservations, 1); assert.equal(preview.holds, 2); assert.equal(preview.requests, 1);
+    assert.equal(preview.reservations, 3); assert.equal(preview.holds, 4); assert.equal(preview.requests, 1);
+    assert.deepEqual(preview.lifecycleCounts, { checkedIn: 1, checkedOut: 1 });
     await db.hotelGuestBookingRequest.update({ where: { id: target.request.id }, data: { version: { increment: 1 } } });
     await assert.rejects(service.reset(actor, target.org.id, target.property.id, randomUUID(), preview.review));
     const current = await service.preview(actor, target.org.id, target.property.id), key = randomUUID();
+    // A missing booked night must roll back the entire purge.
+    const targetScope = { organizationId: target.org.id, propertyId: target.property.id };
+    await db.hotelInventory.updateMany({ where: targetScope, data: { booked: 0 } });
+    await assert.rejects(service.reset(actor, target.org.id, target.property.id, randomUUID(), current.review));
+    assert.equal(await db.hotelReservation.count({ where: targetScope }), 3);
+    await db.hotelInventory.updateMany({ where: targetScope, data: { booked: 3 } });
     const result = await service.reset(actor, target.org.id, target.property.id, key, current.review);
     assert.deepEqual(await service.reset(actor, target.org.id, target.property.id, key, current.review), result);
-    const targetScope = { organizationId: target.org.id, propertyId: target.property.id };
     assert.equal(await db.hotelReservation.count({ where: targetScope }), 0);
     assert.equal(await db.hotelBookingHold.count({ where: targetScope }), 0);
     assert.equal(await db.hotelGuestBookingRequest.count({ where: targetScope }), 0);

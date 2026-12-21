@@ -44,6 +44,15 @@ test("homepage and reservation entry use compact rows and allocate two doubles f
     for (const locale of ["en", "fa", "ar"]) for (const path of ["/" + locale, "/" + locale + "/hotel-reservations/start"]) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       const searches = [], quotes = [], writes = [];
+      const lookups = [];
+      await page.route("**/api/hotel/v1/requests/status", async route => {
+        const body = route.request().postDataJSON(); lookups.push(body);
+        if (body.trackingCode === "111111") return route.fulfill({ status: 404, json: { error: "Not found" } });
+        if (body.trackingCode === "222222") return route.fulfill({ status: 429, json: { error: "Rate limited" } });
+        if (body.trackingCode === "333333") return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+        return route.fulfill({ json: { status: body.trackingCode === "444444" ? "CONFIRMED" : "RECEIVED" } });
+      });
+      let failQuote = locale === "fa";
       await page.route("**/api/hotel/v1/properties/damoon-hotel/room-types?*", route => route.fulfill({
         json: { source: "PUBLISHED", locale, property: { slug: "damoon-hotel" }, roomCategories: [
           { slug: "double", name: "Double", maxAdults: 2, maxOccupancy: 2 },
@@ -57,8 +66,12 @@ test("homepage and reservation entry use compact rows and allocate two doubles f
         const body = route.request().postDataJSON();
         if (body.action === "quote") {
           quotes.push(body.data);
-          await route.fulfill({ json: { token: "fixture", totals: ["200", "200"], currency: "IRR", policies: [] } });
-        } else { writes.push(body.action); await route.abort(); }
+          if (failQuote) { failQuote = false; return route.fulfill({ status: 422, json: { error: "Stay outside property limits" } }); }
+          await route.fulfill({ json: { token: "fixture", totals: body.data.units.map(() => "200"), currency: "IRR", policies: [] } });
+        } else {
+          writes.push(body.action);
+          await route.fulfill({ json: { reference: "fixture-reference", trackingToken: "fixture-token", trackingCode: "012345", status: "RECEIVED" } });
+        }
       });
       await page.route("**/api/hotel/v1/room-type-media?*", route => route.fulfill({ json: { roomGalleries: [] } }));
       await page.goto(base + path + "?checkIn=2030-05-10&checkOut=2030-05-11&adults=4&children=0");
@@ -79,9 +92,69 @@ test("homepage and reservation entry use compact rows and allocate two doubles f
       await planner.waitFor();
       assert.deepEqual(await planner.locator("[data-unit-adults]").evaluateAll(inputs => inputs.map(i => Number(i.value))), [2, 2]);
       await planner.locator("[data-review-request]").click();
+      if (locale === "fa") {
+        await planner.getByText("تاریخ ورود یا مدت اقامت خارج از محدوده مجاز است. تاریخ‌ها را دوباره انتخاب کنید.").waitFor();
+        await planner.locator("[data-review-request]").click();
+      }
       await page.locator("dialog[open] [data-multi-request]").waitFor();
       assert.deepEqual(quotes[0].units.map(u => [u.roomTypeId, u.adults, u.childAges]), [["double", 2, []], ["double", 2, []]]);
       assert.deepEqual(writes, [], "review must not submit or hold inventory");
+      const form = page.locator("[data-multi-request]");
+      await form.locator("[name=name]").fill("Test Guest");
+      await form.locator("[name=phone]").fill("09120000000");
+      for (const guest of await form.locator("[data-guest]").all()) await guest.fill("Test Guest");
+      await form.locator("[name=policy]").check();
+      await form.locator("button[type=submit]").click();
+      await page.locator("[data-receipt-code]").waitFor();
+      assert.equal(await page.locator("[data-receipt-code]").innerText(), "012345");
+      assert.equal(await page.getByText("fixture-reference").count(), 0);
+      assert.equal(await page.getByText("fixture-token").count(), 0);
+      assert.deepEqual(writes, ["submit"]);
+      await page.locator("[data-track-receipt]").click();
+      const track = page.locator("[data-track-request]");
+      assert.equal(await track.locator("input").count(), 1);
+      const code = track.locator("[data-track-code]");
+      assert.equal(await code.inputValue(), "012345");
+      await code.fill("۰١2۳٤5");
+      assert.equal(await code.inputValue(), "012345");
+      await track.locator("button[type=submit]").click();
+      const result = track.locator("[data-track-result]");
+      await result.getByText(locale === "fa" ? "دریافت‌شده" : locale === "ar" ? "تم الاستلام" : "Received", { exact: true }).waitFor();
+      assert.deepEqual(lookups.at(-1), { property: "damoon-hotel", trackingCode: "012345" });
+      const beforeLookup = lookups.length;
+      await code.fill("12x");
+      await track.locator("button[type=submit]").click();
+      assert.equal(lookups.length, beforeLookup);
+      const expected = {
+        en: ["Enter the six-digit tracking code.", "No request was found for this code.", "Tracking is temporarily unavailable. Try again later.", "Tracking is temporarily unavailable. Try again later.", "Confirmed"],
+        fa: ["کد پیگیری شش‌رقمی را وارد کنید.", "درخواستی با این کد پیدا نشد.", "پیگیری موقتاً در دسترس نیست. کمی بعد تلاش کنید.", "پیگیری موقتاً در دسترس نیست. کمی بعد تلاش کنید.", "تأییدشده"],
+        ar: ["أدخل رمز المتابعة المكون من ستة أرقام.", "لم يتم العثور على طلب بهذا الرمز.", "المتابعة غير متاحة مؤقتاً. حاول لاحقاً.", "المتابعة غير متاحة مؤقتاً. حاول لاحقاً.", "مؤكد"]
+      }[locale];
+      await result.getByText(expected[0], { exact: true }).waitFor();
+      for (const [index, value] of ["111111", "222222", "333333", "444444"].entries()) {
+        await code.fill(value);
+        await track.locator("button[type=submit]").click();
+        await result.getByText(expected[index + 1], { exact: true }).waitFor();
+      }
+      if (path === "/" + locale) {
+        await page.goto(base + path + "?checkIn=2030-05-10&checkOut=2030-05-11&adults=1&children=0");
+        await page.locator(".booking-form button[type=submit]").click();
+        await page.locator("[data-room-row]").first().click();
+        const single = page.locator("dialog[open]:has([data-dialog-quantity])");
+        assert.deepEqual(await single.locator("[data-dialog-quantity] option").allTextContents(), ["1"]);
+        await single.locator("[data-room-select]").click();
+        await page.locator("dialog[open] [data-review-request]").click();
+        await page.locator("dialog[open] [data-multi-request]").waitFor();
+        assert.equal(quotes.at(-1).units.length, 1);
+        assert.equal(quotes.at(-1).units[0].adults, 1);
+        const before = searches.length;
+        await page.goto(base + path + "?checkIn=2000-01-01&checkOut=2000-01-02&adults=1&children=0");
+        await page.getByRole("button", { name: locale === "fa" ? "بررسی موجودی" : locale === "ar" ? "تحقق من التوفر" : "Check availability", exact: true }).waitFor();
+        assert.match(await page.locator(".booking-message").innerText(), locale === "fa" ? /تاریخ ورود نمی‌تواند در گذشته باشد/ : locale === "ar" ? /تاريخ/ : /arrival|past/i);
+        await page.locator(".booking-form button[type=submit]").click();
+        assert.equal(searches.length, before, "stale dates must not reach availability");
+
+      }
       await page.close();
     }
     for (const unavailable of ["catalog", "multi"]) {

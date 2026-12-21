@@ -47,8 +47,8 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     await waitReady(`${base}/healthz`, child);
     browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}), args: ["--disable-features=HttpsFirstBalancedModeAutoEnable,HttpsUpgrades"] });
     const page = await browser.newPage();
-    const firstReference = "first-reference-" + "a".repeat(40);
-    const latestReference = "latest-reference-" + "b".repeat(40);
+    const firstReference = "012345";
+    const latestReference = "654321";
     // Control response order in the page so browser network scheduling cannot
     // serialize the two identical endpoint URLs.
     await page.addInitScript(({ firstReference }) => {
@@ -56,7 +56,8 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
       window.__trackingTest = { references: [], released: false };
       window.fetch = (input, init) => {
         if (input !== "/api/hotel/v1/requests/status") return originalFetch(input, init);
-        const { reference } = JSON.parse(init.body);
+        const { trackingCode: reference, property } = JSON.parse(init.body);
+        if (property !== "damoon-hotel") throw Error("Unexpected property");
         window.__trackingTest.references.push(reference);
         const response = status => new Response(JSON.stringify({ status }), {
           status: 200, headers: { "content-type": "application/json" },
@@ -73,7 +74,7 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     page.setDefaultTimeout(10000);
     stage = "open page";
     await page.goto(`${base}/en/`, { waitUntil: "load", timeout: 15000 });
-    const input = page.locator("[data-track-reference]");
+    const input = page.locator("[data-track-code]");
     const submit = page.locator("[data-track-request] button[type=submit]");
     const result = page.locator("[data-track-result]");
 
@@ -87,7 +88,7 @@ test("guest tracking keeps the result for the latest submitted reference", { tim
     // Dispatch the second submit event directly. Some Chromium builds suppress
     // rapid repeated native form submissions before the handler receives them.
     const references = await page.locator("[data-track-request]").evaluate((form, reference) => {
-      form.querySelector("[data-track-reference]").value = reference;
+      form.querySelector("[data-track-code]").value = reference;
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       return window.__trackingTest.references;
     }, latestReference);

@@ -92,7 +92,8 @@ async function createSyntheticRequest(page, locale) {
   expect(response.status(), await response.text()).toBe(201);
   const body = await response.json();
   expect(body.reference).toMatch(/^[A-Za-z0-9_-]{43}$/);
-  return body.reference;
+  expect(body.trackingCode).toMatch(/^\d{6}$/);
+  return body.trackingCode;
 }
 
 async function postStatus(page, reference, host = publicHost) {
@@ -311,12 +312,12 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
 
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toBeVisible();
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText(copy.fa.received);
-    await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText(copy.fa.reference);
-    await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText(copy.fa.keepReference);
+    await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText("کد پیگیری");
+    await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText("این کد شش‌رقمی را برای پیگیری درخواست نگه دارید.");
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText(statusLabels.fa.RECEIVED);
 
     await page.locator('.booking-tracking > summary').click();
-    await page.locator('[data-track-request] [data-track-reference]').fill(reference);
+    await page.locator('[data-track-request] [data-track-code]').fill(body.trackingCode);
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
     const trackResponse = await trackResponsePromise;
@@ -356,7 +357,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
     const reference = await createSyntheticRequest(page, "en");
     await page.locator('.booking-tracking > summary').click();
-    await page.locator('[data-track-request] [data-track-reference]').fill(reference);
+    await page.locator('[data-track-request] [data-track-code]').fill(reference);
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
     const trackResponse = await trackResponsePromise;
@@ -375,7 +376,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     const reference = await createSyntheticRequest(page, "ar");
     await page.locator('.booking-tracking > summary').click();
-    await page.locator('[data-track-request] [data-track-reference]').fill(reference);
+    await page.locator('[data-track-request] [data-track-code]').fill(reference);
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
     const trackResponse = await trackResponsePromise;
@@ -447,7 +448,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(statusControl).toBeEnabled();
 
     await guestPage.locator('.booking-tracking > summary').click();
-    await guestPage.locator('[data-track-request] [data-track-reference]').fill(reference);
+    await guestPage.locator('[data-track-request] [data-track-code]').fill(submitBody.trackingCode);
     const trackResponsePromise = guestPage.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await guestPage.locator('[data-track-request] button[type="submit"]').click();
     const trackResponse = await trackResponsePromise;
@@ -725,7 +726,8 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     }, { checkIn, checkOut, legacyContact, legacyNote, legacyReference });
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.locator(".booking-step--confirmed")).toContainText(legacyReference);
+    await expect(page.locator(".booking-step--confirmed")).toBeVisible();
+    await expect(page.locator(".booking-step--confirmed")).not.toContainText(legacyReference);
     const migrated = await page.evaluate(() => JSON.parse(sessionStorage.getItem("damoon-coordination-request-v1") || "null"));
     expect(migrated).toEqual({ version: 2, step: "legacy-confirmed", pendingAttempt: null });
     const persisted = JSON.stringify(migrated);
@@ -745,7 +747,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await page.goto(`${standaloneUrl.origin}/fa/`, { waitUntil: "domcontentloaded" });
 
     await page.locator('.booking-tracking > summary').click();
-    await page.locator('[data-track-request] [data-track-reference]').fill("x".repeat(43));
+    await page.locator('[data-track-request] [data-track-code]').fill("000000");
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
     const trackResponse = await trackResponsePromise;

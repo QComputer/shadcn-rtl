@@ -9,6 +9,7 @@ import { resolveHotelTenantForHost, isCurrentHotelPublicationApproved } from "./
 import { isApprovedHotelPublicationAvailable } from "./services/public-publication-gate";
 import { priceHotelStay, type HotelPricedQuote } from "./services/booking-quote";
 import { hotelWebsiteContentSchema } from "./content/hotel-website-contract";
+import { isPublicStayWindowAllowed } from "./domain/public-stay-window";
 
 const id = z.string().min(1).max(200);
 const unit = z.object({ roomTypeId: id, ratePlanId: id, adults: z.number().int().min(1).max(30), childAges: z.array(z.number().int().min(0).max(17)).max(20) }).strict();
@@ -50,10 +51,7 @@ async function propertyFor(host: string | null, slug: string, db: Prisma.Transac
 }
 async function price(db: Prisma.TransactionClient, host: string | null, input: z.infer<typeof stay>) {
   const property = await propertyFor(host, input.property, db);
-  const nights = (Date.parse(input.checkOut) - Date.parse(input.checkIn)) / 86400000;
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: property.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-  const part = (k: string) => today.find(p => p.type === k)!.value;
-  if (input.checkIn < `${part("year")}-${part("month")}-${part("day")}` || nights < property.minStayNights || nights > Math.min(31, property.maxStayNights)) throw new ApiError(422, "Stay outside property limits");
+  if (!isPublicStayWindowAllowed(property, input.checkIn, input.checkOut)) throw new ApiError(422, "Stay outside property limits");
   const quotes: HotelPricedQuote[] = [];
   const counts = new Map<string, number>();
   for (const { unit, index } of input.units.map((unit, index) => ({ unit, index })).sort((a, b) => a.unit.roomTypeId.localeCompare(b.unit.roomTypeId) || a.index - b.index)) {

@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { readFile, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -99,28 +99,53 @@ export async function runMultiRoomBrowser(f: {
       await media.locator("[data-dialog-quantity]").selectOption("1");
       await media.locator("[data-room-select]").click();
       const dialog = publicPage.locator("dialog.booking-room-dialog[open]");
-      await dialog.locator("[data-quantity='0']").selectOption("1");
-      await dialog.locator("[data-quantity='1']").selectOption("1");
+      await dialog.locator("[data-quantity]").first().waitFor();
+      assert.equal(await dialog.locator("[data-quantity]").count(), 1);
+      await dialog.locator("[data-add-room]").click();
+      await dialog.locator("[data-add-type]").first().click();
+      await dialog.locator("[data-quantity]").nth(1).waitFor();
+      assert.equal(await dialog.locator("[data-quantity]").count(), 2);
       await dialog.locator("[data-review-request]").click();
       await dialog.locator("[name=name]").fill(name);
       await dialog.locator("[name=phone]").fill("+989123456789");
       await dialog.locator('[data-guest="1:0"]').fill("Second Guest");
       await dialog.locator("[name=policy]").check();
+      const submitted = publicPage.waitForResponse(r => r.url().includes("/api/hotel/v1/requests/multi") && r.request().method() === "POST" && r.request().postDataJSON()?.action === "submit");
       await dialog.locator("button[type=submit]").click();
-      await publicPage.locator("[data-receipt-reference]").waitFor({ timeout: 60000 });
-      return { reference: await publicPage.locator("[data-receipt-reference]").innerText(), token: await publicPage.locator("[data-receipt-token]").innerText() };
+      const response = await submitted;
+      assert.equal(response.status(), 200, "real request submitted");
+      const receipt = await response.json();
+      await publicPage.locator("[data-receipt-code]").waitFor({ timeout: 60000 });
+      const code = await publicPage.locator("[data-receipt-code]").innerText();
+      assert.match(code, /^[0-9]{6}$/);
+      assert.equal(code, receipt.trackingCode);
+      assert.ok(receipt.reference && receipt.trackingToken, "private document capability returned");
+      assert.equal(await dialog.locator("[data-receipt-token], [data-receipt-reference]").count(), 0);
+      return { code, reference: receipt.reference, token: receipt.trackingToken };
     };
     const first = await submit("Browser Guest One");
-    const downloadPdf = async (container: ReturnType<typeof publicPage.locator>) => {
-      const event = publicPage.waitForEvent("download");
-      await container.getByRole("button", { name: "Download PDF" }).click();
-      const download = await event;
-      assert.match(download.suggestedFilename(), /^HD-.*\.pdf$/);
-      const file = await download.path(); assert.ok(file);
-      assert.equal((await readFile(file)).subarray(0, 5).toString(), "%PDF-");
+    const documentCheck = async (item: typeof first, kind: string) => {
+      const result = await publicPage.evaluate(async ({ reference, token }) => {
+        const pdf = await fetch("/api/hotel/v1/documents", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "request", reference, trackingToken: token, locale: "en", format: "pdf" }),
+        });
+        const html = await fetch("/api/hotel/v1/documents", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ kind: "request", reference, trackingToken: token, locale: "en", format: "html" }),
+        });
+        return { pdfStatus: pdf.status, pdfPrefix: new TextDecoder().decode((await pdf.arrayBuffer()).slice(0, 5)), htmlStatus: html.status, html: await html.text() };
+      }, item);
+      assert.equal(result.pdfStatus, 200);
+      assert.equal(result.pdfPrefix, "%PDF-");
+      assert.equal(result.htmlStatus, 200);
+      assert.ok(result.html.includes("size:A4"));
+      assert.ok(result.html.includes(kind), "document has expected outcome");
     };
-    await downloadPdf(publicPage.locator("dialog[open]"));
+    await documentCheck(first, "Booking request receipt");
     await publicPage.locator("dialog[open] [data-room-close]").click();
+    await publicPage.reload();
+    await publicPage.locator("[data-search-preferences]").waitFor();
     const second = await submit("Browser Guest Two");
     await publicPage.locator("dialog[open] [data-room-close]").click();
     const manager = await browser.newContext();
@@ -156,22 +181,20 @@ export async function runMultiRoomBrowser(f: {
     await reject.getByText("Declined", { exact: true }).waitFor({ timeout: 60000 });
     await publicPage.locator(".booking-tracking summary").click();
     const track = async (item: typeof first) => {
-      await publicPage.locator("[data-track-reference]").fill(item.reference);
-      await publicPage.locator("[data-track-token]").fill(item.token);
+      await publicPage.locator("[data-track-code]").fill(item.code);
+      const lookup = publicPage.waitForResponse(r => r.url().includes("/api/hotel/v1/requests/status") && r.request().method() === "POST");
       await publicPage.locator("[data-track-request] button[type=submit]").click();
+      const response = await lookup;
+      assert.equal(response.status(), 200);
+      const body = await response.json();
+      assert.deepEqual(Object.keys(body), ["status"], "public tracking reveals only status");
     };
     await track(first);
-    await publicPage.locator("[data-track-result]").getByText(/standard[1-4]|suite[1-4]/).first().waitFor({ timeout: 60000 });
-    await downloadPdf(publicPage.locator("[data-track-result]"));
-    const popupEvent = publicPage.waitForEvent("popup");
-    await publicPage.locator("[data-track-result]").getByRole("button", { name: "Print document" }).click();
-    const popup = await popupEvent;
-    await popup.waitForFunction(() => document.documentElement.dataset.printRequested === "true");
-    assert.ok((await popup.content()).includes("size:A4"));
-    await popup.close();
+    await publicPage.locator("[data-track-result]").getByText("Confirmed", { exact: true }).waitFor({ timeout: 60000 });
+    await documentCheck(first, "Hotel booking voucher");
     await track(second);
     await publicPage.locator("[data-track-result]").getByText(/Declined/).first().waitFor({ timeout: 60000 });
-    await downloadPdf(publicPage.locator("[data-track-result]"));
+    await documentCheck(second, "Booking outcome");
     for (const [locale, label] of [["fa", "پذیرفته نشد"], ["ar", "مرفوض"]]) {
       await publicPage.goto(publicBase + `/multi-room-smoke?locale=${locale}`);
       await publicPage.locator(".booking-tracking summary").click();

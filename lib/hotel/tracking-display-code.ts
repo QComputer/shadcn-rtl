@@ -3,12 +3,15 @@ import { z } from "zod";
 
 export const trackingCodeLengthSchema = z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)]);
 export type TrackingCodeLength = z.infer<typeof trackingCodeLengthSchema>;
-const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+/** New public receipts always use six uniformly distributed decimal digits. */
+export function createTrackingDisplayCode(_legacyLength?: number): string {
+  return String(randomInt(1_000_000)).padStart(6, "0");
+}
 
-/** A human display identifier only. Private capabilities still authorize access. */
-export function createTrackingDisplayCode(length: number): string {
-  const size = trackingCodeLengthSchema.parse(length);
-  return Array.from({ length: size }, () => alphabet[randomInt(alphabet.length)]).join("");
+export function normalizePublicTrackingCode(value: string) {
+  const code = value.trim().replace(/[۰-۹٠-٩]/g, digit =>
+    String(digit.charCodeAt(0) - (digit >= "۰" ? 0x6f0 : 0x660)));
+  return /^\d{6}$/.test(code) ? code : null;
 }
 
 export function normalizeTrackingDisplayCode(value: string) {

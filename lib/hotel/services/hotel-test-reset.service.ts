@@ -36,7 +36,7 @@ export class HotelTestResetService {
   private async plan(tx: Prisma.TransactionClient, organizationId: string, propertyId: string) {
     const scope = { organizationId, propertyId };
     const [reservations, holds, requests, stays, quotes, waitlist, groups] = await Promise.all([
-      tx.hotelReservation.findMany({ where: scope, take: LIMIT + 1, orderBy: { id: "asc" }, select: { id: true, version: true, status: true, holdId: true, checkIn: true, checkOut: true, paidAmount: true, refundedAmount: true, paymentMethod: true, guestCustomerId: true, _count: { select: { allocations: true, offlinePayments: true, guestProfileLinks: true } }, customerOwnership: { select: { reservationId: true } }, guestClaimProof: { select: { reservationId: true } }, guestRecoveryCredential: { select: { reservationId: true } } } }),
+      tx.hotelReservation.findMany({ where: scope, take: LIMIT + 1, orderBy: { id: "asc" }, select: { id: true, version: true, status: true, roomTypeId: true, holdId: true, checkIn: true, checkOut: true, paidAmount: true, refundedAmount: true, paymentMethod: true, guestCustomerId: true, _count: { select: { allocations: true, offlinePayments: true, guestProfileLinks: true } }, customerOwnership: { select: { reservationId: true } }, guestClaimProof: { select: { reservationId: true } }, guestRecoveryCredential: { select: { reservationId: true } } } }),
       tx.hotelBookingHold.findMany({ where: scope, take: LIMIT + 1, orderBy: { id: "asc" }, select: { id: true, roomTypeId: true, checkIn: true, checkOut: true, quantity: true, status: true, reservation: { select: { id: true, organizationId: true, propertyId: true } } } }),
       tx.hotelGuestBookingRequest.findMany({ where: scope, take: LIMIT + 1, orderBy: { id: "asc" }, select: { id: true, version: true } }),
       tx.hotelStayRequest.findMany({ where: scope, take: LIMIT + 1, orderBy: { id: "asc" }, select: { id: true, updatedAt: true } }),
@@ -49,7 +49,7 @@ export class HotelTestResetService {
       { metadata: { path: ["hotelPropertyId"], equals: propertyId } },
       ...reservations.map(row => ({ metadata: { path: ["hotelReservationId"], equals: row.id } })),
     ] } });
-    const protectedReservations = reservations.filter(row => !["PENDING_PAYMENT", "CONFIRMED", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(row.status)
+    const protectedReservations = reservations.filter(row => !["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED", "EXPIRED", "NO_SHOW"].includes(row.status)
       || row.paidAmount !== BigInt(0) || row.refundedAmount !== BigInt(0) || row.paymentMethod !== null || row.guestCustomerId !== null
       || row._count.allocations || row._count.offlinePayments || row._count.guestProfileLinks || row.customerOwnership || row.guestClaimProof || row.guestRecoveryCredential).length;
     const linkedHolds = new Set(reservations.flatMap(row => row.holdId ? [row.holdId] : []));
@@ -61,16 +61,54 @@ export class HotelTestResetService {
       return nights < 1 || nights > MAX_HOTEL_STAY_NIGHTS || ("quantity" in row && row.quantity < 1);
     }).length;
     const blockers = { protectedReservations, paymentActivity, waitlist, groups, invalidHolds, foreignQuoteLinks, missingHolds, invalidWindows };
-    const review = createHash("sha256").update(JSON.stringify({ reservations: reservations.map(r => [r.id, r.version]), holds: holds.map(h => [h.id, h.status]), requests: requests.map(r => [r.id, r.version]), stays, quotes, blockers })).digest("hex");
-    return { reservations, holds, requests, stays, quotes, blockers, review };
+    const review = createHash("sha256").update(JSON.stringify({ reservations: reservations.map(r => [r.id, r.version, r.status]), holds: holds.map(h => [h.id, h.status]), requests: requests.map(r => [r.id, r.version]), stays, quotes, blockers })).digest("hex");
+    const lifecycleCounts = {
+      checkedIn: reservations.filter(r => r.status === "CHECKED_IN").length,
+      checkedOut: reservations.filter(r => r.status === "CHECKED_OUT").length,
+    };
+    return { reservations, holds, requests, stays, quotes, blockers, review, lifecycleCounts };
   }
 
   async preview(actor: HotelBookingActor, organizationId: string, propertyId: string) {
     return this.db.$transaction(async tx => {
       await this.authorize(tx, actor, organizationId, propertyId);
       const p = await this.plan(tx, organizationId, propertyId);
-      return { reservations: p.reservations.length, holds: p.holds.length, requests: p.requests.length, stayRequests: p.stays.length, quotes: p.quotes.length, blockers: p.blockers, review: p.review };
+      return { reservations: p.reservations.length, holds: p.holds.length, requests: p.requests.length, stayRequests: p.stays.length, quotes: p.quotes.length, lifecycleCounts: p.lifecycleCounts, blockers: p.blockers, review: p.review };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 });
+  }
+
+  /** Checkout retains booked nights. Release them once as part of this audited purge. */
+  private async releaseLifecycleInventory(
+    tx: Prisma.TransactionClient, organizationId: string, propertyId: string,
+    row: { id: string; version: number; status: string; roomTypeId: string; holdId: string | null; checkIn: Date; checkOut: Date },
+    holds: Array<{ id: string; roomTypeId: string; checkIn: Date; checkOut: Date; quantity: number; status: string }>,
+  ) {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelReservation"
+      WHERE "id"=${row.id} AND "organizationId"=${organizationId} AND "propertyId"=${propertyId}
+        AND "version"=${row.version} AND "status"=${row.status} FOR UPDATE`);
+    if (locked.length !== 1) conflict("Lifecycle reservation changed");
+    const hold = holds.find(h => h.id === row.holdId);
+    if (!hold || hold.status !== "CONSUMED" || hold.quantity !== 1 || hold.roomTypeId !== row.roomTypeId ||
+        dateOnly(hold.checkIn) !== dateOnly(row.checkIn) || dateOnly(hold.checkOut) !== dateOnly(row.checkOut)) {
+      conflict("Lifecycle reservation hold is inconsistent");
+    }
+    const nights = enumerateStayNights(dateOnly(row.checkIn), dateOnly(row.checkOut));
+    const actual = await tx.hotelReservationRoom.findMany({
+      where: { organizationId, reservationId: row.id }, select: { date: true, roomTypeId: true },
+    });
+    if (actual.length !== nights.length || nights.some(date => !actual.some(n => dateOnly(n.date) === date && n.roomTypeId === row.roomTypeId))) {
+      conflict("Lifecycle reservation nights are inconsistent");
+    }
+    const roomType = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT "id" FROM "HotelRoomType" WHERE "id"=${row.roomTypeId} AND "organizationId"=${organizationId} AND "propertyId"=${propertyId} FOR UPDATE`);
+    if (roomType.length !== 1) conflict("Lifecycle reservation room type is inconsistent");
+    const dates = nights.map(date => new Date(date + "T00:00:00.000Z"));
+    const inventory = await tx.$queryRaw<Array<{ id: string; booked: number }>>(Prisma.sql`
+      SELECT "id","booked" FROM "HotelInventory" WHERE "organizationId"=${organizationId}
+        AND "propertyId"=${propertyId} AND "roomTypeId"=${row.roomTypeId}
+        AND "date" IN (${Prisma.join(dates)}) ORDER BY "date" FOR UPDATE
+    `);
+    if (inventory.length !== nights.length || inventory.some(n => n.booked < 1)) conflict("Lifecycle inventory is inconsistent");
+    for (const n of inventory) await tx.hotelInventory.update({ where: { id: n.id }, data: { booked: { decrement: 1 } } });
   }
 
   async reset(actor: HotelBookingActor, organizationId: string, propertyId: string, key: string, review: string) {
@@ -90,7 +128,9 @@ export class HotelTestResetService {
       const now = new Date();
       const repo = new PrismaHotelRepositories(this.db);
       for (const row of p.reservations) {
-        if (row.status === "PENDING_PAYMENT" || row.status === "CONFIRMED") {
+        if (row.status === "CHECKED_IN" || row.status === "CHECKED_OUT") {
+          await this.releaseLifecycleInventory(tx, organizationId, propertyId, row, p.holds);
+        } else if (row.status === "PENDING_PAYMENT" || row.status === "CONFIRMED") {
           const result = await repo.cancelReservationAndReleaseInventory({ scope: { organizationId }, reservationId: row.id, expectedStatus: ["PENDING_PAYMENT", "CONFIRMED"], now }, tx);
           if (!result.isUpdated) conflict("Reservation changed during reset");
         }
@@ -110,7 +150,7 @@ export class HotelTestResetService {
       await tx.hotelBookingHold.deleteMany({ where: scope });
       await tx.hotelInventoryIdempotency.deleteMany({ where: { organizationId, operationScope: { in: ["HOTEL_OPERATIONAL_ACTION", "HOTEL_MANUAL_RESERVATION", "HOTEL_OPERATIONAL_SYSTEM_EXPIRY"] }, resultJson: { path: ["propertyId"], equals: propertyId } } });
       await tx.hotelInventoryIdempotency.deleteMany({ where: { organizationId, operationScope: "HOTEL_OPERATIONAL_QUOTE", idempotencyKey: { in: p.quotes.map(q => q.id) } } });
-      const result = { propertyId, reservations: p.reservations.length, holds: p.holds.length, requests: p.requests.length, stayRequests: p.stays.length, quotes: p.quotes.length };
+      const result = { propertyId, reservations: p.reservations.length, holds: p.holds.length, requests: p.requests.length, stayRequests: p.stays.length, quotes: p.quotes.length, lifecycleCounts: p.lifecycleCounts };
       await tx.auditLog.create({ data: { action: "CHANGE_STATUS", entityType: "HotelPrelaunchTestReset", entityId: propertyId, organizationId, userId: actor.userId, newValue: result } });
       await tx.hotelInventoryIdempotency.create({ data: { id: randomUUID(), organizationId, operationScope: RESET, idempotencyKey: key, requestFingerprint: fingerprint, status: "COMPLETED", resultJson: result, completedAt: now } });
       return result;

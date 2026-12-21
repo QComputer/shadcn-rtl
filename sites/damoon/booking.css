@@ -313,3 +313,9 @@ button.booking-field { cursor: pointer; }
   .booking-room-dialog { width: calc(100% - 16px); max-height: 94dvh; padding: 12px; }
   .booking-room-facts > div { grid-template-columns: minmax(75px, 1fr) 2fr; }
 }
+
+.booking-room-selected { display: grid; gap: 8px; list-style: none; padding: 0; margin: 8px 0; }
+.booking-room-selected li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.booking-room-selected li > strong { flex: 1 1 120px; }
+.booking-room-dialog [data-allocation] { margin-block: 12px; }
+.booking-room-dialog [data-allocation] > summary { cursor: pointer; }

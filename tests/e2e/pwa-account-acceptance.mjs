@@ -101,8 +101,14 @@ export async function verifyRetailAccount({ browser, prisma, origin, slug, artif
       await page.waitForURL((url) => url.pathname.replace(/\/$/, "") === linkedAccountUrl.pathname.replace(/\/$/, ""), { waitUntil: "domcontentloaded" });
       const storeAbout = page.locator("details > summary").filter({ hasText: organization.name });
       await storeAbout.waitFor({ state: "visible" });
-      if (!(await storeAbout.evaluate((summary) => summary.parentElement.open))) await storeAbout.click();
-      await page.getByRole("heading", { name: organization.name, exact: true }).waitFor();
+      // The public profile keeps store details collapsed. Hydration can replace
+      // the element after the first click, so retry the actual interaction.
+      const storeHeading = page.getByRole("heading", { name: organization.name, exact: true });
+      for (let attempt = 0; attempt < 3 && !(await storeHeading.isVisible()); attempt++) {
+        if (!(await storeAbout.evaluate((summary) => summary.parentElement.open))) await storeAbout.click();
+        try { await storeHeading.waitFor({ state: "visible", timeout: 5000 }); } catch { /* retry after hydration */ }
+      }
+      await storeHeading.waitFor({ state: "visible" });
       let accountText = await page.locator("body").innerText();
       assert.doesNotMatch(accountText, new RegExp(escapeRegExp(username), "i"));
       assert.doesNotMatch(accountText, new RegExp(escapeRegExp(email), "i"));

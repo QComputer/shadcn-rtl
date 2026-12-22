@@ -101,14 +101,16 @@ export async function verifyRetailAccount({ browser, prisma, origin, slug, artif
       await page.waitForURL((url) => url.pathname.replace(/\/$/, "") === linkedAccountUrl.pathname.replace(/\/$/, ""), { waitUntil: "domcontentloaded" });
       const storeAbout = page.locator("details > summary").filter({ hasText: organization.name });
       await storeAbout.waitFor({ state: "visible" });
-      // The public profile keeps store details collapsed. Hydration can replace
-      // the element after the first click, so retry the actual interaction.
-      const storeHeading = page.getByRole("heading", { name: organization.name, exact: true });
-      for (let attempt = 0; attempt < 3 && !(await storeHeading.isVisible()); attempt++) {
-        if (!(await storeAbout.evaluate((summary) => summary.parentElement.open))) await storeAbout.click();
-        try { await storeHeading.waitFor({ state: "visible", timeout: 5000 }); } catch { /* retry after hydration */ }
+      // The profile identifies the store in the visible disclosure summary.
+      // Verify its expanded content within that same disclosure as well.
+      if (!(await storeAbout.evaluate((summary) => summary.parentElement.open))) await storeAbout.click();
+      const storeHeading = storeAbout.locator("..").locator("h1");
+      try { await storeHeading.waitFor({ state: "visible", timeout: 10000 }); }
+      catch {
+        const detail = await storeAbout.evaluate((summary) => ({ open: summary.parentElement.open, heading: summary.parentElement.querySelector("h1")?.textContent }));
+        throw new Error(`Store profile disclosure did not open: ${JSON.stringify(detail)}`);
       }
-      await storeHeading.waitFor({ state: "visible" });
+      assert.equal((await storeHeading.textContent())?.trim(), organization.name);
       let accountText = await page.locator("body").innerText();
       assert.doesNotMatch(accountText, new RegExp(escapeRegExp(username), "i"));
       assert.doesNotMatch(accountText, new RegExp(escapeRegExp(email), "i"));

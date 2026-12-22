@@ -1,3 +1,7 @@
+## Customer identity and SSO entry — development candidate
+
+PR #361 merged the scoped customer profile. The existing central User/verified phone identity, organization-bound sessions, CRM identities and guest claim contracts are documented in [customer identity architecture](identity/CUSTOMER-IDENTITY-ARCHITECTURE.md). The profile now exposes the existing SSO initiation flow when enabled. No migration or Production activation is included. Cross-domain browser acceptance remains pending.
+
 ## Organization customer profile — development candidate
 
 Shop profiles now show organization-scoped order history through existing legacy and Retail ownership APIs. Organization details remain available in a collapsed section. Guests can use the existing customer phone sign-in/enrollment flow and the existing eligible-record claim panel. The public fanpage remains dedicated to published posts and following.

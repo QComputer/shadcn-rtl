@@ -57,7 +57,7 @@ export function CustomerSsoLogin({ target, challenge, organization }: { target: 
     <Card className="w-full"><CardHeader><CardTitle>ورود یکپارچه مشتری</CardTitle>
       <CardDescription>{callback ? "ورود امن به حساب مشتری این مجموعه را تأیید کنید." : `ادامهٔ ورود به ${targetName || "مجموعهٔ مقصد"} با حساب فعلی شما.`}</CardDescription>
     </CardHeader><CardContent className="space-y-4">
-      <p className="text-sm text-muted-foreground">این روش برای مشتریانی است که از قبل در هر دو مجموعه عضو هستند.</p>
+      <p className="text-sm text-muted-foreground">این روش از حساب تأییدشده بازارباز استفاده می‌کند. عضویت باشگاه هر مجموعه جداگانه است.</p>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button className="w-full" onClick={proceed} disabled={!ready || busy}>{busy ? "در حال بررسی…" : "تأیید و ادامهٔ ورود"}</Button>
       {!ready && !error && <p className="text-sm text-muted-foreground">نشست معتبر مشتری یا درخواست ورود در دسترس نیست. در سایت مبدأ وارد شوید و از مقصد دوباره شروع کنید.</p>}

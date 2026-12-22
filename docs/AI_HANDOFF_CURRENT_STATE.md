@@ -1,3 +1,7 @@
+## Customer registration and phone status — 2026-12-22
+
+PR #362 merged as `8511ef05d76117023f7fbeddc4ccb1c89b563f66` (head `bec9e38cc7490bff44a3f6fd1ab25b14e0c01759`). RunFlare TypeScript and isolated hotel guest ownership CI passed; Vercel Preview remains the known exception. Public password registration creates customers only, organization self-provisioning is disabled, and the profile shows verified phone status without treating registration input as proof. USSD account binding and OTP registration remain unavailable. No migration or Production activation was performed; deployment identity is unverified. Next obtain the authenticated USSD callback and challenge correlation contract, then implement one-time account binding and isolated acceptance. Do not infer identity from a phone number alone.
+
 ## Customer identity and SSO entry — development candidate
 
 PR #361 merged the scoped customer profile. The existing central User/verified phone identity, organization-bound sessions, CRM identities and guest claim contracts are documented in [customer identity architecture](identity/CUSTOMER-IDENTITY-ARCHITECTURE.md). The profile now exposes the existing SSO initiation flow when enabled. No migration or Production activation is included. Cross-domain browser acceptance remains pending.

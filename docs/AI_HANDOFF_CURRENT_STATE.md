@@ -1,3 +1,11 @@
+## iNoti secure USSD account binding — 2026-12-22
+
+PR #364 merged as `1e2264e98417d9c3d39ca870fcd6cee477fd1b27`. Exact-head CI passed TypeScript, focused regressions, migration upgrade, Docker runtime and browser acceptance. Vercel Preview remains the known blocked exception.
+
+The secure POST callback and account-bound USSD challenge are available in source with feature flags off. The additive replay migration requires separate Production execution and ledger verification. The owner authorized merge and migration. Production deployment and migration remain unverified. Runflare CLI authentication returned 401, and the active workstation database connection failed TLS certificate validation. Do not bypass TLS verification. Next restore authorized Runflare access and use the controlled migration runner against the verified target, then verify the deployed revision and ledger.
+
+The iNoti panel currently shows GET configured. Secure activation requires the provider audience and signing public key, the server-held customer private key, and official current egress IP allowlisting at trusted ingress. The public manual does not specify a signed payment RRN contract. Payment activation and real handset acceptance remain pending. See [identity architecture](identity/CUSTOMER-IDENTITY-ARCHITECTURE.md).
+
 ## Customer registration and phone status — 2026-12-22
 
 PR #362 merged as `8511ef05d76117023f7fbeddc4ccb1c89b563f66` (head `bec9e38cc7490bff44a3f6fd1ab25b14e0c01759`). RunFlare TypeScript and isolated hotel guest ownership CI passed; Vercel Preview remains the known exception. Public password registration creates customers only, organization self-provisioning is disabled, and the profile shows verified phone status without treating registration input as proof. USSD account binding and OTP registration remain unavailable. No migration or Production activation was performed; deployment identity is unverified. Next obtain the authenticated USSD callback and challenge correlation contract, then implement one-time account binding and isolated acceptance. Do not infer identity from a phone number alone.

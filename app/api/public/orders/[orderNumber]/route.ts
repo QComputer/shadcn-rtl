@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { auth } from "@/lib/auth";
+import { legacyOrderViewer } from "@/lib/services/legacy-order-viewer.server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "guest_session_id";
@@ -74,6 +75,12 @@ export async function GET(
             slug: true,
           },
         },
+        retailPaymentReports: {
+          where: { kind: "BANK_RECEIPT" },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 1,
+          select: { status: true },
+        },
         preparationProgress: {
           select: {
             id: true,
@@ -105,7 +112,9 @@ export async function GET(
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    const isOwner = Boolean(session?.user?.id && order.customerId === session.user.id);
+    const viewer = session?.user?.role === "CUSTOMER"
+      ? await legacyOrderViewer(request, order.organization.id) : null;
+    const isOwner = Boolean(viewer?.customerId && order.customerId === viewer.customerId);
     const isSameGuestSession = Boolean(
       !order.retailCheckoutKey && order.guestCustomer?.sessionId &&
       guestSessionId &&
@@ -141,10 +150,11 @@ export async function GET(
       );
     }
 
-    const { guestCustomer, publicTrackingToken: _publicTrackingToken, ...safeOrder } = order;
+    const { guestCustomer, publicTrackingToken: _publicTrackingToken, retailPaymentReports, ...safeOrder } = order;
 
     return NextResponse.json({
       ...safeOrder,
+      legacyReceiptStatus: order.retailCheckoutKey ? null : retailPaymentReports[0]?.status ?? null,
       guestCustomer: guestCustomer
         ? {
             id: guestCustomer.id,
@@ -152,7 +162,7 @@ export async function GET(
             phone: guestCustomer.phone,
           }
         : null,
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Error fetching order:", error);
     return NextResponse.json(

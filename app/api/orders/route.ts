@@ -6,6 +6,7 @@ import { ApiError, requireAuthSession } from "@/lib/api-guards";
 import { prisma } from "@/lib/db";
 import { randomUUID } from "crypto";
 import { ZodError } from "zod";
+import { legacyBankTransferEnabled } from "@/lib/legacy-order-payment";
 import { appCookiePath } from "@/lib/app-base-path";
 
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || "guest_session_id";
@@ -89,6 +90,21 @@ export async function POST(request: NextRequest) {
         { error: "Delivery address is required for delivery orders" },
         { status: 400 },
       );
+    }
+
+    const settings = await prisma.paymentSettings.findUnique({
+      where: { organizationSlug: data.organizationSlug },
+      select: { cardNumber: true, paymentMethodInt: true },
+    });
+    if (settings?.paymentMethodInt === 1 &&
+        (!legacyBankTransferEnabled(settings) || !["BANK_TRANSFER", "CREDIT_CARD", "DEBIT_CARD"].includes(data.paymentMethod ?? ""))) {
+      throw new ApiError(409, "این فروشگاه پرداخت از طریق انتقال بانکی را می‌پذیرد.");
+    }
+    if (settings?.paymentMethodInt === 2 && data.paymentMethod && data.paymentMethod !== "CASH") {
+      throw new ApiError(409, "این فروشگاه پرداخت نقدی را می‌پذیرد.");
+    }
+    if (data.paymentMethod === "BANK_TRANSFER" && !legacyBankTransferEnabled(settings)) {
+      throw new ApiError(409, "پرداخت از طریق انتقال بانکی برای این سفارش در دسترس نیست.");
     }
 
     let order;

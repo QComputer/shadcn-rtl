@@ -9,7 +9,8 @@
       "codex/tenant-pwa-branding-fix-20261013": false,
       "codex/retail-h2-taxonomy-20261014": false,
       "codex/retail-h2-r5-integration-20261014": false,
-      "codex/platform-combined-integration-20261015": false
+      "codex/platform-combined-integration-20261015": false,
+      "codex/restaurant13-order-receipt-fix": false
     }
   }
 }

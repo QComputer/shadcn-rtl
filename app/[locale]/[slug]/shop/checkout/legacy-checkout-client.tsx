@@ -1,6 +1,7 @@
 "use client";
 import MapLocationPicker from "@/components/ui/map-location-picker";
 import React, { useState, useEffect } from "react";
+import { legacyBankTransferEnabled } from "@/lib/legacy-order-payment";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getCartItemUnitPrice, useCart } from "@/lib/contexts/cart-context";
@@ -21,6 +22,7 @@ import {
   ChevronRight,
   ShoppingBag,
   CreditCard,
+  Wallet,
   MapPin,
   User as UserIcon,
   Phone,
@@ -33,7 +35,6 @@ import {
   ArrowLeft,
   Clock,
   CheckCircle,
-  Wallet,
 } from "lucide-react";
 import type { ClientPaymentSettings as PaymentSettings, ClientUser as User } from "@/lib/client-model-types";
 import { Switch } from "@/components/ui/switch";
@@ -58,6 +59,7 @@ interface CheckoutFormData {
 const paymentMethodConfig: Record<string, { label: string; icon: typeof Clock; color: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   CASH: { label: "نقد", icon: Clock, color: "bg-orange-500", variant: "secondary" },
   CREDIT_CARD: { label: "پرداخت آنلاین/انتقال", icon: CreditCard, color: "bg-blue-500", variant: "default" },
+  BANK_TRANSFER: { label: "انتقال بانکی", icon: CreditCard, color: "bg-blue-500", variant: "default" },
   WALLET: { label: "کیف پول", icon: Wallet, color: "bg-green-500", variant: "default" },
 }
 export default function CheckoutPage({ locale, slug }: { locale: string; slug: string }) {
@@ -77,6 +79,12 @@ export default function CheckoutPage({ locale, slug }: { locale: string; slug: s
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDelivery, setIsDelivery] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"CREDIT_CARD"| "DEBIT_CARD"| "CASH"| "WALLET"| "BANK_TRANSFER">("CASH");
+  const [paymentPolicy, setPaymentPolicy] = useState<{
+    cardNumber: string | null;
+    paymentMethodInt: number | null;
+    paymentCondition: boolean | null;
+    legacyCheckoutMessage: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [organizationId, setOrganizationId] = useState<string | null>(null);
   const [organizationName, setOrganizationName] = useState<string>("");
@@ -119,6 +127,8 @@ export default function CheckoutPage({ locale, slug }: { locale: string; slug: s
 
           setOrganizationId(data.organization.id);
           setOrganizationName(data.organization.name);
+          setPaymentPolicy(data.paymentSettings ?? null);
+          setPaymentMethod(data.paymentSettings?.paymentMethodInt === 1 ? "BANK_TRANSFER" : "CASH");
           data.settings.deliveryFee && setDeliveryFee(data.settings.deliveryFee);
         }
       } catch (err) {
@@ -502,7 +512,11 @@ try {
                               <SelectValue placeholder="روش پرداخت را مشخص کنید" />
                             </SelectTrigger>
                             <SelectContent>
-                              {Object.entries(paymentMethodConfig).map(([key, config]) => (
+                              {Object.entries(paymentMethodConfig).filter(([key]) => {
+                                if (!paymentPolicy) return key !== "BANK_TRANSFER";
+                                if (key === "BANK_TRANSFER") return legacyBankTransferEnabled(paymentPolicy);
+                                return key === "CASH" && paymentPolicy.paymentMethodInt !== 1;
+                              }).map(([key, config]) => (
                                 <SelectItem key={locale+key} value={key}>
                                   {config.label}
                                 </SelectItem>
@@ -522,6 +536,19 @@ try {
                       <span>{formatToman(summary.subtotal+ (isDelivery ? deliveryFee : 0))}</span>
                     </div>
 
+                    {(paymentPolicy?.legacyCheckoutMessage || paymentMethod === "BANK_TRANSFER") && (
+                      <div className="space-y-1 text-sm text-muted-foreground">
+                        {paymentPolicy?.legacyCheckoutMessage && (
+                          <p className="whitespace-pre-wrap">{paymentPolicy.legacyCheckoutMessage}</p>
+                        )}
+                        {paymentPolicy?.paymentMethodInt === 1 && !legacyBankTransferEnabled(paymentPolicy) && (
+                          <p role="alert">{t("order.transferUnavailable")}</p>
+                        )}
+                        {paymentMethod === "BANK_TRANSFER" && legacyBankTransferEnabled(paymentPolicy) && <p>{t(paymentPolicy?.paymentCondition
+                          ? "order.transferOptional" : "order.transferBeforeAcceptance")}</p>}
+                      </div>
+                    )}
+
                     {error && (
                       <div className="p-3 rounded-md bg-destructive/10 text-destructive text-sm">
                         {error}
@@ -532,7 +559,7 @@ try {
                       type="submit"
                       className="w-full"
                       size="lg"
-                      disabled={isSubmitting}
+                      disabled={isSubmitting || !organizationId || (paymentPolicy?.paymentMethodInt === 1 && !legacyBankTransferEnabled(paymentPolicy))}
                     >
                       {isSubmitting ? (
                         <>

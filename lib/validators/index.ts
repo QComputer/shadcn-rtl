@@ -241,6 +241,7 @@ export const updateOrderEstimatedEndTimeSchema = z.object({
 });
 
 export const updateOrderPaymentSchema = z.object({
+  receiptReportId: z.string().cuid().optional(),
   status: z.enum(["PENDING", "COMPLETED", "FAILED", "REFUNDED"]),
   paymentId: z.string().trim().max(200).optional().nullable(),
   note: z.string().trim().max(1000).optional().nullable(),
@@ -295,6 +296,7 @@ export const updatePaymentSettingsSchema = z.object({
   cardNumber: z.string().trim().max(32).nullable().optional(),
   paymentCondition: z.boolean().default(false),
   paymentMethodInt: z.coerce.number().int().min(0).max(2).default(0),
+  legacyCheckoutMessage: z.string().trim().max(500).optional(),
   settings: z.any().optional(),
 });
 

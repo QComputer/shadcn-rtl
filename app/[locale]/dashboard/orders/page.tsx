@@ -1,5 +1,5 @@
 "use client"
-import { appFetch } from "@/lib/app-base-path";
+import { appFetch, appPath } from "@/lib/app-base-path";
 
 import { useState, useEffect, useRef, use } from "react"
 import dayjs, { Dayjs } from "dayjs"
@@ -129,6 +129,7 @@ interface Order {
   items: OrderItem[]
   
   paymentStatus: "PENDING" | "COMPLETED" | "FAILED" | "REFUNDED"
+  legacyReceipt?: { id: string; status: string } | null
   paymentId: string
   paymentMethod: "CASH" | "BANK_TRANSFER" | "INOTI_USSD" | null
   retailCheckoutKey: string | null
@@ -295,7 +296,7 @@ export default function OrdersPage({ params }: { params: Promise<{ locale: strin
       if(selectedOrder != null){ 
         const order = data.data.find((order)=> order.id == selectedOrder.id);
         if(order){
-          setSelectedOrder(order)
+          setSelectedOrder(current => current?.id === order.id ? { ...current, ...order } : current)
           setPreparationTime(dayjs(order.preparationProgress?.estimatedEndTime) || null)
           setPickupTime(dayjs(order.pickupProgress?.estimatedEndTime)|| null)
           setDeliveryTime(dayjs(order.deliveryProgress?.estimatedEndTime)|| null)
@@ -321,31 +322,44 @@ export default function OrdersPage({ params }: { params: Promise<{ locale: strin
   }
 
   const handleUpdatePaymentStatus = async (orderId: string, newPaymentStatus: Order["paymentStatus"]) => {
+    const receipt = selectedOrder?.id === orderId ? selectedOrder.legacyReceipt : null
     setUpdating(true)
-    
     try {
       const response = await appFetch(`/api/orders/${orderId}/payment`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ status: newPaymentStatus }),
-    })
-      
-      if (!response.ok) {
-        throw new Error("Failed to update order payment status")
-      }
-      
-      // Refresh orders list
-      fetchOrders()
-      
-    } catch (err) {
-      console.error("Error updating order status:", err)
-      setError(err instanceof Error ? err.message : "Failed to update order status")
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newPaymentStatus, receiptReportId:
+          newPaymentStatus === "COMPLETED" && receipt?.status === "PENDING_REVIEW" ? receipt.id : undefined }),
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(result?.error ?? "به‌روزرسانی پرداخت ناموفق بود.")
+      await fetchOrders()
+      setSelectedOrder(current => current?.id === orderId ? {
+        ...current, paymentStatus: newPaymentStatus,
+        legacyReceipt: newPaymentStatus === "COMPLETED" && current.legacyReceipt?.status === "PENDING_REVIEW"
+          ? { ...current.legacyReceipt, status: "APPROVED" } : current.legacyReceipt,
+      } : current)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "به‌روزرسانی پرداخت ناموفق بود.")
     } finally {
       setUpdating(false)
     }
+  }
 
+  const rejectReceipt = async (orderId: string, reportId: string) => {
+    setUpdating(true)
+    try {
+      const response = await appFetch(`/api/orders/${orderId}/receipt?report=${encodeURIComponent(reportId)}`, { method: "PATCH" })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        throw new Error(result?.error ?? "رد فیش ناموفق بود.")
+      }
+      setSelectedOrder(current => current?.id === orderId && current.legacyReceipt?.id === reportId
+        ? { ...current, legacyReceipt: { id: reportId, status: "REJECTED" } } : current)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "رد فیش ناموفق بود.")
+    } finally {
+      setUpdating(false)
+    }
   }
 
   const [drivers, setDrivers] = useState<{ id: string; name: string; firstName: string | null; lastName: string | null }[]>([])
@@ -902,7 +916,20 @@ export default function OrdersPage({ params }: { params: Promise<{ locale: strin
                 </CardContent>
 
                 {shouldUseGenericPaymentControls(selectedOrder) ? (
-                  <CardFooter>
+                  <CardFooter className="flex flex-wrap gap-2">
+                    {selectedOrder.legacyReceipt && (
+                      <a className="text-sm underline" target="_blank" rel="noopener noreferrer"
+                        href={appPath(`/api/orders/${selectedOrder.id}/receipt?report=${encodeURIComponent(selectedOrder.legacyReceipt.id)}`)}>
+                        مشاهدهٔ فیش واریز
+                      </a>
+                    )}
+                    {selectedOrder.legacyReceipt?.status === "PENDING_REVIEW" && selectedOrder.paymentStatus === "PENDING" && (
+                      <Button type="button" variant="outline" disabled={updating} onClick={() => {
+                        if (selectedOrder.legacyReceipt) void rejectReceipt(selectedOrder.id, selectedOrder.legacyReceipt.id)
+                      }}>
+                        رد فیش و اجازهٔ ارسال دوباره
+                      </Button>
+                    )}
                     {selectedOrder.paymentStatus !== "COMPLETED" ? (
                       <Button variant="default" className="bg-green-500 text-green-900" disabled={updating}
                         onClick={() => handleUpdatePaymentStatus(selectedOrder.id, "COMPLETED")}>

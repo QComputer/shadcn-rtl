@@ -69,6 +69,14 @@ jobs:
           tests/unit/retail-draft-variant-generation.test.ts
           tests/unit/retail-variant-generation.test.ts
           tests/unit/hotel-guest-booking-requests.test.ts
+      - name: Legacy order receipt, access and private storage regressions
+        run: >-
+          pnpm exec node --import tsx --require ./scripts/e2e/register-server-only.cjs
+          --experimental-test-module-mocks --test
+          tests/unit/legacy-order-receipt-policy.test.ts
+          tests/unit/public-order-access-handler.test.ts
+          tests/unit/public-order-organization-access.test.ts
+          tests/unit/runflare-receipt-storage.test.ts
       - name: Damoon booking helpers and standalone HTTP module graph
         run: >-
           pnpm exec node --test tests/damoon-booking-flow.test.mjs

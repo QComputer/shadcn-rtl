@@ -5,7 +5,10 @@ import { NextRequest } from "next/server";
 test("public order handler denies nonstaff membership and preserves scoped staff/owner/token access", async () => {
   let session: { user: { id: string; role: string } } | null = { user: { id: "other-customer", role: "CUSTOMER" } };
   let role: string | null = "CUSTOMER";
-  const order = { id: "order-a", orderNumber: "READ-A", customerId: "owner-a", organizationSlug: "tenant-a", publicTrackingToken: "test-bearer-only", guestCustomer: null, deliveryAddress: "synthetic private address", items: [] };
+  const order = { id: "order-a", orderNumber: "READ-A", customerId: "owner-a", organizationSlug: "tenant-a", organization: { id: "org-a" }, publicTrackingToken: "test-bearer-only", guestCustomer: null, retailPaymentReports: [], deliveryAddress: "synthetic private address", items: [] };
+  mock.module("@/lib/services/legacy-order-viewer.server", { namedExports: {
+    legacyOrderViewer: async () => ({ customerId: session?.user.role === "CUSTOMER" ? session.user.id : null, guestSessionId: null }),
+  } });
   mock.module("@/lib/auth", { namedExports: { auth: async () => session } });
   mock.module("@/lib/rate-limit", { namedExports: { getClientIp: () => "127.0.0.1", checkRateLimit: () => ({ allowed: true, retryAfterSeconds: 0 }) } });
   mock.module("@/lib/db", { namedExports: { prisma: {

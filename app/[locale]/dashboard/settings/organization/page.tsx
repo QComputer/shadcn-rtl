@@ -6,6 +6,8 @@ import { useSession } from "next-auth/react"
 import { Save, User, Bell, Lock, Palette, Globe, Loader2, X } from "lucide-react"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { legacyPaymentMessage } from "@/lib/legacy-order-payment";
+import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -97,6 +99,7 @@ export default function OrganizationSettingsPage({ params, searchParams }: { par
   const [cardOwnerName, setCardOwnerName] = useState<string>("")
   const [paymentMethodInt, setPaymentMethodInt] = useState<string>("0")
   const [paymentCondition, setPaymentCondition] = useState(false)
+  const [checkoutPaymentMessage, setCheckoutPaymentMessage] = useState("")
   function paymentMethodDict (int: string) {
     if (int=="0") return "پرداخت نقدی و انتقال"
     else if (int=="1") return "فقط پرداخت از طریق انتقال"
@@ -172,7 +175,8 @@ export default function OrganizationSettingsPage({ params, searchParams }: { par
         setLat(settings.organization.lat ?? undefined)
         setLng(settings.organization.lng ?? undefined)
         setBusinessHours(settings.organization.businessHours)
-        settings.organization?.paymentSettings?.paymentMethodInt && setPaymentMethodInt(settings.organization.paymentSettings.paymentMethodInt.toString())
+        setPaymentMethodInt(String(settings.organization?.paymentSettings?.paymentMethodInt ?? 0))
+        setCheckoutPaymentMessage(legacyPaymentMessage(settings.organization?.paymentSettings?.settings))
         if (typeof settings.organization?.paymentSettings?.paymentCondition === "boolean") setPaymentCondition(settings.organization.paymentSettings.paymentCondition)
         settings.organization?.paymentSettings?.cardNumber && setCardNumber(settings.organization.paymentSettings.cardNumber)
         settings.organization?.paymentSettings?.cardOwnerName && setCardOwnerName(settings.organization.paymentSettings.cardOwnerName)
@@ -375,6 +379,7 @@ const handleOpen = async (e: React.FormEvent) => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           paymentCondition,
+          legacyCheckoutMessage: checkoutPaymentMessage,
           paymentMethodInt: Number(paymentMethodInt),
           cardOwnerName,
           cardNumber,
@@ -389,6 +394,7 @@ const handleOpen = async (e: React.FormEvent) => {
       const updatedPaymentSettings = await response.json()
       setPaymentMethodInt(String(updatedPaymentSettings.paymentMethodInt ?? 0))
       setPaymentCondition(Boolean(updatedPaymentSettings.paymentCondition))
+      setCheckoutPaymentMessage(legacyPaymentMessage(updatedPaymentSettings.settings))
       setCardNumber(updatedPaymentSettings.cardNumber || "")
       setCardOwnerName(updatedPaymentSettings.cardOwnerName || "")
       setSuccess(t("common.success"))
@@ -891,6 +897,11 @@ const handleOpen = async (e: React.FormEvent) => {
                   />
                 </div>
                 
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="checkout-payment-message">پیام پرداخت پیش از ثبت سفارش</Label>
+                <Textarea id="checkout-payment-message" maxLength={500} value={checkoutPaymentMessage}
+                  onChange={(event) => setCheckoutPaymentMessage(event.target.value)} />
               </div>
             </CardContent>
       <CardFooter>

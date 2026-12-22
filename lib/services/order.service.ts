@@ -15,6 +15,7 @@ import { toMoneyDecimal, toMoneyNumber } from "@/lib/money";
 import { releaseRetailCouponReservationsTx, restoreRetailInventoryTx } from "@/lib/retail/payment-expiration.server";
 import { fulfillmentEventNote, type HandoverInput } from "@/lib/retail/fulfillment";
 import { isRetailOrderTransitionAllowed } from "@/lib/retail/order-operations";
+import { isLegacyTransferOrder, matchesSelectedLegacyReceipt } from "@/lib/legacy-order-payment";
 import { getRetailCashModeFromPaymentMetadata } from "@/lib/order-presentation";
 
 const ALLOWED_ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -1456,6 +1457,16 @@ if (!org?.slug) return
       }
 
       assertAllowedStatusTransition(existingOrder.status, nextStatus);
+      if (!existingOrder.retailCheckoutKey && nextStatus === "ACCEPTED" && existingOrder.paymentStatus !== "COMPLETED") {
+        const settings = await tx.paymentSettings.findUnique({
+          where: { organizationSlug: existingOrder.organizationSlug },
+          select: { cardNumber: true, paymentMethodInt: true, paymentCondition: true },
+        });
+        if (settings?.paymentCondition !== true && isLegacyTransferOrder(existingOrder.paymentMethod, settings)) {
+          throw new ApiError(409, "برای پذیرش سفارش ابتدا پرداخت را تأیید کنید.");
+        }
+      }
+
       if (existingOrder.retailCheckoutKey && nextStatus === "REFUNDED") {
         throw new ApiError(409, "Retail refunds require a separate verified refund workflow.");
       }
@@ -1685,6 +1696,7 @@ if (!org?.slug) return
     orderId: string,
     input: {
       status: PaymentStatus;
+      receiptReportId?: string;
       paymentId?: string | null;
       note?: string | null;
     },
@@ -1693,6 +1705,7 @@ if (!org?.slug) return
     const nextStatus = input.status;
 
     const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`;
       const existingOrder = await tx.order.findUnique({
         where: { id: orderId },
         select: {
@@ -1726,6 +1739,23 @@ if (!org?.slug) return
 
       if (existingOrder.retailCheckoutKey) throw new ApiError(409, "Retail payments require the verified retail workflow.");
 
+      const pendingReceipt = nextStatus === "COMPLETED" ? await tx.retailPaymentReport.findFirst({
+        where: { orderId, organizationId: existingOrder.organization.id, kind: "BANK_RECEIPT", status: "PENDING_REVIEW" },
+        select: { id: true },
+      }) : null;
+      if (nextStatus === "COMPLETED" && !pendingReceipt) {
+        const settings = await tx.paymentSettings.findUnique({
+          where: { organizationSlug: existingOrder.organization.slug },
+          select: { cardNumber: true, paymentMethodInt: true },
+        });
+        if (existingOrder.paymentMethod === "BANK_TRANSFER" || isLegacyTransferOrder(existingOrder.paymentMethod, settings)) {
+          throw new ApiError(409, "برای تأیید پرداخت ابتدا فیش در انتظار را انتخاب کنید.");
+        }
+      }
+      if (!matchesSelectedLegacyReceipt(pendingReceipt?.id ?? null, input.receiptReportId)) {
+        throw new ApiError(409, "برای تأیید پرداخت، فیش در انتظار را انتخاب کنید و سفارش را دوباره باز کنید.");
+      }
+
       const paidAt = nextStatus === "COMPLETED" ? new Date() : null;
 
       const updatedOrder = await tx.order.update({
@@ -1754,6 +1784,12 @@ if (!org?.slug) return
         include: { payment: true },
       });
 
+      if (pendingReceipt) {
+        await tx.retailPaymentReport.update({
+          where: { id: pendingReceipt.id },
+          data: { status: "APPROVED", reviewedById: actorUserId, reviewedAt: paidAt },
+        });
+      }
       await this.createPaymentEvent(tx, {
         orderId,
         previousStatus: existingOrder.paymentStatus,

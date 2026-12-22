@@ -1,3 +1,9 @@
+## Organization customer profile — development candidate
+
+Shop profiles now show organization-scoped order history through existing legacy and Retail ownership APIs. Organization details remain available in a collapsed section. Guests can use the existing customer phone sign-in/enrollment flow and the existing eligible-record claim panel. The public fanpage remains dedicated to published posts and following.
+
+No schema, payment or production data changes are included. Exact-head CI and deployment remain pending.
+
 ## Restaurant catalog workspace — development candidate
 
 Restaurant product management now uses the shared Retail catalog editor and gallery. Restaurant variants can be generated from one configured attribute without a color/size matrix. Public shop navigation uses the restaurant menu label. Public legacy menu cards use owned image derivatives when available; newly uploaded product images use the existing WebP pipeline and selected library images can be optimized in the editor.

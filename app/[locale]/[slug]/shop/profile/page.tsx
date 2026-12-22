@@ -1,4 +1,5 @@
 "use client"
+import { OrganizationOrderHistory } from "@/components/customer/organization-order-history";
 import { GuestClaimPanel } from "@/components/customer/guest-claim-panel";
 import { appFetch } from "@/lib/app-base-path";
 
@@ -48,7 +49,7 @@ export default function ShopProfilePage({
    const [loading, setLoading] = useState(true)
    const [error, setError] = useState<string | null>(null)
    const [dict, setDict] = useState<ReturnType<typeof getDictionary> | null>(null)
-   const { productsHref } = useShopRoutePaths({
+   const { productsHref, orderHref } = useShopRoutePaths({
      productsHref: buildShopProductsPath({ locale, shopSlug: slug }),
      checkoutHref: buildShopCheckoutPath({ locale, shopSlug: slug }),
      orderHref: (orderNumber) => buildShopOrderPath({ locale, shopSlug: slug, orderNumber }),
@@ -118,6 +119,11 @@ export default function ShopProfilePage({
 
    return (
      <div className="min-h-screen bg-background">
+       <div className="container mx-auto px-4 pt-6">
+         <OrganizationOrderHistory key={slug} locale={locale} slug={slug} orderHref={orderHref} />
+       </div>
+       <details className="container mx-auto mt-6 px-4">
+         <summary className="cursor-pointer rounded-lg border bg-card p-4 font-medium">{profile.name} · {locale === "fa" ? "درباره فروشگاه" : locale === "ar" ? "عن المتجر" : "About the store"}</summary>
        {/* Cover Image */}
        {profile.coverImage && (
          <div className="relative h-48 md:h-64 bg-muted">
@@ -225,6 +231,7 @@ export default function ShopProfilePage({
          </div>
        </section>
 
+       </details>
        <section className="pb-8">
          <div className="container mx-auto px-4">
            <GuestClaimPanel key={slug} locale={locale} slug={slug} kind="ORDER" />

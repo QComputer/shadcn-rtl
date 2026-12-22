@@ -9,6 +9,15 @@ const noCommerceWrites = (events) => events.filter(({ method, pathname }) =>
   method !== "GET" && /\/(?:api\/)?(?:retail\/v1\/)?(?:cart|checkout|orders?|payments?)(?:\/|$)/i.test(pathname),
 );
 
+export async function verifyStoreProfileDisclosure(page, name) {
+  const summary = page.locator("details > summary").filter({ hasText: name });
+  await summary.waitFor({ state: "visible" });
+  if (!(await summary.evaluate((node) => node.parentElement.open))) await summary.click();
+  const heading = summary.locator("..").locator("h1");
+  await heading.waitFor({ state: "visible" });
+  assert.equal((await heading.textContent())?.trim(), name);
+}
+
 /**
  * Browser-checks the authenticated customer identity and the public Shop
  * account/cart surfaces without adding cart items, orders, or payments.
@@ -99,18 +108,7 @@ export async function verifyRetailAccount({ browser, prisma, origin, slug, artif
       accountUrl = linkedAccountUrl.toString();
       await accountLink.click();
       await page.waitForURL((url) => url.pathname.replace(/\/$/, "") === linkedAccountUrl.pathname.replace(/\/$/, ""), { waitUntil: "domcontentloaded" });
-      const storeAbout = page.locator("details > summary").filter({ hasText: organization.name });
-      await storeAbout.waitFor({ state: "visible" });
-      // The profile identifies the store in the visible disclosure summary.
-      // Verify its expanded content within that same disclosure as well.
-      if (!(await storeAbout.evaluate((summary) => summary.parentElement.open))) await storeAbout.click();
-      const storeHeading = storeAbout.locator("..").locator("h1");
-      try { await storeHeading.waitFor({ state: "visible", timeout: 10000 }); }
-      catch {
-        const detail = await storeAbout.evaluate((summary) => ({ open: summary.parentElement.open, heading: summary.parentElement.querySelector("h1")?.textContent }));
-        throw new Error(`Store profile disclosure did not open: ${JSON.stringify(detail)}`);
-      }
-      assert.equal((await storeHeading.textContent())?.trim(), organization.name);
+      await verifyStoreProfileDisclosure(page, organization.name);
       let accountText = await page.locator("body").innerText();
       assert.doesNotMatch(accountText, new RegExp(escapeRegExp(username), "i"));
       assert.doesNotMatch(accountText, new RegExp(escapeRegExp(email), "i"));

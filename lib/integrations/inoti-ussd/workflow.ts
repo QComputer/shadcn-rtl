@@ -51,7 +51,7 @@ function paymentCallbackIdentity(integrationId: string, request: ParsedUssdReque
   return hashInotiEvidence([integrationId, request.sessionId, request.mobile, request.call, request.rrn ?? ""].join("|"));
 }
 
-function statusLabel(status: string) {
+export function statusLabel(status: string) {
   const labels: Record<string, string> = {
     PENDING: "در انتظار بررسی",
     PLACED: "ثبت شده",

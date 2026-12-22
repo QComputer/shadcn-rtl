@@ -1,5 +1,7 @@
 import { requireAuthSession } from "@/lib/api-guards";
 import { prisma } from "@/lib/db";
+import { secureUssdConfig } from "@/lib/integrations/inoti-ussd/secure-webhook.server";
+import { customerUssdBindDialPath } from "@/lib/customer-auth/ussd-account-binding.server";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, Host" };
@@ -18,8 +20,8 @@ export async function GET(request: Request) {
     return Response.json({
       verified,
       maskedPhone: verified ? `••••${identity.phone.slice(-4)}` : null,
-      // Enable only after a purpose-bound USSD account-binding contract is implemented.
-      verificationAvailable: false,
+      verificationAvailable: Boolean(secureUssdConfig() && customerUssdBindDialPath() &&
+        process.env.INOTI_USSD_ACCOUNT_BINDING_ENABLED === "1" && (process.env.NEXTAUTH_SECRET?.length ?? 0) >= 32),
     }, { headers });
   } catch {
     return Response.json({ error: "Unauthorized" }, { status: 401, headers });

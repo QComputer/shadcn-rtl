@@ -1,5 +1,5 @@
 import "server-only";
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { normalizeIranianMobile } from "@/lib/integrations/inoti-ussd/parser";
 import { customerAuthDigest } from "./crypto";
@@ -22,6 +22,11 @@ const safeCustomer = {
 };
 const tag = "ussd-account-bind:v1:";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const codeDigest = (secret: string, code: string) => customerAuthDigest(`ussd-bind-code:${code}`, secret);
+export function customerUssdBindDialPath() {
+  const path = process.env.INOTI_USSD_BIND_DIAL_PATH ?? "";
+  return /^[0-9]{3,16}(?:\*[0-9]{1,16}){0,4}$/.test(path) ? path : null;
+}
 
 function binding(secret: string, actor: Actor, id: string, phone: string) {
   return tag + customerAuthDigest(JSON.stringify([id, phone, actor.userId, actor.sessionId, actor.organizationId, actor.origin]), secret);
@@ -50,17 +55,21 @@ export class CustomerUssdAccountBinding {
     const phone = normalizeIranianMobile(rawPhone);
     if (!phone || this.secret.length < 32) throw new CustomerUssdBindingError();
     const id = randomUUID();
+    const code = String(randomInt(0, 1_000_000_000)).padStart(9, "0") + String(randomInt(0, 1_000_000)).padStart(6, "0");
     return this.db.$transaction(async tx => {
       const now = new Date();
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`identity:${phone}`}, 0))::text`;
       await requireActor(tx, actor, now);
+      const recent = await tx.customerAccessLink.count({ where: { phone, source: "USSD_PHONE_BIND", createdAt: { gt: new Date(now.getTime() - 900_000) } } });
+      if (recent >= 5) throw new CustomerUssdBindingError();
       const expiresAt = new Date(now.getTime() + 300_000);
       // The tagged digest cannot be consumed by the legacy OTP or token flows.
       await tx.customerAccessLink.create({ data: {
         id, phone, organizationId: actor.organizationId, origin: actor.origin, source: "USSD_PHONE_BIND",
-        tokenDigest: customerAuthDigest(`ussd-bind-token:${id}`, this.secret),
+        tokenDigest: codeDigest(this.secret, code),
         otpCodeHash: binding(this.secret, actor, id, phone), expiresAt, otpExpiresAt: expiresAt,
       } });
-      return { challengeId: id, expiresAt };
+      return { challengeId: id, code, expiresAt };
     });
   }
 
@@ -90,4 +99,26 @@ export class CustomerUssdAccountBinding {
       }, { maxWait: 5000, timeout: 10000 });
     } catch { throw new CustomerUssdBindingError(); }
   }
+}
+
+/** Called only after the iNoti secure envelope has been authenticated and replay-claimed. */
+export async function recordVerifiedUssdBinding(db: PrismaClient, secret: string, code: string, rawPhone: string) {
+  const phone = normalizeIranianMobile(rawPhone);
+  if (!phone || !/^\d{15}$/.test(code) || secret.length < 32) return false;
+  const now = new Date();
+  const result = await db.customerAccessLink.updateMany({ where: {
+    tokenDigest: codeDigest(secret, code), source: "USSD_PHONE_BIND", phone,
+    consumedAt: null, otpConsumedAt: null, expiresAt: { gt: now },
+  }, data: { otpConsumedAt: now } });
+  return result.count === 1;
+}
+
+export function recordedUssdBinding(db: PrismaClient, secret: string) {
+  return new CustomerUssdAccountBinding(db, secret, { verify: async evidence => {
+    if (typeof evidence !== "string" || !uuid.test(evidence)) return null;
+    const link = await db.customerAccessLink.findFirst({ where: {
+      id: evidence, source: "USSD_PHONE_BIND", otpConsumedAt: { not: null }, consumedAt: null, expiresAt: { gt: new Date() },
+    }, select: { id: true, phone: true } });
+    return link ? { challengeId: link.id, phone: link.phone } : null;
+  } });
 }

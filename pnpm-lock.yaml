@@ -110,6 +110,9 @@ importers:
       jalaliday:
         specifier: ^3.1.1
         version: 3.1.1(dayjs@1.11.21)
+      jose:
+        specifier: 6.2.3
+        version: 6.2.3
       leaflet:
         specifier: ^1.9.4
         version: 1.9.4

@@ -12,6 +12,7 @@ function fixture() {
     customerPhoneSession: { findFirst: async ({ where }: { where: { userId: string; id: string; organizationId: string } }) =>
       where.userId === actor.userId && where.id === actor.sessionId && where.organizationId === actor.organizationId ? { id: actor.sessionId } : null },
     customerAccessLink: {
+      count: async () => 0,
       create: async ({ data }: { data: Record<string, unknown> }) => { links.set(String(data.id), data); return data; },
       findUnique: async ({ where }: { where: { id: string } }) => links.get(where.id) ?? null,
       updateMany: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {

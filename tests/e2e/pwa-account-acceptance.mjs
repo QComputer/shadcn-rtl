@@ -99,6 +99,9 @@ export async function verifyRetailAccount({ browser, prisma, origin, slug, artif
       accountUrl = linkedAccountUrl.toString();
       await accountLink.click();
       await page.waitForURL((url) => url.pathname.replace(/\/$/, "") === linkedAccountUrl.pathname.replace(/\/$/, ""), { waitUntil: "domcontentloaded" });
+      const storeAbout = page.locator("details > summary").filter({ hasText: organization.name });
+      await storeAbout.waitFor({ state: "visible" });
+      if (!(await storeAbout.evaluate((summary) => summary.parentElement.open))) await storeAbout.click();
       await page.getByRole("heading", { name: organization.name, exact: true }).waitFor();
       let accountText = await page.locator("body").innerText();
       assert.doesNotMatch(accountText, new RegExp(escapeRegExp(username), "i"));

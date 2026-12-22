@@ -15,6 +15,8 @@ const iconByKind = {
 
 export function PublicImage({
   src,
+  srcSet,
+  sizes,
   alt,
   kind = "organization",
   className,
@@ -23,6 +25,8 @@ export function PublicImage({
   decorative = false,
 }: {
   src?: string | null;
+  srcSet?: string;
+  sizes?: string;
   alt: string;
   kind?: PublicImageKind;
   className?: string;
@@ -54,6 +58,8 @@ export function PublicImage({
   return (
     <img
       src={normalizedSrc}
+      srcSet={srcSet}
+      sizes={srcSet ? sizes ?? "100vw" : undefined}
       alt={decorative ? "" : alt}
       aria-hidden={decorative ? true : undefined}
       className={className}

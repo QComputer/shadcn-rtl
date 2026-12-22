@@ -61,7 +61,7 @@ interface ProductVariant {
   description: string | null
   isActive: boolean
   isDeleted: boolean
-  cardAppearance?: { light: string | null; dark: string | null; configured?: boolean } | null
+  cardAppearance?: { light: string | null; dark: string | null; lightSrcSet?: string; darkSrcSet?: string; configured?: boolean } | null
 }
 
 interface Product {
@@ -72,7 +72,7 @@ interface Product {
   basePrice: number
   image: string | null
   aiPrimaryMediaAssetId?: string | null
-  cardAppearance?: { light: string | null; dark: string | null; configured?: boolean } | null
+  cardAppearance?: { light: string | null; dark: string | null; lightSrcSet?: string; darkSrcSet?: string; configured?: boolean } | null
   trackInventory: boolean
   discountType: "none" | "percentage" | "fixed" | string | null
   discountValue: number | string | null
@@ -168,11 +168,11 @@ export default function ShopPage({
   const catalogTheme = useCatalogTheme()
   const cardTheme = catalogTheme ?? "light"
 
-  const resolveCardImage = (appearance: { light: string | null; dark: string | null; configured?: boolean } | null, fallbackImage: string | null): string | null => {
+  const resolveCardImage = (appearance: { light: string | null; dark: string | null; lightSrcSet?: string; darkSrcSet?: string; configured?: boolean } | null | undefined, fallbackImage: string | null) => {
     const variantAppearance = appearance
     const resolvedAppearance = variantAppearance ?? { light: null, dark: null, configured: false }
     const image = themedCardImage(resolvedAppearance, cardTheme, fallbackImage ?? null)
-    return image.src
+    return image
   }
 
   const handleAddToCart = async (product: Product | null) => {
@@ -557,7 +557,9 @@ const getDisplayPrice = (product: Product): PriceInfo => {
                       <div className="aspect-square bg-muted relative -mt-4 -mb-4">
                       <Link   href={productHref(product)}>
                       <PublicImage
-                        src={resolveCardImage(product.variants.length === 1 ? product.variants[0]?.cardAppearance : product.cardAppearance, product.image)}
+                        src={resolveCardImage(product.variants.length === 1 ? product.variants[0]?.cardAppearance : product.cardAppearance, product.image).src}
+                        srcSet={resolveCardImage(product.variants.length === 1 ? product.variants[0]?.cardAppearance : product.cardAppearance, product.image).srcSet}
+                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                         alt={product.name}
                         kind="product"
                         className="w-full h-full object-cover"
@@ -649,7 +651,9 @@ const getDisplayPrice = (product: Product): PriceInfo => {
                                <div className="w-24 h-24 bg-muted rounded-lg overflow-hidden flex-shrink-0">
                           <Link href={productHref(product)}>
                               <PublicImage
-                                src={resolveCardImage(product.variants.length === 1 ? product.variants[0]?.cardAppearance : product.cardAppearance, product.image)}
+                                src={resolveCardImage(product.variants.length === 1 ? product.variants[0]?.cardAppearance : product.cardAppearance, product.image).src}
+                        srcSet={resolveCardImage(product.variants.length === 1 ? product.variants[0]?.cardAppearance : product.cardAppearance, product.image).srcSet}
+                        sizes="96px"
                                 alt={product.name}
                                 kind="product"
                                 className="w-full h-full object-cover"
@@ -741,7 +745,7 @@ const getDisplayPrice = (product: Product): PriceInfo => {
 
 
                 <PublicImage
-                  src={selectedProduct ? resolveCardImage(selectedProduct.variants.length === 1 ? selectedProduct.variants[0]?.cardAppearance : selectedProduct.cardAppearance, selectedProduct.image) : null}
+                  src={selectedProduct ? resolveCardImage(selectedProduct.variants.length === 1 ? selectedProduct.variants[0]?.cardAppearance : selectedProduct.cardAppearance, selectedProduct.image).src : null}
                   alt={selectedProduct?.name || "Product image"}
                   kind="product"
                   className="w-full h-full object-cover"

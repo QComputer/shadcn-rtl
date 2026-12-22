@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useAuth } from "@/hooks/use-auth";
+import { catalogProfile } from "@/lib/retail/product-workspace";
+import { buildSingleDimensionDrafts } from "@/lib/retail/single-dimension-variants";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -26,7 +29,7 @@ type Category = { id: string; name: string; isActive: boolean };
 type ImageItem = { id: string; url: string; filename?: string | null };
 type Attribute = { definitionId: string; value: string | number | boolean };
 type ProductGallerySettings = GallerySettings & ProductAppearanceSettings;
-type ProductRecord = { id: string; variantRevision: string; name: string; brand: string | null; slug: string | null; description: string | null; isActive: boolean; trackInventory: boolean; basePrice: number; gallerySettings: ProductGallerySettings | null; galleryMedia?: ImageItem[]; appearanceMedia?: ImageItem[]; category: { id: string; name: string; isActive: boolean }; categoryIds: string[]; tags: Array<{ id: string; name: string }>; imageIds: string[]; images: ImageItem[]; attributes: Attribute[]; variants: VariantRecord[] };
+type ProductRecord = { id: string; variantRevision: string; name: string; brand: string | null; slug: string | null; description: string | null; isActive: boolean; trackInventory: boolean; basePrice: number; gallerySettings: ProductGallerySettings | null; galleryMedia?: ImageItem[]; appearanceMedia?: ImageItem[]; legacyImageUrl?: string | null; category: { id: string; name: string; isActive: boolean }; categoryIds: string[]; tags: Array<{ id: string; name: string }>; imageIds: string[]; images: ImageItem[]; attributes: Attribute[]; variants: VariantRecord[] };
 type VariantRecord = { galleryMode?: "INHERIT" | "OVERRIDE" | null; id: string; name: string | null; sku: string | null; price: number | null; inventory: number; reservedQuantity: number; allowBackOrder: boolean; manuallyUnavailable: boolean; options: Attribute[]; imageIds: string[]; images: ImageItem[] };
 type VariantDraft = { galleryMode: "INHERIT" | "OVERRIDE"; id?: string; name: string; sku: string; price: string; inventory: string; reservedQuantity: number; allowBackOrder: boolean; manuallyUnavailable: boolean; options: Record<string, string>; imageIds: string[] };
 
@@ -128,6 +131,9 @@ function friendlyError(message: string, locale: Locale, fallback: string, stockM
 
 export function RetailProductEditor({ locale, productId }: { locale: Locale; productId?: string }) {
   const router = useRouter();
+  const { organizationMembership } = useAuth();
+  const profile = catalogProfile(organizationMembership?.organizationVertical);
+  const singleDimension = profile !== "fashion";
   const t = strings[locale];
   const rtl = locale === "fa" || locale === "ar";
   const [definitions, setDefinitions] = useState<Definition[]>([]);
@@ -137,6 +143,7 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
   const [picker, setPicker] = useState<{ kind: "product" } | { kind: "color"; key: string } | { kind: "variant"; index: number } | null>(null);
   const [images, setImages] = useState<ImageItem[]>([]);
   const [selectedImageIds, setSelectedImageIds] = useState<string[]>([]);
+  const [legacyImageUrl, setLegacyImageUrl] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [slug, setSlug] = useState("");
@@ -262,6 +269,7 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
             return [...merged.values()];
           });
           setSelectedImageIds(product.imageIds);
+          setLegacyImageUrl(product.legacyImageUrl ?? null);
           setVariants(galleryEditor(product, defs).variants);
           setLoadedVariants(galleryEditor(product, defs).variants);
         } else {
@@ -272,6 +280,7 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
           setVariants(initialVariants); setColorGalleries([]); setAppearanceSettings({});
           setSavedState(retailEditorSnapshot({ basePrice: "", colorGalleries: [], appearance: {}, appearanceGroups: [], variantAppearances: [], trackInventory: true, name: "", brand: "", slug: "", description: "", categoryId: "", categoryIds: [], tagText: "", attributes: {}, variants: initialVariants, selectedImageIds: [] }));
           setSelectedImageIds([]);
+          setLegacyImageUrl(null);
         }
       } catch {
         if (!cancelled) setError(t.genericError);
@@ -361,11 +370,11 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
 
   function generationPayload() {
     return {
-      colorDefinitionId: genColorDef || undefined,
+      colorDefinitionId: singleDimension ? undefined : genColorDef || undefined,
       sizeDefinitionId: genSizeDef || undefined,
-      sizeMode: genSizeMode,
-      ...(genSizeMode === "RANGE" ? { sizeStart: Number(genSizeStart), sizeEnd: Number(genSizeEnd), sizeStep: genSizeStep } : { standardSizes: parseRetailOptionList(genStandardSizes, true) }),
-      ...(genColors.trim() ? { colorValues: parseRetailOptionList(genColors) } : {}),
+      sizeMode: singleDimension ? "STANDARD" : genSizeMode,
+      ...(!singleDimension && genSizeMode === "RANGE" ? { sizeStart: Number(genSizeStart), sizeEnd: Number(genSizeEnd), sizeStep: genSizeStep } : { standardSizes: parseRetailOptionList(genStandardSizes, true) }),
+      ...(!singleDimension && genColors.trim() ? { colorValues: parseRetailOptionList(genColors) } : {}),
       ...(genPrice.trim() ? { price: Number(genPrice) } : {}),
       inventory: Number(genInventory), allowBackOrder: genBackOrder,
     };
@@ -387,8 +396,14 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
       if (!productId) {
         const color = optionDefinitions.find(d => d.id === genColorDef);
         const size = optionDefinitions.find(d => d.id === genSizeDef);
-        if (!color || !size) throw new Error(t.noColorDef);
+        if (!size || (!singleDimension && !color)) throw new Error(t.noColorDef);
         const existing = variants.filter(v => v.id || v.name || v.sku || v.price || v.inventory !== "0" || v.allowBackOrder || v.manuallyUnavailable || v.imageIds.length || Object.values(v.options).some(Boolean));
+        if (singleDimension) {
+          const drafts = buildSingleDimensionDrafts({ definition: size, values: parseRetailOptionList(genStandardSizes, true), existing, price: genPrice, inventory: genInventory, allowBackOrder: genBackOrder });
+          setGenPreview({ signature, canCreate: drafts.length, existing: existing.length, errors: [], items: [], drafts });
+          return;
+        }
+        if (!color) throw new Error(t.noColorDef);
         const sizes = genSizeMode === "RANGE" ? generateRetailSizeRange({ start: Number(genSizeStart), end: Number(genSizeEnd), step: genSizeStep }) : parseRetailOptionList(genStandardSizes, true);
         const drafts = buildNewRetailVariantDrafts({ colorDefinition: color, sizeDefinition: size, colors: parseRetailOptionList(genColors), sizes, existing, skuPrefix: `draft-${Date.now().toString(36)}`, price: genPrice, inventory: genInventory, allowBackOrder: genBackOrder });
         setGenPreview({ signature, canCreate: drafts.length, existing: existing.length, errors: [], items: [], drafts });
@@ -464,7 +479,7 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
       const prunedAppearanceSettings = { ...appearanceSettings, appearanceGroups: activeAppearanceGroups, variantAppearances: activeVariantAppearances };
       const gallerySettingsToSave = { version: 1 as const, productImageIds: selectedImageIds, colors: visibleColors, ...prunedAppearanceSettings };
       const payload = productId ? {
-        trackInventory, gallerySettings: gallerySettingsToSave, basePrice: numberBasePrice, name, brand: brand || null, slug: slug || undefined, description: description || null, categoryId, categoryIds: categoriesToSave, tagNames, imageIds: selectedImageIds, attributes: productAttributes,
+        trackInventory, gallerySettings: gallerySettingsToSave, basePrice: numberBasePrice, name, brand: brand || null, slug: slug || undefined, description: description || null, categoryId, categoryIds: categoriesToSave, tagNames, ...(!legacyImageUrl || selectedImageIds.length ? { imageIds: selectedImageIds } : {}), attributes: productAttributes,
         variantUpdates: variants.filter((variant) => variant.id).map((variant, index) => {
           const loaded = loadedVariants.find(lv => lv.id === variant.id);
           const input = variantInput[index];
@@ -597,6 +612,7 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
           </section>
 
           <section className="space-y-5 rounded-xl border bg-card p-4">
+            {legacyImageUrl && selectedImageIds.length === 0 && <p className="text-sm text-muted-foreground">{locale === "fa" ? "تصویر قدیمی حفظ می‌شود. برای مدیریت و بهینه‌سازی گالری، تصویری از کتابخانه فروشگاه انتخاب یا بارگذاری کنید." : locale === "ar" ? "ستُحفظ الصورة القديمة. اختر صورة من مكتبة المتجر أو ارفع صورة لإدارة المعرض." : "The legacy image is retained. Select or upload a store image to manage the gallery."}</p>}
             <AssignedGallery locale={locale} title={locale === "fa" ? "گالری محصول" : locale === "ar" ? "معرض المنتج" : "Product gallery"} description={locale === "fa" ? "فقط تصاویر همین محصول نمایش داده می‌شوند. تصویر نخست، تصویر اصلی است؛ انتخاب از کتابخانه فقط با تأیید شما انجام می‌شود." : locale === "ar" ? "تظهر صور هذا المنتج فقط. الصورة الأولى هي الرئيسية." : "Assigned product images only. The first image is primary."} images={selectedImages} disabled={saving || fileBusy} onChange={setSelectedImageIds} onOpenLibrary={() => setPicker({ kind: "product" })} onUpload={files => uploadToGallery({ kind: "product" }, files)} />
             {visibleColors.map(color => { const key = colorGroupKey(color.definitionId, color.value); return <div key={key} className="border-t pt-4"><AssignedGallery locale={locale} title={`${locale === "fa" ? "گالری رنگ" : locale === "ar" ? "معرض اللون" : "Color gallery"}: ${color.value}`} description={locale === "fa" ? "برای همه سایزهای این رنگ استفاده می‌شود؛ گالری‌های اختصاصی گونه‌ها حفظ می‌شوند. تغییرات پس از ذخیره اعمال می‌شوند." : locale === "ar" ? "يُستخدم عبر جميع الأحجام. يتم الحفاظ على معارض الخيارات المخصصة." : "Shared across sizes of this color; variant overrides are preserved."} images={assignedImages(color.imageIds)} disabled={saving || fileBusy} onChange={ids => changeGallery({ kind: "color", key }, ids)} onOpenLibrary={() => setPicker({ kind: "color", key })} onUpload={files => uploadToGallery({ kind: "color", key }, files)} /></div>; })}
           </section>
@@ -604,32 +620,32 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
           <ProductAppearanceEditor locale={locale} definitions={optionDefinitions} variants={variants} images={images} value={appearanceSettings} onChange={setAppearanceSettings} onUploadingChange={setFileBusy} disabled={saving || fileBusy} />
 
           <details className="rounded-xl border bg-card p-4">
-            <summary className="cursor-pointer py-2 font-semibold">{t.sizeRange}</summary>
-            <p className="text-xs text-muted-foreground mb-3">{t.sizeRangeHelp}</p>{generationHelp && <p role="status" className="mb-3 rounded-lg bg-muted p-3 text-sm">{generationHelp}</p>}
-            {!optionDefinitions.filter(d => /size|سایز|مقاس/i.test(`${d.key} ${d.label}`)).length && <p className="text-sm text-muted-foreground">{t.noColorDef}</p>}
+            <summary className="cursor-pointer py-2 font-semibold">{singleDimension ? (locale === "fa" ? "ساخت گونه‌ها از یک ویژگی" : locale === "ar" ? "إنشاء الخيارات من سمة" : "Generate variants from an attribute") : t.sizeRange}</summary>
+            <p className="text-xs text-muted-foreground mb-3">{singleDimension ? (locale === "fa" ? "یک ویژگی و مقادیر آن را انتخاب کنید. برای هر مقدار یک گونه ساخته می‌شود." : locale === "ar" ? "اختر سمة وقيمها لإنشاء خيار لكل قيمة." : "Choose an attribute and its values to create one variant per value.") : t.sizeRangeHelp}</p>{generationHelp && <p role="status" className="mb-3 rounded-lg bg-muted p-3 text-sm">{generationHelp}</p>}
+            {!singleDimension && !optionDefinitions.filter(d => /size|سایز|مقاس/i.test(`${d.key} ${d.label}`)).length && <p className="text-sm text-muted-foreground">{t.noColorDef}</p>}
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-xs font-medium">
+              {!singleDimension && <label className="space-y-1 text-xs font-medium">
                 <span>{t.colorDefinition}</span>
                 <select className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={genColorDef} onChange={(event) => setGenColorDef(event.target.value)}>
                   <option value="">{t.choose}</option>
                   {optionDefinitions.filter(d => /colou?r|رنگ/i.test(`${d.key} ${d.label}`)).map(def => <option key={def.id} value={def.id}>{def.label}</option>)}
                 </select>
-              </label>
+              </label>}
               <label className="space-y-1 text-xs font-medium">
-                <span>{t.sizeDefinition}</span>
+                <span>{singleDimension ? (locale === "fa" ? "ویژگی تنوع" : locale === "ar" ? "صفة الخيار" : "Variant attribute") : t.sizeDefinition}</span>
                 <select className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={genSizeDef} onChange={(event) => setGenSizeDef(event.target.value)}>
                   <option value="">{t.choose}</option>
-                  {optionDefinitions.filter(d => /size|سایز|مقاس/i.test(`${d.key} ${d.label}`)).map(def => <option key={def.id} value={def.id}>{def.label}</option>)}
+                  {optionDefinitions.filter(d => singleDimension || /size|سایز|مقاس/i.test(`${d.key} ${d.label}`)).map(def => <option key={def.id} value={def.id}>{def.label}</option>)}
                 </select>
               </label>
-              <label className="space-y-1 text-xs font-medium">
+              {!singleDimension && <label className="space-y-1 text-xs font-medium">
                 <span>{locale === "fa" ? "حالت سایز" : locale === "ar" ? "نمط المقاس" : "Size mode"}</span>
                 <div className="flex gap-2">
                   <button type="button" onClick={() => setGenSizeMode("RANGE")} className={`rounded-md border px-3 py-1.5 text-xs ${genSizeMode === "RANGE" ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{t.halfSize} / {t.fullSize}</button>
                   <button type="button" onClick={() => setGenSizeMode("STANDARD")} className={`rounded-md border px-3 py-1.5 text-xs ${genSizeMode === "STANDARD" ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{locale === "fa" ? "استاندارد" : locale === "ar" ? "معياري" : "Standard"}</button>
                 </div>
-              </label>
-              {genSizeMode === "RANGE" && (
+              </label>}
+              { !singleDimension && genSizeMode === "RANGE" && (
                 <>
                   <label className="space-y-1 text-xs font-medium">
                     <span>{t.sizeStart}</span>
@@ -650,9 +666,9 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
                   </label>
                 </>
               )}
-              {genSizeMode === "STANDARD" && (
+              {(singleDimension || genSizeMode === "STANDARD") && (
                 <div className="space-y-2 sm:col-span-2"><div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto rounded-lg border p-2" role="group" aria-label={locale === "fa" ? "انتخاب سریع سایزها" : "Quick size selection"}>{generationSizeChoices.map(size => <button key={size} type="button" aria-pressed={parseRetailOptionList(genStandardSizes, true).includes(size)} className="min-h-9 min-w-10 rounded-md border px-2 text-xs aria-pressed:border-primary aria-pressed:bg-primary/10" onClick={() => setGenStandardSizes(current => { const values = parseRetailOptionList(current, true); return (values.includes(size) ? values.filter(value => value !== size) : [...values, size]).join(", "); })}>{formatRetailSize(size, locale)}</button>)}</div><label className="space-y-1 text-xs font-medium sm:col-span-2">
-                  <span>{locale === "fa" ? "اندازه‌های استاندارد (با کاما جدا کنید)" : locale === "ar" ? "أحجام قياسية (مفصولة بفاصلة)" : "Standard sizes (comma-separated)"}</span>
+                  <span>{singleDimension ? (locale === "fa" ? "مقادیر ویژگی (با کاما جدا کنید)" : locale === "ar" ? "قيم السمات (مفصولة بفاصلة)" : "Attribute values (comma-separated)") : locale === "fa" ? "اندازه‌های استاندارد (با کاما جدا کنید)" : locale === "ar" ? "أحجام قياسية (مفصولة بفاصلة)" : "Standard sizes (comma-separated)"}</span>
                   <input className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={genStandardSizes} onChange={(event) => setGenStandardSizes(event.target.value)} placeholder={locale === "fa" ? "مثال: ۳۸، ۳۹، ۴۰، ۴۱" : "e.g. 38, 39, 40, 41"} />
                 </label></div>
               )}
@@ -660,10 +676,10 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
                 <span>{t.priceOverride}</span>
                 <input type="text" inputMode="decimal" value={formatRetailSize(genPrice, locale)} onChange={(event) => setGenPrice(retailNumericInput(event.target.value))} className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder={t.priceOverridePlaceholder} />
               </label>
-              <label className="space-y-1 text-xs font-medium">
+              {!singleDimension && <label className="space-y-1 text-xs font-medium">
                 <span>{locale === "fa" ? "رنگ‌ها (با کاما جدا کنید)" : locale === "ar" ? "الألوان (مفصولة بفاصلة)" : "Colors (comma-separated)"}</span>
                 <input className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder={locale === "fa" ? "مشکی، زیتونی، کرم استخوانی، آبی نفتی" : locale === "ar" ? "أسود، زيتوني" : "Black, Olive, Bone cream"} value={genColors} onChange={(event) => setGenColors(event.target.value)} /><span className="text-[11px] text-muted-foreground">{locale === "fa" ? "رنگ‌های آماده پیشنهاد هستند؛ می‌توانید نام دلخواه وارد کنید." : locale === "ar" ? "الألوان الجاهزة اقتراحات؛ يمكنك إدخال اسم مخصص." : "Preset colors are suggestions; custom names are supported."}</span>{generationColorChoices.length > 0 && <span className="flex flex-wrap gap-1.5 pt-1">{generationColorChoices.map(color => <button key={color} type="button" aria-pressed={parseRetailOptionList(genColors).includes(color)} className="min-h-9 rounded-md border px-2 text-xs aria-pressed:border-primary aria-pressed:bg-primary/10" onClick={() => setGenColors(current => { const values = parseRetailOptionList(current); return (values.includes(color) ? values.filter(value => value !== color) : [...values, color]).join(", "); })}>{color}</button>)}</span>}
-              </label>
+              </label>}
               <label className="space-y-1 text-xs font-medium">
                 <span>{t.inventory}</span>
                 <input type="text" inputMode="numeric" value={formatRetailSize(genInventory, locale)} onChange={(event) => setGenInventory(retailNumericInput(event.target.value))} className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
@@ -674,7 +690,7 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
 
             </div>
             <div className="mt-3 flex gap-2">
-              <button type="button" onClick={previewVariantGeneration} disabled={generationBlocked || !genColorDef || !genSizeDef} className="rounded-md border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50">{t.previewGeneration}</button>
+              <button type="button" onClick={previewVariantGeneration} disabled={generationBlocked || (!singleDimension && !genColorDef) || !genSizeDef} className="rounded-md border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50">{t.previewGeneration}</button>
               {currentGenerationPreview && currentGenerationPreview.canCreate > 0 && (
                 <button type="button" onClick={generateVariants} disabled={generationBlocked || Boolean(currentGenerationPreview?.errors.length)} className="rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground disabled:opacity-50">{genBusy ? t.generating : t.generateVariants}</button>
               )}
@@ -692,7 +708,7 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="font-semibold">{t.variant} ({variants.length})</h2><p className="mt-1 text-xs text-muted-foreground">{t.variantsRequired}</p></div>
               <div className="flex flex-wrap items-center gap-2">
-                {showDetails && variants.length > 1 && (
+                {showDetails && variants.length > 1 && !singleDimension && (
                   <>
                     <label className="text-xs font-medium">{t.groupBy}:</label>
                     <select className="rounded-md border bg-background px-2 py-1 text-xs" value={groupDefinitionId} onChange={(event) => { setGroupDefinitionId(event.target.value); if (event.target.value) setExpandedGroups(new Set(groupedVariants.map((g) => g.key))); }}>
@@ -838,7 +854,25 @@ export function RetailProductEditor({ locale, productId }: { locale: Locale; pro
           <DialogFooter><button type="button" disabled={saving} onClick={() => { setDeleteRequest(null); setLastVariantUnpublish(false); }} className="min-h-10 rounded-lg border px-4 py-2 text-sm">{locale === "fa" ? "لغو" : locale === "ar" ? "إلغاء" : "Cancel"}</button><button type="button" disabled={saving || (deleteWouldLeaveNoPurchasable && !lastVariantUnpublish)} onClick={confirmVariantDeletion} className="min-h-10 rounded-lg bg-destructive px-4 py-2 text-sm font-semibold text-destructive-foreground disabled:opacity-50">{locale === "fa" ? "تأیید حذف" : locale === "ar" ? "تأكيد الحذف" : "Confirm deletion"}</button></DialogFooter>
         </DialogContent>
       </Dialog>
-      {picker && <RetailMediaPicker locale={locale} open onOpenChange={open => { if (!open) setPicker(null); }} selectedIds={galleryIds(picker)} disabled={saving || fileBusy} onConfirm={(ids, media) => { setImages(current => [...new Map([...current, ...media].map(image => [image.id, image])).values()]); changeGallery(picker, ids); }} />}
+      {picker && <RetailMediaPicker locale={locale} open onOpenChange={open => { if (!open) setPicker(null); }} selectedIds={galleryIds(picker)} disabled={saving || fileBusy} onConfirm={(ids, media) => {
+        const selected = media.filter(image => ids.includes(image.id));
+        setImages(current => [...new Map([...current, ...selected].map(image => [image.id, image])).values()]);
+        changeGallery(picker, ids);
+        const pending = selected.filter(image => image.optimized === false);
+        if (pending.length) {
+          setFileBusy(true);
+          void (async () => {
+            try {
+              for (const image of pending) {
+                const response = await fetch(`/api/dashboard/retail/media/${encodeURIComponent(image.id)}/optimize`, { method: "POST", credentials: "same-origin" });
+                if (!response.ok || !(await response.json()).optimized) throw new Error("optimization-failed");
+              }
+            } catch {
+              setNotice(locale === "fa" ? "تصویر انتخاب شد، اما بهینه‌سازی یکی از تصاویر انجام نشد." : locale === "ar" ? "تم الاختيار ولكن تعذر تحسين إحدى الصور." : "Image selected, but one image could not be optimized.");
+            } finally { setFileBusy(false); }
+          })();
+        }
+      }} />}
     </main>
   );
 }

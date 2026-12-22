@@ -496,9 +496,21 @@ export async function getMerchantRetailProduct(context: TenantContext, productId
   const product = await prisma.product.findFirst({ where: { id: productId, organizationId: context.organizationId, deletedAt: null }, select: merchantProductSelect });
   if (!product) throw new ApiError(404, "Product not found.");
   const result = serializeMerchantProduct(product);
+  // Legacy products may have only the primary URL. Adopt an owned public image
+  // into the editor projection without mutating the product on a read.
+  if (!result.imageIds.length && product.image) {
+    const legacyImage = await prisma.image.findFirst({
+      where: { url: product.image, organizationId: context.organizationId, access: "PUBLIC" },
+      select: { id: true, url: true },
+    });
+    if (legacyImage) {
+      result.images = [legacyImage];
+      result.imageIds = [legacyImage.id];
+    }
+  }
   const ids = [...new Set(result.gallerySettings?.colors.flatMap(color => color.imageIds) ?? [])];
   const galleryMedia = ids.length ? await prisma.image.findMany({ where: { id: { in: ids }, organizationId: context.organizationId, access: "PUBLIC" }, select: { id: true, url: true, filename: true } }) : [];
-  return { ...result, galleryMedia };
+  return { ...result, legacyImageUrl: result.imageIds.length ? null : product.image, galleryMedia };
 }
 
 export async function createMerchantRetailProduct(context: TenantContext, actorUserId: string, data: z.infer<typeof retailProductCreateSchema>, transaction?: Prisma.TransactionClient) {

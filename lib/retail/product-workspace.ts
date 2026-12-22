@@ -1,4 +1,14 @@
+export type CatalogProfile = "restaurant" | "fashion" | "electronics" | "general";
+
+export function catalogProfile(vertical?: string | null): CatalogProfile {
+  if (vertical === "RESTAURANT") return "restaurant";
+  if (vertical === "CLOTHING_STORE" || vertical === "SHOE_STORE") return "fashion";
+  if (vertical === "ELECTRONICS_STORE") return "electronics";
+  return "general";
+}
+
 const RETAIL_PRODUCT_WORKSPACE_VERTICALS = new Set([
+  "RESTAURANT",
   "SHOE_STORE",
   "CLOTHING_STORE",
   "PHARMACY",

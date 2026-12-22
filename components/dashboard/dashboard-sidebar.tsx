@@ -480,7 +480,7 @@ function SidebarContent({
                       )}
                     >
                       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{copy.items[item.key]}</span>
+                      <span className="truncate">{item.key === "products" && organizationVertical === "RESTAURANT" ? (locale === "fa" ? "منوی رستوران" : locale === "ar" ? "قائمة المطعم" : "Restaurant menu") : copy.items[item.key]}</span>
                     </Link>
                   )
                 })}

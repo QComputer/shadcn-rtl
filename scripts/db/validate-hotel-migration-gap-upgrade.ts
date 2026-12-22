@@ -66,6 +66,7 @@ const ROOM_MEDIA_MIGRATIONS = [
   "20261216120000_hotel_virtual_tour_and_gallery_media",
 ] as const;
 const BOOKING_MIGRATIONS = ["20261219190000_hotel_guest_request_lines", "20261220120000_hotel_tracking_display_codes"] as const;
+const PLATFORM_MIGRATIONS = ["20261222170000_inoti_ussd_webhook_replay"] as const;
 function assertDisposableDatabase(): string {
   const databaseUrl = process.env.DATABASE_URL;
   const directUrl = process.env.DIRECT_URL;
@@ -113,10 +114,10 @@ async function makeTemporaryPreGapSchema(): Promise<{ directory: string; schemaP
   );
   assert.deepEqual(
     pendingNames.slice(PENDING_MIGRATIONS.length + LATER_MIGRATIONS.length),
-    [...POST_GAP_MIGRATIONS, ...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT, ...ROOM_MEDIA_MIGRATIONS, ...BOOKING_MIGRATIONS],
+    [...POST_GAP_MIGRATIONS, ...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT, ...ROOM_MEDIA_MIGRATIONS, ...BOOKING_MIGRATIONS, ...PLATFORM_MIGRATIONS],
     "post-gap Hotel migrations through tracking display codes must remain in release order",
   );
-  assert.deepEqual(lineage.afterPr192, [...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT, ...ROOM_MEDIA_MIGRATIONS, ...BOOKING_MIGRATIONS], "post-PR192 Hotel migrations must remain in release order");
+  assert.deepEqual(lineage.afterPr192, [...POST_PR192_MIGRATIONS, ...PMS_OFFLINE_MIGRATIONS, STAFF_PROPERTY_ASSIGNMENT, ...ROOM_MEDIA_MIGRATIONS, ...BOOKING_MIGRATIONS, ...PLATFORM_MIGRATIONS], "post-PR192 migrations must remain in release order");
 
   for (const name of pendingNames) {
     assert.ok(migrationNames.includes(name), `Expected pending migration ${name} is missing from source`);
@@ -268,7 +269,7 @@ async function main(): Promise<void> {
     for (const name of PMS_OFFLINE_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     for (const name of BOOKING_MIGRATIONS) assert.ok(completed.has(name), `${name} was not recorded as completed`);
     assert.equal(completed.size, temporary.migrationNames.length, "Every source migration must be completed exactly once in the fresh rehearsal ledger");
-    assert.deepEqual(temporary.pendingNames.slice(-(8 + PMS_OFFLINE_MIGRATIONS.length + ROOM_MEDIA_MIGRATIONS.length + BOOKING_MIGRATIONS.length)), [
+    assert.deepEqual(temporary.pendingNames.slice(-(8 + PMS_OFFLINE_MIGRATIONS.length + ROOM_MEDIA_MIGRATIONS.length + BOOKING_MIGRATIONS.length + PLATFORM_MIGRATIONS.length)), [
       "20261128120000_hotel_guest_recovery",
       "20261128130000_hotel_damoon_data_import",
       "20261129120000_hotel_damoon_production_import_records",
@@ -280,6 +281,7 @@ async function main(): Promise<void> {
       STAFF_PROPERTY_ASSIGNMENT,
       ...ROOM_MEDIA_MIGRATIONS,
       ...BOOKING_MIGRATIONS,
+      ...PLATFORM_MIGRATIONS,
     ]);
     assert.equal(await db.hotelStaffPropertyAssignment.count(), 0, "staff assignment migration must not grant access implicitly");
     assert.equal(await db.hotelGuestRecoveryCredential.count(), 0, "recovery migration must not backfill existing reservations");

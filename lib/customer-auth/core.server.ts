@@ -149,6 +149,7 @@ export class CustomerPhoneAuthService {
             phone,
             organizationId: input.organizationId,
             origin: input.origin,
+            source: { not: "USSD_PHONE_BIND" },
             consumedAt: null,
             createdAt: { gt: cooldownWindow },
           },
@@ -163,7 +164,7 @@ export class CustomerPhoneAuthService {
         for (const item of keys) await tx.customerPhoneAuthQuota.upsert({ where: { key_windowStart: { key: item.key, windowStart } }, create: { key: item.key, windowStart, count: 1 }, update: { count: { increment: 1 } } });
         // Reissuing an OTP supersedes older OTP challenges in this exact origin/tenant scope.
         // Never revive an older still-valid code after consuming the replacement.
-        await tx.customerAccessLink.updateMany({ where: { phone, organizationId: input.organizationId, origin: input.origin, consumedAt: null, otpCodeHash: { not: null }, expiresAt: { gt: now } }, data: { expiresAt: now, otpExpiresAt: now } });
+        await tx.customerAccessLink.updateMany({ where: { phone, organizationId: input.organizationId, origin: input.origin, source: { not: "USSD_PHONE_BIND" }, consumedAt: null, otpCodeHash: { not: null }, expiresAt: { gt: now } }, data: { expiresAt: now, otpExpiresAt: now } });
         const otp = generateOtp();
         const token = createCustomerAccessToken();
         const locale = ["fa", "en", "ar"].includes(destination.locale) ? destination.locale : "fa";
@@ -218,7 +219,7 @@ export class CustomerPhoneAuthService {
           await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`identity:${phone}`}, 0))::text`;
           now = this.now();
           // Do not fall back to an older challenge when the latest is consumed or expired.
-          link = await tx.customerAccessLink.findFirst({ where: { phone, organizationId: input.organizationId, origin: input.origin, otpCodeHash: { not: null } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+          link = await tx.customerAccessLink.findFirst({ where: { phone, organizationId: input.organizationId, origin: input.origin, source: { not: "USSD_PHONE_BIND" }, otpCodeHash: { not: null } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
           if (!link || link.consumedAt || link.otpConsumedAt || link.expiresAt <= now || !link.otpExpiresAt || link.otpExpiresAt <= now || link.otpAttempts >= 3 || !link.otpCodeHash) throw new CustomerPhoneAuthError();
           // Never spend another purpose's attempts or revive a prior challenge.
           if (!matchesPurpose(link.otpCodeHash, purpose, binding) || (purpose !== "LEGACY" && link.id !== challengeId)) throw new CustomerPhoneAuthError();

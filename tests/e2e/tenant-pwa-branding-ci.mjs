@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 import { PrismaClient } from "@prisma/client";
 import { genericAssetDirectory, genericAssetRoot } from "../../scripts/e2e/prepare-tenant-pwa-fixtures.mjs";
 import { cleanupNativeInstalls, verifyNativeInstall } from "./pwa-native-install.mjs";
-import { verifyRetailAccount } from "./pwa-account-acceptance.mjs";
+import { verifyRetailAccount, verifyStoreProfileDisclosure } from "./pwa-account-acceptance.mjs";
 import { verifyWorkerAcceptance } from "./pwa-worker-acceptance.mjs";
 
 const require = createRequire(import.meta.url);
@@ -300,7 +300,7 @@ async function verifySameOriginPathCustomerAccess({ browser, first, second, orig
         })).catch(() => ({ url: page.url(), title: "unavailable", text: "", alerts: [] }));
         throw new Error(`Verified tenant-domain customer login did not reach its own profile: ${JSON.stringify(diagnostic)}; ${String(error?.message || error)}`);
       }
-      await page.getByRole("heading", { name: first.name, exact: true }).waitFor();
+      await verifyStoreProfileDisclosure(page, first.name);
       const ownProfile = await page.evaluate(async () => {
         const response = await fetch("/api/users/me", { credentials: "same-origin", cache: "no-store" });
         return { status: response.status, body: await response.json().catch(() => ({})) };
@@ -327,7 +327,7 @@ async function verifySameOriginPathCustomerAccess({ browser, first, second, orig
       checks.push({ slug: first.slug, checkoutPath, authenticatedCheckout: "PASSED", noOrderSubmission: true });
 
       await page.goto(new URL("/fa/shop/profile", secondOrigin).toString(), { waitUntil: "domcontentloaded" });
-      await page.getByRole("heading", { name: second.name, exact: true }).waitFor();
+      await verifyStoreProfileDisclosure(page, second.name);
       const secondTenantText = await page.locator("body").innerText();
       assert.ok(!secondTenantText.includes(username) && !secondTenantText.includes(email), "the second tenant domain does not expose the first tenant customer's identity");
       const secondProfile = await page.evaluate(async () => {
@@ -363,7 +363,7 @@ async function verifySameOriginPathCustomerAccess({ browser, first, second, orig
       for (const tenant of [first, second]) {
         const profilePath = `/fa/${tenant.slug}/shop/profile`;
         await pathAnonymousPage.goto(new URL(profilePath, origin).toString(), { waitUntil: "domcontentloaded" });
-        await pathAnonymousPage.getByRole("heading", { name: tenant.name, exact: true }).waitFor();
+        await verifyStoreProfileDisclosure(pathAnonymousPage, tenant.name);
         const pathTenantBody = await pathAnonymousPage.locator("body").innerText();
         assert.ok(!pathTenantBody.includes(username) && !pathTenantBody.includes(email), "path tenant profile does not expose synthetic customer identity");
         const pathProfile = await pathAnonymousPage.evaluate(async () => {

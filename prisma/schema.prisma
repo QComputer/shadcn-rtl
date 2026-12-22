@@ -2108,6 +2108,13 @@ model CustomerPhoneIdentity {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+// Hashed identifiers only. Shared across instances to reject secure USSD webhook replays.
+model InotiUssdWebhookReplay {
+  key String @id
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+
 model CustomerAccessLink {
   id String @id @default(cuid())
   tokenDigest String @unique

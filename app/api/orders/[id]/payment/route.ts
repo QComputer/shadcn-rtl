@@ -5,6 +5,7 @@ import {
   ApiError,
   requireAuthSession,
   requireOrderAccess,
+  requireSameOriginMutation,
 } from "@/lib/api-guards";
 
 function statusForError(error: unknown) {
@@ -21,6 +22,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
+    requireSameOriginMutation(request);
     const session = await requireAuthSession();
     const { id } = await params;
     await requireOrderAccess(session, id, ["ADMIN", "MANAGER"]);
@@ -32,6 +34,7 @@ export async function PUT(
       id,
       {
         status: data.status,
+        receiptReportId: data.receiptReportId,
         paymentId: data.paymentId,
         note: data.note,
       },

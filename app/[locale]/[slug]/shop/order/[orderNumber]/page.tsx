@@ -2,21 +2,17 @@
 import { retailOrderStatusLabel } from "@/lib/retail/order-operations";
 import { appFetch } from "@/lib/app-base-path";
 
-import React, { useState, useEffect, use } from "react";
+import React, { useState, useEffect, use, useRef } from "react";
 import Link from "next/link";
 import { 
-  ChevronRight, 
   CheckCircle, 
   Package, 
   MapPin, 
   Phone, 
-  Mail,
   ArrowRight,
-  Loader2,
   Clock,
   Truck,
   XCircle,
-  AlertCircle,
   ArrowLeft,
   Timer,
   ChevronLeft,
@@ -30,7 +26,8 @@ import type { ClientGuestCustomer as GuestCustomer, ClientOrganization as Organi
 import { getDictionary, getDictValue } from "@/lib/dictionary"
 import { formatPersianDate, formatRelativePersianTime, formatToman, toPersianDigits } from "@/lib/persian";
 import { Label } from "@/components/ui/label";
-import { Input } from "@base-ui/react";
+import { Input } from "@/components/ui/input";
+import { isLegacyTransferOrder } from "@/lib/legacy-order-payment";
 import { buildShopCheckoutPath, buildShopOrderPath, buildShopProductsPath } from "@/lib/shop-public-paths";
 import { useShopRoutePaths } from "@/lib/contexts/shop-route-context";
 
@@ -58,6 +55,7 @@ interface Progress {
 
 interface Order {
   retailCheckoutKey?: string | null;
+  legacyReceiptStatus?: string | null;
   id: string
   orderNumber: string
   type: "DELIVERY" | "PICK_UP"
@@ -96,16 +94,7 @@ interface OrderConfirmationData {
   order: Order;
 }
 
-const PaymentCard =  async (paymentSettings: PaymentSettings|null) => {
-  const int: number = paymentSettings?.paymentMethodInt || 0;
-  const pCondition: boolean = paymentSettings?.paymentCondition || false;
-  return(<Card>
-    <CardContent>
-      {int}
-      {pCondition}
-    </CardContent>
-  </Card>)
-}
+type RecentOrder = Pick<Order, "orderNumber" | "createdAt" | "status" | "total">;
 
 export default function OrderConfirmationPage({ 
   params,
@@ -126,92 +115,103 @@ export default function OrderConfirmationPage({
     orderHref: (nextOrderNumber) => buildShopOrderPath({ locale, shopSlug: slug, orderNumber: nextOrderNumber }),
   });
 
-  const [mounted, setMounted] = useState(false)
-  const [refetching, setRefetching] = useState(true)
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [data, setData] = useState<OrderConfirmationData | null>(null);
-  
-  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings|null>(null);
-  const [paymentId, setPaymentId] = useState("");
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings | null>(null);
+  const [recentOrders, setRecentOrders] = useState<RecentOrder[]>([]);
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [receiptSending, setReceiptSending] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const receiptInput = useRef<HTMLInputElement>(null);
+  const receiptWriteVersion = useRef(0);
 
-  function paymentMethodDict (int: number) {
-    if (int==0) return "پرداخت نقدی و انتقال"
-    else if (int==1) return "فقط پرداخت از طریق انتقال"
-    else if (int==2) return "فقط پرداخت نقدی"
-  }
-
-  // Helper to get translations based on locale
-  const [dict, setDict] = useState<ReturnType<typeof getDictionary> | null>(null)
-  const isRTL = locale === "fa" || locale === "ar"
-  const t = (key: string): string => {
-    if (!dict) return key
-    return getDictValue(dict, key)
-  }
-
-  useEffect(()=>{
-    if (refetching) {
-      if (orderNumber) { fetchOrder() }
-      setRefetching(false)
-      setTimeout(() => setRefetching(true), 3000)
-    }
-  }, [refetching])
-
-  useEffect(()=>{
-    slug && fetchPaymentSettings()
-  }, [slug])
+  const dict = getDictionary(locale);
+  const isRTL = locale === "fa" || locale === "ar";
+  const t = (key: string) => getDictValue(dict, key);
 
   useEffect(() => {
-    setMounted(true)
-    import("@/lib/dictionary").then(({ getDictionary }) => {
-      setDict(getDictionary(locale))
-    })
-
-  }, [locale])
-
+    const controller = new AbortController();
+    const suffix = trackingToken ? `?token=${encodeURIComponent(trackingToken)}` : "";
+    let fetching = false;
+    async function refreshOrder() {
+      if (fetching) return;
+      fetching = true;
+      const writeVersion = receiptWriteVersion.current;
+      try {
+        const response = await appFetch(`/api/public/orders/${encodeURIComponent(orderNumber)}${suffix}`, {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (!response.ok) {
+          const key = response.status === 404 ? "order.notFound"
+            : response.status === 403 ? "order.orderAccessRequired" : "order.orderLoadFailed";
+          throw new Error(key);
+        }
+        const order: Order = await response.json();
+        if (!controller.signal.aborted && receiptWriteVersion.current === writeVersion) {
+          setData({ order });
+          setLoadError(null);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          const message = error instanceof Error ? error.message : "";
+          const key = ["order.notFound", "order.orderAccessRequired"].includes(message) ? message : "order.orderLoadFailed";
+          setLoadError(key);
+          if (key !== "order.orderLoadFailed") setData(null);
+        }
+      } finally {
+        fetching = false;
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void refreshOrder();
+    const timer = setInterval(refreshOrder, 5000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [orderNumber, trackingToken, retry]);
 
   useEffect(() => {
-    if (orderNumber) {
-      fetchOrder();
-    }
-  }, [orderNumber, trackingToken]);
+    const controller = new AbortController();
+    const options = { cache: "no-store" as const, signal: controller.signal };
+    void appFetch(`/api/public/organizations/${encodeURIComponent(slug)}/shop`, options)
+      .then(async (response) => {
+        if (response.ok) setPaymentSettings((await response.json()).paymentSettings ?? null);
+      }).catch(() => {});
+    void appFetch(`/api/public/orders/history?organization=${encodeURIComponent(slug)}`, options)
+      .then(async (response) => {
+        if (response.ok) setRecentOrders((await response.json()).orders);
+      }).catch(() => {});
+    return () => controller.abort();
+  }, [slug]);
 
-  async function fetchOrder() {
+  async function sendReceipt() {
+    if (!receipt || receiptSending) return;
+    setReceiptSending(true);
+    setReceiptError(null);
     try {
-      setLoading(true);
-      const tokenSuffix = trackingToken ? `?token=${encodeURIComponent(trackingToken)}` : "";
-      const response = await appFetch(`/api/public/orders/${orderNumber}${tokenSuffix}`, {
-        credentials: "same-origin",
-      });
+      const body = new FormData();
+      body.set("receipt", receipt);
+      if (trackingToken) body.set("token", trackingToken);
+      const response = await appFetch(
+        `/api/public/orders/${encodeURIComponent(orderNumber)}/receipt?organization=${encodeURIComponent(slug)}`,
+        { method: "POST", body },
+      );
       if (!response.ok) {
-        throw new Error("Order not found");
+        const result = await response.json().catch(() => null);
+        throw new Error(typeof result?.error === "string" ? result.error : t("order.receiptFailed"));
       }
-      const orderData = await response.json();
-      setData({ order: orderData });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load order");
+      receiptWriteVersion.current++;
+      setData((current) => current?.order.orderNumber === orderNumber
+        ? { order: { ...current.order, legacyReceiptStatus: "PENDING_REVIEW" } } : current);
+      setReceipt(null);
+      if (receiptInput.current) receiptInput.current.value = "";
+    } catch (error) {
+      setReceiptError(error instanceof Error ? error.message : t("order.receiptFailed"));
     } finally {
-      setLoading(false);
-    }
-  }
-
-  function handleSendPaymantId(){
-    setError("ثبت کد رهگیری پرداخت از مسیر عمومی غیرفعال است. لطفا کد رهگیری را از طریق تماس یا پیام برای فروشگاه ارسال کنید.");
-  }
-
-  async function fetchPaymentSettings() {
-    try {
-      setLoading(true);
-      const response = await appFetch(`/api/public/organizations/${slug}/shop`);
-      if (!response?.ok) {
-        throw new Error("Organization not found");
-      }
-      const orgData = await response.json();
-      setPaymentSettings(orgData.paymentSettings)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load order");
-    } finally {
-      setLoading(false);
+      setReceiptSending(false);
     }
   }
 
@@ -235,7 +235,7 @@ const paymentStatusConfig: Record<Order["paymentStatus"], { label: string; icon:
   REFUNDED: { label: "بازپرداخت شده", icon: Package, color: "bg-orange-500 text-orange-950", variant: "outline" },
 }
 
-  if (loading && !data) {
+  if (loading && data?.order.orderNumber !== orderNumber) {
     return (
       <div className="min-h-screen bg-background">
         <div className="container mx-auto px-4 py-8">
@@ -249,30 +249,29 @@ const paymentStatusConfig: Record<Order["paymentStatus"], { label: string; icon:
     );
   }
 
-  if (error || !data) {
+  if (!data || data.order.orderNumber !== orderNumber) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
             <Package className="h-16 w-16 mx-auto text-muted-foreground/50 mb-4" />
-            <CardTitle>{t("order.notFound")}</CardTitle>
+            <CardTitle>{t(loadError ?? "order.orderLoadFailed")}</CardTitle>
           </CardHeader>
-          <CardContent className="text-center text-muted-foreground">
-            <p>{error || "سفارش پیدا نشد"}</p>
+          <CardContent className="flex justify-center">
+            <Button type="button" onClick={() => { setLoading(true); setRetry((value) => value + 1); }}>
+              {t("order.tryAgain")}
+            </Button>
           </CardContent>
-          <div className="p-6 pt-0 flex justify-center">
-            <Link href={orderHref(orderNumber)}>
-              <Button>
-                {t("order.tryAgain")}
-                <ArrowLeft className="ml-2 h-4 w-4" />
-              </Button>
-            </Link>
-          </div>
         </Card>
       </div>
     );
   }
 
+
+  const receiptStatus = data.order.legacyReceiptStatus;
+  const canSendReceipt = !data.order.retailCheckoutKey && data.order.paymentStatus === "PENDING" &&
+    !["CANCELLED", "REFUNDED"].includes(data.order.status) &&
+    isLegacyTransferOrder(data.order.paymentMethod, paymentSettings);
 
   return (
     <div className="min-h-screen bg-background">
@@ -336,41 +335,27 @@ const paymentStatusConfig: Record<Order["paymentStatus"], { label: string; icon:
                 </CardTitle>
               </CardHeader>
               <CardContent>
-              {(paymentSettings && paymentSettings.cardNumber) && <>{ (!paymentSettings?.paymentCondition) ? 
-              <div className="text-sm text-muted-foreground">
-                لطفا هزینه سفارش را پرداخت کنید تا سفارش شما توسط فروشگاه پذیرفته شود
-              </div>
-                : 
-                <div className="text-sm text-muted-foreground py-2">
-                  آیا مایل به پرداخت هزینه قبل از آماده شدن سفارش هستید؟
-                </div>
-                }
-        
-                {(paymentSettings?.paymentMethodInt===0 || paymentSettings?.paymentMethodInt===1) && <>
-                <div className="text-sm">
-                  { "هزینه ی سفارش را به کارت "}
-                </div>
-                <div className="text-lg  py-2">
-                  {paymentSettings.cardNumber}
-                  {" به نام " + paymentSettings?.cardOwnerName}
-                </div>
-                <div className="text-sm">
-                  { "واریز کرده و کد رهگیری را ارسال کنید. "}
-                </div>
-        
-                <div dir="ltr" className="pt-2">
-                <Input 
-                  dir="ltr"
-                  placeholder={t("order.paymentId") || "کد رهگیری واریز را وارد کنید"}
-                  value={paymentId}
-                  onChange={(e) => setPaymentId(e.target.value)}
-                  className="pr-10"
-                />
-                <Button className="text-xs m-1" size="sm"
-                  onClick={handleSendPaymantId}>
-                 ارسال 
-                </Button>
-                </div></>}</>}
+                {canSendReceipt && (
+                  <div className="space-y-3">
+                    <p className="text-sm text-muted-foreground">{t(paymentSettings?.paymentCondition
+                      ? "order.transferOptional" : "order.transferBeforeAcceptance")}</p>
+                    <p className="text-sm"><bdi>{paymentSettings?.cardNumber}</bdi> · {paymentSettings?.cardOwnerName}</p>
+                    {receiptStatus !== "PENDING_REVIEW" && (
+                      <div className="space-y-2">
+                        <Label htmlFor="receipt-image">{t("order.receiptImage")}</Label>
+                        <Input id="receipt-image" ref={receiptInput} type="file"
+                          accept="image/jpeg,image/png,image/webp" disabled={receiptSending}
+                          onChange={(event) => { setReceipt(event.target.files?.[0] ?? null); setReceiptError(null); }} />
+                        <Button type="button" size="sm" disabled={!receipt || receiptSending} onClick={() => void sendReceipt()}>
+                          {t(receiptSending ? "order.receiptSending" : "order.receiptSend")}
+                        </Button>
+                      </div>
+                    )}
+                    {receiptError && <p role="alert" className="text-sm text-destructive">{receiptError}</p>}
+                  </div>
+                )}
+                {receiptStatus === "PENDING_REVIEW" && <p role="status" className="mt-2 text-sm">{t("order.receiptPending")}</p>}
+                {receiptStatus === "REJECTED" && <p role="status" className="mt-2 text-sm">{t("order.receiptRejected")}</p>}
               </CardContent>
           </Card>
           
@@ -500,6 +485,24 @@ const paymentStatusConfig: Record<Order["paymentStatus"], { label: string; icon:
                 <CardContent>
                   <p className="text-xs text-muted-foreground">{data.order.notes}</p>
                 </CardContent>
+            </Card>
+          )}
+          {!data.order.retailCheckoutKey && recentOrders.some((order) => order.orderNumber !== orderNumber) && (
+            <Card>
+              <CardHeader><CardTitle>{t("order.previousOrders")}</CardTitle></CardHeader>
+              <CardContent>
+                <ul className="divide-y">
+                  {recentOrders.filter((order) => order.orderNumber !== orderNumber).map((order) => (
+                    <li key={order.orderNumber}>
+                      <Link href={orderHref(order.orderNumber)} className="flex flex-wrap justify-between gap-2 py-3 text-sm hover:underline">
+                        <bdi>{order.orderNumber}</bdi>
+                        <span>{new Intl.DateTimeFormat(locale).format(new Date(order.createdAt))}</span>
+                        <span>{formatToman(Number(order.total))}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
             </Card>
           )}
           {/* Actions */}

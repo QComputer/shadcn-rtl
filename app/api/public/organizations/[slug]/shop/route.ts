@@ -1,3 +1,4 @@
+import { legacyPaymentMessage } from "@/lib/legacy-order-payment";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { canReadAiMediaEntityAttachmentColumns } from "@/lib/services/ai-media-entity-attachment-service";
@@ -215,11 +216,14 @@ export async function GET(
       ...publicOrganization
     } = organization;
 
-      return NextResponse.json({
+      const { settings: paymentConfiguration, ...publicPaymentSettings } = paymentSettings ?? {};
+    return NextResponse.json({
         organization: publicOrganization,
         categories: categories,
         settings: resolvedSettings,
-        paymentSettings,
+        paymentSettings: paymentSettings ? {
+          ...publicPaymentSettings, legacyCheckoutMessage: legacyPaymentMessage(paymentConfiguration),
+        } : null,
       });
   } catch (error) {
     console.error("Error getting shop organization:", error);

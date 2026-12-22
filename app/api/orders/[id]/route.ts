@@ -27,7 +27,14 @@ export async function GET(
 
     const order = await orderService.getById(id);
     if (!order) throw new ApiError(404, "Order not found");
-    return NextResponse.json(order);
+    const legacyReceipt = order.retailCheckoutKey || !["SUPER_ADMIN", "ADMIN", "MANAGER"].includes(session.user.organizationRole ?? session.user.role)
+      ? null
+      : await prisma.retailPaymentReport.findFirst({
+        where: { orderId: id, kind: "BANK_RECEIPT", receiptKey: { not: null }, organization: { slug: order.organizationSlug } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, status: true },
+      });
+    return NextResponse.json({ ...order, legacyReceipt: legacyReceipt ?? null },
+      { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Error getting order:", error);
     return jsonError(error, "Internal server error");

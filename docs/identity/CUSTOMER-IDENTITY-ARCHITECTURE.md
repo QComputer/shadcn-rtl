@@ -21,3 +21,9 @@ No database migration or production activation is included. Verify provider conf
 ## Public registration
 
 Public username/password registration creates a CUSTOMER account only. The public organization registration endpoint returns 410 and the old page redirects to customer registration. Organization provisioning and role changes remain authorized administrative operations. The SMS registration option is shown as unavailable. Phone verification and USSD authentication require a separate verified binding flow; neither is activated by password registration.
+
+## Account phone verification continuation
+
+The organization profile displays the signed-in customer's verified phone status from `CustomerPhoneIdentity`. It does not treat the phone entered at registration as verified. The status endpoint requires a domain-bound customer session and returns only a masked number.
+
+The existing USSD enrollment parser accepts a dial path, mobile and session ID, but does not carry a purpose-bound account challenge. The platform-owner USSD payment routing contract is separate. Before enabling verification, obtain the provider's actual authenticated callback and correlation contract, including how a challenge initiated in a signed-in browser can be linked to a completed USSD session. Implement one-time, expiring account-bound consumption and unique phone ownership in a transaction. Preserve password access and reject conflicting identities. Do not use a raw mobile number or an unverified callback as proof. No provider activation or production configuration change is included.

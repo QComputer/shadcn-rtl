@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-export type RetailImage = { id: string; url: string; filename?: string | null; productNames?: string[] };
+export type RetailImage = { id: string; url: string; filename?: string | null; productNames?: string[]; thumbnail?: string; optimized?: boolean };
 type Locale = "fa" | "en" | "ar";
 
 const copy = {
@@ -101,7 +101,7 @@ function AssignedGalleryView({ images, disabled = false, onChange, onOpenLibrary
         <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {images.map((image, index) => (
             <li key={image.id} className="overflow-hidden rounded-lg border bg-background">
-              <Image src={image.url} alt={image.filename || `${title} ${index + 1}`} width={320} height={320} unoptimized className="aspect-square w-full object-cover" />
+              <Image src={image.thumbnail ?? image.url} alt={image.filename || `${title} ${index + 1}`} width={320} height={320} unoptimized className="aspect-square w-full object-cover" />
               <div className="flex items-center justify-between gap-1 p-2">
                 <span className="truncate text-xs text-muted-foreground" title={image.filename ?? undefined}>{image.filename || `${index + 1} / ${images.length}`}</span>
                 <div className="flex shrink-0 gap-1">
@@ -253,7 +253,7 @@ export function RetailMediaPicker({ open, onOpenChange, selectedIds, onConfirm, 
                 const selected = selectedSet.has(image.id);
                 const atLimit = maxSelection > 1 && stagedIds.length >= maxSelection && !selected;
                 return <button key={image.id} type="button" aria-pressed={selected} disabled={disabled || atLimit} onClick={() => toggle(image.id)} className={`group relative overflow-hidden rounded-lg border text-start transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-55 ${selected ? "border-primary ring-2 ring-primary" : "hover:border-primary/60"}`}>
-                  <Image src={image.url} alt={image.filename || t.title} width={320} height={320} unoptimized className="aspect-square w-full object-cover" />
+                  <Image src={image.thumbnail ?? image.url} alt={image.filename || t.title} width={320} height={320} unoptimized className="aspect-square w-full object-cover" />
                   <span className="block truncate px-2 py-2 text-xs" title={image.filename ?? undefined}>{image.filename || image.id}</span><span className="block truncate px-2 pb-2 text-xs text-muted-foreground">{image.productNames?.join("، ")}</span>
                   <span className={`absolute end-2 top-2 flex size-6 items-center justify-center rounded-full border bg-background/95 ${selected ? "border-primary bg-primary text-primary-foreground" : "text-transparent"}`} aria-hidden="true"><Check className="size-4" /></span>
                 </button>;

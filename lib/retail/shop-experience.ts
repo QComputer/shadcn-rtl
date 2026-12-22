@@ -48,7 +48,7 @@ export function shouldLoadRetailShopCatalog(input: {
   organizationCapabilities?: readonly string[] | null;
   modernProductExperience?: boolean;
 }) {
-  const qualifiedRetailTenant = usesRetailProductWorkspace({
+  const qualifiedRetailTenant = input.organizationVertical !== "RESTAURANT" && usesRetailProductWorkspace({
     organizationType: input.organizationType,
     organizationVertical: input.organizationVertical,
     organizationCapabilities: input.organizationCapabilities,

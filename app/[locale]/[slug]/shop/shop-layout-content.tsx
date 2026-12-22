@@ -121,6 +121,7 @@ type ShopLayoutOrganization = {
   name: string | null;
   slug: string | null;
   type: string | null;
+  vertical: string | null;
   lat: number | null;
   lng: number | null;
   description: string | null;
@@ -143,7 +144,7 @@ export async function ShopLayoutContent({ children, params, organizationRootPath
 const organization = await prisma.organization.findFirst({
   where: { slug, isActive: true, deletedAt: null, isPlatformOwner: false },
   select: {
-    id: true, name: true, slug: true, type: true, lat: true, lng: true,
+    id: true, name: true, slug: true, type: true, vertical: true, lat: true, lng: true,
     description: true, address: true, phone: true, email: true, logo: true, coverImage: true,
     capabilitiesInitializedAt: true,
     capabilities: { select: { key: true, status: true } },
@@ -198,8 +199,9 @@ const organization = await prisma.organization.findFirst({
   const brandName = organization.branding?.displayName?.trim() || organization.name || organization.slug;
   const brandLogo = organization.branding?.logoUrl?.trim() || organization.logo;
 
+  const productsLabel = organization.vertical === "RESTAURANT" ? (locale === "fa" ? "منوی رستوران" : locale === "ar" ? "قائمة المطعم" : "Restaurant menu") : t("navigation.products");
   const navItems = [
-    { href: productsHref, label: t("navigation.products") },
+    { href: productsHref, label: productsLabel },
     { href: tenantHref("/profile"), label: t("navigation.profile") },
     { href: tenantHref("/fanpage"), label: t("organization.fanpage") },
     { href: checkoutHref, label: t("navigation.checkout") },
@@ -258,7 +260,7 @@ const organization = await prisma.organization.findFirst({
               className="flex flex-col items-center justify-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             >
               <Home className="h-5 w-5" />
-              <span>{t("navigation.products")}</span>
+              <span>{productsLabel}</span>
             </Link>
             <Link
               href={tenantHref("/profile")}

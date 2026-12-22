@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { canReadAiMediaEntityAttachmentColumns } from "@/lib/services/ai-media-entity-attachment-service";
 import { hasOrganizationCapability } from "@/lib/organization-capabilities";
 import { sortShopMenuCategories } from "@/lib/shop-menu-filter";
+import { getCardImage } from "@/lib/retail/image-derivatives";
+import { isImageDerivatives } from "@/lib/retail/image-derivatives.server";
 import { readGallerySettings } from "@/lib/retail/product-galleries";
 
 export async function GET(
@@ -106,15 +108,22 @@ export async function GET(
       }
     }
 
+    const productImageUrls = [...new Set(organizationCategories.flatMap(category => category.products.flatMap(product => product.image ? [product.image] : [])))];
     const appearanceImages = await prisma.image.findMany({
       where: {
-        id: { in: [...appearanceImageIds] },
+        OR: [{ id: { in: [...appearanceImageIds] } }, { url: { in: productImageUrls } }],
         organizationId: organization.id,
         access: "PUBLIC",
       },
       select: { id: true, url: true, derivatives: true },
     });
     const appearanceById = new Map(appearanceImages.map((img) => [img.id, img]));
+    const imageByUrl = new Map(appearanceImages.map(img => [img.url, img]));
+    function cardSource(image: (typeof appearanceImages)[number] | undefined, fallback: string | null) {
+      const owned = image ?? (fallback ? imageByUrl.get(fallback) : undefined);
+      if (!owned || !isImageDerivatives(owned.derivatives)) return { src: fallback, srcSet: undefined };
+      return getCardImage(owned.derivatives, owned.url);
+    }
 
     // Get product categories with products
     const activeCategories = organizationCategories
@@ -133,20 +142,26 @@ export async function GET(
             const productHasAppearance = Boolean(baseLight || baseDark);
             const lightSrc = baseLight?.url ?? baseDark?.url ?? product.image ?? null;
             const darkSrc = baseDark?.url ?? baseLight?.url ?? product.image ?? null;
+            const lightCard = cardSource(baseLight ?? baseDark, lightSrc);
+            const darkCard = cardSource(baseDark ?? baseLight, darkSrc);
             const productCardAppearance = {
               light: lightSrc,
               dark: darkSrc,
+              lightSrcSet: lightCard.srcSet,
+              darkSrcSet: darkCard.srcSet,
               configured: productHasAppearance,
             };
-            const variantCardAppearances = new Map<string, { light: string | null; dark: string | null; configured: boolean }>();
+            const variantCardAppearances = new Map<string, { light: string | null; dark: string | null; lightSrcSet?: string; darkSrcSet?: string; configured: boolean }>();
             for (const variant of product.variants ?? []) {
               const pair = settings?.variantAppearances?.find((p) => p.variantId === variant.id);
               const vLight = pair?.lightImageId ? appearanceById.get(pair.lightImageId) : undefined;
               const vDark = pair?.darkImageId ? appearanceById.get(pair.darkImageId) : undefined;
               const variantHasAppearance = Boolean(vLight || vDark);
               variantCardAppearances.set(variant.id, {
-                light: vLight?.url ?? productCardAppearance.light,
-                dark: vDark?.url ?? productCardAppearance.dark,
+                light: vLight?.url ?? vDark?.url ?? productCardAppearance.light,
+                dark: vDark?.url ?? vLight?.url ?? productCardAppearance.dark,
+                lightSrcSet: vLight || vDark ? cardSource(vLight ?? vDark, null).srcSet : productCardAppearance.lightSrcSet,
+                darkSrcSet: vDark || vLight ? cardSource(vDark ?? vLight, null).srcSet : productCardAppearance.darkSrcSet,
                 configured: variantHasAppearance,
               });
             }

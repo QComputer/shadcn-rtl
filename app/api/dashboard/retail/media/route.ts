@@ -3,7 +3,8 @@ import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { ApiError, jsonError } from "@/lib/api-guards";
 import { createStoredImageFilename, validateImageBuffer, writeStoredImage } from "@/lib/media-storage";
-import { createRetailCategoryImage, createRetailImageDerivatives } from "@/lib/retail/image-derivatives.server";
+import { isImageDerivatives, createRetailCategoryImage, createRetailImageDerivatives } from "@/lib/retail/image-derivatives.server";
+import { getCardImage } from "@/lib/retail/image-derivatives";
 import { assertRetailMutationOrigin, requireRetailMerchantContext } from "@/lib/retail/merchant-context.server";
 
 export const runtime = "nodejs";
@@ -30,7 +31,11 @@ export async function GET(request: NextRequest) {
       take: limit + 1,
       select: { id: true, url: true, filename: true, mimeType: true, sizeBytes: true, access: true, derivatives: true, purpose: true, products: { where: { organizationId: context.organizationId, deletedAt: null }, take: 3, select: { name: true } } },
     });
-    return NextResponse.json({ images: images.slice(0, limit).map(({ products, ...image }) => ({ ...image, productNames: products.map(product => product.name) })), nextCursor: images.length > limit ? images[limit - 1]!.id : null });
+    return NextResponse.json({ images: images.slice(0, limit).map(({ products, ...image }) => {
+      const optimized = isImageDerivatives(image.derivatives);
+      const thumbnail = optimized ? getCardImage(image.derivatives as unknown as import("@/lib/retail/image-derivatives").ImageDerivatives, image.url).src : image.url;
+      return { ...image, thumbnail, optimized, productNames: products.map(product => product.name) };
+    }), nextCursor: images.length > limit ? images[limit - 1]!.id : null });
   } catch (error) {
     return jsonError(error, "Could not load store images.");
   }

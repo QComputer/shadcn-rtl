@@ -10,6 +10,13 @@ The older roadmap entries below are dated history. Their priorities and pending-
 
 # Bazarbaaz Delivery Roadmap
 
+## Shared catalog workspace — restaurant development candidate
+
+Restaurant management uses the shared Retail product editor, with single-attribute variant generation and the existing product image library. Public menu navigation and responsive card images are covered. Fashion retains its color/size workflow. Existing checkout and payment behavior is unchanged.
+
+Next, verify exact-head CI and release readiness. Electronics and boutique require their own approved vertical configuration and order/tracking requirements before activation. Existing unoptimized images can be processed through the image picker. No Production data changes or deployment are included in this candidate.
+
+
 ## Hotel booking rollout — 2026-12-20
 
 PR #351 rollout and date-specific synthetic acceptance are recorded in [Hotel status](../hotel/damoon/STATUS-AND-DECISIONS.md). The original PR #350 release-pending checkpoint is superseded by that evidence. The amenity correction remains pending release and live verification.

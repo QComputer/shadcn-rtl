@@ -77,7 +77,7 @@ export default function ProductsPage({ params }: { params: Promise<{ locale: str
   const { organizationMembership } = useAuth()
   const canUseRetailCatalog = organizationMembership?.organizationType === "SHOP"
     && organizationMembership.organizationCapabilities.includes("SHOP")
-    && !["RESTAURANT", "HOTEL"].includes(organizationMembership.organizationVertical ?? "")
+    && organizationMembership.organizationVertical !== "HOTEL"
   // Unclassified legacy shops can also be restaurants. Keep their existing
   // destinations, while offering an explicit route to Retail management.
   const useRetailCatalog = canUseRetailCatalog && usesRetailProductWorkspace(organizationMembership)

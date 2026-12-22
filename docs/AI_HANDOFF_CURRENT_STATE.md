@@ -1,3 +1,9 @@
+## Restaurant catalog workspace — development candidate
+
+Restaurant product management now uses the shared Retail catalog editor and gallery. Restaurant variants can be generated from one configured attribute without a color/size matrix. Public shop navigation uses the restaurant menu label. Public legacy menu cards use owned image derivatives when available; newly uploaded product images use the existing WebP pipeline and selected library images can be optimized in the editor.
+
+Existing orders, checkout, payment settings and tenant authorization remain on their existing paths. Legacy images without an owned image record are retained until replaced. Existing images without derivatives still require selection and optimization. No schema migration or Production mutation is included. Exact-head CI and deployment verification remain pending.
+
 ## Damoon compact requests and public tracking — 2026-12-21
 
 This release candidate limits the room planner to selected room types, validates dates against property limits, and uses one six-digit code for public status. Private document access and legacy tracking APIs remain separately protected. The request settings page no longer offers a configurable public code length. No migration or payment activation is included.

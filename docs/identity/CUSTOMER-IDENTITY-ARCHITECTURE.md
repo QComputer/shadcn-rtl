@@ -17,3 +17,7 @@ A browser guest cannot be identified across independent domains by phone or cook
 ## Release boundaries
 
 No database migration or production activation is included. Verify provider configuration, domain ownership and source/target browser acceptance before enabling SSO in production. Existing privileged-account exclusions and organization restrictions remain enforced.
+
+## Public registration
+
+Public username/password registration creates a CUSTOMER account only. The public organization registration endpoint returns 410 and the old page redirects to customer registration. Organization provisioning and role changes remain authorized administrative operations. The SMS registration option is shown as unavailable. Phone verification and USSD authentication require a separate verified binding flow; neither is activated by password registration.

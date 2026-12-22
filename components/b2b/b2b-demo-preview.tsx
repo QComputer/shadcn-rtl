@@ -39,7 +39,7 @@ export function B2BDemoPreview({ demos, isRTL, locale }: { demos: DemoBusiness[]
           ))}
         </div>
         <div className="mt-10 text-center">
-          <Link href={`/${locale}/register/organization`}>
+          <Link href={`/${locale}/register`}>
             <Button size="lg" className="rounded-xl">درخواست دمو</Button>
           </Link>
         </div>

@@ -77,7 +77,7 @@ export function BazarBaazHomepage({ locale }: { locale: string }) {
   const copy = content[lang];
   const showcaseSamples = getBusinessShowcaseSamples(lang);
   const direction = lang === "en" ? "ltr" : "rtl";
-  const startHref = `/${lang}/register/organization`;
+  const startHref = `/${lang}/register`;
 
   return (
     <div dir={direction} className="min-h-screen overflow-hidden bg-background text-foreground">

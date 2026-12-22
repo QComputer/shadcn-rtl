@@ -146,7 +146,7 @@ export function HomeHero({
         id: "fallback",
         title: text.title,
         subtitle: text.subtitle,
-        href: `/${locale}/register/organization`,
+        href: `/${locale}/register`,
         image: null,
         type: "SHOP" as const,
         badge: text.featured,
@@ -350,7 +350,7 @@ export function HomeHero({
                 {isRTL ? <ArrowLeft className="ms-2 h-4 w-4" /> : <ArrowRight className="ms-2 h-4 w-4" />}
               </Button>
             </Link>
-            <Link href={`/${locale}/register/organization`}>
+            <Link href={`/${locale}/register`}>
               <Button size="lg" variant="outline" className="rounded-xl bg-background/60">
                 {text.register}
               </Button>

@@ -17,7 +17,6 @@ function RegisterForm({ locale }: { locale: string }) {
   const router = useRouter()
   
   const [username, setUsername] = useState("")
-  const [orgSlug, setOrgSlug] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
@@ -78,7 +77,7 @@ function RegisterForm({ locale }: { locale: string }) {
         body: JSON.stringify({
           username: username.trim().toLowerCase(),
           password,
-          ...(hotelGuestSignup ? { hotelGuest: true } : { orgSlug }),
+          ...(hotelGuestSignup ? { hotelGuest: true } : {}),
         }),
       })
 
@@ -215,22 +214,12 @@ function RegisterForm({ locale }: { locale: string }) {
                   dir="ltr"
                 />
               </div>
-   {!hotelGuestSignup && <div className="space-y-2">
-                <Label htmlFor="orgSlug">
-                  {t("auth.orgSlug") || "اسلاگ سازمان (اختیاری)"}
-                </Label>
-              <Input
-                  id="orgSlug"
-                  type="text"
-                  placeholder={t("auth.orgSlug_placeHolder") || "اسلاگ سازمان مورد نظر خودرا وارد کنید"}
-                  value={orgSlug}
-                  onChange={(e) => setOrgSlug(e.target.value)}
-                  minLength={3}
-                  className="h-10"
-                  dir="ltr"
-                />
-              </div>}
-
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <input type="radio" disabled />
+                  {locale === "fa" ? "ثبت‌نام با کد پیامکی (فعلاً غیرفعال)" : locale === "ar" ? "التسجيل برمز الرسالة (غير متاح حالياً)" : "Register with SMS code (currently unavailable)"}
+                </label>
+              </div>
 
               <div className="space-y-2">
                 <Label htmlFor="password">

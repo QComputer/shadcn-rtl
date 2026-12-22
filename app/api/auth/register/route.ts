@@ -3,7 +3,6 @@ import { prisma } from "@/lib/db";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { signIn } from "@/lib/auth";
-import { organizationService } from "@/lib/services/organization.service";
 import { requireSameOriginMutation } from "@/lib/api-guards";
 import { resolveHotelTenantForHost } from "@/lib/hotel/services/hotel-publication.service";
 
@@ -31,7 +30,8 @@ export async function POST(request: NextRequest) {
     }
 
     const { username, password, orgSlug, hotelGuest } = validation.data;
-    if (hotelGuest && orgSlug?.trim()) return NextResponse.json({ error: "Choose one membership flow" }, { status: 400 });
+    requireSameOriginMutation(request);
+    if (orgSlug?.trim()) return NextResponse.json({ error: "Organization registration is unavailable." }, { status: 403 });
 
     const hotelTenant = hotelGuest ? await resolveHotelTenantForHost(request.headers.get("host")) : null;
     if (hotelGuest) {
@@ -75,9 +75,6 @@ export async function POST(request: NextRequest) {
       return created;
     });
 
-    if (orgSlug && user) {
-      await organizationService.applyAsMember(orgSlug, user.id);
-    }
 
     // Auto-login by calling NextAuth signIn with credentials
     // This will create a session for the user

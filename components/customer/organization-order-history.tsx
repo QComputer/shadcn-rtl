@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { CustomerSsoEntry } from "@/components/customer/customer-sso-entry";
+import { CustomerPhoneStatus } from "@/components/customer/customer-phone-status";
 import { useSession } from "next-auth/react";
 import { getDictionary, getDictValue } from "@/lib/dictionary";
 import { usePathname } from "next/navigation";
@@ -61,5 +63,7 @@ export function OrganizationOrderHistory({ locale, slug, orderHref }: { locale: 
     {sessionStatus !== "loading" && session?.user?.role !== "CUSTOMER" && <div className="space-y-2 border-t pt-4"><p className="text-sm text-muted-foreground">{t.invite}</p>
       <Link className="inline-block rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground" href={login}>{t.login}</Link>
     </div>}
+    {sessionStatus !== "loading" && session?.user?.role !== "CUSTOMER" && <CustomerSsoEntry locale={locale} slug={slug} />}
+    {sessionStatus === "authenticated" && session?.user?.role === "CUSTOMER" && <CustomerPhoneStatus locale={locale} />}
   </section>;
 }

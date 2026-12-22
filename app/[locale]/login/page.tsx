@@ -277,9 +277,7 @@ function LoginForm({ locale }: { locale: string }) {
             </Link>
           </p>
           <p className="text-sm text-muted-foreground mt-2">
-            <Link href={`/${locale}/register/organization`} className="text-primary hover:underline font-medium">
-              { "ثبت نام کاربر و فروشگاه"}
-            </Link>
+
           </p>
         </div>
 

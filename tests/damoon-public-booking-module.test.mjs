@@ -835,7 +835,7 @@ test("availability comparison cards and shortlist localize approved facts across
     await Promise.all([demoQuoteResponse, demoReservationResponse]);
     assert.equal(guestRefreshSearches.at(-1).property, "damoon-demo", "Demo recheck stays on the existing synthetic availability branch");
     assert.equal(guestHoldRequests.at(-1).property, "damoon-demo", "Demo hold remains scoped to its synthetic property");
-    assert.ok(await page.locator('[data-demo-payment="SUCCESS"]').isVisible(), "Demo still presents its existing simulated-payment action");
+    await page.locator('[data-demo-payment="SUCCESS"]').waitFor({ state: "visible" });
   } finally {
     await browser?.close();
     await new Promise(resolveClose => server.close(resolveClose));

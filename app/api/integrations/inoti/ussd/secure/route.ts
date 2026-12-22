@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { prismaUssdIntegrationRepository } from "@/lib/integrations/inoti-ussd/repository";
 import { statusLabel } from "@/lib/integrations/inoti-ussd/workflow";
 import { isValidInotiUssdPublicIntegrationId } from "@/lib/integrations/inoti-ussd/callback-url";
+import { standaloneBindingMenu } from "@/lib/integrations/inoti-ussd/binding-menu";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,12 +31,21 @@ export async function POST(request: Request) {
     }
     const orderPath = process.env.INOTI_USSD_ORDER_DIAL_PATH ?? "";
     const integrationId = process.env.INOTI_USSD_ORDER_INTEGRATION_PUBLIC_ID ?? "";
-    if (!/^\d{3,16}$/.test(orderPath) || !isValidInotiUssdPublicIntegrationId(integrationId)) return reply("INVALID_REQUEST", 400);
+    const bindingEnabled = process.env.INOTI_USSD_ACCOUNT_BINDING_ENABLED === "1" && secret.length >= 32;
+    const bindingMenu = standaloneBindingMenu(call, path, bindingEnabled);
+    if (!/^\d{3,16}$/.test(orderPath) || !isValidInotiUssdPublicIntegrationId(integrationId)) {
+      return bindingMenu ? reply(bindingMenu, 200) : reply("INVALID_REQUEST", 400);
+    }
     const integration = await prismaUssdIntegrationRepository.resolveIntegration(integrationId);
-    if (!integration || integration.status !== "ACTIVE" || !integration.config.orderStatusEnabled) return reply("سرویس در دسترس نیست", 200);
-    if (call === orderPath) return reply(path?.startsWith(`${orderPath}*`) && process.env.INOTI_USSD_ACCOUNT_BINDING_ENABLED === "1"
-      ? "1-وضعیت سفارش\n3-تأیید شماره از حساب کاربری" : "1-وضعیت سفارش", 200);
-    if (path && call === path) return reply("کد نمایش داده شده در حساب کاربری را وارد کنید", 200);
+    if (!integration || integration.status !== "ACTIVE" || !integration.config.orderStatusEnabled) {
+      return reply(bindingMenu ?? "سرویس در دسترس نیست", 200);
+    }
+    if (call === orderPath) {
+      const branch = path?.match(new RegExp(`^${orderPath}\\*(\\d+)$`))?.[1];
+      return reply(branch && branch !== "1" && bindingEnabled
+        ? `1-وضعیت سفارش\n${branch}-تأیید شماره از حساب کاربری` : "1-وضعیت سفارش", 200);
+    }
+    if (bindingMenu) return reply(bindingMenu, 200);
     if (call === `${orderPath}*1`) return reply("کد پیگیری سفارش را وارد کنید", 200);
     const segments = call.split("*");
     if (segments.length === 3 && segments[0] === orderPath && segments[1] === "1" && /^[A-Za-z0-9_-]{1,64}$/.test(segments[2])) {

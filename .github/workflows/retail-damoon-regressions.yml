@@ -59,6 +59,7 @@ jobs:
         run: >-
           pnpm exec node --import tsx --require ./scripts/e2e/register-server-only.cjs --test
           tests/unit/inoti-secure-ussd-webhook.test.ts
+          tests/unit/inoti-binding-menu.test.ts
           tests/unit/customer-ussd-account-binding.test.ts
           tests/unit/customer-ussd-enrollment.test.ts
       - name: Retail cart, checkout and fulfillment units

@@ -1,5 +1,6 @@
 import { CustomerPhoneLogin } from "@/components/auth/customer-phone-login";
 import { ProgressiveCustomerPhoneLogin } from "@/components/auth/progressive-customer-phone-login";
+import { UssdOtpLogin } from "@/components/auth/ussd-otp-login";
 import { progressiveCustomerEnrollmentEnabled } from "@/lib/customer-auth/progressive-contract";
 import { safeCustomerPhoneLoginCallback } from "@/lib/customer-auth/phone-login-callback";
 import { prisma } from "@/lib/db";
@@ -22,12 +23,20 @@ export default async function CustomerPhoneLoginPage({ params, searchParams }: P
   }
 
   let organization = null;
+  let dialPath: string | null = null;
   if (organizationHint) {
     organization = await prisma.organization.findFirst({
       where: { slug: organizationHint, isActive: true, deletedAt: null },
       select: { id: true, slug: true, name: true, logo: true },
     });
+    if (organization) {
+      const route = await prisma.customerUssdEnrollmentRoute.findFirst({
+        where: { organizationId: organization.id, enabled: true },
+        select: { dialPath: true },
+      });
+      dialPath = route?.dialPath ?? null;
+    }
   }
 
-  return <CustomerPhoneLogin locale={locale} organization={organization} callbackUrl={callbackUrl} />;
+  return <UssdOtpLogin locale={locale} organization={organization} callbackUrl={callbackUrl} dialPath={dialPath} />;
 }

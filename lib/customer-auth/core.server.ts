@@ -267,12 +267,15 @@ export class CustomerPhoneAuthService {
         const usingOtp = Boolean(input.otp);
         if (usingOtp) {
           const phone = normalizeIranianMobile(input.phone ?? "");
-          if (!phone || !input.otp || input.token) throw new CustomerPhoneAuthError();
+          if (input.phone && !phone) throw new CustomerPhoneAuthError();
+          if (input.token) throw new CustomerPhoneAuthError();
           // The lock must precede the challenge read, including the attempt counter.
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`identity:${phone}`}, 0))::text`;
+          if (phone) await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`identity:${phone}`}, 0))::text`;
           now = this.now();
           // Do not fall back to an older challenge when the latest is consumed or expired.
-          link = await tx.customerAccessLink.findFirst({ where: { phone, organizationId: input.organizationId, origin: input.origin, source: { not: "USSD_PHONE_BIND" }, otpCodeHash: { not: null } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+          const baseWhere = { organizationId: input.organizationId, origin: input.origin, source: { not: "USSD_PHONE_BIND" as const }, otpCodeHash: { not: null } };
+          const where = phone ? { ...baseWhere, phone } : { ...baseWhere, otpCodeHash: customerAuthDigest(`otp:${input.otp!.replace(/\s/g, "")}`, this.secret()) };
+          link = await tx.customerAccessLink.findFirst({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
           if (!link || link.consumedAt || link.otpConsumedAt || link.expiresAt <= now || !link.otpExpiresAt || link.otpExpiresAt <= now || link.otpAttempts >= 3 || !link.otpCodeHash) throw new CustomerPhoneAuthError();
           // Never spend another purpose's attempts or revive a prior challenge.
           if (!matchesPurpose(link.otpCodeHash, purpose, binding) || (purpose !== "LEGACY" && link.id !== challengeId)) throw new CustomerPhoneAuthError();

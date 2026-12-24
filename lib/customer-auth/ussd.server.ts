@@ -5,6 +5,7 @@ import { customerAuthDigest } from "./crypto";
 import { progressiveCustomerEnrollmentEnabled } from "./progressive-contract";
 import {
   customerPhoneAuthAvailable,
+  customerPhoneAuthAvailableWithoutSms,
   customerPhoneAuthService,
 } from "./core.server";
 
@@ -73,14 +74,14 @@ export type CustomerUssdEnrollmentDependencies = {
   findEnabledRoute(publicId: string): Promise<CustomerUssdEnrollmentRoute | null>;
   resolveDestination(organizationId: string): Promise<CustomerAuthDestination | null>;
   available(): boolean;
-  request(input: {
+  requestOtp(input: {
     phone: string;
     organizationId: string;
     origin: string;
     ip: string;
     source: "USSD";
     idempotencyKey: string;
-  }): Promise<{ accepted: true }>;
+  }): Promise<{ accepted: true; otp: string }>;
   secret: string;
 };
 
@@ -98,8 +99,8 @@ const productionDependencies: CustomerUssdEnrollmentDependencies = {
   },
   // The current USSD protocol does not carry a purpose-bound challenge ID.
   // Keep legacy compatibility when the new gate is OFF; fail closed on cutover.
-  available: () => !progressiveCustomerEnrollmentEnabled() && customerPhoneAuthAvailable(),
-  request: (input) => customerPhoneAuthService.request(input),
+  available: () => !progressiveCustomerEnrollmentEnabled() && customerPhoneAuthAvailableWithoutSms(),
+  requestOtp: async (input) => customerPhoneAuthService.requestUssdOtp(input),
   secret: process.env.NEXTAUTH_SECRET ?? "",
 };
 
@@ -125,7 +126,7 @@ export async function processCustomerUssdEnrollmentRequest(input: {
     `USSD:${route.id}:${parsed.sessionId}:${parsed.mobile}`,
     dependencies.secret,
   );
-  await dependencies.request({
+  const result = await dependencies.requestOtp({
     phone: parsed.mobile,
     organizationId: route.organizationId,
     origin: destination.origin,
@@ -133,8 +134,7 @@ export async function processCustomerUssdEnrollmentRequest(input: {
     source: "USSD",
     idempotencyKey,
   });
-  // Generic and conditional: the adapter never claims that a message was sent.
-  return "درخواست ثبت شد؛ در صورت امکان پیوند ورود ارسال می‌شود";
+  return `کد ورود شما: ${result.otp}`;
 }
 
 export const customerUssdEnrollmentNoStoreHeaders = NO_STORE;

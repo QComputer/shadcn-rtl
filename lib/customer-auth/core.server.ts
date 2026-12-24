@@ -27,6 +27,9 @@ export function customerPhoneAuthSenderAvailable() { return customerAuthSmsRunti
 export function customerPhoneAuthAvailable() {
   return process.env.CUSTOMER_PHONE_AUTH_ENABLED === "1" && (process.env.NEXTAUTH_SECRET?.length ?? 0) >= 32 && customerPhoneAuthSenderAvailable();
 }
+export function customerPhoneAuthAvailableWithoutSms() {
+  return process.env.CUSTOMER_PHONE_AUTH_ENABLED === "1" && (process.env.NEXTAUTH_SECRET?.length ?? 0) >= 32;
+}
 const privilegedRoles = ["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF", "DRIVER"] as const;
 const safeCustomer = {
   role: "CUSTOMER" as const, isActive: true, isTeamMember: false, deletedAt: null,
@@ -83,6 +86,56 @@ export class CustomerPhoneAuthService {
   async request(input: PhoneAuthRequest): Promise<{ accepted: true; requiresOtp?: boolean }> {
     return this.requestForPurpose(input, "LEGACY", randomUUID());
   }
+
+  /** USSD-only: generate an OTP, store it hashed, and return it for on-screen display.
+   *  No SMS is sent; the user enters the OTP on the website to register/login. */
+  async requestUssdOtp(input: PhoneAuthRequest): Promise<{ accepted: true; otp: string }> {
+    const phone = normalizeIranianMobile(input.phone);
+    if (!phone || !this.enabled() || !(this.options.secret ?? process.env.NEXTAUTH_SECRET ?? "").length || (this.options.secret ?? process.env.NEXTAUTH_SECRET ?? "").length < 32 || !input.ip || input.ip.length > 256) {
+      throw new CustomerPhoneAuthError();
+    }
+    const secret = this.secret();
+    const db = await database(this.db);
+    let issuedOtp = "";
+    await db.$transaction(async (tx) => {
+      const destination = await this.destination(tx, input.organizationId, input.origin);
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`identity:${phone}`}, 0))::text`;
+      const issuanceKey = input.idempotencyKey ? customerAuthDigest(`${input.source}:${input.organizationId}:${phone}:${input.idempotencyKey}`, secret) : null;
+      const keys = [
+        { key: `phone:${customerAuthDigest(phone, secret)}`, limit: 3 },
+        { key: `ip:${customerAuthDigest(input.ip, secret)}`, limit: 15 },
+        { key: `org:${input.organizationId}`, limit: 100 },
+      ].sort((a, b) => a.key.localeCompare(b.key));
+      for (const item of keys) await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${item.key}, 0))::text`;
+      const now = this.now();
+      if (issuanceKey && await tx.customerAccessLink.findUnique({ where: { issuanceKey }, select: { id: true } })) {
+        // Already issued; return accepted without new OTP
+        throw new CustomerPhoneAuthError();
+      }
+      const windowStart = new Date(Math.floor(now.getTime() / 900_000) * 900_000);
+      for (const item of keys) {
+        const counter = await tx.customerPhoneAuthQuota.findUnique({ where: { key_windowStart: { key: item.key, windowStart } } });
+        if ((counter?.count ?? 0) >= item.limit) throw new CustomerPhoneAuthError();
+      }
+      for (const item of keys) await tx.customerPhoneAuthQuota.upsert({ where: { key_windowStart: { key: item.key, windowStart } }, create: { key: item.key, windowStart, count: 1 }, update: { count: { increment: 1 } } });
+      await tx.customerAccessLink.updateMany({ where: { phone, organizationId: input.organizationId, origin: input.origin, source: { not: "USSD_PHONE_BIND" }, consumedAt: null, otpCodeHash: { not: null }, expiresAt: { gt: now } }, data: { expiresAt: now, otpExpiresAt: now } });
+      const otp = generateOtp();
+      issuedOtp = otp;
+      const id = randomUUID();
+      const token = createCustomerAccessToken();
+      await tx.customerAccessLink.create({
+        data: {
+          id, phone, organizationId: input.organizationId, origin: input.origin, source: input.source,
+          tokenDigest: customerAuthDigest(token, secret), issuanceKey,
+          expiresAt: new Date(now.getTime() + 300_000), createdAt: now,
+          otpCodeHash: hashOtp(otp, secret), otpExpiresAt: new Date(now.getTime() + 120_000), otpAttempts: 0,
+        },
+      });
+    }, { maxWait: 5000, timeout: 10_000 });
+    if (!issuedOtp) throw new CustomerPhoneAuthError();
+    return { accepted: true, otp: issuedOtp };
+  }
+
 
   /** Internal G3 contract only. Always return a fresh opaque ID, even when issuance is suppressed.
    * Future HTTP callers must bind this to the current flow and never infer issuance/delivery from it. */

@@ -29,7 +29,7 @@ function dependencies(overrides: Partial<CustomerUssdEnrollmentDependencies> = {
     findEnabledRoute: async () => route,
     resolveDestination: async (organizationId) => ({ organizationId, origin: "https://tenant.example", homePath: "/fa/shop", baseUrl: "https://tenant.example" }),
     available: () => true,
-    request: async (input) => { calls.push(input); return { accepted: true }; },
+    requestOtp: async (input) => { calls.push(input); return { accepted: true, otp: "1234" }; },
     secret,
     ...overrides,
   };
@@ -69,7 +69,7 @@ test("rejects duplicate aliases, malformed sessions, non-exact paths, and paymen
 test("routes one tenant request with hashed idempotency and no personal values in the key", async () => {
   const { deps, calls } = dependencies();
   const result = await processCustomerUssdEnrollmentRequest({ publicId: route.publicId, searchParams: validQuery(), ip: "192.0.2.10" }, deps);
-  assert.equal(result, "درخواست ثبت شد؛ در صورت امکان پیوند ورود ارسال می‌شود");
+  assert.equal(result, "کد ورود شما: 1234");
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0], {
     phone: "09123456789",

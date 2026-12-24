@@ -1,5 +1,7 @@
 ﻿import { resolveCustomerAuthContext } from "@/lib/customer-auth/context.server";
 import { CustomerPhoneAuthError, customerPhoneAuthService } from "@/lib/customer-auth/core.server";
+import { customerAuthDigest } from "@/lib/customer-auth/crypto";
+import { prisma } from "@/lib/db";
 import { readBoundedJson } from "@/lib/security/bounded-json";
 
 export const dynamic = "force-dynamic";
@@ -11,14 +13,27 @@ export async function POST(request: Request) {
   let body: unknown;
   try { body = await readBoundedJson(request, { maxBytes: 4096 }); } catch { return Response.json({ ok: false }, { status: 400, headers }); }
   const input = body as Record<string, unknown>;
-  if (typeof input.phone !== "string" || typeof input.otp !== "string" || typeof input.organization !== "string") {
+  if (typeof input.otp !== "string" || typeof input.organization !== "string") {
     return Response.json({ ok: false }, { status: 400, headers });
   }
+  const phone = typeof input.phone === "string" ? input.phone : null;
   const context = await resolveCustomerAuthContext(request, input.organization);
   if (!context || origin !== context.origin) return Response.json({ ok: false }, { status: 403, headers });
+  const secret = process.env.NEXTAUTH_SECRET ?? "";
+  let resolvedPhone = phone;
+  if (!resolvedPhone) {
+    const hash = customerAuthDigest(`otp:${input.otp.replace(/\s/g, "")}`, secret);
+    const link = await prisma.customerAccessLink.findFirst({
+      where: { otpCodeHash: hash, organizationId: context.organizationId, origin: context.origin, consumedAt: null, otpExpiresAt: { gt: new Date() } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { phone: true },
+    });
+    if (!link) return Response.json({ ok: false }, { status: 401, headers });
+    resolvedPhone = link.phone;
+  }
   try {
     const result = await customerPhoneAuthService.consume({
-      phone: input.phone,
+      phone: resolvedPhone,
       otp: input.otp,
       organizationId: context.organizationId,
       origin: context.origin,

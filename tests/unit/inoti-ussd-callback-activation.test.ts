@@ -96,6 +96,9 @@ class FakeRepository implements UssdIntegrationRepository {
     };
   }
   async markNotificationAttempted() { this.notificationMarks += 1; }
+  async enrollCustomerMembership(input: { organizationId: string; mobile: string }) {
+    return { customerId: `customer-${input.mobile}`, created: true };
+  }
 }
 
 class FakeProvider implements UssdProvider {

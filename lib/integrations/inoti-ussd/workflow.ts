@@ -219,12 +219,17 @@ export class InotiUssdWorkflow {
       const choices = [
         integration.config.orderStatusEnabled ? "1-وضعیت سفارش" : null,
         integration.config.paymentEnabled ? "2-پرداخت سفارش" : null,
+        "3-عضویت در باشگاه",
       ].filter((value): value is string => Boolean(value));
       return choices.length ? choices.join("\n") : UNAVAILABLE_RESPONSE;
     }
     if (request.segments.length === 3) {
       if (command === "1" && integration.config.orderStatusEnabled) {
         return ORDER_TRACKING_PROMPT;
+      }
+      if (command === "3") {
+        await this.recordEvent(integration, sessionIdHash, "USSD_ERROR", { reason: "MEMBERSHIP_ENROLLMENT_REQUESTED" });
+        return this.handleMembershipEnrollment(integration, request.mobile);
       }
       return this.rejectInvalidFlow(
         integration,
@@ -267,6 +272,10 @@ export class InotiUssdWorkflow {
         trackingTokenLength: trackingToken.length,
       });
       return this.handlePaymentRequest(integration, request, trackingToken, sessionIdHash, activePaymentAccount);
+    }
+    if (command === "3") {
+      await this.recordEvent(integration, sessionIdHash, "USSD_ERROR", { reason: "MEMBERSHIP_ENROLLMENT_REQUESTED" });
+      return this.handleMembershipEnrollment(integration, request.mobile);
     }
     return this.rejectInvalidFlow(
       integration,
@@ -345,6 +354,15 @@ export class InotiUssdWorkflow {
     if (!integration.config.orderStatusEnabled) return UNAVAILABLE_RESPONSE;
     const order = await this.repository.findOrderByTrackingToken(integration, trackingToken);
     return order ? `وضعیت سفارش: ${statusLabel(order.status)}` : "سفارش یافت نشد";
+  }
+
+  private async handleMembershipEnrollment(integration: ResolvedInotiIntegration, mobile: string) {
+    try {
+      const result = await this.repository.enrollCustomerMembership({ organizationId: integration.organizationId, mobile });
+      return result.created ? "عضویت شما با موفقیت ثبت شد" : "شما قبلا عضو باشگاه هستید";
+    } catch {
+      return UNAVAILABLE_RESPONSE;
+    }
   }
 
   private async handlePaymentRequest(

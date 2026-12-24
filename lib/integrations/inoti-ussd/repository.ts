@@ -35,6 +35,7 @@ export interface UssdIntegrationRepository {
     metadata?: JsonValue | null;
   }): Promise<void>;
   findOrderByTrackingToken(integration: ResolvedInotiIntegration, token: string): Promise<UssdOrderProjection | null>;
+  enrollCustomerMembership(input: { organizationId: string; mobile: string }): Promise<{ customerId: string; created: boolean }>;
   createOrGetPaymentIntent(input: {
     integration: ResolvedInotiIntegration;
     order?: UssdOrderProjection | null;
@@ -241,6 +242,36 @@ export class PrismaUssdIntegrationRepository implements UssdIntegrationRepositor
       guestCustomerId: order.guestCustomerId,
       guestPhone: order.guestCustomer?.phone ?? null,
     };
+  }
+
+  async enrollCustomerMembership(input: { organizationId: string; mobile: string }) {
+    const phone = input.mobile.replace(/\D/g, "");
+    const normalizedPhone = phone.startsWith("98") ? `0${phone.slice(2)}` : phone.startsWith("0") ? phone : `0${phone}`;
+    return prisma.$transaction(async (tx) => {
+      let user = await tx.user.findFirst({ where: { phone: normalizedPhone, role: "CUSTOMER" } });
+      let created = false;
+      if (!user) {
+        user = await tx.user.create({
+          data: { name: normalizedPhone, phone: normalizedPhone, password: await (await import("bcryptjs")).hash(Math.random().toString(36), 12), role: "CUSTOMER", isTeamMember: false },
+        });
+        created = true;
+        await tx.customerPhoneIdentity.create({ data: { phone: normalizedPhone, userId: user.id, verifiedAt: new Date() } });
+      }
+      const existing = await tx.customerClubMembership.findUnique({
+        where: { organizationId_customerId: { organizationId: input.organizationId, customerId: user.id } },
+      });
+      if (!existing) {
+        await tx.customerClubMembership.create({
+          data: { organizationId: input.organizationId, customerId: user.id, status: "ACTIVE", source: "PUBLIC_SHOP", tier: "MEMBER" },
+        });
+      } else if (existing.status !== "ACTIVE") {
+        await tx.customerClubMembership.update({
+          where: { id: existing.id },
+          data: { status: "ACTIVE", leftAt: null },
+        });
+      }
+      return { customerId: user.id, created };
+    });
   }
 
   async createOrGetPaymentIntent(input: {

@@ -707,7 +707,7 @@ describe("iNoti tenant-scoped workflow", () => {
     const repository = new FakeRepository();
     const workflow = new InotiUssdWorkflow(repository, new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
     const result = await workflow.handle(integrationA.publicId, null, query("6655*alpha", { organizationId: "tenant-b" }));
-    assert.equal(result, "1-وضعیت سفارش\n2-پرداخت سفارش");
+    assert.equal(result, "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه");
   });
 
   it("uses the credential profile CodeName instead of a stale generated integration CodeName", async () => {
@@ -733,14 +733,14 @@ describe("iNoti tenant-scoped workflow", () => {
 
     assert.equal(await workflow.handle(realIntegration.publicId, null, query("6655*87788778", {
       sessionid: "123e4567-e89b-12d3-a456-426614174000",
-    })), "1-وضعیت سفارش");
+    })), "1-وضعیت سفارش\n3-عضویت در باشگاه");
     assert.equal(repository.ussdEvents[0]?.eventType, "USSD_SESSION_STARTED");
     assert.equal(repository.ussdEvents[1]?.eventType, "USSD_MENU_SHOWN");
     assert.equal(repository.intents.size, 0);
     assert.equal(provider.calls, 0);
 
     repository.integrations.set(realIntegration.publicId, { ...realIntegration, codeName: "ussd-cmt666ew" });
-    assert.equal(await workflow.handle(realIntegration.publicId, null, query("6655*87788778")), "1-وضعیت سفارش");
+    assert.equal(await workflow.handle(realIntegration.publicId, null, query("6655*87788778")), "1-وضعیت سفارش\n3-عضویت در باشگاه");
     assert.equal(await workflow.handle(realIntegration.publicId, null, query("6655*ussd-cmt666ew")), "درخواست نامعتبر است");
   });
 
@@ -752,11 +752,11 @@ describe("iNoti tenant-scoped workflow", () => {
 
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha", { sessionid: sessionId })),
-      "1-وضعیت سفارش\n2-پرداخت سفارش",
+      "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه",
     );
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha", { sessionid: sessionId.toUpperCase() })),
-      "1-وضعیت سفارش\n2-پرداخت سفارش",
+      "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه",
     );
     assert.equal(repository.sessions.size, 1);
 
@@ -849,7 +849,7 @@ describe("iNoti tenant-scoped workflow", () => {
 
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha", { sessionid })),
-      "1-وضعیت سفارش",
+      "1-وضعیت سفارش\n3-عضویت در باشگاه",
     );
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha*1", { sessionid })),
@@ -912,7 +912,7 @@ describe("iNoti tenant-scoped workflow", () => {
 
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha", { sessionid })),
-      "1-وضعیت سفارش",
+      "1-وضعیت سفارش\n3-عضویت در باشگاه",
     );
     assert.equal(
       await workflow.handle(
@@ -1086,7 +1086,7 @@ describe("iNoti tenant-scoped workflow", () => {
     const repository = new FakeRepository();
     const workflow = new InotiUssdWorkflow(repository, new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
 
-    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha")), "1-وضعیت سفارش\n2-پرداخت سفارش");
+    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha")), "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه");
     assert.equal(repository.sessions.size, 1);
 
     const sessionKey = `${integrationA.id}:${repository.sessions.keys().next().value.split(":")[1]}`;

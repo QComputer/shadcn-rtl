@@ -13,18 +13,21 @@ export async function POST(request: Request) {
   let body: unknown;
   try { body = await readBoundedJson(request, { maxBytes: 4096 }); } catch { return Response.json({ ok: false }, { status: 400, headers }); }
   const input = body as Record<string, unknown>;
-  if (typeof input.otp !== "string" || typeof input.organization !== "string") {
+  if (typeof input.otp !== "string") {
     return Response.json({ ok: false }, { status: 400, headers });
   }
   const phone = typeof input.phone === "string" ? input.phone : null;
-  const context = await resolveCustomerAuthContext(request, input.organization);
-  if (!context || origin !== context.origin) return Response.json({ ok: false }, { status: 403, headers });
+  const organizationSlug = typeof input.organization === "string" ? input.organization : null;
+  const context = organizationSlug ? await resolveCustomerAuthContext(request, organizationSlug) : null;
+  const resolvedOrigin = context?.origin ?? origin;
+  const organizationId = context?.organizationId ?? undefined;
+  if (organizationSlug && (!context || origin !== context.origin)) return Response.json({ ok: false }, { status: 403, headers });
   const secret = process.env.NEXTAUTH_SECRET ?? "";
   let resolvedPhone = phone;
   if (!resolvedPhone) {
     const hash = customerAuthDigest(`otp:${input.otp.replace(/\s/g, "")}`, secret);
     const link = await prisma.customerAccessLink.findFirst({
-      where: { otpCodeHash: hash, organizationId: context.organizationId, origin: context.origin, consumedAt: null, otpExpiresAt: { gt: new Date() } },
+      where: { otpCodeHash: hash, organizationId: organizationId ?? null, origin: resolvedOrigin, consumedAt: null, otpExpiresAt: { gt: new Date() } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { phone: true },
     });
@@ -35,8 +38,8 @@ export async function POST(request: Request) {
     const result = await customerPhoneAuthService.consume({
       phone: resolvedPhone,
       otp: input.otp,
-      organizationId: context.organizationId,
-      origin: context.origin,
+      organizationId,
+      origin: resolvedOrigin,
     });
     return Response.json({ ok: true, userId: result.id, phoneSessionId: result.phoneSessionId }, { status: 200, headers });
   } catch (error) {

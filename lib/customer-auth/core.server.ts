@@ -47,7 +47,7 @@ function hashOtp(otp: string, secret: string): string {
 }
 
 type PhoneAuthRequest = { phone: string; organizationId: string; origin: string; ip: string; source: "WEB" | "USSD"; idempotencyKey?: string };
-type PhoneAuthConsume = { token?: string; otp?: string; phone?: string; organizationId: string; origin: string };
+type PhoneAuthConsume = { token?: string; otp?: string; phone?: string; organizationId?: string; origin: string };
 export type CustomerVerificationPurpose = "PHONE_PROOF" | "ACCOUNT_SIGN_IN" | "ACCOUNT_ENROLL";
 type ChallengePurpose = CustomerVerificationPurpose | "LEGACY" | "GUEST_RECORD_CLAIM";
 type PurposeOtpInput = { challengeId: string; otp: string; phone: string; organizationId: string; origin: string };
@@ -70,11 +70,12 @@ export class CustomerPhoneAuthService {
   private now() { return this.options.now?.() ?? new Date(); }
   private secret() { return this.options.secret ?? process.env.NEXTAUTH_SECRET ?? ""; }
   private enabled() { return this.options.enabled ?? process.env.CUSTOMER_PHONE_AUTH_ENABLED === "1"; }
-  private async destination(tx: Prisma.TransactionClient, organizationId: string, origin: string) {
+  private async destination(tx: Prisma.TransactionClient, organizationId: string | undefined, origin: string) {
     let url: URL;
     try { url = new URL(origin); } catch { throw new CustomerPhoneAuthError(); }
     const localHttp = url.protocol === "http:" && process.env.NODE_ENV !== "production" && (["localhost", "127.0.0.1"].includes(url.hostname) || url.hostname.endsWith(".localhost"));
     if (url.origin !== origin || url.username || url.password || (url.protocol !== "https:" && !localHttp)) throw new CustomerPhoneAuthError();
+    if (!organizationId) return null;
     const organization = await tx.organization.findFirst({ where: { id: organizationId, isActive: true, deletedAt: null }, select: { id: true, slug: true, locale: true } });
     if (!organization) throw new CustomerPhoneAuthError();
     if (this.options.platformOrigins?.includes(origin)) return organization;
@@ -220,7 +221,7 @@ export class CustomerPhoneAuthService {
         await tx.customerAccessLink.updateMany({ where: { phone, organizationId: input.organizationId, origin: input.origin, source: { not: "USSD_PHONE_BIND" }, consumedAt: null, otpCodeHash: { not: null }, expiresAt: { gt: now } }, data: { expiresAt: now, otpExpiresAt: now } });
         const otp = generateOtp();
         const token = createCustomerAccessToken();
-        const locale = ["fa", "en", "ar"].includes(destination.locale) ? destination.locale : "fa";
+        const locale = destination && ["fa", "en", "ar"].includes(destination.locale) ? destination.locale : "fa";
         const url = new URL(`/${locale}/login/phone`, input.origin);
         url.searchParams.set("organization", destination.slug);
         url.hash = new URLSearchParams({ token }).toString();
@@ -328,8 +329,10 @@ export class CustomerPhoneAuthService {
     }
     // Signing in is not club consent. Absence of membership is valid; existing
     // explicit non-active restrictions remain fail-closed until a separate access policy exists.
-    const membership = await tx.customerClubMembership.findUnique({ where: { organizationId_customerId: { organizationId: link.organizationId, customerId: user.id } }, select: { status: true } });
-    if (membership && membership.status !== "ACTIVE") throw new CustomerPhoneAuthError();
+    if (link.organizationId) {
+      const membership = await tx.customerClubMembership.findUnique({ where: { organizationId_customerId: { organizationId: link.organizationId, customerId: user.id } }, select: { status: true } });
+      if (membership && membership.status !== "ACTIVE") throw new CustomerPhoneAuthError();
+    }
     const session = await tx.customerPhoneSession.create({ data: { userId: user.id, organizationId: link.organizationId, expiresAt: new Date(now.getTime() + 30 * 86_400_000) } });
     return { id: user.id, name: user.name, password: user.password, locale: user.locale, theme: user.theme, phoneSessionId: session.id, organizationId: link.organizationId };
   }

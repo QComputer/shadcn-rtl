@@ -2119,7 +2119,7 @@ model CustomerAccessLink {
   id String @id @default(cuid())
   tokenDigest String @unique
   phone String
-  organizationId String
+  organizationId String?
   origin String
   source String
   issuanceKey String? @unique
@@ -2130,7 +2130,7 @@ model CustomerAccessLink {
   otpExpiresAt DateTime?
   otpAttempts Int @default(0)
   otpConsumedAt DateTime?
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   smsOutbox CustomerAuthSmsOutbox?
   @@index([expiresAt])
 }
@@ -2139,12 +2139,12 @@ model CustomerPhoneSession {
   customerSsoTickets CustomerSsoTicket[]
   id String @id @default(cuid())
   userId String
-  organizationId String
+  organizationId String?
   expiresAt DateTime
   revokedAt DateTime?
   createdAt DateTime @default(now())
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   @@index([userId, revokedAt])
   @@index([expiresAt])
 }

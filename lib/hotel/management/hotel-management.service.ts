@@ -1,4 +1,5 @@
 import { physicalNightCapacities } from "@/lib/hotel/services/automatic-inventory";
+import { hotelRequestStatusMessage, recordHotelRequestActivity } from "@/lib/hotel/guest-request-notifications.server";
 import { Prisma, type PrismaClient, type UserRole } from "@prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -1087,6 +1088,9 @@ export class HotelManagementService {
         previousValue: { status: current.status, version: current.version, hasManagerMessage: Boolean(current.managerMessage) },
         newValue: { status: nextStatus, version: current.version + 1, hasManagerMessage: Boolean(managerMessage) },
       } });
+      if (input.status !== undefined && input.status !== current.status) {
+        await recordHotelRequestActivity(tx, scope.organizationId, "HOTEL_GUEST_REQUEST_STATUS", hotelRequestStatusMessage(input.status));
+      }
       return tx.hotelGuestBookingRequest.findFirstOrThrow({
         where: { id: requestId, organizationId: scope.organizationId, propertyId },
         select: { id: true, status: true, managerMessage: true, version: true, updatedAt: true },

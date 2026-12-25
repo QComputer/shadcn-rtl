@@ -1,4 +1,5 @@
 import "server-only";
+import { recordHotelRequestActivity } from "@/lib/hotel/guest-request-notifications.server";
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -410,6 +411,7 @@ export class HotelOperationalReservationService {
         const updated = await tx.hotelGuestBookingRequest.updateMany({ where: { id: requestId, organizationId, propertyId, version: request.version }, data: { status: "CLOSED", version: { increment: 1 } } });
         if (updated.count !== 1) fail("Request changed; reload and try again");
         await tx.auditLog.create({ data: { action: "CHANGE_STATUS", entityType: "HotelGuestBookingRequest", entityId: requestId, organizationId, userId: actor.userId, previousValue: { status: request.status, version: request.version }, newValue: { status: "CLOSED", version: request.version + 1, action: "ALLOCATE_RESERVATION" } } });
+        await recordHotelRequestActivity(tx, organizationId, "HOTEL_RESERVATION_ALLOCATED", "درخواست اقامت با تخصیص اتاق به رزرو تبدیل شد.");
         return result;
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 });
     } catch (error) {
@@ -478,6 +480,7 @@ export class HotelOperationalReservationService {
         const changed = await tx.hotelGuestBookingRequest.updateMany({ where: { id: requestId, organizationId, propertyId, version: command.expectedVersion }, data: { status: "CLOSED", decisionAt: this.now(), managerMessage: command.message === undefined ? request.managerMessage : command.message || null, version: { increment: 1 } } });
         if (changed.count !== 1) fail("Request changed");
         await tx.auditLog.create({ data: { action: "CHANGE_STATUS", entityType: "HotelGuestBookingRequest", entityId: requestId, organizationId, userId: actor.userId, previousValue: { status: request.status }, newValue: { status: "CLOSED", action: "ALLOCATE_RESERVATION" } } });
+        await recordHotelRequestActivity(tx, organizationId, "HOTEL_RESERVATION_ALLOCATED", "درخواست اقامت با تخصیص اتاق به رزرو تبدیل شد.");
         const result = json({ members });
         await tx.hotelInventoryIdempotency.create({ data: { id: randomUUID(), organizationId, operationScope: MANUAL_RESERVATIONS, idempotencyKey: key, requestFingerprint: fingerprint, status: "COMPLETED", resultJson: result, completedAt: this.now() } });
         return result;

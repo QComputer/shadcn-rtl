@@ -1,16 +1,31 @@
 import type { Prisma } from "@prisma/client";
 import { getWebPushRuntimeConfig, webPushFoundationService } from "@/lib/services/web-push-foundation.service";
 import { deliveryAttemptRecorder } from "@/lib/notifications/delivery-attempt-recorder";
+import type { HotelGuestBookingRequestStatus } from "@/lib/hotel/domain/guest-booking-request";
+
+const requestStatusLabels: Record<HotelGuestBookingRequestStatus, string> = {
+  RECEIVED: "دریافت‌شده", IN_REVIEW: "در حال بررسی", OPTION_OFFERED: "پیشنهاد ارائه‌شده",
+  UNAVAILABLE: "ناموجود", DECLINED: "ردشده", CLOSED: "بسته‌شده",
+};
+
+export function hotelRequestStatusMessage(status: HotelGuestBookingRequestStatus): string {
+  return `وضعیت درخواست اقامت به «${requestStatusLabels[status]}» تغییر کرد.`;
+}
 
 /** Record notifications in the same transaction as the request, so retries cannot duplicate them. */
 export async function recordGuestRequestNotifications(tx: Prisma.TransactionClient, organizationId: string): Promise<string[]> {
+  return recordHotelRequestActivity(tx, organizationId, "HOTEL_GUEST_REQUEST", "درخواست اقامت جدیدی ثبت شد؛ صندوق درخواست‌های مهمان را بررسی کنید.");
+}
+
+/** Record each committed request transition alongside its transaction. */
+export async function recordHotelRequestActivity(tx: Prisma.TransactionClient, organizationId: string, type: string, context: string): Promise<string[]> {
   const members = await tx.organizationMember.findMany({
     where: { organizationId, isActive: true, role: { in: ["ADMIN", "MANAGER"] }, user: { isActive: true, deletedAt: null } },
     select: { userId: true },
   });
   const ids = [...new Set(members.map((member) => member.userId))];
   if (ids.length) await tx.notification.createMany({ data: ids.map((targetUserId) => ({
-    organizationId, targetUserId, context: "درخواست اقامت جدیدی ثبت شد؛ صندوق درخواست‌های مهمان را بررسی کنید.", type: "HOTEL_GUEST_REQUEST", seen: false,
+    organizationId, targetUserId, context, type, seen: false,
   })) });
   return ids;
 }

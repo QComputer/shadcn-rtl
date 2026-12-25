@@ -117,7 +117,7 @@ function DashboardNotificationPoller() {
     }
 
     fetchNotifications()
-    const intervalId = window.setInterval(fetchNotifications, 30000)
+    const intervalId = window.setInterval(fetchNotifications, 5000)
 
     return () => {
       stopPollingRef.current = true

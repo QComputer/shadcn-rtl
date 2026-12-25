@@ -7,7 +7,22 @@ import { readBoundedJson } from "@/lib/security/bounded-json";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store, private", Vary: "Host, Origin, Cookie" };
 
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const entry = rateLimitMap.get(ip);
+  if (!entry || now > entry.resetAt) {
+    rateLimitMap.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 10) return false;
+  entry.count++;
+  return true;
+}
+
 export async function POST(request: Request) {
+  const ip = (request.headers.get("x-forwarded-for")?.split(",", 1)[0]?.trim() || request.headers.get("x-real-ip")?.trim() || "unknown").slice(0, 256);
+  if (!checkRateLimit(ip)) return Response.json({ ok: false }, { status: 429, headers });
   const origin = request.headers.get("origin");
   if (!origin) return Response.json({ ok: false }, { status: 403, headers });
   let body: unknown;

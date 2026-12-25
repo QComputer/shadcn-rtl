@@ -37,6 +37,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+/.bazar-local/
 !.env.example
 
 # vercel
@@ -83,3 +84,12 @@ next-env.d.ts
 
 .vercel
 /demo
+
+.next
+.next*
+.agents
+.bazar-local
+.vscode
+/.rtm*
+/rtm*
+/*.local.md

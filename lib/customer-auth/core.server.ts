@@ -99,6 +99,15 @@ export class CustomerPhoneAuthService {
     const db = await database(this.db);
     let issuedOtp = "";
     await db.$transaction(async (tx) => {
+      const now = this.now();
+      // 60-second resend cooldown: do not issue a new OTP if an unconsumed
+      // link for the same phone was created within the last 60s.
+      const cooldownWindow = new Date(now.getTime() - 60_000);
+      const recentLink = await tx.customerAccessLink.findFirst?.({
+        where: { phone, consumedAt: null, createdAt: { gt: cooldownWindow } },
+        select: { id: true },
+      });
+      if (recentLink) throw new CustomerPhoneAuthError();
       const destination = await this.destination(tx, input.organizationId, input.origin).catch(() => null);
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`identity:${phone}`}, 0))::text`;
       const issuanceKey = input.idempotencyKey ? customerAuthDigest(`${input.source}:${input.organizationId}:${phone}:${input.idempotencyKey}`, secret) : null;
@@ -108,7 +117,6 @@ export class CustomerPhoneAuthService {
         { key: `org:${input.organizationId}`, limit: 100 },
       ].sort((a, b) => a.key.localeCompare(b.key));
       for (const item of keys) await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${item.key}, 0))::text`;
-      const now = this.now();
       if (issuanceKey && await tx.customerAccessLink.findUnique({ where: { issuanceKey }, select: { id: true } })) {
         // Already issued; return accepted without new OTP
         throw new CustomerPhoneAuthError();

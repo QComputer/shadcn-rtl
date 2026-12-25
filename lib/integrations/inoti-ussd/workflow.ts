@@ -368,14 +368,18 @@ export class InotiUssdWorkflow {
     if (origin) {
       try {
         const { customerPhoneAuthService, customerPhoneAuthAvailableWithoutSms } = await import("@/lib/customer-auth/core.server");
-        if (!customerPhoneAuthAvailableWithoutSms()) return "auth disabled (CUSTOMER_PHONE_AUTH_ENABLED!=1 or secret<32)";
+        if (!customerPhoneAuthAvailableWithoutSms()) return "auth disabled";
+        const { normalizeIranianMobile } = await import("@/lib/integrations/inoti-ussd/parser");
+        const normPhone = normalizeIranianMobile(mobile);
+        if (!normPhone) return `phone normalize failed: ${mobile}`;
+        const secret = process.env.NEXTAUTH_SECRET ?? "";
+        if (secret.length < 32) return `secret too short: ${secret.length}`;
         const result = await customerPhoneAuthService.requestUssdOtp({
           phone: mobile,
           organizationId: integration.organizationId,
           origin,
           ip: "unknown",
           source: "USSD",
-          idempotencyKey: `${integration.id}:${mobile}`,
         });
         return `کد ورود شما: ${result.otp}`;
       } catch (e) {

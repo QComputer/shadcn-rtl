@@ -46,7 +46,7 @@ export function HotelGuestHome({ locale, customerSlug, claimEnabled, brandColor 
   const text = copy[language];
   const dir = language === "en" ? "ltr" : "rtl";
   const publicHomeHref = language === "fa" ? "/" : `/${language}`;
-  const signInUrl = `/${locale}/login?callbackUrl=${encodeURIComponent(`/${locale}/hotel-reservations/guest`)}`;
+  const signInUrl = `/${locale}/login/phone?callbackUrl=${encodeURIComponent(`/${locale}/hotel-reservations/guest`)}`;
   const Arrow = dir === "rtl" ? ArrowLeft : ArrowRight;
   const accent = brandColor && /^#[\da-f]{6}$/i.test(brandColor) ? brandColor : null;
   const accentText = readableTextOnHexColor(accent);

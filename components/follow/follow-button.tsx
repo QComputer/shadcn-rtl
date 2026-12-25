@@ -54,7 +54,7 @@ export function FollowButton({
   const labels = useMemo(() => getLabels(locale, labelOverrides), [locale, labelOverrides])
 
   if (!user) {
-    const loginHref = `/${locale}/login?callbackUrl=${encodeURIComponent(pathname || `/${locale}`)}`
+    const loginHref = `/${locale}/login/phone?callbackUrl=${encodeURIComponent(pathname || `/${locale}`)}`
     return (
       <Link
         href={loginHref}

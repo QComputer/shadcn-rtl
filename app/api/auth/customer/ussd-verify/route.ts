@@ -19,8 +19,8 @@ export async function POST(request: Request) {
   const phone = typeof input.phone === "string" ? input.phone : null;
   const organizationSlug = typeof input.organization === "string" ? input.organization : null;
   const context = organizationSlug ? await resolveCustomerAuthContext(request, organizationSlug) : null;
-  const resolvedOrigin = context?.origin ?? origin;
-  const organizationId = context?.organizationId ?? undefined;
+  let resolvedOrigin = context?.origin ?? origin;
+  let organizationId = context?.organizationId ?? undefined;
   if (organizationSlug && (!context || origin !== context.origin)) return Response.json({ ok: false }, { status: 403, headers });
   const secret = process.env.NEXTAUTH_SECRET ?? "";
   let resolvedPhone = phone;

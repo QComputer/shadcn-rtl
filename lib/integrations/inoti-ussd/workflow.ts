@@ -368,27 +368,21 @@ export class InotiUssdWorkflow {
     if (origin) {
       try {
         const { customerPhoneAuthService, customerPhoneAuthAvailableWithoutSms } = await import("@/lib/customer-auth/core.server");
-        if (customerPhoneAuthAvailableWithoutSms()) {
-          const result = await customerPhoneAuthService.requestUssdOtp({
-            phone: mobile,
-            organizationId: integration.organizationId,
-            origin,
-            ip: "unknown",
-            source: "USSD",
-            idempotencyKey: `${integration.id}:${mobile}`,
-          });
-          return `کد ورود شما: ${result.otp}`;
-        }
-      } catch {
-        // fall through to club membership
+        if (!customerPhoneAuthAvailableWithoutSms()) return "سرویس فعال نیست (auth disabled)";
+        const result = await customerPhoneAuthService.requestUssdOtp({
+          phone: mobile,
+          organizationId: integration.organizationId,
+          origin,
+          ip: "unknown",
+          source: "USSD",
+          idempotencyKey: `${integration.id}:${mobile}`,
+        });
+        return `کد ورود شما: ${result.otp}`;
+      } catch (e) {
+        return `خطا: ${e instanceof Error ? e.message : String(e)}`;
       }
     }
-    try {
-      const result = await this.repository.enrollCustomerMembership({ organizationId: integration.organizationId, mobile });
-      return result.created ? "عضویت شما با موفقیت ثبت شد" : "شما قبلا عضو باشگاه هستید";
-    } catch {
-      return UNAVAILABLE_RESPONSE;
-    }
+    return "origin یافت نشد";
   }
 
   private async handlePaymentRequest(

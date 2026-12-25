@@ -340,6 +340,9 @@ export class CustomerPhoneAuthService {
     if (link.organizationId) {
       const membership = await tx.customerClubMembership.findUnique({ where: { organizationId_customerId: { organizationId: link.organizationId, customerId: user.id } }, select: { status: true } });
       if (membership && membership.status !== "ACTIVE") throw new CustomerPhoneAuthError();
+      if (!membership) {
+        await tx.customerClubMembership.create({ data: { organizationId: link.organizationId, customerId: user.id, status: "ACTIVE" } });
+      }
     }
     const session = await tx.customerPhoneSession.create({ data: { userId: user.id, organizationId: link.organizationId, expiresAt: new Date(now.getTime() + 30 * 86_400_000) } });
     return { id: user.id, name: user.name, password: user.password, locale: user.locale, theme: user.theme, phoneSessionId: session.id, organizationId: link.organizationId };

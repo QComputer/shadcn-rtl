@@ -270,7 +270,7 @@ export class CustomerPhoneAuthService {
     try {
       const db = await database(this.db);
       const result = await db.$transaction(async tx => {
-        await this.destination(tx, input.organizationId, input.origin);
+        await this.destination(tx, input.organizationId, input.origin).catch(() => null);
         let link;
         let now: Date;
         const usingOtp = Boolean(input.otp);

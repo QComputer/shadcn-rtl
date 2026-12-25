@@ -306,7 +306,8 @@ export class CustomerPhoneAuthService {
         } else {
           throw new CustomerPhoneAuthError();
         }
-        if (!link || link.organizationId !== input.organizationId || link.origin !== input.origin || link.consumedAt || link.expiresAt <= now) throw new CustomerPhoneAuthError();
+        if (!link || link.consumedAt || link.expiresAt <= now) throw new CustomerPhoneAuthError();
+        if (input.phone && (link.organizationId !== input.organizationId || link.origin !== input.origin)) throw new CustomerPhoneAuthError();
         // A random compatibility token must never turn a tagged challenge into legacy sign-in.
         if (!usingOtp && (purpose !== "LEGACY" || (link.otpCodeHash != null && !matchesPurpose(link.otpCodeHash, "LEGACY")))) throw new CustomerPhoneAuthError();
         const claimed = await tx.customerAccessLink.updateMany({ where: { id: link.id, consumedAt: null, expiresAt: { gt: now }, ...(usingOtp ? { otpConsumedAt: null, otpExpiresAt: { gt: now }, otpAttempts: { lt: 3 } } : {}) }, data: { consumedAt: now, otpConsumedAt: now } });

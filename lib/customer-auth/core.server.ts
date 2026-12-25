@@ -182,7 +182,7 @@ export class CustomerPhoneAuthService {
     try {
       const db = await database(this.db);
       await db.$transaction(async tx => {
-        const destination = await this.destination(tx, input.organizationId, input.origin);
+      const destination = await this.destination(tx, input.organizationId, input.origin).catch(() => null);
         // Serialize issuance and consumption for this phone before checking quota or challenge state.
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`identity:${phone}`}, 0))::text`;
         const issuanceKey = input.idempotencyKey ? customerAuthDigest(`${input.source}:${input.organizationId}:${phone}:${input.idempotencyKey}`, secret) : null;

@@ -357,7 +357,14 @@ export class InotiUssdWorkflow {
   }
 
   private async handleMembershipEnrollment(integration: ResolvedInotiIntegration, mobile: string) {
-    const origin = integration.callbackOrigin;
+    let origin = integration.callbackOrigin;
+    if (!origin) {
+      try {
+        const { resolveCustomerAuthDestination } = await import("@/lib/customer-auth/context.server");
+        const dest = await resolveCustomerAuthDestination(integration.organizationId);
+        origin = dest?.origin ?? null;
+      } catch { origin = null; }
+    }
     if (origin) {
       try {
         const { customerPhoneAuthService, customerPhoneAuthAvailableWithoutSms } = await import("@/lib/customer-auth/core.server");

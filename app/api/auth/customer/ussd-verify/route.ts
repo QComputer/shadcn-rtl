@@ -25,14 +25,16 @@ export async function POST(request: Request) {
   const secret = process.env.NEXTAUTH_SECRET ?? "";
   let resolvedPhone = phone;
   if (!resolvedPhone) {
-    const hash = customerAuthDigest(`otp:${input.otp.replace(/\s/g, "")}`, secret);
-    const link = await prisma.customerAccessLink.findFirst({
-      where: { otpCodeHash: hash, organizationId: organizationId ?? null, origin: resolvedOrigin, consumedAt: null, otpExpiresAt: { gt: new Date() } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { phone: true },
-    });
-    if (!link) return Response.json({ ok: false }, { status: 401, headers });
-    resolvedPhone = link.phone;
+  const hash = customerAuthDigest(`otp:${input.otp.replace(/\s/g, "")}`, secret);
+  const link = await prisma.customerAccessLink.findFirst({
+    where: { otpCodeHash: hash, consumedAt: null, otpExpiresAt: { gt: new Date() } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { phone: true, origin: true, organizationId: true },
+  });
+  if (!link) return Response.json({ ok: false }, { status: 401, headers });
+  resolvedPhone = link.phone;
+  if (!organizationId) organizationId = link.organizationId ?? undefined;
+  resolvedOrigin = link.origin;
   }
   try {
     const result = await customerPhoneAuthService.consume({

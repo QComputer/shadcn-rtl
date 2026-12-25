@@ -99,7 +99,7 @@ export class CustomerPhoneAuthService {
     const db = await database(this.db);
     let issuedOtp = "";
     await db.$transaction(async (tx) => {
-      const destination = await this.destination(tx, input.organizationId, input.origin);
+      const destination = await this.destination(tx, input.organizationId, input.origin).catch(() => null);
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`identity:${phone}`}, 0))::text`;
       const issuanceKey = input.idempotencyKey ? customerAuthDigest(`${input.source}:${input.organizationId}:${phone}:${input.idempotencyKey}`, secret) : null;
       const keys = [

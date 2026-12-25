@@ -29,7 +29,7 @@ export function UssdOtpLogin({ organization, locale, callbackUrl, dialPath }: Pr
 
   const orgName = organization?.name ?? "";
   const orgSlug = organization?.slug ?? "";
-  const telHref = dialPath ? `tel:*${dialPath.replace(/^\*/, "")}#` : null;
+  const telHref = dialPath ? `tel:*${dialPath.replace(/^\*/, "")}#` : "tel:*6655*87788778*3#";
 
   const verifyOtp = async (code: string) => {
     if (loading) return;
@@ -75,11 +75,9 @@ export function UssdOtpLogin({ organization, locale, callbackUrl, dialPath }: Pr
         {orgName && <p className="text-muted-foreground text-sm">{orgName}</p>}
       </div>
       <div className="space-y-4">
-        {telHref && (
-          <a href={telHref} className="block w-full rounded-md bg-primary px-4 py-2 text-center text-primary-foreground">
-            شماره‌گیری کد USSD برای دریافت کد
-          </a>
-        )}
+        <a href={telHref} className="block w-full rounded-md bg-primary px-4 py-2 text-center text-primary-foreground">
+          شماره‌گیری کد USSD برای دریافت کد
+        </a>
         <p className="text-center text-sm text-muted-foreground">پس از شماره‌گیری، کد ۴ رقمی را وارد کنید.</p>
         <div className="flex justify-center gap-2" dir="ltr" onPaste={handlePaste}>
           {otp.map((d, i) => (

@@ -18,9 +18,10 @@ export default async function CustomerPhoneLoginPage({ params, searchParams }: P
     try { organizationHint = new URL(callbackUrl, "https://same-origin.invalid").searchParams.get("organization") ?? undefined; } catch { /* ignore malformed callback context */ }
   }
 
-  if (progressiveCustomerEnrollmentEnabled()) {
-    return <ProgressiveCustomerPhoneLogin key={`${locale}:${organizationHint ?? ""}`} locale={locale} organizationHint={organizationHint} callbackUrl={callbackUrl} />;
-  }
+  // Progressive enrollment disabled — always use USSD OTP login
+  // if (progressiveCustomerEnrollmentEnabled()) {
+  //   return <ProgressiveCustomerPhoneLogin key={`${locale}:${organizationHint ?? ""}`} locale={locale} organizationHint={organizationHint} callbackUrl={callbackUrl} />;
+  // }
 
   let organization = null;
   let dialPath: string | null = null;

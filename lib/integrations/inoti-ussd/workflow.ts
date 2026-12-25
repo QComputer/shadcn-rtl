@@ -368,7 +368,7 @@ export class InotiUssdWorkflow {
     if (origin) {
       try {
         const { customerPhoneAuthService, customerPhoneAuthAvailableWithoutSms } = await import("@/lib/customer-auth/core.server");
-        if (!customerPhoneAuthAvailableWithoutSms()) return "سرویس فعال نیست (auth disabled)";
+        if (!customerPhoneAuthAvailableWithoutSms()) return "auth disabled (CUSTOMER_PHONE_AUTH_ENABLED!=1 or secret<32)";
         const result = await customerPhoneAuthService.requestUssdOtp({
           phone: mobile,
           organizationId: integration.organizationId,

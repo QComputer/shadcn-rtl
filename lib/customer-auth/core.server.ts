@@ -129,7 +129,7 @@ export class CustomerPhoneAuthService {
           id, phone, organizationId: input.organizationId, origin: input.origin, source: input.source,
           tokenDigest: customerAuthDigest(token, secret), issuanceKey,
           expiresAt: new Date(now.getTime() + 300_000), createdAt: now,
-          otpCodeHash: hashOtp(otp, secret), otpExpiresAt: new Date(now.getTime() + 120_000), otpAttempts: 0,
+          otpCodeHash: hashOtp(otp, secret), otpExpiresAt: new Date(now.getTime() + 300_000), otpAttempts: 0,
         },
       });
     }, { maxWait: 5000, timeout: 10_000 });

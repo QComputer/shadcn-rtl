@@ -243,7 +243,7 @@ export class CustomerPhoneAuthService {
   /** Compatibility only: existing WEB/USSD sign-in still supports old account creation.
    * Do not use this method in a progressive enrollment or guest ownership flow. */
   async consume(input: PhoneAuthConsume) {
-    return this.consumeForPurpose(input, "LEGACY", undefined, (tx, link, now) => this.completeAccount(tx, link, now, "LEGACY"));
+    return this.consumeForPurpose(input, "LEGACY", undefined, (tx, link, now) => this.completeAccount(tx, link, now, "LEGACY", input.organizationId));
   }
 
   /** Verifies contact control only. Result is server-local evidence, not a session or bearer grant.
@@ -321,7 +321,7 @@ export class CustomerPhoneAuthService {
     }
   }
 
-  private async completeAccount(tx: Prisma.TransactionClient, link: ChallengeScope, now: Date, purpose: Exclude<ChallengePurpose, "PHONE_PROOF" | "GUEST_RECORD_CLAIM">) {
+  private async completeAccount(tx: Prisma.TransactionClient, link: ChallengeScope, now: Date, purpose: Exclude<ChallengePurpose, "PHONE_PROOF" | "GUEST_RECORD_CLAIM">, targetOrgId?: string) {
     const identity = await tx.customerPhoneIdentity.findUnique({ where: { phone: link.phone } });
     let user;
     if (identity) {
@@ -337,11 +337,12 @@ export class CustomerPhoneAuthService {
     }
     // Signing in is not club consent. Absence of membership is valid; existing
     // explicit non-active restrictions remain fail-closed until a separate access policy exists.
-    if (link.organizationId) {
-      const membership = await tx.customerClubMembership.findUnique({ where: { organizationId_customerId: { organizationId: link.organizationId, customerId: user.id } }, select: { status: true } });
+    const orgId = targetOrgId ?? link.organizationId ?? undefined;
+    if (orgId) {
+      const membership = await tx.customerClubMembership.findUnique({ where: { organizationId_customerId: { organizationId: orgId, customerId: user.id } }, select: { status: true } });
       if (membership && membership.status !== "ACTIVE") throw new CustomerPhoneAuthError();
       if (!membership) {
-        await tx.customerClubMembership.create({ data: { organizationId: link.organizationId, customerId: user.id, status: "ACTIVE" } });
+        await tx.customerClubMembership.create({ data: { organizationId: orgId, customerId: user.id, status: "ACTIVE" } });
       }
     }
     const session = await tx.customerPhoneSession.create({ data: { userId: user.id, organizationId: link.organizationId, expiresAt: new Date(now.getTime() + 30 * 86_400_000) } });

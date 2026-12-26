@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { signIn } from "next-auth/react";
 import { appPath } from "@/lib/app-base-path";
 import { safeCustomerPhoneLoginCallback } from "@/lib/customer-auth/phone-login-callback";
@@ -18,14 +18,7 @@ export function UssdOtpLogin({ organization, locale, callbackUrl, dialPath }: Pr
   const [otp, setOtp] = useState(["", "", "", ""]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [expiryCountdown, setExpiryCountdown] = useState(0);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
-
-  useEffect(() => {
-    if (expiryCountdown <= 0) return;
-    const timer = setTimeout(() => setExpiryCountdown((c) => c - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [expiryCountdown]);
 
   const orgName = organization?.name ?? "";
   const orgSlug = organization?.slug ?? "";
@@ -33,7 +26,6 @@ export function UssdOtpLogin({ organization, locale, callbackUrl, dialPath }: Pr
 
   const verifyOtp = async (code: string) => {
     if (loading) return;
-    if (expiryCountdown <= 0 && expiryCountdown !== 0) return;
     setLoading(true);
     setError(null);
     const result = await signIn("customer-phone", { otp: code, organization: orgSlug, redirect: false });

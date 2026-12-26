@@ -34,6 +34,7 @@ export async function POST(request: Request) {
   }
   const phone = typeof input.phone === "string" ? input.phone : null;
   const organizationSlug = typeof input.organization === "string" ? input.organization : null;
+  let organizationId: string | undefined;
   let context = organizationSlug ? await resolveCustomerAuthContext(request, organizationSlug) : null;
   // Phoneless (USSD): resolve the target org from the request host, not the platform link.
   if (!context && !organizationSlug) {
@@ -60,7 +61,6 @@ export async function POST(request: Request) {
   });
   if (!link) return Response.json({ ok: false }, { status: 401, headers });
   resolvedPhone = link.phone;
-  if (!organizationId) organizationId = link.organizationId ?? undefined;
   resolvedOrigin = link.origin;
   }
   try {

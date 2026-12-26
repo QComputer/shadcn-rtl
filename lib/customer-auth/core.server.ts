@@ -353,10 +353,15 @@ export class CustomerPhoneAuthService {
 
 export const customerPhoneAuthService = new CustomerPhoneAuthService();
 
-export async function validateCustomerPhoneSession(input: { sessionId: string; userId: string; organizationId: string }, db?: PrismaClient) {
+export async function validateCustomerPhoneSession(input: { sessionId: string; userId: string; organizationId?: string | null }, db?: PrismaClient) {
   try {
     const client = await database(db);
-    return !!await client.customerPhoneSession.findFirst({ where: { id: input.sessionId, userId: input.userId, organizationId: input.organizationId, revokedAt: null, expiresAt: { gt: new Date() }, organization: { isActive: true, deletedAt: null }, user: { ...safeCustomer, customerClubMemberships: { none: { organizationId: input.organizationId, status: { not: "ACTIVE" } } } } }, select: { id: true } });
+    const baseWhere: any = { id: input.sessionId, userId: input.userId, revokedAt: null, expiresAt: { gt: new Date() }, organization: { isActive: true, deletedAt: null } };
+    if (input.organizationId) {
+      baseWhere.organizationId = input.organizationId;
+      baseWhere.user = { ...safeCustomer, customerClubMemberships: { none: { organizationId: input.organizationId, status: { not: "ACTIVE" } } } };
+    }
+    return !!await client.customerPhoneSession.findFirst({ where: baseWhere, select: { id: true } });
   } catch { console.warn("CUSTOMER_PHONE_AUTH_SESSION_CHECK_FAILED"); return false; }
 }
 

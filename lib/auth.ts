@@ -417,10 +417,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
      * Can be used to prevent sign-ins based on user status
      */
     async signIn({ user, account }) {
+      const orgId = user.organizationId ?? null;
       if (account?.provider === "customer-phone" || account?.provider === "customer-sso") {
         return user.role === "CUSTOMER" && user.isTeamMember === false &&
-          typeof user.phoneSessionId === "string" && typeof user.organizationId === "string" &&
-          await validateCustomerPhoneSession({ sessionId: user.phoneSessionId, userId: user.id as string, organizationId: user.organizationId });
+          typeof user.phoneSessionId === "string" &&
+          await validateCustomerPhoneSession({ sessionId: user.phoneSessionId, userId: user.id as string, organizationId: orgId });
       }
       if (account?.provider === "google") {
         if (!user.email) return false;

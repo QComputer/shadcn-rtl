@@ -134,7 +134,7 @@ export class CustomerPhoneAuthService {
       const token = createCustomerAccessToken();
       await tx.customerAccessLink.create({
         data: {
-          id, phone, organizationId: input.organizationId, origin: input.origin, source: input.source,
+          id, phone, organizationId: null, origin: input.origin, source: input.source,
           tokenDigest: customerAuthDigest(token, secret), issuanceKey,
           expiresAt: new Date(now.getTime() + 300_000), createdAt: now,
           otpCodeHash: hashOtp(otp, secret), otpExpiresAt: new Date(now.getTime() + 300_000), otpAttempts: 0,
@@ -346,8 +346,8 @@ export class CustomerPhoneAuthService {
         await tx.customerClubMembership.create({ data: { organizationId: orgId, customerId: user.id, status: "ACTIVE" } });
       }
     }
-    const session = await tx.customerPhoneSession.create({ data: { userId: user.id, organizationId: link.organizationId, expiresAt: new Date(now.getTime() + 30 * 86_400_000) } });
-    return { id: user.id, name: user.name, password: user.password, locale: user.locale, theme: user.theme, phoneSessionId: session.id, organizationId: link.organizationId };
+    const session = await tx.customerPhoneSession.create({ data: { userId: user.id, organizationId: orgId ?? null, expiresAt: new Date(now.getTime() + 30 * 86_400_000) } });
+    return { id: user.id, name: user.name, password: user.password, locale: user.locale, theme: user.theme, phoneSessionId: session.id, organizationId: orgId ?? null };
   }
 }
 

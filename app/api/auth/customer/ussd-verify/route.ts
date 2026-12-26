@@ -1,6 +1,7 @@
 ﻿import { resolveCustomerAuthContext } from "@/lib/customer-auth/context.server";
 import { CustomerPhoneAuthError, customerPhoneAuthService } from "@/lib/customer-auth/core.server";
 import { customerAuthDigest } from "@/lib/customer-auth/crypto";
+import { normalizeDomainHost } from "@/lib/custom-domain-routing";
 import { prisma } from "@/lib/db";
 import { readBoundedJson } from "@/lib/security/bounded-json";
 
@@ -33,9 +34,20 @@ export async function POST(request: Request) {
   }
   const phone = typeof input.phone === "string" ? input.phone : null;
   const organizationSlug = typeof input.organization === "string" ? input.organization : null;
-  const context = organizationSlug ? await resolveCustomerAuthContext(request, organizationSlug) : null;
+  let context = organizationSlug ? await resolveCustomerAuthContext(request, organizationSlug) : null;
+  // Phoneless (USSD): resolve the target org from the request host, not the platform link.
+  if (!context && !organizationSlug) {
+    try {
+      const host = new URL(origin).hostname;
+      const domain = await prisma.organizationDomain.findFirst({
+        where: { normalizedDomain: normalizeDomainHost(host), status: "ACTIVE", providerVerified: true, dnsConfigured: true, sslReady: true, deletedAt: null, disabledAt: null, removedAt: null },
+        select: { organizationId: true },
+      });
+      if (domain) organizationId = domain.organizationId;
+    } catch { /* ignore */ }
+  } else if (!organizationSlug) organizationId = undefined;
   let resolvedOrigin = context?.origin ?? origin;
-  let organizationId = context?.organizationId ?? undefined;
+  if (!organizationId) organizationId = undefined;
   if (organizationSlug && (!context || origin !== context.origin)) return Response.json({ ok: false }, { status: 403, headers });
   const secret = process.env.NEXTAUTH_SECRET ?? "";
   let resolvedPhone = phone;

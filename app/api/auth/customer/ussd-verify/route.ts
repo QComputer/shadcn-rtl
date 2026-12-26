@@ -1,6 +1,5 @@
 ﻿import { resolveCustomerAuthContext } from "@/lib/customer-auth/context.server";
 import { CustomerPhoneAuthError, customerPhoneAuthService } from "@/lib/customer-auth/core.server";
-import { customerAuthDigest } from "@/lib/customer-auth/crypto";
 import { normalizeDomainHost } from "@/lib/custom-domain-routing";
 import { prisma } from "@/lib/db";
 import { readBoundedJson } from "@/lib/security/bounded-json";
@@ -36,8 +35,11 @@ export async function POST(request: Request) {
   const organizationSlug = typeof input.organization === "string" ? input.organization : null;
   let organizationId: string | undefined;
   let context = organizationSlug ? await resolveCustomerAuthContext(request, organizationSlug) : null;
-  // Phoneless (USSD): resolve the target org from the request host, not the platform link.
-  if (!context && !organizationSlug) {
+  let resolvedOrigin = context?.origin ?? origin;
+  if (context) {
+    organizationId = context.organizationId;
+  } else if (!organizationSlug) {
+    // Phoneless (USSD): resolve the target org from the request host, not the platform link.
     try {
       const host = new URL(origin).hostname;
       const domain = await prisma.organizationDomain.findFirst({
@@ -46,26 +48,12 @@ export async function POST(request: Request) {
       });
       if (domain) organizationId = domain.organizationId;
     } catch { /* ignore */ }
-  } else if (!organizationSlug) organizationId = undefined;
-  let resolvedOrigin = context?.origin ?? origin;
-  if (!organizationId) organizationId = undefined;
+  }
   if (organizationSlug && (!context || origin !== context.origin)) return Response.json({ ok: false }, { status: 403, headers });
   const secret = process.env.NEXTAUTH_SECRET ?? "";
-  let resolvedPhone = phone;
-  if (!resolvedPhone) {
-  const hash = customerAuthDigest(`otp:${input.otp.replace(/\s/g, "")}`, secret);
-  const link = await prisma.customerAccessLink.findFirst({
-    where: { otpCodeHash: hash, consumedAt: null, otpExpiresAt: { gt: new Date() } },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { phone: true, origin: true, organizationId: true },
-  });
-  if (!link) return Response.json({ ok: false }, { status: 401, headers });
-  resolvedPhone = link.phone;
-  resolvedOrigin = link.origin;
-  }
   try {
+    // Phoneless: do not pass phone here; consume resolves it from the platform-level access link by OTP hash.
     const result = await customerPhoneAuthService.consume({
-      phone: resolvedPhone,
       otp: input.otp,
       organizationId,
       origin: resolvedOrigin,

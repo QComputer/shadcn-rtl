@@ -336,7 +336,7 @@ export class CustomerPhoneAuthService {
     } else {
       if (purpose === "ACCOUNT_SIGN_IN") throw new CustomerPhoneAuthError();
       const existing = await tx.user.findMany({
-        where: { phone: { in: [link.phone, link.phone.slice(1), `98${link.phone.slice(1)}`, `+98${link.phone.slice(1)}`, `0098${link.phone.slice(1)}`] } },
+        where: { role: "CUSTOMER", isTeamMember: false, phone: { in: [link.phone, link.phone.slice(1), `98${link.phone.slice(1)}`, `+98${link.phone.slice(1)}`, `0098${link.phone.slice(1)}`] } },
         select: { id: true },
         take: 2,
       });

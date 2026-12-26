@@ -335,8 +335,18 @@ export class CustomerPhoneAuthService {
       if (!user) throw new CustomerPhoneAuthError();
     } else {
       if (purpose === "ACCOUNT_SIGN_IN") throw new CustomerPhoneAuthError();
-      if (await tx.user.findFirst({ where: { OR: [{ name: link.phone }, { phone: { in: [link.phone, link.phone.slice(1), `98${link.phone.slice(1)}`, `+98${link.phone.slice(1)}`, `0098${link.phone.slice(1)}`] } }] }, select: { id: true } })) throw new CustomerPhoneAuthError();
-      user = await tx.user.create({ data: { name: link.phone, phone: link.phone, password: await bcrypt.hash(createCustomerAccessToken(), 12), role: "CUSTOMER", isTeamMember: false } });
+      const existing = await tx.user.findMany({
+        where: { phone: { in: [link.phone, link.phone.slice(1), `98${link.phone.slice(1)}`, `+98${link.phone.slice(1)}`, `0098${link.phone.slice(1)}`] } },
+        select: { id: true },
+        take: 2,
+      });
+      if (existing.length > 1) throw new CustomerPhoneAuthError();
+      if (existing.length === 1) {
+        // Phone verified via USSD: link to the existing account instead of throwing.
+        user = existing[0];
+      } else {
+        user = await tx.user.create({ data: { name: link.phone, phone: link.phone, password: await bcrypt.hash(createCustomerAccessToken(), 12), role: "CUSTOMER", isTeamMember: false } });
+      }
       await tx.customerPhoneIdentity.create({ data: { phone: link.phone, userId: user.id, verifiedAt: now } });
     }
     // Signing in is not club consent. Absence of membership is valid; existing

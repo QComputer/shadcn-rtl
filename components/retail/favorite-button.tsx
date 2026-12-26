@@ -45,7 +45,7 @@ export function FavoriteButton({ organization, productId, initialSaved, favorite
         const currentResponse = await fetch(url, { credentials: "same-origin", headers: { accept: "application/json" } });
         if (currentResponse.status === 401) {
           const callback = window.location.pathname + window.location.search;
-          window.location.assign(appPath(`/fa/login?callbackUrl=${encodeURIComponent(callback)}`));
+          window.location.assign(appPath(`/fa/login/phone?callbackUrl=${encodeURIComponent(callback)}`));
           return;
         }
         if (!currentResponse.ok) throw new Error("علاقه‌مندی‌ها در دسترس نیست.");
@@ -59,7 +59,7 @@ export function FavoriteButton({ organization, productId, initialSaved, favorite
       });
       if (response.status === 401) {
         const callback = window.location.pathname + window.location.search;
-        window.location.assign(appPath(`/fa/login?callbackUrl=${encodeURIComponent(callback)}`));
+        window.location.assign(appPath(`/fa/login/phone?callbackUrl=${encodeURIComponent(callback)}`));
         return;
       }
       if (!response.ok) throw new Error("ذخیره علاقه‌مندی انجام نشد.");

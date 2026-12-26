@@ -282,9 +282,12 @@ export class CustomerPhoneAuthService {
           if (phone) await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`identity:${phone}`}, 0))::text`;
           now = this.now();
           // Do not fall back to an older challenge when the latest is consumed or expired.
-          const baseWhere = { organizationId: input.organizationId, origin: input.origin, source: { not: "USSD_PHONE_BIND" as const }, otpCodeHash: { not: null } };
-          const where = phone ? { ...baseWhere, phone } : { ...baseWhere, otpCodeHash: customerAuthDigest(`otp:${input.otp!.replace(/\s/g, "")}`, this.secret()) };
-          link = await tx.customerAccessLink.findFirst({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+          // Phoneless USSD link is platform-level (org null): look it up by OTP hash only,
+          // then bind the target org (from the request host) for membership/session.
+          const lookupWhere = phone
+            ? { organizationId: input.organizationId, origin: input.origin, source: { not: "USSD_PHONE_BIND" as const }, otpCodeHash: { not: null }, phone }
+            : { source: { not: "USSD_PHONE_BIND" as const }, otpCodeHash: customerAuthDigest(`otp:${input.otp!.replace(/\s/g, "")}`, this.secret()) };
+          link = await tx.customerAccessLink.findFirst({ where: lookupWhere, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
           if (!link || link.consumedAt || link.otpConsumedAt || link.expiresAt <= now || !link.otpExpiresAt || link.otpExpiresAt <= now || link.otpAttempts >= 3 || !link.otpCodeHash) throw new CustomerPhoneAuthError();
           // Never spend another purpose's attempts or revive a prior challenge.
           if (!matchesPurpose(link.otpCodeHash, purpose, binding) || (purpose !== "LEGACY" && link.id !== challengeId)) throw new CustomerPhoneAuthError();

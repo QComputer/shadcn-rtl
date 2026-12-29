@@ -887,7 +887,7 @@ function wireInteractions() {
   document.querySelectorAll("button[data-brand-choice]").forEach(button => button.addEventListener("click", () => applyDamoonAppearance(button.dataset.brandChoice, document.documentElement.dataset.mode, document, appearanceStorage())));
   const bookingSlot = document.querySelector("[data-booking-slot]");
   const reservationEntry = window.location.pathname.replace(/\/+$/, "").endsWith("/hotel-reservations/start");
-  if (bookingSlot) mountBooking(bookingSlot, { routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, homeEntry: normalizePath(window.location.pathname) === "/", demoMode: new URLSearchParams(window.location.search).get("mode") === "DEMO_BOOKING" });
+  if (bookingSlot) mountBooking(bookingSlot, { routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, homeEntry: true, demoMode: new URLSearchParams(window.location.search).get("mode") === "DEMO_BOOKING" });
   const isRtl = document.documentElement.dir === "rtl";
   const prevArrow = isRtl ? "›" : "‹";
   const nextArrow = isRtl ? "‹" : "›";

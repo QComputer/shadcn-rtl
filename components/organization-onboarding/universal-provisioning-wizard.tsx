@@ -2,6 +2,7 @@
 
 import { appFetch } from "@/lib/app-base-path";
 import { BUSINESS_VERTICALS, type BusinessVertical } from "@/lib/business-verticals";
+import { BUSINESS_ACTIVITIES, businessActivityFromConfiguration, businessActivityPreset, type BusinessActivity } from "@/lib/organization-onboarding/business-activity-presets";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -164,6 +165,10 @@ function configurationFrom(value: unknown): ExecutionConfiguration {
 export function UniversalProvisioningWizard({ locale, planId }: { locale: Locale; planId?: string }) {
   const router = useRouter();
   const text = TEXT[locale];
+  const activityLabels: Record<BusinessActivity, string> = locale === "fa"
+    ? { SHOP: "فروشگاه", APPOINTMENT: "خدمات نوبتی", RESTAURANT: "رستوران", HOTEL: "هتل" }
+    : locale === "ar" ? { SHOP: "متجر", APPOINTMENT: "خدمات المواعيد", RESTAURANT: "مطعم", HOTEL: "فندق" }
+    : { SHOP: "Shop", APPOINTMENT: "Appointment services", RESTAURANT: "Restaurant", HOTEL: "Hotel" };
   const [config, setConfig] = useState<ExecutionConfiguration>(INITIAL_CONFIG);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [savedConfigurationKey, setSavedConfigurationKey] = useState<string | null>(null);
@@ -219,6 +224,21 @@ export function UniversalProvisioningWizard({ locale, planId }: { locale: Locale
 
   function setField<K extends keyof ExecutionConfiguration>(key: K, value: ExecutionConfiguration[K]) {
     setConfig((current) => ({ ...current, [key]: value }));
+  }
+
+  function setActivity(activity: BusinessActivity | null) {
+    setConfig((current) => {
+      if (!activity) return { ...current, type: null, vertical: null, property: undefined };
+      if (businessActivityFromConfiguration(current.type, current.vertical) === activity) return current;
+      const preset = businessActivityPreset(activity);
+      const extras = (values: ProvisioningCapability[]) => values.filter(value => !["SHOP", "APPOINTMENT", "HOTEL_WEBSITE"].includes(value));
+      return {
+        ...current, type: preset.type, vertical: preset.vertical,
+        entitledCapabilities: [...extras(current.entitledCapabilities), ...preset.capabilities],
+        enabledCapabilities: [...extras(current.enabledCapabilities), ...preset.capabilities],
+        property: activity === "HOTEL" ? current.property ?? { name: "", slug: "" } : undefined,
+      };
+    });
   }
 
   function setVertical(vertical: BusinessVertical | null) {
@@ -450,12 +470,17 @@ export function UniversalProvisioningWizard({ locale, planId }: { locale: Locale
                 <div className="space-y-2"><Label htmlFor="provisioning-name">{text.name}</Label><Input id="provisioning-name" data-testid="p14-name" value={config.name} required maxLength={200} onChange={(event) => setField("name", event.target.value)} /></div>
                 <div className="space-y-2"><Label htmlFor="provisioning-slug">{text.slug}</Label><Input id="provisioning-slug" data-testid="p14-slug" dir="ltr" value={config.slug} required maxLength={80} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" onChange={(event) => setField("slug", event.target.value)} /></div>
                 <div className="space-y-2"><Label htmlFor="provisioning-locale">{text.locale}</Label><select id="provisioning-locale" data-testid="p14-locale" className="min-h-11 w-full rounded-md border bg-background px-3 py-2" value={config.locale} onChange={(event) => setField("locale", event.target.value as ExecutionConfiguration["locale"])}><option value="fa">فارسی · fa</option><option value="en">English · en</option><option value="ar">العربية · ar</option></select></div>
-                <div className="space-y-2"><Label htmlFor="provisioning-vertical">{text.vertical}</Label><select id="provisioning-vertical" data-testid="p14-vertical" className="min-h-11 w-full rounded-md border bg-background px-3 py-2" value={config.vertical ?? "none"} onChange={(event) => setVertical(event.target.value === "none" ? null : event.target.value as BusinessVertical)}><option value="none">{text.noVertical}</option>{BUSINESS_VERTICALS.map((vertical) => <option key={vertical} value={vertical}>{text.verticals[vertical]}</option>)}</select></div>
-                <div className="space-y-2 sm:col-span-2"><Label htmlFor="provisioning-type">{text.type}</Label><select id="provisioning-type" data-testid="p14-type" required className="min-h-11 w-full rounded-md border bg-background px-3 py-2 sm:max-w-md" value={config.type ?? "none"} disabled={hotelSelected} onChange={(event) => setField("type", event.target.value === "SHOP" || event.target.value === "APPOINTMENT" ? event.target.value : null)}><option value="none">{text.chooseType}</option><option value="SHOP">{text.shop}</option><option value="APPOINTMENT">{text.appointment}</option></select>{hotelSelected && <p className="text-xs leading-6 text-muted-foreground">{text.hotelType}</p>}</div>
+                <div className="space-y-2"><Label htmlFor="provisioning-type">{locale === "fa" ? "فعالیت اصلی" : locale === "ar" ? "النشاط الرئيسي" : "Primary activity"}</Label><select id="provisioning-type" data-testid="p14-type" required className="min-h-11 w-full rounded-md border bg-background px-3 py-2" value={businessActivityFromConfiguration(config.type, config.vertical) ?? "none"} onChange={(event) => setActivity(event.target.value === "none" ? null : event.target.value as BusinessActivity)}><option value="none">{text.chooseType}</option>{BUSINESS_ACTIVITIES.map(activity => <option key={activity} value={activity}>{activityLabels[activity]}</option>)}</select></div>
+                {(businessActivityFromConfiguration(config.type, config.vertical) === "SHOP" || businessActivityFromConfiguration(config.type, config.vertical) === "APPOINTMENT") && <div className="space-y-2"><Label htmlFor="provisioning-vertical">{text.vertical}</Label><select id="provisioning-vertical" data-testid="p14-vertical" className="min-h-11 w-full rounded-md border bg-background px-3 py-2" value={config.vertical ?? "none"} onChange={(event) => setVertical(event.target.value === "none" ? null : event.target.value as BusinessVertical)}><option value="none">{text.noVertical}</option>{BUSINESS_VERTICALS.filter(vertical => vertical !== "RESTAURANT" && vertical !== "HOTEL").map((vertical) => <option key={vertical} value={vertical}>{text.verticals[vertical]}</option>)}</select></div>}
               </CardContent>
             </Card>
 
-            <Card>
+            <details className="rounded-xl border bg-card p-4">
+              <summary className="cursor-pointer space-y-2">
+                <span className="font-semibold">{locale === "fa" ? "تنظیمات پیشرفتهٔ قابلیت‌ها" : locale === "ar" ? "إعدادات القدرات المتقدمة" : "Advanced capability settings"}</span>
+                <span className="block text-sm text-muted-foreground">{config.enabledCapabilities.length ? config.enabledCapabilities.map(capability => text.capabilityNames[capability]).join(" · ") : text.chooseType}</span>
+              </summary>
+            <Card className="mt-4">
               <CardHeader><CardTitle>{text.capabilities}</CardTitle><CardDescription>{text.configHint}</CardDescription></CardHeader>
               <CardContent className="grid gap-3 md:grid-cols-2">
                 {CAPABILITIES.map((capability) => {
@@ -481,6 +506,7 @@ export function UniversalProvisioningWizard({ locale, planId }: { locale: Locale
                 })}
               </CardContent>
             </Card>
+            </details>
 
             {hotelSelected && (
               <Card>

@@ -25,11 +25,12 @@ import {
 import { effectiveOrganizationCapabilities } from "@/lib/organization-capabilities";
 
 describe("1. every supported initial vertical", () => {
-  it("supports exactly the seven agreed verticals", () => {
+  it("supports the registered verticals", () => {
     assert.deepEqual(
       [...listBusinessVerticals()].sort(),
       [
         "CLOTHING_STORE",
+        "ELECTRONICS_STORE",
         "FLORIST",
         "HOTEL",
         "PHARMACY",

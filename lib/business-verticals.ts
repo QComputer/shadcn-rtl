@@ -28,6 +28,7 @@ export const BUSINESS_VERTICALS = [
   "RESTAURANT",
   "SHOE_STORE",
   "CLOTHING_STORE",
+  "ELECTRONICS_STORE",
   "PHARMACY",
   "SUPERMARKET",
   "FLORIST",
@@ -66,6 +67,12 @@ export const BUSINESS_VERTICAL_REGISTRY = {
     label: "Clothing store",
     suggestedCapabilities: ["SHOP"],
     onboardingTaskKeys: ["catalog", "sizes", "branding"],
+  },
+  ELECTRONICS_STORE: {
+    key: "ELECTRONICS_STORE",
+    label: "Electronics store",
+    suggestedCapabilities: ["SHOP"],
+    onboardingTaskKeys: ["catalog", "inventory", "branding"],
   },
   PHARMACY: {
     key: "PHARMACY",

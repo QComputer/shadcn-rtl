@@ -4,6 +4,7 @@ import { usesRetailProductWorkspace } from "@/lib/retail/product-workspace";
 import { shouldLoadPublishedRetailCatalog, shouldLoadRetailShopCatalog } from "@/lib/retail/shop-experience";
 
 test("retail product organizations use the full catalog workspace", () => {
+  assert.equal(usesRetailProductWorkspace({ organizationType: "SHOP", organizationVertical: "ELECTRONICS_STORE", organizationCapabilities: ["SHOP"] }), true);
   assert.equal(usesRetailProductWorkspace({ organizationType: "SHOP", organizationVertical: "SHOE_STORE", organizationCapabilities: ["SHOP"] }), true);
   assert.equal(usesRetailProductWorkspace({ organizationType: "SHOP", organizationVertical: "CLOTHING_STORE", organizationCapabilities: ["SHOP"] }), true);
   assert.equal(usesRetailProductWorkspace({ organizationType: "SHOP", organizationVertical: "PHARMACY", organizationCapabilities: ["SHOP"] }), true);

@@ -28,6 +28,7 @@ export function PremiumOrderConfirmation({ order, storefrontPath, children }: Pr
           <p className="text-xs font-medium text-stone-500">سفارش ثبت شد</p>
           <h2 className="mt-1 text-xl font-semibold leading-8 sm:text-2xl">سپاس از خرید شما</h2>
           <p className="mt-2 text-sm leading-6 text-stone-600">شماره سفارش: <bdi dir="ltr" className="font-mono font-semibold text-stone-900">{order.orderNumber}</bdi></p>
+          {order.trackingCode && <p className="mt-1 text-sm leading-6 text-stone-600">کد پیگیری سفارش: <bdi dir="ltr" className="font-mono text-base font-semibold tracking-widest text-stone-900">{order.trackingCode}</bdi></p>}
           <dl className="mt-5 grid gap-3 border-t border-stone-200 pt-4 sm:grid-cols-2">
             <div className="space-y-1"><dt className="text-xs text-stone-500">وضعیت سفارش</dt><dd className="text-sm font-medium">{checkoutOrderState(order.orderStatus, order.type)}</dd></div>
             <div className="space-y-1"><dt className="text-xs text-stone-500">وضعیت پرداخت</dt><dd className="text-sm font-medium">{paymentState}</dd></div>

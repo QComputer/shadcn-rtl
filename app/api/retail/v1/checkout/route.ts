@@ -15,7 +15,8 @@ export async function GET(request: NextRequest) {
     const order = await findRetailCheckoutRecovery(owner, organization, idempotencyKey);
     if (!order) throw new ApiError(404, "Checkout order not found.");
     return NextResponse.json({ orderNumber: order.orderNumber, total: order.total.toString(), paymentStatus: order.paymentStatus,
-      orderStatus: order.status, paymentMethod: order.paymentMethod, paymentDeadlineAt: order.retailPaymentDeadlineAt?.toISOString() ?? null,
+      orderStatus: order.status, paymentMethod: order.paymentMethod, trackingCode: order.trackingCode ?? null,
+      paymentDeadlineAt: order.retailPaymentDeadlineAt?.toISOString() ?? null,
       ...(order.paymentMethod === "INOTI_USSD" ? { trackingToken: order.publicTrackingToken } : {}) },
       { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } });
   } catch (error) { return jsonError(error, "Could not recover checkout."); }
@@ -36,6 +37,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       orderNumber: order.orderNumber, total: order.total.toString(),
       paymentStatus: order.paymentStatus, orderStatus: order.status, paymentMethod: order.paymentMethod,
+      trackingCode: order.trackingCode ?? null,
       paymentDeadlineAt: order.retailPaymentDeadlineAt?.toISOString() ?? null,
       ...(order.paymentMethod === "BANK_TRANSFER" ? {
         bankCardNumber: typeof bankSnapshot?.bankCardNumber === "string" ? bankSnapshot.bankCardNumber : null,

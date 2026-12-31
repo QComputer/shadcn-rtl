@@ -23,7 +23,7 @@ export type CheckoutOrder = {
   deliveryAddress: string | null; notes?: string | null; createdAt: string;
   fulfillmentInfo?: (FulfillmentDetails & {contact: string | null}) | null;
   fulfillment?: ReturnType<typeof customerFulfillment>;
-  trackingToken?: string | null; paymentDeadlineAt?: string | null; bankCardNumber?: string | null; bankAccountOwner?: string | null;
+  trackingCode?: string | null; trackingToken?: string | null; paymentDeadlineAt?: string | null; bankCardNumber?: string | null; bankAccountOwner?: string | null;
   items: Array<{ id: string; productName: string; variantName: string | null; sku: string | null; options: CheckoutOption[]; quantity: number; unitPrice: number; lineTotal: number; image?: string | null }>;
 };
 

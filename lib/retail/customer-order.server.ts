@@ -20,5 +20,5 @@ export async function getRetailCustomerOrder(owner: RetailCheckoutOwner, organiz
       options:Array.isArray(item.variantOptionsSnapshot)?item.variantOptionsSnapshot:[],quantity:item.quantity,unitPrice:Number(item.price),lineTotal:Number(item.price.mul(item.quantity).sub(item.discount))})),
     paymentDeadlineAt:typeof snapshot?.paymentDeadlineAt==="string"?snapshot.paymentDeadlineAt:order.retailPaymentDeadlineAt?.toISOString()??null,
     bankCardNumber:typeof snapshot?.bankCardNumber==="string"?snapshot.bankCardNumber:null,bankAccountOwner:typeof snapshot?.bankAccountOwner==="string"?snapshot.bankAccountOwner:null,
-    trackingToken:order.payment?.method==="INOTI_USSD"?order.publicTrackingToken:null};
+    trackingCode:order.trackingCode??null,trackingToken:order.payment?.method==="INOTI_USSD"?order.publicTrackingToken:null};
 }

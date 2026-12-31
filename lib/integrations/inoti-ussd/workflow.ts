@@ -4,7 +4,8 @@ import { timingSafeEqual } from "node:crypto";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { customerOrderLifecycleRouter } from "@/lib/notifications/customer-order-lifecycle-router";
 import { parsePositiveToman, tomanToInotiRial } from "@/lib/integrations/inoti-ussd/currency";
-import { parseUssdQuery, UssdParseError } from "@/lib/integrations/inoti-ussd/parser";
+import { normalizeIranianMobile, parseUssdQuery, UssdParseError } from "@/lib/integrations/inoti-ussd/parser";
+import { normalizeTrackingDisplayCode } from "@/lib/hotel/tracking-display-code";
 import { inotiUssdOtpLoginResponse } from "@/lib/integrations/inoti-ussd/response";
 import { inotiUssdProvider } from "@/lib/integrations/inoti-ussd/inoti-provider";
 import {
@@ -35,7 +36,13 @@ const UNAVAILABLE_RESPONSE = "سرویس در دسترس نیست";
 const PAYMENT_FAILED_RESPONSE = "تایید پرداخت ناموفق بود";
 const EXPIRED_SESSION_RESPONSE = "جلسه منقضی شده است";
 const ORDER_TRACKING_PROMPT = "کد پیگیری سفارش را وارد کنید";
+const HOTEL_TRACKING_PROMPT = "کد پیگیری درخواست هتل را وارد کنید";
+const ORDER_NOT_FOUND = "سفارش یافت نشد";
+const HOTEL_NOT_FOUND = "درخواست یافت نشد";
 const USSD_SESSION_TTL_MS = 30 * 60 * 1000;
+const TRACKING_LOOKUP_LIMIT = 10;
+const TRACKING_INTEGRATION_LOOKUP_LIMIT = 120;
+const TRACKING_LOOKUP_WINDOW_MS = 60 * 1000;
 
 type UssdRequestContext = {
   method?: string;
@@ -66,6 +73,28 @@ export function statusLabel(status: string) {
     REFUNDED: "بازپرداخت شده",
   };
   return labels[status] ?? "در حال بررسی";
+}
+
+export function hotelRequestStatusLabel(status: string) {
+  const labels: Record<string, string> = {
+    RECEIVED: "ثبت شده",
+    IN_REVIEW: "در حال بررسی",
+    OPTION_OFFERED: "پیشنهاد گزینه",
+    UNAVAILABLE: "ناموجود",
+    DECLINED: "رد شده",
+    CLOSED: "بسته شده",
+    CONFIRMED: "تأیید شده",
+  };
+  return labels[status] ?? "در حال بررسی";
+}
+
+/** Bound 6-digit tracking enumeration per caller phone and per integration. */
+export function allowUssdTrackingLookup(integrationId: string, rawMobile: string) {
+  const mobile = normalizeIranianMobile(rawMobile);
+  if (!mobile) return false;
+  const callerHash = hashInotiEvidence(mobile);
+  if (!checkRateLimit({ key: `inoti:tracking-caller:${integrationId}:${callerHash}`, limit: TRACKING_LOOKUP_LIMIT, windowMs: TRACKING_LOOKUP_WINDOW_MS }).allowed) return false;
+  return checkRateLimit({ key: `inoti:tracking-integration:${integrationId}`, limit: TRACKING_INTEGRATION_LOOKUP_LIMIT, windowMs: TRACKING_LOOKUP_WINDOW_MS }).allowed;
 }
 
 function limitsAllow(integrationId?: string, sessionHash?: string) {
@@ -193,11 +222,15 @@ export class InotiUssdWorkflow {
         ? "MENU"
         : request.segments.length === 3 && command === "1"
           ? "ORDER_STATUS_PROMPT"
-          : request.segments.length === 4 && command === "1"
-            ? "ORDER_STATUS_LOOKUP"
-            : request.segments.length === 4 && command === "2"
-              ? "PAYMENT_REQUEST"
-              : "INVALID_FLOW";
+          : request.segments.length === 3 && command === "4"
+            ? "HOTEL_REQUEST_STATUS_PROMPT"
+            : request.segments.length === 4 && command === "1"
+              ? "ORDER_STATUS_LOOKUP"
+              : request.segments.length === 4 && command === "4"
+                ? "HOTEL_REQUEST_STATUS_LOOKUP"
+                : request.segments.length === 4 && command === "2"
+                  ? "PAYMENT_REQUEST"
+                  : "INVALID_FLOW";
     await this.repository.touchIntegration(integration.id);
     await this.repository.touchUssdSession({
       integrationId: integration.id,
@@ -221,12 +254,16 @@ export class InotiUssdWorkflow {
         integration.config.orderStatusEnabled ? "1-وضعیت سفارش" : null,
         integration.config.paymentEnabled ? "2-پرداخت سفارش" : null,
         "3-عضویت در باشگاه",
+        "4-وضعیت درخواست هتل",
       ].filter((value): value is string => Boolean(value));
       return choices.length ? choices.join("\n") : UNAVAILABLE_RESPONSE;
     }
     if (request.segments.length === 3) {
       if (command === "1" && integration.config.orderStatusEnabled) {
         return ORDER_TRACKING_PROMPT;
+      }
+      if (command === "4") {
+        return HOTEL_TRACKING_PROMPT;
       }
       if (command === "3") {
         await this.recordEvent(integration, sessionIdHash, "USSD_ERROR", { reason: "MEMBERSHIP_ENROLLMENT_REQUESTED" });
@@ -261,11 +298,39 @@ export class InotiUssdWorkflow {
       );
     }
     if (command === "1") {
+      const trackingCode = normalizeTrackingDisplayCode(trackingToken);
+      if (!trackingCode) {
+        return this.rejectInvalidFlow(
+          integration,
+          request,
+          sessionIdHash,
+          !isNewSession,
+          "INVALID_TRACKING_CODE",
+        );
+      }
       await this.recordEvent(integration, sessionIdHash, "USSD_ORDER_STATUS_REQUESTED", {
-        trackingTokenLength: trackingToken.length,
-        trackingTokenNumeric: /^\d+$/.test(trackingToken),
+        trackingCodeLength: trackingToken.length,
+        trackingCodeNumeric: /^\d+$/.test(trackingToken),
       });
-      return this.handleOrderStatus(integration, trackingToken);
+      return this.handleOrderStatus(integration, trackingCode, request.mobile);
+    }
+    if (command === "4") {
+      const trackingCode = normalizeTrackingDisplayCode(trackingToken);
+      if (!trackingCode) {
+        return this.rejectInvalidFlow(
+          integration,
+          request,
+          sessionIdHash,
+          !isNewSession,
+          "INVALID_HOTEL_TRACKING_CODE",
+        );
+      }
+      await this.recordEvent(integration, sessionIdHash, "USSD_ORDER_STATUS_REQUESTED", {
+        target: "HOTEL_REQUEST",
+        trackingCodeLength: trackingToken.length,
+        trackingCodeNumeric: /^\d+$/.test(trackingToken),
+      });
+      return this.handleHotelRequestStatus(integration, trackingCode, request.mobile);
     }
     if (command === "2") {
       await this.recordEvent(integration, sessionIdHash, "USSD_PAYMENT_SELECTED", {
@@ -298,19 +363,26 @@ export class InotiUssdWorkflow {
     let orderTrackingLookupResult = "NOT_CHECKED";
     if (integration.config.orderStatusEnabled) {
       orderTrackingLookupResult = "NO_MATCH";
-      try {
-        for (let index = 2; index < request.segments.length; index += 1) {
-          const segment = request.segments[index] ?? "";
-          if (!/^\d{8,32}$/.test(segment)) continue;
-          const order = await this.repository.findOrderByTrackingToken(integration, segment);
-          if (order) {
-            orderTrackingMatchPosition = index + 1;
-            orderTrackingLookupResult = "MATCHED";
-            break;
+      const candidates = request.segments
+        .map((segment, index) => ({ segment, position: index + 1 }))
+        .filter(({ segment, position }) => position >= 3 && /^\d{6}$/.test(segment));
+      if (candidates.length > 0) {
+        if (!allowUssdTrackingLookup(integration.id, request.mobile)) {
+          orderTrackingLookupResult = "LOOKUP_RATE_LIMITED";
+        } else {
+          try {
+            for (const candidate of candidates) {
+              const order = await this.repository.findOrderByTrackingCode(integration, candidate.segment, request.mobile);
+              if (order) {
+                orderTrackingMatchPosition = candidate.position;
+                orderTrackingLookupResult = "MATCHED";
+                break;
+              }
+            }
+          } catch {
+            orderTrackingLookupResult = "LOOKUP_UNAVAILABLE";
           }
         }
-      } catch {
-        orderTrackingLookupResult = "LOOKUP_UNAVAILABLE";
       }
     }
 
@@ -351,10 +423,17 @@ export class InotiUssdWorkflow {
     }
   }
 
-  private async handleOrderStatus(integration: ResolvedInotiIntegration, trackingToken: string) {
+  private async handleOrderStatus(integration: ResolvedInotiIntegration, trackingCode: string, mobile: string) {
     if (!integration.config.orderStatusEnabled) return UNAVAILABLE_RESPONSE;
-    const order = await this.repository.findOrderByTrackingToken(integration, trackingToken);
-    return order ? `وضعیت سفارش: ${statusLabel(order.status)}` : "سفارش یافت نشد";
+    if (!allowUssdTrackingLookup(integration.id, mobile)) return UNAVAILABLE_RESPONSE;
+    const order = await this.repository.findOrderByTrackingCode(integration, trackingCode, mobile);
+    return order ? `وضعیت سفارش: ${statusLabel(order.status)}` : ORDER_NOT_FOUND;
+  }
+
+  private async handleHotelRequestStatus(integration: ResolvedInotiIntegration, trackingCode: string, mobile: string) {
+    if (!allowUssdTrackingLookup(integration.id, mobile)) return UNAVAILABLE_RESPONSE;
+    const status = await this.repository.findHotelRequestTrackingStatus(integration, trackingCode, mobile);
+    return status ? `وضعیت درخواست هتل: ${hotelRequestStatusLabel(status)}` : HOTEL_NOT_FOUND;
   }
 
   private async handleMembershipEnrollment(integration: ResolvedInotiIntegration, mobile: string) {
@@ -410,7 +489,7 @@ export class InotiUssdWorkflow {
     }
 
     const order = await this.repository.findOrderByTrackingToken(integration, trackingToken);
-    if (!order) return "سفارش یافت نشد";
+    if (!order) return ORDER_NOT_FOUND;
     if (order.paymentStatus === "COMPLETED") return "سفارش قبلا پرداخت شده است";
 
     let amountToman: bigint;

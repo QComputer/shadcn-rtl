@@ -6,6 +6,11 @@ import { generateBazarBaazFactorId } from "@/lib/payments/payment-request.servic
 import { tomanToInotiRial } from "@/lib/integrations/inoti-ussd/currency";
 import { getRetailPaymentPolicy } from "@/lib/retail/payment-policy.server";
 import { expireRetailOrderAfterPaymentDeadlineTx } from "@/lib/retail/payment-expiration.server";
+import { normalizeRetailOrderTrackingCode } from "@/lib/retail/order-tracking-code.server";
+import { normalizePublicTrackingCode } from "@/lib/hotel/tracking-display-code";
+import { resolvePublicTrackingStatusForLoadedRequest } from "@/lib/hotel/public-tracking-status.server";
+import { resolveOrderOwnerPhones, selectUniqueOwnedRecord } from "@/lib/integrations/inoti-ussd/order-owner-phone";
+import { buildHotelTrackingPropertyWhere } from "@/lib/integrations/inoti-ussd/hotel-tracking-scope";
 import type {
   PaymentSettlementInput,
   PaymentSettlementResult,
@@ -35,6 +40,10 @@ export interface UssdIntegrationRepository {
     metadata?: JsonValue | null;
   }): Promise<void>;
   findOrderByTrackingToken(integration: ResolvedInotiIntegration, token: string): Promise<UssdOrderProjection | null>;
+  /** Look up a retail order by its 6-digit code only when the caller owns the order phone. */
+  findOrderByTrackingCode(integration: ResolvedInotiIntegration, trackingCode: string, callerMobile: string): Promise<UssdOrderProjection | null>;
+  /** Resolve coarse hotel guest-request status only when the caller owns the request phone. */
+  findHotelRequestTrackingStatus(integration: ResolvedInotiIntegration, trackingCode: string, callerMobile: string): Promise<string | null>;
   enrollCustomerMembership(input: { organizationId: string; mobile: string }): Promise<{ customerId: string; created: boolean }>;
   createOrGetPaymentIntent(input: {
     integration: ResolvedInotiIntegration;
@@ -123,7 +132,7 @@ export class PrismaUssdIntegrationRepository implements UssdIntegrationRepositor
         credentialProfileKey: true,
         configuration: true,
         callbackOrigin: true,
-        organization: { select: { slug: true, isActive: true, deletedAt: true } },
+        organization: { select: { slug: true, isActive: true, deletedAt: true, isPlatformOwner: true } },
       },
     });
     if (!integration || integration.provider !== "INOTI_USSD" || !integration.organization.isActive || integration.organization.deletedAt) {
@@ -134,6 +143,7 @@ export class PrismaUssdIntegrationRepository implements UssdIntegrationRepositor
       publicId: integration.publicId,
       organizationId: integration.organizationId,
       organizationSlug: integration.organization.slug,
+      isPlatformOwner: integration.organization.isPlatformOwner,
       status: integration.status,
       codeName: integration.codeName,
       credentialProfileKey: integration.credentialProfileKey,
@@ -210,6 +220,7 @@ export class PrismaUssdIntegrationRepository implements UssdIntegrationRepositor
         id: true,
         orderNumber: true,
         publicTrackingToken: true,
+        trackingCode: true,
         status: true,
         paymentStatus: true,
         paymentMethod: true,
@@ -233,6 +244,7 @@ export class PrismaUssdIntegrationRepository implements UssdIntegrationRepositor
       id: order.id,
       orderNumber: order.orderNumber,
       publicTrackingToken: order.publicTrackingToken,
+      trackingCode: order.trackingCode,
       status: order.status,
       paymentStatus: order.paymentStatus,
       paymentMethod: order.paymentMethod,
@@ -242,6 +254,97 @@ export class PrismaUssdIntegrationRepository implements UssdIntegrationRepositor
       guestCustomerId: order.guestCustomerId,
       guestPhone: order.guestCustomer?.phone ?? null,
     };
+  }
+
+  async findOrderByTrackingCode(integration: ResolvedInotiIntegration, rawTrackingCode: string, callerMobile: string) {
+    const trackingCode = normalizeRetailOrderTrackingCode(rawTrackingCode);
+    if (!trackingCode) return null;
+    const organizationFilter = integration.isPlatformOwner
+      ? { organization: { isActive: true, deletedAt: null, isPlatformOwner: false } }
+      : {
+          organizationSlug: integration.organizationSlug,
+          organization: { id: integration.organizationId, isActive: true, deletedAt: null, isPlatformOwner: false },
+        };
+    const orders = await prisma.order.findMany({
+      where: {
+        trackingCode,
+        deletedAt: null,
+        ...organizationFilter,
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        publicTrackingToken: true,
+        trackingCode: true,
+        status: true,
+        paymentStatus: true,
+        paymentMethod: true,
+        total: true,
+        customerId: true,
+        guestCustomerId: true,
+        guestCustomer: { select: { phone: true } },
+        customer: { select: { phone: true, customerPhoneIdentity: { select: { phone: true, verifiedAt: true } } } },
+      },
+      take: 100,
+    });
+    // A full page cannot be proven unique platform-wide; fail closed.
+    if (orders.length >= 100) return null;
+    const order = selectUniqueOwnedRecord(
+      orders,
+      (candidate) => resolveOrderOwnerPhones({
+        guestCustomer: candidate.guestCustomer,
+        customer: candidate.customer,
+      }),
+      callerMobile,
+    );
+    if (!order) return null;
+    return {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      publicTrackingToken: order.publicTrackingToken ?? "",
+      trackingCode: order.trackingCode,
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      paymentMethod: order.paymentMethod,
+      totalToman: order.total.toString(),
+      paymentDeadlineAt: null,
+      customerId: order.customerId,
+      guestCustomerId: order.guestCustomerId,
+      guestPhone: order.guestCustomer?.phone ?? null,
+    };
+  }
+
+  async findHotelRequestTrackingStatus(integration: ResolvedInotiIntegration, rawTrackingCode: string, callerMobile: string) {
+    const trackingCode = normalizePublicTrackingCode(rawTrackingCode);
+    if (!trackingCode) return null;
+    const propertyWhere = buildHotelTrackingPropertyWhere({
+      organizationId: integration.organizationId,
+      isPlatformOwner: integration.isPlatformOwner === true,
+    });
+    if (!propertyWhere) return null;
+    const requests = await prisma.hotelGuestBookingRequest.findMany({
+      where: {
+        trackingCode,
+        property: propertyWhere as Prisma.HotelPropertyWhereInput,
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        propertyId: true,
+        status: true,
+        guestPhone: true,
+        lines: { select: { reservation: { select: { status: true } } } },
+      },
+      take: 100,
+    });
+    if (requests.length >= 100) return null;
+    const request = selectUniqueOwnedRecord(
+      requests,
+      (candidate) => [candidate.guestPhone],
+      callerMobile,
+    );
+    if (!request) return null;
+    return resolvePublicTrackingStatusForLoadedRequest(prisma, request.organizationId, request);
   }
 
   async enrollCustomerMembership(input: { organizationId: string; mobile: string }) {

@@ -12,6 +12,7 @@ import { type CheckoutInput } from "@/lib/retail/checkout.contract";
 import { checkoutCartOwner, checkoutCustomerId, checkoutOrderOwner, guestOrderScope, requireGuestCheckout, type RetailCheckoutOwner } from "@/lib/retail/checkout-owner.server";
 
 import { assertGuestCheckoutBudget } from "@/lib/retail/guest-checkout-budget.server";
+import { generateUniqueRetailOrderTrackingCode } from "@/lib/retail/order-tracking-code.server";
 
 const money = (value: Prisma.Decimal | number | string) => new Prisma.Decimal(value);
 const code = (value: string) => value.trim().toUpperCase();
@@ -21,7 +22,7 @@ type Tx = Prisma.TransactionClient;
 export async function findRetailCheckoutRecovery(owner: RetailCheckoutOwner, organizationSlug: string, idempotencyKey: string) {
   return prisma.order.findFirst({ where: { retailCheckoutKey: idempotencyKey, organizationSlug, ...checkoutOrderOwner(owner, organizationSlug), deletedAt: null },
     select: { id: true, orderNumber: true, total: true, paymentStatus: true, status: true, paymentMethod: true,
-      publicTrackingToken: true, retailPaymentDeadlineAt: true } });
+      publicTrackingToken: true, trackingCode: true, retailPaymentDeadlineAt: true } });
 }
 
 function discountedUnitPrice(product: {
@@ -77,7 +78,7 @@ export async function createRetailCheckout(owner: RetailCheckoutOwner, input: Ch
 
   const run = async () => prisma.$transaction(async (tx) => {
     const replay = await tx.order.findFirst({ where: { retailCheckoutKey: input.idempotencyKey, organizationSlug: organization.slug,
-      ...checkoutOrderOwner(owner, organization.slug), deletedAt: null }, select: { id: true, orderNumber: true, total: true, paymentStatus: true, status: true, paymentMethod: true, publicTrackingToken: true, retailPaymentDeadlineAt: true } });
+      ...checkoutOrderOwner(owner, organization.slug), deletedAt: null }, select: { id: true, orderNumber: true, total: true, paymentStatus: true, status: true, paymentMethod: true, publicTrackingToken: true, trackingCode: true, retailPaymentDeadlineAt: true } });
     if (replay) return replay;
     const paymentSettings = await tx.paymentSettings.findUnique({
       where: { organizationSlug: organization.slug }, select: { settings: true },
@@ -185,9 +186,11 @@ export async function createRetailCheckout(owner: RetailCheckoutOwner, input: Ch
         name: input.recipientName!, phone, address: input.deliveryAddress ?? null }, select: { id: true } });
       guestCustomerId = guest.id;
     }
+    const trackingCode = await generateUniqueRetailOrderTrackingCode(tx, organization.slug);
     const order = await tx.order.create({
       data: {
         orderNumber: `RET-${Date.now().toString(36).toUpperCase()}-${randomBytes(5).toString("hex").toUpperCase()}`,
+        trackingCode,
         ...(input.paymentMethod === "INOTI_USSD" ? { publicTrackingToken: randomBytes(24).toString("base64url") } : {}),
         retailCheckoutKey: input.idempotencyKey,
         retailPaymentDeadlineAt,
@@ -202,7 +205,7 @@ export async function createRetailCheckout(owner: RetailCheckoutOwner, input: Ch
           skuSnapshot: item.skuSnapshot, variantNameSnapshot: item.variantNameSnapshot,
           variantOptionsSnapshot: item.variantOptionsSnapshot })) },
       },
-      select: { id: true, orderNumber: true, total: true, paymentStatus: true, status: true, paymentMethod: true, publicTrackingToken: true, retailPaymentDeadlineAt: true },
+      select: { id: true, orderNumber: true, total: true, paymentStatus: true, status: true, paymentMethod: true, publicTrackingToken: true, trackingCode: true, retailPaymentDeadlineAt: true },
     });
     for (const item of items) {
       if (!item.trackInventory) continue;
@@ -243,6 +246,7 @@ export async function createRetailCheckout(owner: RetailCheckoutOwner, input: Ch
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         const previous = await findRetailCheckoutRecovery(owner, organization.slug, input.idempotencyKey);
         if (previous) return previous;
+        if (String(error.meta?.target ?? "").includes("trackingCode") && attempt < 2) continue;
         throw new ApiError(409, "Checkout request conflicts with an existing order.");
       }
       if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" ||

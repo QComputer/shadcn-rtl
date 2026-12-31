@@ -20,7 +20,7 @@ const factor = "123456789";
 
 class FakeRepository implements UssdIntegrationRepository {
   integrations = new Map([[integrationA.publicId, integrationA]]);
-  orders = new Map([[`${integrationA.id}:track-a`, { id: "order-a", orderNumber: "ORDER-A", publicTrackingToken: "track-a", status: "PREPARING", paymentStatus: "PENDING", paymentMethod: null, totalToman: "1250", customerId: "customer-a", guestCustomerId: null, guestPhone: null, organizationId: "tenant-a" }]]);
+  orders = new Map([[`${integrationA.id}:track-a`, { id: "order-a", orderNumber: "ORDER-A", publicTrackingToken: "track-a", trackingCode: null, status: "PREPARING", paymentStatus: "PENDING", paymentMethod: null, totalToman: "1250", customerId: "customer-a", guestCustomerId: null, guestPhone: null, organizationId: "tenant-a" }]]);
   intents = new Map<string, any>();
   events: Array<{ outcome: string; errorCode?: string | null }> = [];
   settlementKeys = new Set<string>();
@@ -37,6 +37,8 @@ class FakeRepository implements UssdIntegrationRepository {
   async findOrderByTrackingToken(integration: ResolvedInotiIntegration, token: string) {
     return this.orders.get(`${integration.id}:${token}`) ?? null;
   }
+  async findOrderByTrackingCode() { return null; }
+  async findHotelRequestTrackingStatus() { return null; }
   async createOrGetPaymentIntent(input: any) {
     const key = `${input.integration.id}:${input.order.id}:${input.sessionIdHash}`;
     const existing = this.intents.get(key);

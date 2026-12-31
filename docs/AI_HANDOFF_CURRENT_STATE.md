@@ -1,3 +1,30 @@
+## Secure USSD tracking and retail six-digit tracking code — 2027-01-01 (uncommitted)
+
+Single platform-owner USSD integration tracks records across active tenant organizations, disambiguated by caller phone ownership. Retail branch `1` accepts only a 6-digit `Order.trackingCode` (plus caller ownership); hotel branch `4` accepts the existing 6-digit request code plus caller ownership. The signed POST `/api/integrations/inoti/ussd/secure` route is authoritative; legacy GET tracking performs the same ownership verification. Branch `4` is reserved for hotel tracking and ignores a conflicting binding dial path. Lookups are rate limited, log no raw codes or phones, and fail closed on zero or ambiguous owned matches; unverified `CustomerPhoneIdentity` phones are not trusted. `INOTI_USSD_HOTEL_PROPERTY_SLUG` optionally narrows hotel tracking to one property. `Order.publicTrackingToken` remains for existing payment links and public order-token access only.
+
+Retail checkout and legacy order creation generate the 6-digit code; demo/seed orders remain nullable. Additive migration `20270101120000_retail_order_tracking_code` backfills existing orders per organization and adds per-organization uniqueness plus tracking-code indexes. The migration is **not applied to Production** and requires explicit owner authorization and the verified backup path. `npx prisma validate`, `npm run typecheck`, and 60 focused USSD/security/public-status tests passed. No commit, deployment, runtime change or Production mutation was performed.
+
+## Damoon Production Prisma migrations executed — 2026-12-31
+
+`npx prisma migrate deploy` with the pinned Prisma 6.19.3 applied the three pending migrations to Production `maindbfsi_db` (`public`, role `postgres`, PostgreSQL 17.5) in repository order:
+
+1. `20261222170000_inoti_ussd_webhook_replay`
+2. `20261225100000_customer_access_link_optional_org`
+3. `20261229120000_hotel_guest_request_payment`
+
+Ledger result: 158 successful, 0 unfinished, 1 historical rolled-back entry; all three new rows have `finished_at` and `rolled_back_at IS NULL`. Postflight verified `InotiUssdWebhookReplay` with its `expiresAt` index; nullable `CustomerAccessLink.organizationId` and `CustomerPhoneSession.organizationId` with existing `ON DELETE CASCADE` FKs preserved; `HotelGuestBookingRequest.paymentMethod` enum `HotelGuestRequestPaymentPreference` with default `PAY_AT_HOTEL`; enum labels `PAY_AT_HOTEL`, `BANK_TRANSFER`; and `HotelGuestRequestPayment` with all columns, primary/unique/index constraints and composite FK (`HotelGuestRequestPayment_requestId_organizationId_propertyId_fk`, PostgreSQL's 63-character truncation of the migration's `..._fkey` name) `ON UPDATE CASCADE ON DELETE RESTRICT`. Existing row counts were preserved; all 7 existing booking requests defaulted to `PAY_AT_HOTEL`; new payment/replay tables start empty. A fresh Production backup was restore-verified locally immediately before migration. `npx prisma validate` passed; 136 booking/payment unit/API tests and 21 Damoon booking-helper tests passed. No application rebuild/deploy/restart, feature activation or Git commit was performed.
+
+### Production database and TLS connection record
+
+- Authoritative Production connection source: repository `.env` key `DB_REMOTE_URI` (owner-confirmed). It targets `remote-pishgaman.runflare.com:32511`, database `maindbfsi_db`, schema `public`, role `postgres`. Do not print the URI or password.
+- Local `.env` `DIRECT_URL` currently points to `127.0.0.1:55439` and must not be used for Production. Because `prisma.config.ts` reads `DIRECT_URL`, Production CLI invocations must override `DIRECT_URL` (and `DATABASE_URL` for consistency) from `DB_REMOTE_URI` in the child environment without editing `.env`.
+- Production TLS uses a self-signed certificate: CN and SAN `remote-pishgaman.runflare.com`; validity 2026-12-15 02:01:17 GMT to 2027-12-15 02:01:17 GMT; SHA-256 `8A:15:91:09:8B:51:13:45:53:ED:68:B9:3F:47:36:68:2C:AB:4B:B3:94:4E:3C:3C:EA:B4:97:50:FA:18:95:EE`. System CA validation fails; do not disable verification. Retrieve/verify the cert with `openssl s_client -connect remote-pishgaman.runflare.com:32511 -servername remote-pishgaman.runflare.com`.
+- `psql` (PostgreSQL 17 client): set `PGSSLMODE=verify-full` and `PGSSLROOTCERT=<PEM path>`. Workstation temp PEM path used during migration: `C:/Users/disso/AppData/Local/Temp/opencode/runflare-prod-ca.pem` (recreate if absent).
+- Prisma 6.19.3: append `sslmode=require&sslaccept=strict&sslcert=<absolute PEM path>` to the URI. Quaint treats `sslcert` as the root CA via `add_root_certificate`; `sslaccept=strict` is required to avoid the default accept-invalid-certs behavior. Quaint 6.19.3 does not recognize `sslrootcert`.
+- Prisma ledger checksum note: migrations 1 and 3 stored checksums match canonical LF Git blobs. Migration 2 is stored as `58f260830b14265a9bf55450802652bcc6b717902561aae034e831cbb28d35fc` (hash of Windows worktree bytes with one CRLF line ending) rather than canonical LF blob `0d645e22238f3af2355ef60dc1df3af10df6a804647d33cd90d694030cc2aeb1`. Do not edit `_prisma_migrations`; Prisma 6.19.3 `migrate deploy` matches applied migrations by name only, while checksum-sensitive diagnostics from an LF checkout may report the migration as edited.
+
+This execution updates the stale migration status in the 2026-12-22 USSD note below; historical entries are retained.
+
 ## iNoti secure USSD account binding — 2026-12-22
 
 PR #364 merged as `1e2264e98417d9c3d39ca870fcd6cee477fd1b27`. Exact-head CI passed TypeScript, focused regressions, migration upgrade, Docker runtime and browser acceptance. Vercel Preview remains the known blocked exception.

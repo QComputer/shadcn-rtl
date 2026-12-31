@@ -8,6 +8,8 @@ export type ResolvedInotiIntegration = {
   publicId: string;
   organizationId: string;
   organizationSlug: string;
+  /** True when the integration belongs to the platform-owner organization shared by every tenant. */
+  isPlatformOwner?: boolean;
   status: "DRAFT" | "ACTIVE" | "DISABLED" | "REVOKED";
   codeName: string;
   credentialProfileKey: string | null;
@@ -27,6 +29,7 @@ export type UssdOrderProjection = {
   id: string;
   orderNumber: string;
   publicTrackingToken: string;
+  trackingCode: string | null;
   status: string;
   paymentStatus: string;
   paymentMethod: string | null;

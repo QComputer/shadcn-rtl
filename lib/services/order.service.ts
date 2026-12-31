@@ -17,6 +17,7 @@ import { fulfillmentEventNote, type HandoverInput } from "@/lib/retail/fulfillme
 import { isRetailOrderTransitionAllowed } from "@/lib/retail/order-operations";
 import { isLegacyTransferOrder, matchesSelectedLegacyReceipt } from "@/lib/legacy-order-payment";
 import { getRetailCashModeFromPaymentMetadata } from "@/lib/order-presentation";
+import { generateUniqueRetailOrderTrackingCode } from "@/lib/retail/order-tracking-code.server";
 
 const ALLOWED_ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   PENDING: ["PLACED", "ACCEPTED", "CANCELLED"],
@@ -430,6 +431,7 @@ export class OrderService {
     const order = await prisma.$transaction(async (tx) => {
       const orderNumber = await this.generateUniqueOrderNumber(tx);
       const publicTrackingToken = await this.generateUniquePublicTrackingToken(tx);
+      const trackingCode = await generateUniqueRetailOrderTrackingCode(tx, organizationSlug);
       let subtotal = new Decimal(0);
       const orderItems = [];
 
@@ -518,6 +520,7 @@ const newOrder = await tx.order.create({
            notes: orderData.notes,
            organizationSlug,
            publicTrackingToken,
+           trackingCode,
            customerId,
            estimatedReadyAt: preparationEstimatedEndTime,
            preparationMinutesSnapshot: preparationMinutes,
@@ -671,6 +674,7 @@ const newOrder = await tx.order.create({
     const order = await prisma.$transaction(async (tx) => {
       const orderNumber = await this.generateUniqueOrderNumber(tx);
       const publicTrackingToken = await this.generateUniquePublicTrackingToken(tx);
+      const trackingCode = await generateUniqueRetailOrderTrackingCode(tx, organizationSlug);
       let subtotal = new Decimal(0);
       const orderItems = [];
 
@@ -773,6 +777,7 @@ const newOrder = await tx.order.create({
            notes: orderData.notes,
            organizationSlug,
            publicTrackingToken,
+           trackingCode,
            guestCustomerId: guestCustomer.id,
            estimatedReadyAt: preparationEstimatedEndTime,
            preparationMinutesSnapshot: preparationMinutes,

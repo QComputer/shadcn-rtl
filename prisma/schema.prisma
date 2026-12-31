@@ -2808,6 +2808,8 @@ model Order {
 
   // Public tracking
   publicTrackingToken String? @unique
+  /// Customer-facing six-digit order tracking code, unique within an organization.
+  trackingCode        String? @db.VarChar(6)
 
   // Promotion
   promotionId   String?
@@ -2867,6 +2869,8 @@ model Order {
   @@index([orderNumber])
   @@index([publicTrackingToken])
   @@index([promotionId])
+  @@index([trackingCode])
+  @@unique([organizationSlug, trackingCode], map: "Order_organizationSlug_trackingCode_key")
 }
 
 model OrderReadyTimeHistory {
@@ -6332,6 +6336,7 @@ model HotelGuestBookingRequest {
   @@unique([organizationId, idempotencyHash])
   @@unique([id, organizationId])
   @@index([organizationId, propertyId, status, createdAt])
+  @@index([trackingCode])
   lines HotelGuestBookingRequestLine[]
   requestPayments HotelGuestRequestPayment[]
 }

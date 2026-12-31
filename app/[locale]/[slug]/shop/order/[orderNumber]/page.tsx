@@ -58,6 +58,7 @@ interface Order {
   legacyReceiptStatus?: string | null;
   id: string
   orderNumber: string
+  trackingCode?: string | null
   type: "DELIVERY" | "PICK_UP"
   status: "PENDING" | "PLACED" | "ACCEPTED" | "PREPARING" | "READY" | "PICKED_UP" | "DELIVERED" | "CANCELLED" | "RECEIVED" | "REFUNDED"
   subtotal: number
@@ -303,6 +304,12 @@ const paymentStatusConfig: Record<Order["paymentStatus"], { label: string; icon:
                   <span className="text-sm text-green-600">{t("order.orderNumber")+":"}</span>
                   <span className="font-mono font-bold text-green-800">{data.order.orderNumber}</span>
                 </div>
+                {data.order.trackingCode && (
+                  <div className="mt-2 flex items-center justify-center gap-2">
+                    <span className="text-sm text-green-600">کد پیگیری سفارش:</span>
+                    <span dir="ltr" className="font-mono font-bold tracking-widest text-green-800">{data.order.trackingCode}</span>
+                  </div>
+                )}
               </CardContent>
           </Card>
 

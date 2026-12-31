@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { parsePositiveToman, tomanDecimalToRial, tomanToInotiRial } from "@/lib/integrations/inoti-ussd/currency";
 import { normalizeIranianMobile, parseUssdQuery, UssdParseError } from "@/lib/integrations/inoti-ussd/parser";
 import { InotiUssdWorkflow } from "@/lib/integrations/inoti-ussd/workflow";
+import { callerOwnsPhone } from "@/lib/integrations/inoti-ussd/order-owner-phone";
 import { InotiUssdProvider, selectVerifiedPaymentRecord } from "@/lib/integrations/inoti-ussd/inoti-provider";
 import { parseProviderRialAmount } from "@/lib/integrations/inoti-ussd/inoti-provider";
 import { buildInotiUssdCallbackUrl, isValidInotiUssdPublicIntegrationId } from "@/lib/integrations/inoti-ussd/callback-url";
@@ -43,6 +44,15 @@ const integrationB: ResolvedInotiIntegration = {
   organizationId: "tenant-b",
   organizationSlug: "tenant-b",
   codeName: "beta",
+};
+const platformIntegration: ResolvedInotiIntegration = {
+  ...integrationA,
+  id: "integration-platform",
+  publicId: "33333333-3333-4333-8333-333333333333",
+  organizationId: "platform-org",
+  organizationSlug: "bazarbaaz-platform",
+  isPlatformOwner: true,
+  codeName: "alpha",
 };
 const factor = "123456789";
 
@@ -194,13 +204,14 @@ function order(tenant: "a" | "b", overrides: Partial<UssdOrderProjection> = {}):
     id: `order-${tenant}`,
     orderNumber: `ORDER-${tenant.toUpperCase()}`,
     publicTrackingToken: `track-${tenant}`,
+    trackingCode: tenant === "a" ? "111111" : "222222",
     status: "PREPARING",
     paymentStatus: "PENDING",
     paymentMethod: null,
     totalToman: "1250",
     customerId: `customer-${tenant}`,
     guestCustomerId: null,
-    guestPhone: null,
+    guestPhone: "09123456789",
     ...overrides,
   };
 }
@@ -237,6 +248,21 @@ class FakeRepository implements UssdIntegrationRepository {
   }
   async findOrderByTrackingToken(integration: ResolvedInotiIntegration, token: string) {
     return this.orders.get(`${integration.id}:${token}`) ?? null;
+  }
+  hotelRequests = new Map<string, { trackingCode: string; guestPhone: string; status: string }>();
+  async findOrderByTrackingCode(integration: ResolvedInotiIntegration, trackingCode: string, callerMobile: string) {
+    const matches = [...this.orders.entries()]
+      .filter(([key]) => integration.isPlatformOwner || key.startsWith(`${integration.id}:`))
+      .map(([, value]) => value)
+      .filter((value) => value.trackingCode === trackingCode && callerOwnsPhone([value.guestPhone], callerMobile));
+    return matches.length === 1 ? matches[0]! : null;
+  }
+  async findHotelRequestTrackingStatus(integration: ResolvedInotiIntegration, trackingCode: string, callerMobile: string) {
+    const matches = [...this.hotelRequests.entries()]
+      .filter(([key]) => integration.isPlatformOwner || key.startsWith(`${integration.id}:`))
+      .map(([, value]) => value)
+      .filter((value) => value.trackingCode === trackingCode && callerOwnsPhone([value.guestPhone], callerMobile));
+    return matches.length === 1 ? matches[0]!.status : null;
   }
   async createOrGetPaymentIntent(input: {
     integration: ResolvedInotiIntegration;
@@ -710,7 +736,7 @@ describe("iNoti tenant-scoped workflow", () => {
     const repository = new FakeRepository();
     const workflow = new InotiUssdWorkflow(repository, new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
     const result = await workflow.handle(integrationA.publicId, null, query("6655*alpha", { organizationId: "tenant-b" }));
-    assert.equal(result, "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه");
+    assert.equal(result, "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه\n4-وضعیت درخواست هتل");
   });
 
   it("uses the credential profile CodeName instead of a stale generated integration CodeName", async () => {
@@ -736,14 +762,14 @@ describe("iNoti tenant-scoped workflow", () => {
 
     assert.equal(await workflow.handle(realIntegration.publicId, null, query("6655*87788778", {
       sessionid: "123e4567-e89b-12d3-a456-426614174000",
-    })), "1-وضعیت سفارش\n3-عضویت در باشگاه");
+    })), "1-وضعیت سفارش\n3-عضویت در باشگاه\n4-وضعیت درخواست هتل");
     assert.equal(repository.ussdEvents[0]?.eventType, "USSD_SESSION_STARTED");
     assert.equal(repository.ussdEvents[1]?.eventType, "USSD_MENU_SHOWN");
     assert.equal(repository.intents.size, 0);
     assert.equal(provider.calls, 0);
 
     repository.integrations.set(realIntegration.publicId, { ...realIntegration, codeName: "ussd-cmt666ew" });
-    assert.equal(await workflow.handle(realIntegration.publicId, null, query("6655*87788778")), "1-وضعیت سفارش\n3-عضویت در باشگاه");
+    assert.equal(await workflow.handle(realIntegration.publicId, null, query("6655*87788778")), "1-وضعیت سفارش\n3-عضویت در باشگاه\n4-وضعیت درخواست هتل");
     assert.equal(await workflow.handle(realIntegration.publicId, null, query("6655*ussd-cmt666ew")), "درخواست نامعتبر است");
   });
 
@@ -755,11 +781,11 @@ describe("iNoti tenant-scoped workflow", () => {
 
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha", { sessionid: sessionId })),
-      "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه",
+      "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه\n4-وضعیت درخواست هتل",
     );
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha", { sessionid: sessionId.toUpperCase() })),
-      "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه",
+      "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه\n4-وضعیت درخواست هتل",
     );
     assert.equal(repository.sessions.size, 1);
 
@@ -820,39 +846,175 @@ describe("iNoti tenant-scoped workflow", () => {
     assert.equal(emptyMetadata.callState, "EMPTY");
   });
 
-  it("fails closed for unknown, disabled, wrong-code, and cross-tenant tracking tokens", async () => {
+  it("fails closed for unknown, disabled, wrong-code, and cross-tenant order tracking", async () => {
     const repository = new FakeRepository();
     repository.integrations.set(integrationB.publicId, { ...integrationB, status: "DISABLED" });
     const workflow = new InotiUssdWorkflow(repository, new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
     assert.equal(await workflow.handle("33333333-3333-4333-8333-333333333333", null, query("6655*alpha")), "سرویس در دسترس نیست");
     assert.equal(await workflow.handle(integrationB.publicId, null, query("6655*beta")), "سرویس در دسترس نیست");
     assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*beta")), "درخواست نامعتبر است");
-    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha*1*track-b")), "سفارش یافت نشد");
+    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha*1*222222")), "سفارش یافت نشد");
   });
 
-  it("returns order status through a tenant-scoped public tracking token", async () => {
-    const workflow = new InotiUssdWorkflow(new FakeRepository(), new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
-    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha*1*track-a")), "وضعیت سفارش: در حال آماده‌سازی");
+  it("returns order status only for a matching tenant-scoped 6-digit code and owner phone", async () => {
+    const repository = new FakeRepository();
+    const workflow = new InotiUssdWorkflow(repository, new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
+    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha*1*111111")), "وضعیت سفارش: در حال آماده‌سازی");
+    assert.equal(
+      await workflow.handle(integrationA.publicId, null, query("6655*alpha*1*111111", { mobile: "09120000000" })),
+      "سفارش یافت نشد",
+    );
+    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha*1*222222")), "سفارش یافت نشد");
+    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha*1*12345")), "درخواست نامعتبر است");
   });
 
-  it("supports the real accumulated order-status conversation with a numeric demo token", async () => {
+  it("tracks a hotel guest request by 6-digit code only for the caller-owned phone", async () => {
+    const repository = new FakeRepository();
+    repository.hotelRequests.set(`${integrationA.id}:444444`, {
+      trackingCode: "444444",
+      guestPhone: "+989121111111",
+      status: "IN_REVIEW",
+    });
+    repository.hotelRequests.set(`${integrationB.id}:555555`, {
+      trackingCode: "555555",
+      guestPhone: "09121111111",
+      status: "RECEIVED",
+    });
+    const workflow = new InotiUssdWorkflow(repository, new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
+
+    assert.equal(
+      await workflow.handle(integrationA.publicId, null, query("6655*alpha*4", { mobile: "09121111111" })),
+      "کد پیگیری درخواست هتل را وارد کنید",
+    );
+    assert.equal(
+      await workflow.handle(integrationA.publicId, null, query("6655*alpha*4*444444", { mobile: "09121111111" })),
+      "وضعیت درخواست هتل: در حال بررسی",
+    );
+    assert.equal(
+      await workflow.handle(integrationA.publicId, null, query("6655*alpha*4*444444", { mobile: "09122222222" })),
+      "درخواست یافت نشد",
+    );
+    assert.equal(
+      await workflow.handle(integrationA.publicId, null, query("6655*alpha*4*999999", { mobile: "09121111111" })),
+      "درخواست یافت نشد",
+    );
+    assert.equal(
+      await workflow.handle(integrationA.publicId, null, query("6655*alpha*4*555555", { mobile: "09121111111" })),
+      "درخواست یافت نشد",
+    );
+    assert.equal(
+      await workflow.handle(integrationA.publicId, null, query("6655*alpha*4*444444", { mobile: "09123333333" })),
+      "درخواست یافت نشد",
+    );
+    const hotelEvents = repository.ussdEvents.filter((event) =>
+      (event.metadata as Record<string, unknown> | undefined)?.target === "HOTEL_REQUEST");
+    assert.equal(hotelEvents.length, 5);
+    for (const event of hotelEvents) {
+      assert.deepEqual(event.metadata, {
+        target: "HOTEL_REQUEST",
+        trackingCodeLength: 6,
+        trackingCodeNumeric: true,
+      });
+    }
+    assert.doesNotMatch(JSON.stringify(hotelEvents), /444444|09121111111|989121111111/);
+  });
+
+  it("tracks retail orders across tenants through the single platform USSD with caller phone ownership", async () => {
+    const repository = new FakeRepository();
+    repository.integrations.set(platformIntegration.publicId, platformIntegration);
+    repository.orders.set(`${integrationA.id}:platform-code-a`, order("a", {
+      trackingCode: "333333", publicTrackingToken: "track-a", guestPhone: "09121111111", status: "READY",
+    }));
+    repository.orders.set(`${integrationB.id}:platform-code-b`, order("b", {
+      trackingCode: "333333", publicTrackingToken: "track-b", guestPhone: "09122222222", status: "PREPARING",
+    }));
+    repository.orders.set(`${integrationA.id}:ambiguous-a`, order("a", {
+      trackingCode: "777777", publicTrackingToken: "amb-a", guestPhone: "09124444444", status: "READY",
+    }));
+    repository.orders.set(`${integrationB.id}:ambiguous-b`, order("b", {
+      trackingCode: "777777", publicTrackingToken: "amb-b", guestPhone: "09124444444", status: "PREPARING",
+    }));
+    const workflow = new InotiUssdWorkflow(repository, new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
+
+    assert.equal(
+      await workflow.handle(platformIntegration.publicId, null, query("6655*alpha*1*333333", { mobile: "09121111111" })),
+      "وضعیت سفارش: آماده",
+    );
+    assert.equal(
+      await workflow.handle(platformIntegration.publicId, null, query("6655*alpha*1*333333", { mobile: "09122222222" })),
+      "وضعیت سفارش: در حال آماده‌سازی",
+    );
+    assert.equal(
+      await workflow.handle(platformIntegration.publicId, null, query("6655*alpha*1*333333", { mobile: "09125555555" })),
+      "سفارش یافت نشد",
+    );
+    assert.equal(
+      await workflow.handle(platformIntegration.publicId, null, query("6655*alpha*1*777777", { mobile: "09124444444" })),
+      "سفارش یافت نشد",
+    );
+    assert.equal(repository.intents.size, 0);
+  });
+
+  it("tracks hotel requests across tenants through the single platform USSD with caller phone ownership", async () => {
+    const repository = new FakeRepository();
+    repository.integrations.set(platformIntegration.publicId, platformIntegration);
+    repository.hotelRequests.set(`${integrationA.id}:platform-hotel-a`, {
+      trackingCode: "444444", guestPhone: "+989121111111", status: "IN_REVIEW",
+    });
+    repository.hotelRequests.set(`${integrationB.id}:platform-hotel-b`, {
+      trackingCode: "444444", guestPhone: "09123333333", status: "OPTION_OFFERED",
+    });
+    repository.hotelRequests.set(`${integrationA.id}:ambiguous-hotel-a`, {
+      trackingCode: "666666", guestPhone: "09126666666", status: "RECEIVED",
+    });
+    repository.hotelRequests.set(`${integrationB.id}:ambiguous-hotel-b`, {
+      trackingCode: "666666", guestPhone: "09126666666", status: "IN_REVIEW",
+    });
+    const workflow = new InotiUssdWorkflow(repository, new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
+
+    assert.equal(
+      await workflow.handle(platformIntegration.publicId, null, query("6655*alpha*4", { mobile: "09121111111" })),
+      "کد پیگیری درخواست هتل را وارد کنید",
+    );
+    assert.equal(
+      await workflow.handle(platformIntegration.publicId, null, query("6655*alpha*4*444444", { mobile: "09121111111" })),
+      "وضعیت درخواست هتل: در حال بررسی",
+    );
+    assert.equal(
+      await workflow.handle(platformIntegration.publicId, null, query("6655*alpha*4*444444", { mobile: "09123333333" })),
+      "وضعیت درخواست هتل: پیشنهاد گزینه",
+    );
+    assert.equal(
+      await workflow.handle(platformIntegration.publicId, null, query("6655*alpha*4*444444", { mobile: "09124444444" })),
+      "درخواست یافت نشد",
+    );
+    assert.equal(
+      await workflow.handle(platformIntegration.publicId, null, query("6655*alpha*4*666666", { mobile: "09126666666" })),
+      "درخواست یافت نشد",
+    );
+    const platformEvents = repository.ussdEvents.filter((event) =>
+      (event.metadata as Record<string, unknown> | undefined)?.target === "HOTEL_REQUEST");
+    assert.doesNotMatch(JSON.stringify(platformEvents), /444444|666666|09121111111|09123333333|989121111111/);
+  });
+
+  it("supports the real accumulated order-status conversation with a 6-digit tracking code", async () => {
     const repository = new FakeRepository();
     const provider = new FakeProvider();
     const workflow = new InotiUssdWorkflow(repository, provider, new FakeCredentialProvider(), async () => undefined);
     const sessionid = "123e4567-e89b-12d3-a456-426614174000";
-    const trackingToken = "4829061753146827";
+    const trackingCode = "482906";
     repository.integrations.set(integrationA.publicId, {
       ...integrationA,
       config: { orderStatusEnabled: true, paymentEnabled: false },
     });
     repository.orders.set(
-      `${integrationA.id}:${trackingToken}`,
-      order("a", { publicTrackingToken: trackingToken }),
+      `${integrationA.id}:${trackingCode}`,
+      order("a", { publicTrackingToken: trackingCode, trackingCode, guestPhone: "09123456789" }),
     );
 
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha", { sessionid })),
-      "1-وضعیت سفارش\n3-عضویت در باشگاه",
+      "1-وضعیت سفارش\n3-عضویت در باشگاه\n4-وضعیت درخواست هتل",
     );
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha*1", { sessionid })),
@@ -863,7 +1025,7 @@ describe("iNoti tenant-scoped workflow", () => {
       await workflow.handle(
         integrationA.publicId,
         null,
-        query(`6655*alpha*1*${trackingToken}`, { sessionid }),
+        query(`6655*alpha*1*${trackingCode}`, { sessionid }),
       ),
       "وضعیت سفارش: در حال آماده‌سازی",
     );
@@ -877,10 +1039,10 @@ describe("iNoti tenant-scoped workflow", () => {
       ["USSD_SESSION_STARTED", "USSD_MENU_SHOWN", "USSD_ORDER_STATUS_REQUESTED"],
     );
     assert.deepEqual(repository.ussdEvents[2]?.metadata, {
-      trackingTokenLength: trackingToken.length,
-      trackingTokenNumeric: true,
+      trackingCodeLength: trackingCode.length,
+      trackingCodeNumeric: true,
     });
-    assert.doesNotMatch(JSON.stringify(repository.ussdEvents), new RegExp(trackingToken));
+    assert.doesNotMatch(JSON.stringify(repository.ussdEvents), new RegExp(trackingCode));
   });
 
   it("rejects unsupported three-segment commands and does not expose a payment prompt", async () => {
@@ -898,30 +1060,30 @@ describe("iNoti tenant-scoped workflow", () => {
     assert.equal(provider.calls, 0);
   });
 
-  it("records the rejected real third-step shape without retaining the numeric tracking token", async () => {
+  it("records the rejected real third-step shape without retaining the 6-digit tracking code", async () => {
     const repository = new FakeRepository();
     const provider = new FakeProvider();
     const workflow = new InotiUssdWorkflow(repository, provider, new FakeCredentialProvider(), async () => undefined);
     const sessionid = "123e4567-e89b-12d3-a456-426614174000";
-    const trackingToken = "9517053450208212";
+    const trackingCode = "951705";
     repository.integrations.set(integrationA.publicId, {
       ...integrationA,
       config: { orderStatusEnabled: true, paymentEnabled: false },
     });
     repository.orders.set(
-      `${integrationA.id}:${trackingToken}`,
-      order("a", { publicTrackingToken: trackingToken }),
+      `${integrationA.id}:${trackingCode}`,
+      order("a", { publicTrackingToken: trackingCode, trackingCode, guestPhone: "09123456789" }),
     );
 
     assert.equal(
       await workflow.handle(integrationA.publicId, null, query("6655*alpha", { sessionid })),
-      "1-وضعیت سفارش\n3-عضویت در باشگاه",
+      "1-وضعیت سفارش\n3-عضویت در باشگاه\n4-وضعیت درخواست هتل",
     );
     assert.equal(
       await workflow.handle(
         integrationA.publicId,
         null,
-        query(`6655*alpha*${trackingToken}`, { sessionid }),
+        query(`6655*alpha*${trackingCode}`, { sessionid }),
       ),
       "درخواست نامعتبر است",
     );
@@ -939,7 +1101,7 @@ describe("iNoti tenant-scoped workflow", () => {
       segments: [
         { position: 1, length: 4, valueClass: "PROVIDER_PREFIX", digitsOnly: true },
         { position: 2, length: 5, valueClass: "CODE_NAME_CANDIDATE", digitsOnly: false },
-        { position: 3, length: 16, valueClass: "NUMERIC_INPUT", digitsOnly: true },
+        { position: 3, length: 6, valueClass: "NUMERIC_INPUT", digitsOnly: true },
       ],
       commandValue: null,
       sessionWasExisting: true,
@@ -952,7 +1114,7 @@ describe("iNoti tenant-scoped workflow", () => {
     assert.doesNotMatch(JSON.stringify({
       events: repository.ussdEvents,
       sessions: [...repository.sessions.values()],
-    }), new RegExp(trackingToken));
+    }), new RegExp(trackingCode));
     assert.equal(repository.intents.size, 0);
     assert.equal(provider.calls, 0);
   });
@@ -1089,7 +1251,7 @@ describe("iNoti tenant-scoped workflow", () => {
     const repository = new FakeRepository();
     const workflow = new InotiUssdWorkflow(repository, new FakeProvider(), new FakeCredentialProvider(), async () => undefined);
 
-    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha")), "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه");
+    assert.equal(await workflow.handle(integrationA.publicId, null, query("6655*alpha")), "1-وضعیت سفارش\n2-پرداخت سفارش\n3-عضویت در باشگاه\n4-وضعیت درخواست هتل");
     assert.equal(repository.sessions.size, 1);
 
     const sessionKey = `${integrationA.id}:${repository.sessions.keys().next().value.split(":")[1]}`;
@@ -1120,7 +1282,7 @@ describe("iNoti tenant-scoped workflow", () => {
     assert.equal(repository.ussdEvents[0]?.eventType, "USSD_SESSION_STARTED");
     assert.equal(repository.ussdEvents[1]?.eventType, "USSD_MENU_SHOWN");
 
-    await workflow.handle(integrationA.publicId, null, query("6655*alpha*1*track-a"));
+    await workflow.handle(integrationA.publicId, null, query("6655*alpha*1*111111"));
     assert.equal(repository.ussdEvents.length, 3);
     assert.equal(repository.ussdEvents[2]?.eventType, "USSD_ORDER_STATUS_REQUESTED");
 

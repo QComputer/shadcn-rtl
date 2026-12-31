@@ -8,6 +8,7 @@ import {
   type CustomerUssdEnrollmentRoute,
 } from "../../lib/customer-auth/ussd.server";
 import { customerAuthDigest } from "../../lib/customer-auth/crypto";
+import { INOTI_USSD_LOGIN_GUIDANCE, INOTI_USSD_SESSION_END, inotiUssdOtpLoginResponse } from "../../lib/integrations/inoti-ussd/response";
 
 const secret = "test-only-customer-auth-secret-32-bytes-minimum";
 const route: CustomerUssdEnrollmentRoute = {
@@ -69,7 +70,9 @@ test("rejects duplicate aliases, malformed sessions, non-exact paths, and paymen
 test("routes one tenant request with hashed idempotency and no personal values in the key", async () => {
   const { deps, calls } = dependencies();
   const result = await processCustomerUssdEnrollmentRequest({ publicId: route.publicId, searchParams: validQuery(), ip: "192.0.2.10" }, deps);
-  assert.equal(result, "کد ورود شما: 1234");
+  assert.equal(result, inotiUssdOtpLoginResponse("1234"));
+  assert.equal(result, `کد ورود شما: 1234\n${INOTI_USSD_LOGIN_GUIDANCE}${INOTI_USSD_SESSION_END}`);
+  assert.equal(result.endsWith("[end]"), true, "iNoti closes the USSD session and removes the input prompt");
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0], {
     phone: "09123456789",

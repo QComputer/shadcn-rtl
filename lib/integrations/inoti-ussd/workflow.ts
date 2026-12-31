@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { customerOrderLifecycleRouter } from "@/lib/notifications/customer-order-lifecycle-router";
 import { parsePositiveToman, tomanToInotiRial } from "@/lib/integrations/inoti-ussd/currency";
 import { parseUssdQuery, UssdParseError } from "@/lib/integrations/inoti-ussd/parser";
+import { inotiUssdOtpLoginResponse } from "@/lib/integrations/inoti-ussd/response";
 import { inotiUssdProvider } from "@/lib/integrations/inoti-ussd/inoti-provider";
 import {
   prismaUssdIntegrationRepository,
@@ -381,7 +382,7 @@ export class InotiUssdWorkflow {
           ip: "unknown",
           source: "USSD",
         });
-        return `کد ورود شما: ${result.otp}`;
+        return inotiUssdOtpLoginResponse(result.otp);
       } catch (e) {
         return `خطا: ${e instanceof Error ? e.message : String(e)}`;
       }

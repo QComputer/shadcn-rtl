@@ -1,6 +1,7 @@
 import "server-only";
 
 import { normalizeDigits, normalizeIranianMobile } from "@/lib/integrations/inoti-ussd/parser";
+import { inotiUssdOtpLoginResponse } from "@/lib/integrations/inoti-ussd/response";
 import { customerAuthDigest } from "./crypto";
 import { progressiveCustomerEnrollmentEnabled } from "./progressive-contract";
 import {
@@ -134,7 +135,7 @@ export async function processCustomerUssdEnrollmentRequest(input: {
     source: "USSD",
     idempotencyKey,
   });
-  return `کد ورود شما: ${result.otp}`;
+  return inotiUssdOtpLoginResponse(result.otp);
 }
 
 export const customerUssdEnrollmentNoStoreHeaders = NO_STORE;

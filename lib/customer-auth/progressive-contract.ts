@@ -43,3 +43,28 @@ export function parseProgressiveCredentials(value: unknown): ProgressiveCredenti
   const otp = normalizeDigits(input.otp).trim();
   return intent && /^\d{4}$/.test(otp) ? { ...intent, challengeId: input.challengeId, otp } : null;
 }
+
+export type CustomerPhoneCredentialMode = "progressive" | "consume" | "reject";
+
+/**
+ * Chooses the customer-phone authorize path from the credential shape, not from
+ * the environment flag alone. Progressive enrollment is opt-in via its explicit
+ * fields (purpose/challengeId/enrollmentConfirmed); a phoneless USSD OTP
+ * (`{ otp, organization }`) must stay on the platform-level consume path even
+ * when progressive enrollment is enabled, because the USSD page is the default
+ * login for every customer. Phone/token-bearing legacy requests remain blocked
+ * while progressive enrollment is enabled so they cannot bypass its consent.
+ */
+export function resolveCustomerPhoneCredentialMode(
+  value: unknown,
+  progressiveEnabled: boolean,
+): CustomerPhoneCredentialMode {
+  const input = record(value);
+  if (!input) return "reject";
+  const progressiveShaped = input.purpose !== undefined || input.challengeId !== undefined || input.enrollmentConfirmed !== undefined;
+  if (progressiveShaped) return progressiveEnabled ? "progressive" : "reject";
+  const hasPhone = typeof input.phone === "string" && input.phone.length > 0;
+  const hasToken = typeof input.token === "string" && input.token.length > 0;
+  if (progressiveEnabled && (hasPhone || hasToken)) return "reject";
+  return "consume";
+}

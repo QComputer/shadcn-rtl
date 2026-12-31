@@ -23,7 +23,7 @@ import { validateSessionCredential } from "./security/session-credential.server"
 import { resolveCustomerAuthContext } from "./customer-auth/context.server";
 import { customerPhoneAuthService, createCustomerPasswordSession, validateCustomerPhoneSession, revokeCustomerPhoneSession } from "./customer-auth/core.server";
 import { customerSsoService } from "./customer-auth/sso.server";
-import { parseProgressiveCredentials, progressiveCustomerEnrollmentEnabled } from "./customer-auth/progressive-contract";
+import { parseProgressiveCredentials, progressiveCustomerEnrollmentEnabled, resolveCustomerPhoneCredentialMode } from "./customer-auth/progressive-contract";
 
 /**
  * NextAuth Type Extensions
@@ -248,7 +248,9 @@ const buildProviders = (): Provider[] => {
       if (!context || request.headers.get("origin") !== context.origin) return null;
       try {
         let customer;
-        if (progressiveCustomerEnrollmentEnabled()) {
+        const mode = resolveCustomerPhoneCredentialMode(credentials, progressiveCustomerEnrollmentEnabled());
+        if (mode === "reject") return null;
+        if (mode === "progressive") {
           const input = parseProgressiveCredentials(credentials);
           if (!input) return null;
           const scope = { challengeId: input.challengeId, otp: input.otp, phone: input.phone, organizationId: context.organizationId, origin: context.origin };
@@ -257,7 +259,7 @@ const buildProviders = (): Provider[] => {
             : await customerPhoneAuthService.signInVerified(scope);
         } else {
           // Never reinterpret a purpose-bound request as legacy auto-enrollment.
-          if (credentials?.purpose !== undefined || credentials?.challengeId !== undefined || credentials?.enrollmentConfirmed !== undefined) return null;
+          // Phoneless USSD OTP (`{ otp, organization }`) resolves the link by hash.
           customer = await customerPhoneAuthService.consume({ token: typeof credentials?.token === "string" ? credentials.token : undefined, otp: typeof credentials?.otp === "string" ? credentials.otp : undefined, phone: typeof credentials?.phone === "string" ? credentials.phone : undefined, organizationId: context.organizationId, origin: context.origin });
         }
         return { id: customer.id, name: customer.name, role: "CUSTOMER", isTeamMember: false,

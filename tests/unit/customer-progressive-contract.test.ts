@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { parseProgressiveCredentials, parseProgressiveRequest, progressiveCustomerEnrollmentEnabled } from "../../lib/customer-auth/progressive-contract";
+import { parseProgressiveCredentials, parseProgressiveRequest, progressiveCustomerEnrollmentEnabled, resolveCustomerPhoneCredentialMode } from "../../lib/customer-auth/progressive-contract";
 import { isCustomDomainApplicationPath, resolveOperationalAppRoute } from "../../lib/custom-domain-routing";
 const signIn = { phone: "۰۹۱۲۳۴۵۶۷۸۹", organization: "fixture", purpose: "ACCOUNT_SIGN_IN" };
 const enroll = { ...signIn, purpose: "ACCOUNT_ENROLL", enrollmentConfirmed: true };
@@ -29,6 +29,31 @@ test("callback enrollment requires separately affirmative form field", () => {
   const input = { ...enroll, challengeId, otp: "1234" };
   assert.ok(parseProgressiveCredentials({ ...input, enrollmentConfirmed: "true" }));
   for (const enrollmentConfirmed of [true, false, "false", undefined, "1"]) assert.equal(parseProgressiveCredentials({ ...input, enrollmentConfirmed }), null);
+});
+
+test("phoneless USSD OTP stays on the consume path even when progressive enrollment is enabled", () => {
+  const ussd = { otp: "1234", organization: "fixture" };
+  assert.equal(resolveCustomerPhoneCredentialMode(ussd, true), "consume");
+  assert.equal(resolveCustomerPhoneCredentialMode(ussd, false), "consume");
+  assert.equal(resolveCustomerPhoneCredentialMode({ otp: "1234", organization: "" }, true), "consume");
+});
+
+test("progressive credentials require the flag and cannot be downgraded to legacy consume", () => {
+  const progressive = { ...signIn, challengeId, otp: "1234" };
+  assert.equal(resolveCustomerPhoneCredentialMode(progressive, true), "progressive");
+  assert.equal(resolveCustomerPhoneCredentialMode(progressive, false), "reject");
+  assert.equal(resolveCustomerPhoneCredentialMode({ ...progressive, challengeId: undefined }, false), "reject");
+  assert.equal(resolveCustomerPhoneCredentialMode({ ...progressive, purpose: undefined }, true), "progressive");
+  assert.equal(resolveCustomerPhoneCredentialMode({ ...progressive, purpose: undefined }, false), "reject");
+});
+
+test("legacy phone/token consume is rejected while progressive enrollment is enabled", () => {
+  const legacyOtp = { otp: "1234", phone: "09123456789", organization: "fixture" };
+  assert.equal(resolveCustomerPhoneCredentialMode(legacyOtp, false), "consume");
+  assert.equal(resolveCustomerPhoneCredentialMode(legacyOtp, true), "reject");
+  assert.equal(resolveCustomerPhoneCredentialMode({ token: "legacy", organization: "fixture" }, false), "consume");
+  assert.equal(resolveCustomerPhoneCredentialMode({ token: "legacy", organization: "fixture" }, true), "reject");
+  for (const input of [null, [], "x"]) assert.equal(resolveCustomerPhoneCredentialMode(input, false), "reject");
 });
 
 test("phone login is an exact application route on localized and unlocalized tenant domains", () => {

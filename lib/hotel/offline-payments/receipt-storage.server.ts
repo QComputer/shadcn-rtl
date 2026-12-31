@@ -74,7 +74,7 @@ export async function listStaleHotelPaymentReceipts(input: { organizationId: str
     let stat;
     try { stat = await lstat(directory); }
     catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
-    if (stat.isSymbolicLink() || !stat.isDirectory() || !path.resolve(await realpath(directory)).startsWith(`${canonicalRoot}${path.sep}`)) {
+    if (stat.isSymbolicLink() || !stat.isDirectory() || !path.resolve(await realpath(/*turbopackIgnore: true*/ directory)).startsWith(`${canonicalRoot}${path.sep}`)) {
       throw new ApiError(503, "Private receipt storage namespace is unsafe");
     }
   }

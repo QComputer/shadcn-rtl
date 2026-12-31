@@ -1,7 +1,7 @@
-import { randomInt } from "node:crypto";
+import { randomInt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
-export const trackingCodeLengthSchema = z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(12)]);
+export const trackingCodeLengthSchema = z.literal(6);
 export type TrackingCodeLength = z.infer<typeof trackingCodeLengthSchema>;
 /** New public receipts always use six uniformly distributed decimal digits. */
 export function createTrackingDisplayCode(_legacyLength?: number): string {
@@ -11,18 +11,21 @@ export function createTrackingDisplayCode(_legacyLength?: number): string {
 export function normalizePublicTrackingCode(value: string) {
   const code = value.trim().replace(/[۰-۹٠-٩]/g, digit =>
     String(digit.charCodeAt(0) - (digit >= "۰" ? 0x6f0 : 0x660)));
-  return /^\d{6}$/.test(code) ? code : null;
+  return /^[0-9]{6}$/.test(code) ? code : null;
 }
 
 export function normalizeTrackingDisplayCode(value: string) {
-  const code = value.trim().toUpperCase();
-  return /^(?:[A-Z0-9]{6}|[A-Z0-9]{8}|[A-Z0-9]{10}|[A-Z0-9]{12})$/.test(code) ? code : null;
+  const code = value.trim().replace(/[۰-۹٠-٩]/g, digit =>
+    String(digit.charCodeAt(0) - (digit >= "۰" ? 0x6f0 : 0x660)));
+  return /^[0-9]{6}$/.test(code) ? code : null;
 }
 
-export const trackingDisplayCodeInput = z.string().trim().transform(value => value.toUpperCase())
-  .refine(value => normalizeTrackingDisplayCode(value) !== null, "Invalid tracking code");
+export const trackingDisplayCodeInput = z.string().trim().refine(value => normalizeTrackingDisplayCode(value) !== null, "Invalid tracking code");
 
 export function assertTrackingDisplayCode(stored: string | null, supplied?: string) {
-  if (supplied !== undefined && (!stored || normalizeTrackingDisplayCode(supplied) !== stored)) return false;
-  return true;
+  if (supplied === undefined) return true;
+  if (!stored) return false;
+  const normalized = normalizeTrackingDisplayCode(supplied);
+  if (!normalized || normalized.length !== stored.length) return false;
+  return timingSafeEqual(Buffer.from(normalized), Buffer.from(stored));
 }

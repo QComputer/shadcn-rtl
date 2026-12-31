@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { test } from "node:test";
@@ -98,18 +99,17 @@ test("shared public Damoon bundle submits and tracks a persisted request through
     const email = `shared-${runId}@example.test`;
     assert.equal(await prisma.hotelGuestBookingRequest.count({ where: { organizationId: input.organizationId, propertyId: input.propertyId, guestEmail: email } }), 0);
 
-    browser = await chromium.launch({ headless: true, args: localHostResolverArgs() });
+    browser = await chromium.launch({ headless: true, args: ["--proxy-server=direct://", ...localHostResolverArgs()] });
     const page = await browser.newPage();
     const appErrors = [];
     page.on("pageerror", error => appErrors.push(error.message));
     // Exercise the coordination fallback with the public gate explicitly closed.
     // The API and database remain the real isolated acceptance services.
     await page.route("**/damoon-front/booking-activation.js", async route => {
-      const response = await route.fetch();
-      const source = await response.text();
+      const source = await readFile(new URL("../../../public/damoon-front/booking-activation.js", import.meta.url), "utf8");
       const closed = source.replace("enabled: true,", "enabled: false,");
       assert.notEqual(closed, source, "fallback fixture closes the public activation gate");
-      await route.fulfill({ response, body: closed });
+      await route.fulfill({ status: 200, contentType: "application/javascript", body: closed });
     });
     const stayQuery = new URLSearchParams({ property: process.env.DAMOON_PROPERTY_SLUG, checkIn, checkOut, adults: "2", children: "0" });
     await page.goto(new URL(`fa/hotel-reservations/start?${stayQuery}`, sharedUrl).href, { waitUntil: "networkidle" });
@@ -151,6 +151,7 @@ test("shared public Damoon bundle submits and tracks a persisted request through
 
     const statusResponsePromise = page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.request().method() === "POST", { timeout: 15000 });
     await page.locator(".booking-tracking > summary").click();
+    await page.locator("[data-track-reference]").fill(result.reference);
     await page.locator("[data-track-code]").fill(result.trackingCode);
     await page.locator("[data-track-request] button[type=submit]").click();
     const statusResponse = await statusResponsePromise;
@@ -191,7 +192,7 @@ test("shared public Damoon bundle submits and tracks a persisted request through
 
 test('shared accommodation tour preserves category and stay across locales and viewports', { timeout: 90000 }, async () => {
   const { sharedUrl } = failClosed();
-  const browser = await chromium.launch({ headless: true, args: localHostResolverArgs() });
+  const browser = await chromium.launch({ headless: true, args: ["--proxy-server=direct://", ...localHostResolverArgs()] });
   try {
     const checkIn = dateAtOffset(7);
     const checkOut = dateAtOffset(8);
@@ -225,7 +226,7 @@ test("Damoon DEMO_BOOKING completes simulated payment and is visible in authoriz
   const env = process.env;
   for (const name of ["DAMOON_ORGANIZATION_ID", "DAMOON_DEMO_PROPERTY_ID", "DAMOON_DEMO_ROOM_TYPE_ID", "DAMOON_MANAGER_USERNAME", "DAMOON_MANAGER_PASSWORD", "DAMOON_APP_URL"]) assert.ok(env[name], `${name} is required`);
   const prisma = new PrismaClient();
-  const browser = await chromium.launch({ headless: true, args: localHostResolverArgs() });
+  const browser = await chromium.launch({ headless: true, args: ["--proxy-server=direct://", ...localHostResolverArgs()] });
   let managerContext;
   try {
     await prisma.$connect();

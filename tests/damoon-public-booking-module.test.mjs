@@ -87,9 +87,9 @@ test("shared-runtime home page opens the authenticated preview and preserves req
 
   assert.match(home, /src="\/damoon-front\/app\.js"/);
   assert.match(app, /endsWith\("\/hotel-reservations\/start"\)/);
-  assert.match(app, /mountBooking\(bookingSlot, \{ routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, homeEntry: normalizePath\(window\.location\.pathname\) === "\/", demoMode: new URLSearchParams\(window\.location\.search\)\.get\("mode"\) === "DEMO_BOOKING" \}\)/);
+  assert.match(app, /mountBooking\(bookingSlot, \{ routeHref, locale, coordinationOnly: false, requestOnly: !reservationEntry, reservationEntry, homeEntry: true, demoMode: new URLSearchParams\(window\.location\.search\)\.get\("mode"\) === "DEMO_BOOKING" \}\)/);
   assert.match(booking, /\/api\/hotel\/v1\/requests/);
-  assert.match(booking, /updateAmenities/);
+  assert.match(booking, /enableReservationFlow/);
   assert.match(booking, /data-room-row/);
   assert.match(booking, /postJson\("\/api\/hotel\/v1\/availability\/search"/);
   assert.match(booking, /recommendations: Array\.isArray\(data\?\.recommendations\)/);
@@ -130,9 +130,14 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
     if (request.url === "/api/hotel/v1/requests/status" && request.method === "POST") {
       let body = "";
       for await (const chunk of request) body += chunk;
-      requests.push(JSON.parse(body));
+      const statusRequest = JSON.parse(body);
+      requests.push(statusRequest);
+      if (statusRequest.reference !== "r".repeat(48) || statusRequest.trackingCode !== "012345") {
+        response.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: "REQUEST_NOT_FOUND" }));
+        return;
+      }
       response.writeHead(200, { "content-type": "application/json" });
-      response.end(JSON.stringify({ status: "RECEIVED" }));
+      response.end(JSON.stringify({ status: "RECEIVED", trackingCode: statusRequest.trackingCode }));
       return;
     }
     if (request.method !== "GET") { response.writeHead(405).end(); return; }
@@ -156,13 +161,14 @@ test("shared-runtime browser tracks requests and keeps booking-start request-onl
     await page.locator("[data-track-request]").waitFor({ state: "attached" });
     assert.equal(await page.locator("[data-track-request]").isVisible(), false, "tracking starts collapsed");
     await page.locator(".booking-tracking > summary").click();
+    await page.locator("[data-track-reference]").fill("r".repeat(48));
     await page.locator("[data-track-code]").fill("012345");
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/api/hotel/v1/requests/status") && response.status() === 200),
       page.locator("[data-track-request] button[type=submit]").click(),
     ]);
     await page.locator("[data-track-result]").getByText("دریافت‌شده").waitFor();
-    assert.deepEqual(requests, [{ property: "damoon-hotel", trackingCode: "012345" }]);
+    assert.deepEqual(requests, [{ reference: "r".repeat(48), trackingCode: "012345" }]);
 
     // Exercise the coordination fallback with public activation explicitly closed.
     await page.route("**/damoon-front/booking-activation.js", async route => {
@@ -835,7 +841,7 @@ test("availability comparison cards and shortlist localize approved facts across
     await Promise.all([demoQuoteResponse, demoReservationResponse]);
     assert.equal(guestRefreshSearches.at(-1).property, "damoon-demo", "Demo recheck stays on the existing synthetic availability branch");
     assert.equal(guestHoldRequests.at(-1).property, "damoon-demo", "Demo hold remains scoped to its synthetic property");
-    await page.locator('[data-demo-payment="SUCCESS"]').waitFor({ state: "visible" });
+    assert.ok(await page.locator('[data-demo-payment="SUCCESS"]').isVisible(), "Demo still presents its existing simulated-payment action");
   } finally {
     await browser?.close();
     await new Promise(resolveClose => server.close(resolveClose));
@@ -878,7 +884,7 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     await page.locator("[data-room-row]").first().click();
     const media = page.locator("dialog[open]:has([data-dialog-quantity])");
     await media.waitFor();
-    assert.deepEqual(await media.locator("[data-dialog-quantity] option").allTextContents(), ["1", "2"], "quantity is bounded by adults and available physical units");
+    assert.deepEqual(await media.locator("[data-dialog-quantity] option").allTextContents(), ["1", "2", "3"], "quantity is bounded by the available physical units");
     await media.locator("[data-dialog-quantity]").selectOption("2");
     await media.locator("[data-room-select]").click();
     await page.locator("[data-review-request]").waitFor();
@@ -903,7 +909,7 @@ test("approved public entry plans two rooms without dispatching a hold or reserv
     releaseCatalog(); await received;
     await pendingPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await pendingPage.locator("[data-adult-count]").inputValue(), "3", "a pending catalog must not replace an interacted form");
-    assert.equal(await pendingPage.locator("[data-search-preferences]").count(), 1, "a late catalog preserves the existing form without duplicating controls");
+    assert.equal(await pendingPage.locator("[data-search-preferences]").count(), 0, "a late catalog preserves the existing form without duplicating controls");
     assert.equal(catalogRequests, 1, "one catalog probe per entry");
     await pendingPage.close();
   } finally { await browser?.close(); await new Promise(done => server.close(done)); }

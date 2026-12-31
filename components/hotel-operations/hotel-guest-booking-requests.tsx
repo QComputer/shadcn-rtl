@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MultiRoomRequestReview } from "./multi-room-request-review";
+import { HotelRequestPaymentReview } from "./hotel-request-payment-review";
 
 type RequestStatus = "RECEIVED" | "IN_REVIEW" | "OPTION_OFFERED" | "UNAVAILABLE" | "DECLINED" | "CLOSED";
 type RequestFilter = RequestStatus | "ALL" | "NEEDS_ACTION";
@@ -410,6 +411,7 @@ export function HotelGuestBookingRequests({ organizationId, propertyId, locale }
             </select>
             <p data-status-update-feedback role="status" aria-live="polite" aria-atomic="true" className="text-sm text-muted-foreground">{statusUpdatingId === request.id ? statusActionText.saving : statusFeedback?.id === request.id ? statusActionText.updated.replace("{status}", text[statusLabelKey[statusFeedback.status]]) : ""}</p>
           </div>}
+          <HotelRequestPaymentReview url={`${base}/${encodeURIComponent(request.id)}/payments`} language={language} />
           <RequestActivity key={`${request.id}-${request.version}`} base={base} request={request} language={language} />
         </article>;
       })}

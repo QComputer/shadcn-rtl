@@ -64,6 +64,11 @@ export function damoonPublicHomeUrl(hostHeader: string, search = ""): URL {
 
 function isDamoonHost(rawHost: string | null | undefined): boolean {
   if (!rawHost || /[\s/@?#\\]/.test(rawHost)) return false;
+  // An explicit loopback development host can exercise the public route locally.
+  // Production and test routing retain the fixed public-host allowlist.
+  if (process.env.NODE_ENV === "development"
+    && /^damoon-local\.localhost:\d{1,5}$/i.test(rawHost)
+    && rawHost.toLowerCase() === process.env.DAMOON_LOCAL_PUBLIC_HOST?.toLowerCase()) return true;
   const match = rawHost.match(DAMOON_HOST);
   if (!match) return false;
   const portText = match[1]?.slice(1);

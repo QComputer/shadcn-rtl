@@ -2,10 +2,10 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
-export function HotelTrackingCodeSettings({ organizationId, propertyId, locale, initialLength }: {
-  organizationId: string; propertyId: string; locale: string; initialLength: number;
+export function HotelTrackingCodeSettings({ organizationId, propertyId, locale }: {
+  organizationId: string; propertyId: string; locale: string;
 }) {
-  const [length, setLength] = useState(initialLength);
+  const length = 6;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const text = locale === "en" ? {
@@ -22,15 +22,15 @@ export function HotelTrackingCodeSettings({ organizationId, propertyId, locale, 
         method: "PATCH", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trackingCodeLength: length }),
       });
       if (!response.ok) throw new Error();
-      const result = await response.json() as { trackingCodeLength: number };
-      setLength(result.trackingCodeLength); setMessage(text.done);
+      await response.json();
+      setMessage(text.done);
     } catch { setMessage(text.error); } finally { setBusy(false); }
   }
   return <section className="space-y-3 rounded-xl border p-4">
     <h2 className="font-semibold">{text.title}</h2><p>{text.detail}</p>
     <label className="flex items-center gap-3">{text.title}
-      <select className="rounded border bg-background p-2" value={length} disabled={busy} onChange={event => { setLength(Number(event.target.value)); setMessage(""); }}>
-        {[6, 8, 10, 12].map(value => <option key={value} value={value}>{value}</option>)}
+      <select className="rounded border bg-background p-2" value={length} disabled={busy}>
+        <option value={6}>6</option>
       </select>
     </label>
     <Button disabled={busy} onClick={() => void save()}>{text.save}</Button>

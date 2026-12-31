@@ -764,15 +764,8 @@ export class HotelOperationalReservationService {
           await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "HotelBookingHold" WHERE "id"=${reservation.holdId} AND "organizationId"=${organizationId} AND "propertyId"=${propertyId} FOR UPDATE`);
           const hold = await tx.hotelBookingHold.findFirst({ where: { id: reservation.holdId, organizationId, propertyId } });
           if (!hold || hold.status !== "CONSUMED" || hold.expiresAt <= now) fail("Reservation hold expired");
-          if (!reservation.paymentMethod || !property!.allowedOfflinePaymentMethods.includes(reservation.paymentMethod)) fail("Select an enabled payment method before confirmation");
-          if (property!.manualConfirmationPolicy === "CASH_ON_ARRIVAL") {
-            if (reservation.paymentMethod === "BANK_TRANSFER" && reservation.paidAmount < reservation.totalAmount) fail("Bank transfer confirmation requires a verified full payment");
-          } else if (property!.manualConfirmationPolicy === "MINIMUM_VERIFIED_DEPOSIT") {
-            const minimum = property!.minimumVerifiedDepositAmount;
-            if (minimum === null || minimum <= BigInt(0) || minimum > MAX_RIAL || reservation.paidAmount < minimum) fail("Minimum verified deposit has not been received");
-          } else {
-            fail("Manual confirmation is disabled for this property", 403);
-          }
+          // A reservation may be confirmed while payment is UNPAID;
+          // payment is not a confirmation prerequisite.
           const confirmed = await tx.hotelReservation.updateMany({ where: { id: reservation.id, organizationId, propertyId, status: "PENDING_PAYMENT", version: reservation.version }, data: { status: "CONFIRMED", confirmedAt: now, version: { increment: 1 } } });
           if (confirmed.count !== 1) fail("Reservation changed while confirming");
           reservation = await tx.hotelReservation.findFirstOrThrow({ where: { id: reservation.id, organizationId, propertyId }, include: { nights: true, hold: true } });

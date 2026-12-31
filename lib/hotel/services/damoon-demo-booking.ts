@@ -11,7 +11,7 @@ export const DAMOON_DEMO_BOOKING = Object.freeze({
 
 export function isDamoonDemoOrganizationSlug(slug: string | null | undefined) {
   return slug === DAMOON_DEMO_BOOKING.organizationSlug
-    || (process.env.DAMOON_E2E_ENABLED === "1" && process.env.NODE_ENV !== "production" && (process.env.NODE_ENV === "test" || process.env.DAMOON_LOCAL_E2E === "1") && /^damoon-e2e-[a-f0-9]+-a$/.test(slug || ""));
+    || (process.env.DAMOON_E2E_ENABLED === "1" && (process.env.NODE_ENV !== "production" || process.env.DAMOON_LOCAL_E2E === "1") && (process.env.NODE_ENV === "test" || process.env.DAMOON_LOCAL_E2E === "1") && /^damoon-e2e-[a-f0-9]+-a$/.test(slug || ""));
 }
 export function isDamoonDemoBookingRequest(input: {
   readonly host: string | null | undefined;

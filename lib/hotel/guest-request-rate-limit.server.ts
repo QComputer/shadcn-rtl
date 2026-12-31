@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { getClientIp } from "@/lib/rate-limit";
 
-export type HotelGuestRequestEndpoint = "create" | "status";
+export type HotelGuestRequestEndpoint = "create" | "status" | "payment";
 type Db = { $queryRaw(query: Prisma.Sql): Promise<unknown> };
 export type HotelGuestRequestRate = { allowed: boolean; remaining: number; resetAt: number; retryAfterSeconds: number; storeUnavailable: boolean };
 
@@ -13,6 +13,7 @@ const budgets: Record<HotelGuestRequestEndpoint, { limit: number; windowMs: numb
   // Tune using operational traffic evidence. Client IP headers remain untrusted.
   create: { limit: 60, windowMs: 60_000 },
   status: { limit: 240, windowMs: 60_000 },
+  payment: { limit: 30, windowMs: 60_000 },
 };
 
 /**
@@ -74,4 +75,13 @@ export async function checkHotelPublicCodeRateLimit(input: {
   if (!shared.allowed) return shared;
   const bucket = createHash("sha256").update(getClientIp(input.headers).slice(0, 128)).digest().readUInt16BE(0) % 1024;
   return checkPersistentHotelRate(input.organizationId, `public-code-status-ip-${bucket}`, 5, 60_000, input.db);
+}
+
+/** Per-reference budget for multi-room tracking attempts. Hashes the reference so
+ * one guest cannot affect another's budget, while still bounding brute-force. */
+export async function checkHotelMultiRoomTrackRateLimit(input: {
+  organizationId: string; reference: string; db?: Db;
+}): Promise<HotelGuestRequestRate> {
+  const referenceBucket = createHash("sha256").update(input.reference).digest().readUInt16BE(0) % 1024;
+  return checkPersistentHotelRate(input.organizationId, `multi-track-ref-${referenceBucket}`, 20, 60_000, input.db);
 }

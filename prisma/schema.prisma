@@ -131,6 +131,11 @@ enum HotelManualConfirmationPolicy {
   MINIMUM_VERIFIED_DEPOSIT
 }
 
+enum HotelGuestRequestPaymentPreference {
+  PAY_AT_HOTEL
+  BANK_TRANSFER
+}
+
 enum OrganizationCapabilityStatus {
   ACTIVE
   INACTIVE
@@ -6305,6 +6310,9 @@ model HotelGuestBookingRequest {
   ratePlanCode          String?
   preferredCategory     String?
   availabilityHint      String   @default("UNKNOWN")
+  /// Guest-selected payment preference. Defaults to PAY_AT_HOTEL;
+  /// CASH and POS are actual collection methods recorded by management.
+  paymentMethod         HotelGuestRequestPaymentPreference @default(PAY_AT_HOTEL)
   managerMessage        String?  @db.VarChar(500)
   internalNote          String?  @db.VarChar(2000)
   decisionAt            DateTime?
@@ -6325,6 +6333,32 @@ model HotelGuestBookingRequest {
   @@unique([id, organizationId])
   @@index([organizationId, propertyId, status, createdAt])
   lines HotelGuestBookingRequestLine[]
+  requestPayments HotelGuestRequestPayment[]
+}
+
+/// A bank transfer claim for a guest request. The report is pending until
+/// management reviews it; it never changes reservation balances.
+model HotelGuestRequestPayment {
+  id               String  @id @default(cuid())
+  organizationId   String
+  requestId        String
+  propertyId       String
+  method           HotelOfflinePaymentMethod
+  status           HotelOfflinePaymentStatus @default(SUBMITTED)
+  amountRial       BigInt   @map("amountToman")
+  bankReference    String?  @db.VarChar(160)
+  receiptKey       String?
+  verifiedByUserId String?
+  verifiedAt       DateTime?
+  rejectionReason  String?  @db.VarChar(500)
+  idempotencyKey   String
+  requestFingerprint String
+  createdAt        DateTime @default(now())
+
+  request HotelGuestBookingRequest @relation(fields: [requestId, organizationId, propertyId], references: [id, organizationId, propertyId], onDelete: Restrict)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, requestId, createdAt])
 }
 
 /// One shared, database-clock fixed-window counter per Hotel tenant and public endpoint.

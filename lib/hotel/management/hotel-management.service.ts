@@ -13,6 +13,7 @@ import { buildHotelRoomBoard } from "@/lib/hotel/management/room-board";
 import { authorizeHotelBookingActor } from "@/lib/hotel/services/booking-context";
 import { isDamoonDemoOrganizationSlug } from "@/lib/hotel/services/damoon-demo-booking";
 import { ApiError } from "@/lib/api-guards";
+import { readHotelTransferInstructions } from "@/lib/hotel/offline-payments/transfer-instructions.server";
 import { HOTEL_MAINTENANCE_SCHEMA_NOT_READY, isMissingHotelMaintenanceTableError } from "@/lib/hotel/services/hotel-maintenance-schema";
 import { operationalRoomBedsSchema } from "@/lib/hotel/validation/management-contracts";
 import { deriveAccommodationReviewState } from "./accommodation-review";
@@ -1025,7 +1026,7 @@ export class HotelManagementService {
       orderBy: [{ createdAt: options.sort === "oldest" ? "asc" : "desc" }, { id: options.sort === "oldest" ? "asc" : "desc" }],
       ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
       take: 50,
-      select: { id: true, trackingCode: true, status: true, checkIn: true, checkOut: true, adults: true, children: true, childAges: true, roomTypeSlug: true, ratePlanCode: true, preferredCategory: true, availabilityHint: true, managerMessage: true, internalNote: true, guestName: true, guestNames: true, guestPhone: true, guestEmail: true, guestNote: true, version: true, createdAt: true, updatedAt: true, lines: { orderBy: { position: "asc" }, select: { id: true, roomTypeId: true, ratePlanId: true, roomSnapshot: true, adults: true, childAges: true, guestNames: true, totalAmount: true, currency: true, reservationId: true } } },
+      select: { id: true, trackingCode: true, status: true, checkIn: true, checkOut: true, adults: true, children: true, childAges: true, roomTypeSlug: true, ratePlanCode: true, preferredCategory: true, paymentMethod: true, availabilityHint: true, managerMessage: true, internalNote: true, guestName: true, guestNames: true, guestPhone: true, guestEmail: true, guestNote: true, version: true, createdAt: true, updatedAt: true, lines: { orderBy: { position: "asc" }, select: { id: true, roomTypeId: true, ratePlanId: true, roomSnapshot: true, adults: true, childAges: true, guestNames: true, totalAmount: true, currency: true, reservationId: true } } },
     });
     return { requests: rows, nextCursor: rows.length === 50 ? rows[rows.length - 1]?.id ?? null : null };
   }
@@ -1055,7 +1056,7 @@ export class HotelManagementService {
     return { timezone: property.timezone, events: events.reverse(), limited: rows.length === 50 };
   }
 
-  async updateGuestBookingRequestStatus(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, requestId: string, input: { status?: HotelGuestBookingRequestStatus; expectedVersion: number; managerMessage?: string; internalNote?: string }) {
+  async updateGuestBookingRequestStatus(principal: HotelManagementPrincipal, scope: HotelManagementScope, propertyId: string, requestId: string, input: { status?: HotelGuestBookingRequestStatus; expectedVersion: number; managerMessage?: string; internalNote?: string; paymentMethod?: "PAY_AT_HOTEL" | "BANK_TRANSFER" }) {
     await this.authorize(principal, scope);
     await this.assertProperty(scope, propertyId);
     return this.db.$transaction(async (tx) => {
@@ -1065,6 +1066,10 @@ export class HotelManagementService {
       if (current.version !== input.expectedVersion) throw new HotelManagementConflictError("Booking request changed; reload before updating");
       if (input.status !== undefined && !canTransitionHotelGuestBookingRequest(current.status as HotelGuestBookingRequestStatus, input.status)) {
         throw new HotelManagementValidationError("Invalid booking request status transition");
+      }
+      const nextPaymentMethod = input.paymentMethod ?? current.paymentMethod;
+      if (input.paymentMethod === "BANK_TRANSFER" && !await readHotelTransferInstructions(this.db, { organizationId: scope.organizationId, propertyId })) {
+        throw new HotelManagementValidationError("Bank transfer is not available for this property");
       }
       if (lineCount && input.status === "CLOSED") throw new HotelManagementValidationError("Allocate all rooms to confirm this request");
       if (!lineCount && current.roomTypeSlug === null && current.ratePlanCode === null &&
@@ -1076,7 +1081,7 @@ export class HotelManagementService {
       if (nextStatus === "OPTION_OFFERED" && !managerMessage) throw new HotelManagementValidationError("Add a message explaining the option or requested changes");
       const changed = await tx.hotelGuestBookingRequest.updateMany({
         where: { id: requestId, organizationId: scope.organizationId, propertyId, version: input.expectedVersion, status: current.status },
-        data: { status: nextStatus, managerMessage, ...(["DECLINED", "UNAVAILABLE"].includes(nextStatus) && nextStatus !== current.status ? { decisionAt: new Date() } : {}), ...(input.internalNote === undefined ? {} : { internalNote: input.internalNote.trim() || null }), version: { increment: 1 } },
+        data: { status: nextStatus, managerMessage, ...(nextPaymentMethod !== current.paymentMethod ? { paymentMethod: nextPaymentMethod } : {}), ...(["DECLINED", "UNAVAILABLE"].includes(nextStatus) && nextStatus !== current.status ? { decisionAt: new Date() } : {}), ...(input.internalNote === undefined ? {} : { internalNote: input.internalNote.trim() || null }), version: { increment: 1 } },
       });
       if (changed.count !== 1) throw new HotelManagementConflictError("Booking request changed concurrently");
       await tx.auditLog.create({ data: {

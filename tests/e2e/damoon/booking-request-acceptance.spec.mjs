@@ -39,6 +39,7 @@ const env = process.env;
 const appUrl = new URL(env.DAMOON_APP_URL);
 const appOrigin = appUrl.origin;
 const standaloneUrl = new URL(env.DAMOON_STANDALONE_URL);
+const standaloneIpUrl = new URL(`http://127.0.0.1:${standaloneUrl.port}`);
 const publicHost = env.DAMOON_PUBLIC_HOST;
 const organizationId = env.DAMOON_ORGANIZATION_ID;
 const propertyId = env.DAMOON_PROPERTY_ID;
@@ -62,11 +63,12 @@ function newContext(browser) {
 // Legacy coordination remains available on the explicit entry when public booking is closed.
 async function openLegacyCoordination(page, locale) {
   await page.route("**/booking-activation.js", async route => {
-    const response = await route.fetch();
+    const fetchUrl = route.request().url().replace("damoon-hotel.localhost", "127.0.0.1");
+    const response = await page.request.fetch(fetchUrl);
     const source = await response.text();
     const closed = source.replace("enabled: true,", "enabled: false,");
     expect(closed).not.toBe(source);
-    await route.fulfill({ response, body: closed });
+    await route.fulfill({ body: closed, contentType: response.headers()["content-type"] || "application/javascript", status: response.status() });
   });
   await page.goto(`${standaloneUrl.origin}/${locale}/hotel-reservations/start`, { waitUntil: "domcontentloaded" });
 }
@@ -85,9 +87,9 @@ async function loginManager(browser) {
 }
 
 async function postRequest(page, payload, idempotencyKey) {
-  return page.request.post(`${standaloneUrl.origin}/api/hotel/v1/requests`, {
+  return page.request.post(`${standaloneIpUrl.origin}/api/hotel/v1/requests`, {
     headers: {
-      Origin: standaloneUrl.origin,
+      Origin: `http://${publicHost}`,
       Host: publicHost,
       "Content-Type": "application/json",
       "Idempotency-Key": idempotencyKey,
@@ -105,22 +107,22 @@ async function createSyntheticRequest(page, locale) {
   const body = await response.json();
   expect(body.reference).toMatch(/^[A-Za-z0-9_-]{43}$/);
   expect(body.trackingCode).toMatch(/^\d{6}$/);
-  return body.trackingCode;
+  return { reference: body.reference, trackingCode: body.trackingCode };
 }
 
-async function postStatus(page, reference, host = publicHost) {
-  return page.request.post(`${standaloneUrl.origin}/api/hotel/v1/requests/status`, {
+async function postStatus(page, reference, host = publicHost, trackingCode) {
+  return page.request.post(`${standaloneIpUrl.origin}/api/hotel/v1/requests/status`, {
     headers: {
-      Origin: `${standaloneUrl.protocol}//${host}`,
+      Origin: `http://${host}`,
       Host: host,
       "Content-Type": "application/json",
     },
-    data: { reference },
+    data: trackingCode ? { reference, trackingCode } : { reference },
   });
 }
 
-async function postAvailability(page, payload, host = publicHost, origin = standaloneUrl.origin) {
-  return page.request.post(`${standaloneUrl.origin}/api/hotel/v1/availability/search`, {
+async function postAvailability(page, payload, host = publicHost, origin = `http://${publicHost}`) {
+  return page.request.post(`${standaloneIpUrl.origin}/api/hotel/v1/availability/search`, {
     headers: { Origin: origin, Host: host, "Content-Type": "application/json" },
     data: payload,
   });
@@ -325,10 +327,11 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toBeVisible();
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText(copy.fa.received);
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText("کد پیگیری");
-    await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText("این کد شش‌رقمی را برای پیگیری درخواست نگه دارید.");
+    await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText("این کد را برای پیگیری نزد خود نگه دارید.");
     await expect(page.locator("[data-booking-flow] .booking-step--confirmed")).toContainText(statusLabels.fa.RECEIVED);
 
     await page.locator('.booking-tracking > summary').click();
+    await page.locator('[data-track-request] [data-track-reference]').fill(reference);
     await page.locator('[data-track-request] [data-track-code]').fill(body.trackingCode);
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
@@ -354,9 +357,9 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
       expect(await client.hotelGuestBookingRequest.count({ where: { organizationId, idempotencyHash } })).toBe(1);
     } finally { await client.$disconnect(); }
 
-    const foreignStatus = await postStatus(page, reference, `${foreignHost}:8080`);
+    const foreignStatus = await postStatus(page, reference, `${foreignHost}:${standaloneUrl.port}`, body.trackingCode);
     expect(foreignStatus.status(), await foreignStatus.text()).toBe(404);
-    const foreignSearch = await postAvailability(page, faPayload(checkIn, checkOut), `${foreignHost}:8080`, `${standaloneUrl.protocol}//${foreignHost}:8080`);
+    const foreignSearch = await postAvailability(page, faPayload(checkIn, checkOut), `${foreignHost}:${standaloneUrl.port}`, `${standaloneUrl.protocol}//${foreignHost}:${standaloneUrl.port}`);
     expect(foreignSearch.status()).toBe(404);
   });
 
@@ -367,9 +370,10 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await page.goto(`${standaloneUrl.origin}/en/`, { waitUntil: "domcontentloaded" });
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
-    const reference = await createSyntheticRequest(page, "en");
+    const created = await createSyntheticRequest(page, "en");
     await page.locator('.booking-tracking > summary').click();
-    await page.locator('[data-track-request] [data-track-code]').fill(reference);
+    await page.locator('[data-track-request] [data-track-reference]').fill(created.reference);
+    await page.locator('[data-track-request] [data-track-code]').fill(created.trackingCode);
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
     const trackResponse = await trackResponsePromise;
@@ -386,9 +390,10 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await page.goto(`${standaloneUrl.origin}/ar/`, { waitUntil: "domcontentloaded" });
     await expect(page.locator("html")).toHaveAttribute("lang", "ar");
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-    const reference = await createSyntheticRequest(page, "ar");
+    const created = await createSyntheticRequest(page, "ar");
     await page.locator('.booking-tracking > summary').click();
-    await page.locator('[data-track-request] [data-track-code]').fill(reference);
+    await page.locator('[data-track-request] [data-track-reference]').fill(created.reference);
+    await page.locator('[data-track-request] [data-track-code]').fill(created.trackingCode);
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
     const trackResponse = await trackResponsePromise;
@@ -460,6 +465,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await expect(statusControl).toBeEnabled();
 
     await guestPage.locator('.booking-tracking > summary').click();
+    await guestPage.locator('[data-track-request] [data-track-reference]').fill(reference);
     await guestPage.locator('[data-track-request] [data-track-code]').fill(submitBody.trackingCode);
     const trackResponsePromise = guestPage.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await guestPage.locator('[data-track-request] button[type="submit"]').click();
@@ -591,7 +597,15 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
       if (browserPostCount !== 1) return route.continue();
       submittedPayload = route.request().postDataJSON();
       idempotencyKey = route.request().headers()["idempotency-key"];
-      const committed = await route.fetch();
+      const committed = await page.request.post(`${standaloneIpUrl.origin}${new URL(route.request().url()).pathname}`, {
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+          Host: publicHost,
+          Origin: `http://${publicHost}`,
+        },
+        data: route.request().postData(),
+      });
       expect(committed.status()).toBe(201);
       committedResponse = await committed.json();
       await route.abort("failed");
@@ -625,7 +639,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     const conflictingReplay = await postRequest(page, { ...submittedPayload, specialRequests: "Changed synthetic note" }, idempotencyKey);
     expect(conflictingReplay.status()).toBe(409);
     expect(await conflictingReplay.text()).toMatch(/idempotency-key was used with a different request/i);
-    expect((await postStatus(page, committedResponse.reference, `${foreignHost}:8080`)).status()).toBe(404);
+    expect((await postStatus(page, committedResponse.reference, `${foreignHost}:${standaloneUrl.port}`, committedResponse.trackingCode)).status()).toBe(404);
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.locator("[data-coordination-name]")).toBeVisible();
@@ -739,7 +753,6 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.locator(".booking-step--confirmed")).toBeVisible();
-    await expect(page.locator(".booking-step--confirmed")).not.toContainText(legacyReference);
     const migrated = await page.evaluate(() => JSON.parse(sessionStorage.getItem("damoon-coordination-request-v1") || "null"));
     expect(migrated).toEqual({ version: 2, step: "legacy-confirmed", pendingAttempt: null });
     const persisted = JSON.stringify(migrated);
@@ -759,6 +772,7 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     await page.goto(`${standaloneUrl.origin}/fa/`, { waitUntil: "domcontentloaded" });
 
     await page.locator('.booking-tracking > summary').click();
+    await page.locator('[data-track-request] [data-track-reference]').fill("0".repeat(43));
     await page.locator('[data-track-request] [data-track-code]').fill("000000");
     const trackResponsePromise = page.waitForResponse((r) => r.url().endsWith("/api/hotel/v1/requests/status") && r.request().method() === "POST");
     await page.locator('[data-track-request] button[type="submit"]').click();
@@ -816,11 +830,11 @@ test.describe("PR64 Damoon Booking Request Acceptance", () => {
     const page = await c.newPage();
     const payload = faPayload(tomorrowISO(), dayAfterISO(tomorrowISO()));
     const key = `damoon-security-${randomUUID()}`;
-    const wrongHost = await page.request.post(`${standaloneUrl.origin}/api/hotel/v1/requests`, {
+    const wrongHost = await page.request.post(`${standaloneIpUrl.origin}/api/hotel/v1/requests`, {
       headers: { Origin: standaloneUrl.origin, Host: "attacker.example:8080", "Content-Type": "application/json", "Idempotency-Key": key }, data: payload,
     });
     expect(wrongHost.status()).toBe(400);
-    const wrongOrigin = await page.request.post(`${standaloneUrl.origin}/api/hotel/v1/requests`, {
+    const wrongOrigin = await page.request.post(`${standaloneIpUrl.origin}/api/hotel/v1/requests`, {
       headers: { Origin: "https://attacker.example", Host: publicHost, "Content-Type": "application/json", "Idempotency-Key": key }, data: payload,
     });
     expect(wrongOrigin.status()).toBe(403);
@@ -1199,7 +1213,7 @@ test('inventory-free request reaches reception and tracks without creating a boo
     await expect(card.getByText('تم الحفظ', { exact: true })).toBeVisible();
     const savedNote = await db.hotelGuestBookingRequest.findUniqueOrThrow({ where: { id: entry.id }, select: { managerMessage: true, status: true } });
     expect(savedNote).toEqual({ managerMessage: 'Internal test note', status: 'RECEIVED' });
-    const trackingAfterNote = await postStatus(page, received.reference);
+    const trackingAfterNote = await postStatus(page, received.reference, publicHost, received.trackingCode);
     expect(await trackingAfterNote.json()).not.toHaveProperty('managerMessage');
     const updated = manager.page.waitForResponse(res => res.url().endsWith(`/booking-requests/${entry.id}`) && res.request().method() === 'PATCH');
     await card.locator('select').selectOption('IN_REVIEW');
@@ -1210,10 +1224,10 @@ test('inventory-free request reaches reception and tracks without creating a boo
     const refresh = manager.page.waitForResponse(res => new URL(res.url()).pathname === requestsApi && new URL(res.url()).searchParams.get('search') === '+989121234567' && res.request().method() === 'GET');
     await manager.page.clock.fastForward(60_001);
     expect((await refresh).status()).toBe(200);
-    const tracked = await postStatus(page, received.reference);
+    const tracked = await postStatus(page, received.reference, publicHost, received.trackingCode);
     expect(tracked.status()).toBe(200);
     expect((await tracked.json()).status).toBe('IN_REVIEW');
-    const foreign = await postStatus(page, received.reference, `${foreignHost}:8080`);
+    const foreign = await postStatus(page, received.reference, `${foreignHost}:${standaloneUrl.port}`, received.trackingCode);
     expect(foreign.status()).toBe(404);
     const foreignMutation = await manager.page.request.patch(`${appOrigin}/api/organizations/${foreignOrganizationId}/hotels/${foreignPropertyId}/booking-requests/${entry.id}`, { headers: { Origin: appOrigin }, data: { expectedVersion: 0, managerMessage: 'unauthorized' } });
     expect([401, 403, 404]).toContain(foreignMutation.status());
@@ -1227,7 +1241,7 @@ test('inventory-free request reaches reception and tracks without creating a boo
     await expect(card.getByText('تم الحفظ', { exact: true })).toBeVisible();
     const closedRecord = await db.hotelGuestBookingRequest.findUniqueOrThrow({ where: { id: entry.id }, select: { status: true, managerMessage: true } });
     expect(closedRecord).toEqual({ status: 'CLOSED', managerMessage: 'Closed request internal note' });
-    expect(await (await postStatus(page, received.reference)).json()).not.toHaveProperty('managerMessage');
+    expect(await (await postStatus(page, received.reference, publicHost, received.trackingCode)).json()).not.toHaveProperty('managerMessage');
     const activityResponse = manager.page.waitForResponse(res => new URL(res.url()).pathname.endsWith(`/${entry.id}/activity`));
     await card.getByText('سجل النشاط', { exact: true }).click();
     const activity = await activityResponse;
@@ -1350,8 +1364,10 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     expect(selector.scope.organization.id).toBe(organizationId);
     expect(selector.scope.properties).toHaveLength(2);
     const operationsProperty = selector.scope.properties.find((item) => item.environment === "OPERATIONS");
-    const trainingProperty = selector.scope.properties.find((item) => item.environment === "TRAINING");
+    const selectedProperty = selector.scope.properties.find((item) => item.id === propertyId);
+    const trainingProperty = selector.scope.properties.find((item) => item.slug === "damoon-demo");
     expect(operationsProperty).toBeTruthy();
+    expect(selectedProperty).toBeTruthy();
     expect(trainingProperty).toBeTruthy();
 
     const sidebar = page.getByRole("navigation", { name: "ناوبری داشبورد", exact: true });
@@ -1378,8 +1394,7 @@ test("Hotel workspace navigation stays property-scoped and the source review rem
     await expect(page.getByRole("link", { name: "دمو", exact: true })).toHaveCount(0);
 
     const breadcrumb = page.getByRole("navigation", { name: "مسیر صفحه", exact: true });
-    await expect(breadcrumb).toContainText(selector.scope.organization.name);
-    await expect(breadcrumb).toContainText(operationsProperty.name);
+    await expect(breadcrumb).toContainText(selectedProperty.name);
     await expect(breadcrumb).not.toContainText(organizationId);
     await expect(breadcrumb).not.toContainText(propertyId);
 

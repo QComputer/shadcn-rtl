@@ -42,6 +42,7 @@ const bookingRequests = {
 mock.module("@/lib/api-guards", { namedExports: { ApiError: TestApiError } });
 mock.module("@/lib/db-runtime", { namedExports: { prisma: {
   hotelGuestBookingRequest: bookingRequests,
+  hotelGuestRequestPayment: { async findMany() { return []; } },
   async $transaction(action: (tx: unknown) => Promise<void>) {
     return action({
       hotelGuestBookingRequest: bookingRequests,
@@ -180,6 +181,7 @@ test("coordination persists once without publication or availability, with priva
     status: "RECEIVED",
     createdAt: createdAt.toISOString(),
     updatedAt: createdAt.toISOString(),
+    paymentMethod: "PAY_AT_HOTEL",
   });
   assert.equal((await readHotelGuestBookingRequestStatus(results[0].reference, "damoon.example", results[0].trackingCode!.toLowerCase())).trackingCode, results[0].trackingCode);
   await assert.rejects(readHotelGuestBookingRequestStatus(results[0].reference, "damoon.example", "XXXXXX"), hasStatus(404));
@@ -209,6 +211,7 @@ test("the same idempotency key is isolated by tenant for create and tracking", a
     status: "RECEIVED",
     createdAt: createdAt.toISOString(),
     updatedAt: createdAt.toISOString(),
+    paymentMethod: "PAY_AT_HOTEL",
   });
   await assert.rejects(readHotelGuestBookingRequestStatus(damoon.reference, "other-hotel.example"), hasStatus(404));
   await assert.rejects(readHotelGuestBookingRequestStatus(otherTenant.reference, "damoon.example"), hasStatus(404));
@@ -255,7 +258,7 @@ test("existing priced requests still require publication and retain the rate-bac
       createdAt: createdAt.toISOString(),
       updatedAt: createdAt.toISOString(),
       availabilityHint: "AVAILABLE",
-      managerMessage: "Reception note fixture",
+      paymentMethod: "PAY_AT_HOTEL",
     });
     assert.equal(availabilityChecks, 1);
   } finally {

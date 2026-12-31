@@ -1,4 +1,5 @@
 import { assertTrackingDisplayCode, createTrackingDisplayCode, trackingDisplayCodeInput } from "@/lib/hotel/tracking-display-code";
+import { checkHotelMultiRoomTrackRateLimit } from "@/lib/hotel/guest-request-rate-limit.server";
 import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -131,11 +132,16 @@ export async function submitMultiRoomRequest(input: unknown, host: string | null
 
 /** The tracking capability is separate from the human-facing reference. */
 export async function readMultiRoomProjection(input: unknown, host: string | null) {
-  const { reference, trackingToken, trackingCode } = z.object({ trackingCode: trackingDisplayCodeInput.optional(), reference: z.string().regex(/^[A-Za-z0-9_-]{43}$/), trackingToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).strict().parse(input);
-  const expected = mac("hotel-multi-track:" + reference);
-  if (!timingSafeEqual(Buffer.from(expected), Buffer.from(trackingToken))) throw new ApiError(404, "Request not found");
+  const { reference, trackingToken, trackingCode } = z.object({ trackingCode: trackingDisplayCodeInput, reference: z.string().regex(/^[A-Za-z0-9_-]{43}$/), trackingToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional() }).strict().parse(input);
   const tenant = await resolveHotelTenantForHost(host);
   if (!tenant) throw new ApiError(404, "Request not found");
+  const rate = await checkHotelMultiRoomTrackRateLimit({ organizationId: tenant.organizationId, reference, db: prisma });
+  if (rate.storeUnavailable) throw new ApiError(503, "Booking requests temporarily unavailable");
+  if (!rate.allowed) throw new ApiError(429, "Please try again later");
+  if (trackingToken) {
+    const expected = mac("hotel-multi-track:" + reference);
+    if (!timingSafeEqual(Buffer.from(expected), Buffer.from(trackingToken))) throw new ApiError(404, "Request not found");
+  }
   const request = await prisma.hotelGuestBookingRequest.findFirst({
     where: { organizationId: tenant.organizationId, trackingReferenceHash: digest(reference) },
     include: { lines: { orderBy: { position: "asc" }, include: { reservation: { include: { nights: { select: { room: { select: { code: true } } } } } } } }, property: true },
@@ -167,7 +173,7 @@ export async function readMultiRoomProjection(input: unknown, host: string | nul
     nights: (request.checkOut.getTime() - request.checkIn.getTime()) / 86400000,
     lines, totalAmount: String(total), discountAmount: "0", additionalCharges: "0", paidAmount: String(paid), refundedAmount: String(refunded), outstandingAmount: String(total - paid + refunded),
     paymentStatus: refunded > BigInt(0) ? (refunded >= paid ? "REFUNDED" : "PARTIALLY_REFUNDED") : paid === BigInt(0) ? "UNPAID" : paid >= total ? "PAID" : "PARTIALLY_PAID",
-    message: request.managerMessage, specialRequests: request.guestNote,
+    specialRequests: request.guestNote,
     hotel: { name: request.property.name, address: request.property.addressLine1, checkInTime: request.property.checkInTime, checkOutTime: request.property.checkOutTime,
       contact: content?.success ? content.data.contact : null },
   };

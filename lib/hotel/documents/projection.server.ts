@@ -154,7 +154,7 @@ export async function readHotelRequestDocument(reference: string, token: string,
     checkIn: date(request.checkIn), checkOut: date(request.checkOut), nights: Math.round((+request.checkOut - +request.checkIn) / 86400000),
     checkInTime: id.property.checkInTime, checkOutTime: id.property.checkOutTime, adults: request.adults, children: request.children,
     lines, ...amounts, accommodation: multi?.totalAmount ?? null, additionalCharges: multi?.additionalCharges ?? null, discounts: multi?.discountAmount ?? null,
-    message: request.managerMessage, specialRequests: request.guestNote }, tenant.organizationId, request.propertyId, id.property, rows);
+    message: null, specialRequests: request.guestNote }, tenant.organizationId, request.propertyId, id.property, rows);
 }
 
 export async function readOwnedHotelDocument(input: { reservationId: string; userId: string; organizationId: string; host: string | null }): Promise<HotelDocument> {

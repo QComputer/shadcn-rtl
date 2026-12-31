@@ -102,6 +102,9 @@ const hotelGuestRequestFields = z.object({
     email: z.string().trim().email().max(200).optional(),
   }),
   specialRequests: z.string().trim().max(500).optional(),
+  /// Guest-selected payment preference. Defaults to PAY_AT_HOTEL.
+  /// BANK_TRANSFER is only offered when the property has transfer instructions.
+  paymentMethod: z.enum(["PAY_AT_HOTEL", "BANK_TRANSFER"]).optional(),
 });
 
 export const hotelGuestBookingRequestSchema = z.union([
@@ -134,7 +137,7 @@ export type HotelGuestBookingRequestInput = z.infer<typeof hotelGuestBookingRequ
 
 export const hotelGuestBookingRequestStatusSchema = z.object({
   reference: z.string().min(40).max(64).regex(/^[A-Za-z0-9_-]+$/),
-  trackingCode: z.string().trim().transform(value => value.toUpperCase()).refine(value => /^(?:[A-Z0-9]{6}|[A-Z0-9]{8}|[A-Z0-9]{10}|[A-Z0-9]{12})$/.test(value)).optional(),
+  trackingCode: z.string().trim().refine(value => /^[0-9]{6}$/.test(value), "Invalid tracking code"),
 });
 
 export const hotelGuestBookingRequestUpdateSchema = z.object({
@@ -142,7 +145,10 @@ export const hotelGuestBookingRequestUpdateSchema = z.object({
   expectedVersion: z.number().int().nonnegative().safe(),
   managerMessage: z.string().trim().max(500).optional(),
   internalNote: z.string().trim().max(2000).optional(),
-}).refine((value) => value.status !== undefined || value.managerMessage !== undefined || value.internalNote !== undefined, "A status or message is required");
+  /// Switch the guest's collection preference. Switching to BANK_TRANSFER
+  /// requires the property to have transfer instructions configured.
+  paymentMethod: z.enum(["PAY_AT_HOTEL", "BANK_TRANSFER"]).optional(),
+}).refine((value) => value.status !== undefined || value.managerMessage !== undefined || value.internalNote !== undefined || value.paymentMethod !== undefined, "A status, message, or payment method is required");
 
 export const guestSchema = z.object({
   fullName: z.string().min(2).max(120),

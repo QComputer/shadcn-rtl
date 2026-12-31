@@ -8,6 +8,7 @@ import { resolveHotelTenantForHost, isCurrentHotelPublicationApproved } from "@/
 import { searchPublishedHotelAvailability } from "@/lib/hotel/services/public-availability.service";
 import { isApprovedHotelPublicationAvailable } from "@/lib/hotel/services/public-publication-gate";
 import { recordGuestRequestNotifications, pushGuestRequestNotifications } from "@/lib/hotel/guest-request-notifications.server";
+import { readHotelTransferInstructions } from "@/lib/hotel/offline-payments/transfer-instructions.server";
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -34,6 +35,7 @@ function fingerprint(input: HotelGuestBookingRequestInput) {
     ...("roomType" in input
       ? { roomType: input.roomType, ratePlan: input.ratePlan }
       : { kind: input.kind, preferredCategory: input.preferredCategory }),
+    paymentMethod: input.paymentMethod ?? "PAY_AT_HOTEL",
     checkIn: input.checkIn,
     checkOut: input.checkOut,
     occupancy: { adults: input.occupancy.adults, children: input.occupancy.children, childAges: input.occupancy.childAges ?? [] },
@@ -48,6 +50,14 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
   if (!tenant) throw new ApiError(404, "Hotel is not available");
   if ((input.occupancy.children ?? 0) > 0 && input.occupancy.childAges?.length !== input.occupancy.children) {
     throw new ApiError(400, "Enter one age for each child");
+  }
+  const paymentMethod = input.paymentMethod ?? "PAY_AT_HOTEL";
+  if (paymentMethod === "BANK_TRANSFER") {
+    // Bank Transfer is only offered when the property has configured transfer instructions.
+    const property = await prisma.hotelProperty.findFirst({ where: { organizationId: tenant.organizationId, slug: input.property, isActive: true, deletedAt: null }, select: { id: true } });
+    if (!property) throw new ApiError(404, "Hotel is not available");
+    const instructions = await readHotelTransferInstructions(prisma, { organizationId: tenant.organizationId, propertyId: property.id });
+    if (!instructions) throw new ApiError(400, "Bank transfer is not available for this property");
   }
 
   const idempotencyHash = sha256(`${tenant.organizationId}\u0000${idempotencyKey}`);
@@ -75,6 +85,7 @@ export async function submitHotelGuestBookingRequest(input: HotelGuestBookingReq
     ...where,
     trackingReferenceHash,
     requestFingerprint,
+    paymentMethod,
     checkIn: new Date(`${input.checkIn}T00:00:00.000Z`),
     checkOut: new Date(`${input.checkOut}T00:00:00.000Z`),
     adults: input.occupancy.adults,
@@ -174,12 +185,38 @@ export async function readHotelGuestBookingRequestStatus(reference: string, host
   const trackingReferenceHash = sha256(reference);
   const request = await prisma.hotelGuestBookingRequest.findFirst({
     where: { organizationId: tenant.organizationId, trackingReferenceHash, lines: { none: {} } },
-    select: { trackingCode: true, status: true, availabilityHint: true, managerMessage: true, roomTypeSlug: true, ratePlanCode: true, createdAt: true, updatedAt: true },
+    select: { id: true, trackingCode: true, status: true, availabilityHint: true, roomTypeSlug: true, ratePlanCode: true, paymentMethod: true, propertyId: true, createdAt: true, updatedAt: true },
   });
   if (!request || !assertTrackingDisplayCode(request.trackingCode, trackingCode)) throw new ApiError(404, "Request not found");
   // This capability lookup deliberately returns no name, contact, dates, room,
   // price, note, or organization data before guest OTP is activated.
-  const status = { trackingCode: request.trackingCode, status: request.status, createdAt: request.createdAt.toISOString(), updatedAt: request.updatedAt.toISOString() };
-  if (request.roomTypeSlug === null && request.ratePlanCode === null) return status;
-  return { ...status, availabilityHint: request.availabilityHint, managerMessage: request.managerMessage };
+  const hasRoomSelection = request.roomTypeSlug !== null || request.ratePlanCode !== null;
+  const status: Record<string, unknown> = {
+    trackingCode: request.trackingCode,
+    status: request.status,
+    createdAt: request.createdAt.toISOString(),
+    updatedAt: request.updatedAt.toISOString(),
+    paymentMethod: request.paymentMethod,
+  };
+  if (hasRoomSelection) status.availabilityHint = request.availabilityHint;
+  if (request.paymentMethod === "BANK_TRANSFER") {
+    status.transferInstructions = await readHotelTransferInstructions(prisma, { organizationId: tenant.organizationId, propertyId: request.propertyId });
+  }
+  const reports = await prisma.hotelGuestRequestPayment.findMany({
+    where: { organizationId: tenant.organizationId, requestId: request.id },
+    orderBy: { createdAt: "asc" },
+  });
+  if (reports.length) {
+    status.paymentReports = reports.map((report) => ({
+      id: report.id,
+      method: report.method,
+      status: report.status,
+      amountRial: report.amountRial.toString(),
+      ...(report.bankReference ? { bankReference: report.bankReference } : {}),
+      ...(report.receiptKey ? { receiptAttached: true } : {}),
+      ...(report.status === "REJECTED" && report.rejectionReason ? { rejectionReason: report.rejectionReason } : {}),
+      ...(report.verifiedAt ? { verifiedAt: report.verifiedAt.toISOString() } : {}),
+    }));
+  }
+  return status;
 }

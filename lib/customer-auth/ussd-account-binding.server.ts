@@ -4,7 +4,19 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { normalizeIranianMobile } from "@/lib/integrations/inoti-ussd/parser";
 import { customerAuthDigest } from "./crypto";
 
-type Actor = { userId: string; sessionId: string; organizationId: string; origin: string };
+type Actor = { kind: "customer"; userId: string; sessionId: string; organizationId: string; origin: string };
+export type StaffActor = { kind: "staff"; userId: string; sessionId: string; organizationId: string | null; origin: string };
+export type BindingActor = Actor | StaffActor;
+
+/** Stable, deterministic challenge binding for a stateless staff session (no server-side staff session id exists). */
+export function staffBindingSessionId(userId: string, organizationId: string | null) {
+  return `staff:${userId}:${organizationId ?? "global"}`;
+}
+
+/** Typed conflict returned instead of a generic failure when the phone or the account is already bound elsewhere. Never auto-merges. */
+export class CustomerUssdBindingConflictError extends Error {
+  constructor(readonly code: "PHONE_BOUND_OTHER" | "USER_HAS_DIFFERENT_PHONE") { super(code); }
+}
 
 /** Implement only with provider-authenticated evidence that includes the challenge correlation. */
 export interface CustomerUssdProofVerifier {
@@ -28,7 +40,7 @@ export function customerUssdBindDialPath() {
   return /^[0-9]{3,16}(?:\*[0-9]{1,16}){0,4}$/.test(path) ? path : null;
 }
 
-function binding(secret: string, actor: Actor, id: string, phone: string) {
+function binding(secret: string, actor: BindingActor, id: string, phone: string) {
   return tag + customerAuthDigest(JSON.stringify([id, phone, actor.userId, actor.sessionId, actor.organizationId, actor.origin]), secret);
 }
 
@@ -38,20 +50,35 @@ function equal(a: string, b: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-async function requireActor(tx: Prisma.TransactionClient, actor: Actor, now: Date) {
-  const session = await tx.customerPhoneSession.findFirst({ where: {
-    id: actor.sessionId, userId: actor.userId, organizationId: actor.organizationId,
-    revokedAt: null, expiresAt: { gt: now }, user: safeCustomer,
-    organization: { isActive: true, deletedAt: null, isPlatformOwner: false },
+async function requireActor(tx: Prisma.TransactionClient, actor: BindingActor, now: Date) {
+  if (actor.kind === "customer") {
+    const session = await tx.customerPhoneSession.findFirst({ where: {
+      id: actor.sessionId, userId: actor.userId, organizationId: actor.organizationId,
+      revokedAt: null, expiresAt: { gt: now }, user: safeCustomer,
+      organization: { isActive: true, deletedAt: null, isPlatformOwner: false },
+    }, select: { id: true } });
+    if (!session) throw new CustomerUssdBindingError();
+    return;
+  }
+  // Staff / superadmin bind their own phone under their staff session (stateless JWT).
+  const user = await tx.user.findFirst({ where: { id: actor.userId, isActive: true, deletedAt: null }, select: { role: true } });
+  if (!user) throw new CustomerUssdBindingError();
+  if (actor.organizationId === null) {
+    if (user.role !== "SUPER_ADMIN") throw new CustomerUssdBindingError();
+    return;
+  }
+  const membership = await tx.organizationMember.findFirst({ where: {
+    userId: actor.userId, organizationId: actor.organizationId, isActive: true,
+    organization: { isActive: true, deletedAt: null },
   }, select: { id: true } });
-  if (!session) throw new CustomerUssdBindingError();
+  if (!membership) throw new CustomerUssdBindingError();
 }
 
 /** Internal staging contract. No public route or provider implementation is enabled here. */
 export class CustomerUssdAccountBinding {
   constructor(private readonly db: PrismaClient, private readonly secret: string, private readonly verifier: CustomerUssdProofVerifier) {}
 
-  async issue(actor: Actor, rawPhone: string) {
+  async issue(actor: BindingActor, rawPhone: string) {
     const phone = normalizeIranianMobile(rawPhone);
     if (!phone || this.secret.length < 32) throw new CustomerUssdBindingError();
     const id = randomUUID();
@@ -73,7 +100,7 @@ export class CustomerUssdAccountBinding {
     });
   }
 
-  async complete(actor: Actor, evidence: unknown) {
+  async complete(actor: BindingActor, evidence: unknown) {
     if (this.secret.length < 32) throw new CustomerUssdBindingError();
     const proof = await this.verifier.verify(evidence);
     const phone = proof && normalizeIranianMobile(proof.phone);
@@ -91,13 +118,19 @@ export class CustomerUssdAccountBinding {
           throw new CustomerUssdBindingError();
         }
         const identities = await tx.userPhoneIdentity.findMany({ where: { OR: [{ phone }, { userId: actor.userId }] } });
-        if (identities.some(identity => identity.phone !== phone || identity.userId !== actor.userId)) throw new CustomerUssdBindingError();
+        if (identities.some(identity => identity.phone !== phone || identity.userId !== actor.userId)) {
+          const phoneBoundToOther = identities.some(identity => identity.phone === phone && identity.userId !== actor.userId);
+          throw new CustomerUssdBindingConflictError(phoneBoundToOther ? "PHONE_BOUND_OTHER" : "USER_HAS_DIFFERENT_PHONE");
+        }
         const consumed = await tx.customerAccessLink.updateMany({ where: { id: link.id, consumedAt: null, expiresAt: { gt: now } }, data: { consumedAt: now } });
         if (consumed.count !== 1) throw new CustomerUssdBindingError();
         if (!identities.length) await tx.userPhoneIdentity.create({ data: { phone, userId: actor.userId, verifiedAt: now } });
         return { verified: true as const };
       }, { maxWait: 5000, timeout: 10000 });
-    } catch { throw new CustomerUssdBindingError(); }
+    } catch (error) {
+      if (error instanceof CustomerUssdBindingConflictError) throw error;
+      throw new CustomerUssdBindingError();
+    }
   }
 }
 

@@ -9,6 +9,7 @@ import { Bell, Clock, Globe, Loader2, Lock, Palette, Save, User } from "lucide-r
 import { toast } from "react-toastify";
 import { Button } from "@/components/ui/button";
 import { DashboardPushOptIn } from "@/components/dashboard/dashboard-push-opt-in";
+import { PhoneVerificationSettings } from "@/components/auth/phone-verification-settings";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -379,33 +380,36 @@ export default function SettingsPage({ params }: { params: Promise<{ locale: str
         </TabsContent>
 
         <TabsContent value="security">
-          <Card>
-            <CardHeader>
-              <CardTitle>امنیت حساب</CardTitle>
-              <CardDescription>رمز جدید باید حداقل ۸ نویسه باشد. پس از ذخیره، تمام نشست‌های این حساب در همه سازمان‌ها و دستگاه‌ها، از جمله همین نشست، پایان می‌یابند و باید دوباره وارد شوید.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {passwordError && <div className="p-3 bg-destructive/10 border border-destructive text-destructive rounded-lg text-sm">{passwordError}</div>}
-              <div className="space-y-2">
-                <Label htmlFor="currentPassword">رمز عبور فعلی</Label>
-                <Input id="currentPassword" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>امنیت حساب</CardTitle>
+                <CardDescription>رمز جدید باید حداقل ۸ نویسه باشد. پس از ذخیره، تمام نشست‌های این حساب در همه سازمان‌ها و دستگاه‌ها، از جمله همین نشست، پایان می‌یابند و باید دوباره وارد شوید.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {passwordError && <div className="p-3 bg-destructive/10 border border-destructive text-destructive rounded-lg text-sm">{passwordError}</div>}
                 <div className="space-y-2">
-                  <Label htmlFor="newPassword">رمز عبور جدید</Label>
-                  <Input id="newPassword" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+                  <Label htmlFor="currentPassword">رمز عبور فعلی</Label>
+                  <Input id="currentPassword" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">تأیید رمز عبور جدید</Label>
-                  <Input id="confirmPassword" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="newPassword">رمز عبور جدید</Label>
+                    <Input id="newPassword" type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="confirmPassword">تأیید رمز عبور جدید</Label>
+                    <Input id="confirmPassword" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
+                  </div>
                 </div>
-              </div>
-              <Button onClick={handleChangePassword} disabled={saving}>
-                {saving ? <Loader2 className="h-4 w-4 ml-2 animate-spin" /> : <Save className="h-4 w-4 ml-2" />}
-                تغییر رمز عبور
-              </Button>
-            </CardContent>
-          </Card>
+                <Button onClick={handleChangePassword} disabled={saving}>
+                  {saving ? <Loader2 className="h-4 w-4 ml-2 animate-spin" /> : <Save className="h-4 w-4 ml-2" />}
+                  تغییر رمز عبور
+                </Button>
+              </CardContent>
+            </Card>
+            <PhoneVerificationSettings locale={locale} organizationId={user?.memberOf?.organizationId ?? memberships[0]?.organizationId ?? null} />
+          </div>
         </TabsContent>
 
         <TabsContent value="appearance">

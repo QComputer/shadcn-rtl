@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PrismaClient } from "@prisma/client";
-import { CustomerUssdAccountBinding, CustomerUssdBindingError } from "../../lib/customer-auth/ussd-account-binding.server";
+import { CustomerUssdAccountBinding, CustomerUssdBindingConflictError, CustomerUssdBindingError } from "../../lib/customer-auth/ussd-account-binding.server";
 
-const actor = { userId: "user-a", sessionId: "session-a", organizationId: "org-a", origin: "https://tenant.example" };
+const actor = { kind: "customer" as const, userId: "user-a", sessionId: "session-a", organizationId: "org-a", origin: "https://tenant.example" };
 function fixture() {
   const links = new Map<string, Record<string, unknown>>();
   const identities: Array<{ phone: string; userId: string; verifiedAt?: Date }> = [];
@@ -48,7 +48,10 @@ test("rejects expired challenges, other sessions and conflicting phone owners", 
   const { challengeId } = await service.issue(actor, "09123456789");
   await assert.rejects(service.complete({ ...actor, sessionId: "other" }, "trusted-fixture"), CustomerUssdBindingError);
   identities.push({ phone: "09123456789", userId: "other" });
-  await assert.rejects(service.complete(actor, "trusted-fixture"), CustomerUssdBindingError);
+  await assert.rejects(
+    service.complete(actor, "trusted-fixture"),
+    (error: unknown) => error instanceof CustomerUssdBindingConflictError && error.code === "PHONE_BOUND_OTHER",
+  );
   identities.length = 0;
   links.get(challengeId)!.expiresAt = new Date(0);
   await assert.rejects(service.complete(actor, "trusted-fixture"), CustomerUssdBindingError);

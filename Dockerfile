@@ -14,7 +14,13 @@ ENV npm_config_registry=https://mirror-npm.runflare.com
 RUN corepack enable && corepack prepare pnpm@10.15.0 --activate
 COPY package.json pnpm-lock.yaml ./
 COPY vendor/ ./vendor/
-RUN pnpm install --frozen-lockfile
+# The Runflare mirror serves most of the graph but times out on a small subtree.
+# Keep its speed for the bulk and fall back to complete mirrors for the rest.
+RUN pnpm config set fetch-timeout 60000 --global \
+    && pnpm config set fetch-retries 1 --global \
+    && (pnpm install --frozen-lockfile \
+        || npm_config_registry=https://registry.npmmirror.com pnpm install --frozen-lockfile \
+        || npm_config_registry=https://registry.npmjs.org pnpm install --frozen-lockfile)
 
 FROM dependencies AS build
 # Git is used only when the build context contains metadata; source-only GitHub

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { resolveCustomerCapabilities } from "./customer-auth/capabilities.server";
 import type { UserRole } from "@/lib/types";
 
 export type SessionWithUser = {
@@ -53,6 +55,122 @@ export class ApiError extends Error {
   }
 }
 
+const PRISMA_ERROR_NAMES = new Set([
+  "PrismaClientKnownRequestError",
+  "PrismaClientUnknownRequestError",
+  "PrismaClientInitializationError",
+  "PrismaClientValidationError",
+  "PrismaClientRustPanicError",
+]);
+const PRISMA_SCHEMA_CODES = new Set(["P2021", "P2022"]);
+const PRISMA_UNAVAILABLE_CODES = new Set([
+  "P1000", "P1001", "P1002", "P1003", "P1008", "P1010", "P1011", "P1012", "P1013", "P1014", "P1015", "P1016", "P1017",
+  "P2024", "P2028", "P2034",
+]);
+const NETWORK_OR_TIMEOUT_CODES = new Set([
+  "ECONNREFUSED", "ECONNRESET", "ECONNABORTED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "EPIPE",
+  "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
+]);
+const DATABASE_SCHEMA_SQLSTATE_CODES = new Set(["42P01", "42703", "42883", "42P06", "3F000"]);
+
+type ErrorLike = {
+  name?: unknown;
+  code?: unknown;
+  message?: unknown;
+  severity?: unknown;
+  detail?: unknown;
+  schema?: unknown;
+  table?: unknown;
+  column?: unknown;
+  cause?: unknown;
+  constructor?: { name?: unknown };
+};
+
+function errorLike(value: unknown): ErrorLike | null {
+  return value && typeof value === "object" ? value as ErrorLike : null;
+}
+
+function errorNames(record: ErrorLike) {
+  return [
+    typeof record.name === "string" ? record.name : "",
+    typeof record.constructor?.name === "string" ? record.constructor.name : "",
+  ].filter(Boolean);
+}
+
+function errorCode(record: ErrorLike) {
+  return typeof record.code === "string" ? record.code : null;
+}
+
+function isPrismaError(error: unknown, record: ErrorLike) {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError ||
+    error instanceof Prisma.PrismaClientInitializationError ||
+    error instanceof Prisma.PrismaClientUnknownRequestError ||
+    error instanceof Prisma.PrismaClientRustPanicError ||
+    error instanceof Prisma.PrismaClientValidationError
+  ) return true;
+  const code = errorCode(record);
+  if (errorNames(record).some((name) => PRISMA_ERROR_NAMES.has(name))) return true;
+  // Known request errors always carry a P#### code, including structurally
+  // mocked errors in unit tests. Never inspect the error message for this.
+  return code !== null && /^P\d{4}$/.test(code);
+}
+
+/** Classify Prisma/database/network failures without trusting error text. */
+function statusForInfrastructureError(error: unknown): number | null {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    const record = errorLike(current);
+    if (!record) return null;
+
+    if (current instanceof ApiError) return current.status;
+
+    if (isPrismaError(current, record)) {
+      const code = errorCode(record);
+      const names = errorNames(record);
+      if (code && PRISMA_SCHEMA_CODES.has(code)) return 503;
+      if (code && PRISMA_UNAVAILABLE_CODES.has(code)) return 503;
+      if (names.includes("PrismaClientInitializationError")) return 503;
+      if (names.some((name) => name === "PrismaClientUnknownRequestError" || name === "PrismaClientValidationError" || name === "PrismaClientRustPanicError")) return 500;
+      return code ? 500 : 503;
+    }
+
+    const code = errorCode(record);
+    const names = errorNames(record);
+    if (code && NETWORK_OR_TIMEOUT_CODES.has(code)) return 503;
+    if (names.some((name) => name === "TimeoutError" || name === "AbortError")) return 503;
+
+    if (code) {
+      if (DATABASE_SCHEMA_SQLSTATE_CODES.has(code) || /^(?:08|28|3D|53|57|58)[0-9A-Z]{3}$/.test(code)) return 503;
+      // Uncaught SQLSTATE failures should stay sanitized as server errors.
+      if (/^(?:22|23|40|42|XX)[0-9A-Z]{3}$/.test(code) && (record.severity || record.detail || record.schema || record.table || record.column)) return 500;
+    }
+
+    current = record.cause;
+  }
+  return null;
+}
+
+function redactDiagnosticMessage(message: string) {
+  return message
+    .replace(/\b(?:postgres(?:ql)?|mysql|redis|mongodb(?:\+srv)?):\/\/[^\s"'`]+/gi, "[redacted-connection-url]")
+    .replace(/\b(PGPASSWORD|PASSWORD|PASSWD|PWD|SECRET|TOKEN|PGSERVICE|DATABASE_URL|DIRECT_URL)\s*[=:]\s*[^\s,;]+/gi, "$1=[redacted]")
+    .slice(0, 1200);
+}
+
+function logServerError(error: unknown, status: number) {
+  const record = errorLike(error);
+  const safe = {
+    status,
+    name: record ? (errorNames(record)[0] || typeof error) : typeof error,
+    code: record ? errorCode(record) : null,
+    message: error instanceof Error
+      ? redactDiagnosticMessage(error.message)
+      : redactDiagnosticMessage(typeof error === "string" ? error : "non-error value"),
+  };
+  console.error("[api-error]", JSON.stringify(safe));
+}
+
 export function jsonError(error: unknown, fallback = "Internal server error") {
   if (error instanceof ApiError) {
     return NextResponse.json(
@@ -62,6 +180,7 @@ export function jsonError(error: unknown, fallback = "Internal server error") {
   }
 
   const status = statusForApiError(error);
+  if (status >= 500) logServerError(error, status);
   const safeMessage =
     status >= 500
       ? fallback
@@ -148,9 +267,14 @@ export async function requireAuthSession(request?: Request, { allowTeam = false 
 
 /** A global identity or another tenant's valid session is never customer authority here. */
 export async function requireCustomerRequestContext(request: Request, session: SessionWithUser): Promise<CustomerRequestContext> {
-  if (session.user.role !== "CUSTOMER" || session.user.isTeamMember || !session.user.phoneSessionId || !session.user.organizationId) {
+  if (session.user.isTeamMember || !session.user.phoneSessionId || !session.user.organizationId) {
     throw new ApiError(403, "Domain-bound customer session required");
   }
+  const capabilities = await resolveCustomerCapabilities({
+    userId: session.user.id,
+    organizationId: session.user.organizationId,
+  });
+  if (!capabilities.isCustomer) throw new ApiError(403, "Customer profile required");
   const [{ resolveCustomerAuthContext }, { validateCustomerPhoneSession }] = await Promise.all([
     import("@/lib/customer-auth/context.server"), import("@/lib/customer-auth/core.server"),
   ]);
@@ -335,6 +459,8 @@ export function safeUploadFilename(
 
 export function statusForApiError(error: unknown) {
   if (error instanceof ApiError) return error.status;
+  const infrastructureStatus = statusForInfrastructureError(error);
+  if (infrastructureStatus !== null) return infrastructureStatus;
   if (error instanceof Error) {
     const message = error.message.toLowerCase();
     if (message.includes("not found")) return 404;

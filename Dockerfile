@@ -1,5 +1,6 @@
 # Deterministic RunFlare Docker-service fallback. Update pinned base only with review.
-FROM node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS base
+# Runflare's Docker Hub mirror keeps the same digest while avoiding international pull outages.
+FROM mirror-docker.runflare.com/library/node:24.22.1-bookworm-slim@sha256:be8204d4bd327363357f532187b752ff62759c31bedf98e9e18fc08c9cbd605c AS base
 
 RUN apt-get update && apt-get install -y --no-install-recommends openssl gosu \
     && rm -rf /var/lib/apt/lists/*

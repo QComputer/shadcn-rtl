@@ -11,6 +11,7 @@ import {
   type BindingActor,
 } from "./ussd-account-binding.server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { resolveCustomerCapabilities } from "./capabilities.server";
 
 type Mode = "customer" | "all";
 
@@ -36,15 +37,21 @@ function isBindingAvailable() {
     && process.env.INOTI_USSD_ACCOUNT_BINDING_ENABLED === "1" && (process.env.NEXTAUTH_SECRET?.length ?? 0) >= 32);
 }
 
-function isCustomerSession(session: SessionWithUser) {
-  return session.user.role === "CUSTOMER" && !session.user.isTeamMember
-    && Boolean(session.user.phoneSessionId && session.customerContext);
+async function isCustomerSession(session: SessionWithUser) {
+  if (!session.user.phoneSessionId || !session.customerContext || session.user.isTeamMember) return false;
+  const capabilities = await resolveCustomerCapabilities({
+    userId: session.user.id,
+    organizationId: session.customerContext.organizationId,
+    organizationSlug: session.customerContext.slug,
+  });
+  return capabilities.isCustomer;
 }
 
 async function resolveActor(session: SessionWithUser, request: Request, mode: Mode, input: BindingInput): Promise<BindingActor | null> {
   const origin = request.headers.get("origin");
-  if (mode === "customer" || isCustomerSession(session)) {
-    if (!isCustomerSession(session) || !origin || !session.customerContext || origin !== session.customerContext.origin || !session.user.phoneSessionId) return null;
+  const customerSession = await isCustomerSession(session);
+  if (mode === "customer" || customerSession) {
+    if (!customerSession || !origin || !session.customerContext || origin !== session.customerContext.origin || !session.user.phoneSessionId) return null;
     return { kind: "customer", userId: session.user.id, sessionId: session.user.phoneSessionId, organizationId: session.customerContext.organizationId, origin: session.customerContext.origin };
   }
   if (session.user.role !== "SUPER_ADMIN" && !session.user.organizationId) return null;
@@ -58,7 +65,7 @@ async function resolveActor(session: SessionWithUser, request: Request, mode: Mo
 export async function handlePhoneStatusRequest(request: Request, mode: Mode) {
   try {
     const session = await requireAuthSession(request);
-    if (mode === "customer" && !isCustomerSession(session)) return reply({ error: "Unauthorized" }, 403);
+    if (mode === "customer" && !(await isCustomerSession(session))) return reply({ error: "Unauthorized" }, 403);
     const identity = await prisma.userPhoneIdentity.findUnique({
       where: { userId: session.user.id },
       select: { phone: true, verifiedAt: true },

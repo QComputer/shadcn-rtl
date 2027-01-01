@@ -9,6 +9,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 
 FROM base AS dependencies
+# pnpm is fetched through Runflare's npm mirror; the lockfile remains authoritative.
+ENV npm_config_registry=https://mirror-npm.runflare.com
 RUN corepack enable && corepack prepare pnpm@10.15.0 --activate
 COPY package.json pnpm-lock.yaml ./
 COPY vendor/ ./vendor/

@@ -9,6 +9,24 @@
 > **Production database:** PostgreSQL در Runflare؛ دسترسی ریموت مجاز از متغیر `DB_REMOTE_URI` در `.env`، نه Neon.  
 > **Canonical hotel domain:** `damoon-hotel.ir`؛ در داده فعلی رابطه دامنه اصلی `www.damoon-hotel.ir` با normalized domain برابر `damoon-hotel.ir` است.
 
+## 2027-01-01 — current phase (USSD-only) — approved direction
+
+> **Scope correction:** only **USSD** is available/enabled for this phase. **SMS is not yet available** and is explicitly out of scope until a separate owner-authorized SMS rollout. Do not plan or promise SMS code delivery now.
+
+Approved direction (owner, 2027-01-01) for central phone identity and customer capability:
+
+1. **Rename `CustomerPhoneIdentity` → `UserPhoneIdentity`** and make it the platform-wide verified phone binding for **all** users (not just customers): `phone @unique`, `userId @unique` (one phone ↔ one user). It replaces `User.phone` as the source of truth: backfill, stop reading/writing `User.phone` for identity, then drop/retire the column after an audit. Normalize phones (`normalizeIranianMobile`) before uniqueness.
+2. **Customer capability is orthogonal to role.** Gate customer features on a customer profile (phone identity and/or `CustomerClubMembership`/customer orders), not `role === "CUSTOMER" && !isTeamMember`. Staff access stays strictly `role` + `OrganizationMember`; a customer session grants no staff rights and staff auth grants none customer rights.
+3. **Manager/staff/superadmin as customers.** A user who is also staff (one org) or superadmin (global) can still have a customer profile and followed orgs (`CustomerClubMembership`, 0..N). The dashboard gets an explicit customer context.
+4. **Dual context (phase 4):** staff session (staff creds → staff org) vs customer session (phone OTP → customer org). Same `User`, separate contexts with an explicit active context; switching is explicit and a customer switch requires a valid phone session for that org (else OTP/verification); staff switch requires staff auth. Orders are created in the customer context.
+5. **Settings phone verification (all roles):** "Send code via USSD" (tel) + 4-digit verify, bound to the authenticated user, no SMS. Conflict if the phone is already bound to another user → merge preview with explicit confirmation (never auto-merge); merge policy + audit.
+6. **Merge on conflict:** legacy no-phone users vs new phone users with the same number are detected on verify (and via a reconciliation job using normalized `User.phone`/identity) and offered a merge preview; ambiguous/shared numbers are not auto-merged.
+7. **Phased:** (1) schema/identity rename+backfill+reads off `User.phone`; (2) settings USSD verification + bind/conflict; (3) customer-capability gating refactor; (4) dual staff/customer context + dashboard switch; (5) merge preview/confirm + reconciliation. Each phase updates this doc and `docs/AI_HANDOFF_CURRENT_STATE.md`.
+
+Decisions noted: switch to customer requires OTP unless a valid session exists for that org; derive customer profile first, explicit `isCustomer` only if needed; remove `User.phone` from identity (column drop after audit).
+
+Status 2027-01-01: retail tracking migration `20270101120000_retail_order_tracking_code` applied to Production; USSD-OTP page bug fixed by `c23dcb4b`; Phase 1 (rename + backfill) committed as `99613ba0` and the backfill applied to Production and verified; CI: RunFlare TypeScript and Hotel Expired Holds Cron pass, one unrelated hotel operational-reservations gate red (hotel-domain, not caused by the phone-identity rename; flagged for Agent 9/owner); live Runflare deploy verification pending; next: Phase 2 (settings USSD verification + bind/conflict).
+
 ## 0. هدف، محدوده و شرایط شروع
 
 ### 0.1 هدف کسب‌وکاری

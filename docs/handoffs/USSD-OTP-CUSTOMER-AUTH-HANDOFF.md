@@ -45,8 +45,7 @@ ancestors). Confirm current `git log`/deployment before acting.
 - Auto-follow (create membership for target org if not a member) and auto-link (link verified
   phone to an existing CUSTOMER account) are implemented in `completeAccount`.
 
-**Open bug (NOT yet resolved):** the `/login/phone` **page** via next-auth `authorize` returns
-an error when submitting the OTP on a business domain, while `/ussd-verify` (same `consume`) returns ok. The difference is the `authorize` path:
+**Status — resolved 2027-01-01:** the `/login/phone` page error was fixed by commit `c23dcb4b` (`resolveCustomerPhoneCredentialMode` keeps phoneless USSD OTP on the `consume`/hash path even when progressive enrollment is enabled). The broader phone-identity/customer-capability direction is recorded in `docs/AI_HANDOFF_CURRENT_STATE.md`. (Original analysis:) The difference was the `authorize` path:
   - `lib/auth.ts` `authorize` requires `credentials.organization` to be a string and calls
     `resolveCustomerAuthContext(request, orgSlug)` then
     `request.headers.get("origin") !== context.origin` → returns `null`.
@@ -158,6 +157,7 @@ feature, NOT this USSD-OTP login; do not conflate.)
 - Rate limiting on `/ussd-verify` is **in-memory per instance** (not distributed) — upgrade to
   Redis/DB for multi-instance before broad rollout.
 - SMS path (`requestForPurpose`, sms-outbox/worker) is untouched/out of scope for this feature.
+- **USSD-only for this phase:** SMS is not yet available; all phone verification/OTP in this initiative uses the USSD dial path only.
 
 ---
 

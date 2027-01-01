@@ -24,6 +24,10 @@ Approved direction (owner, 2027-01-01). Scope: **USSD only** — SMS is not yet 
 
 Verification: 24 focused capability/API-guard tests pass; the full customer/USSD/iNoti unit suite passes 140/140; `npx tsc --noEmit --incremental false` and ESLint pass; RunFlare TypeScript and Hotel Expired Holds Cron CI passed on `a6d9b455`. The prior `a6d9b455` Docker run 53178450702 succeeded, but `b590d426` run 53178997139 failed at pnpm because Runflare's npm mirror timed out on packages including `@vercel/blob` and `hono`. `79e45a20` adds a 60s/1-retry timeout and fallback to npmmirror then npmjs; a temp dependencies-only build with Runflare first passed, while a forced fallback test was inconclusive. A deterministic Docker runtime acceptance run for `79e45a20` passed in 9m50s (run 53185146431); the same RunFlare TypeScript and Hotel Expired Holds Cron gates passed on `79e45a20` (runs 53184898829/53184898852). Hosted Runflare production remains on the previous revision until a successful build/deploy; no live iNoti handset, secure-callback, payment 2/3, or deployment evidence is claimed. Next: deploy/verify the `79e45a20` revision on Runflare, live ISSUE → dial → secure callback → COMPLETE, payment 2/3 separately, then Phase 4 dual context.
 
+## Current deployment blocker — 2027-01-01
+
+- Docker, RunFlare TypeScript and Hotel Expired Holds Cron CI pass on `79e45a20` (runs 53185146431, 53184898829, 53184898852). Production Runflare deployment is not started: `runflare status -y`/`runflare deploy` in `shadcn-rtl` report "we can't find item"; the CLI/token does not resolve a Bazarbaaz project root. Confirm the Runflare project/root or re-authenticate before deploying. No production deploy or revision change is claimed.
+
 ## Damoon Production Prisma migrations executed — 2026-12-31
 
 `npx prisma migrate deploy` with the pinned Prisma 6.19.3 applied the three pending migrations to Production `maindbfsi_db` (`public`, role `postgres`, PostgreSQL 17.5) in repository order:

@@ -26,9 +26,9 @@ function fixture() {
     organizationDomain: { findFirst: async () => ({ id: "domain" }) },
     user: { findFirst: async ({ where }: { where: Prisma.UserWhereInput }) => {
       assert.equal(where.role, "CUSTOMER"); assert.equal(where.isTeamMember, false);
-      assert.deepEqual(where.customerPhoneIdentity, { isNot: null });
+      assert.deepEqual(where.userPhoneIdentity, { isNot: null });
       assert.deepEqual(where.memberOf, { none: { isActive: true, role: { in: ["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF", "DRIVER"] } } });
-      return eligible ? { id: "user", name: "synthetic", password: "hash", locale: "fa", theme: "system", customerPhoneIdentity: { verifiedAt: now } } : null;
+      return eligible ? { id: "user", name: "synthetic", password: "hash", locale: "fa", theme: "system", userPhoneIdentity: { verifiedAt: now } } : null;
     } },
     customerPhoneSession: {
       findFirst: async ({ where }: { where: Prisma.CustomerPhoneSessionWhereInput }) => {

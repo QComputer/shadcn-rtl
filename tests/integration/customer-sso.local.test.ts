@@ -27,8 +27,8 @@ async function principal() {
   userIds.push(user.id);
   for (let attempt = 0; attempt < 20; attempt++) {
     const phone = `09${randomInt(100_000_000, 1_000_000_000)}`;
-    if (!await db.customerPhoneIdentity.findUnique({ where: { phone } })) {
-      await db.customerPhoneIdentity.create({ data: { userId: user.id, phone, verifiedAt: new Date() } }); break;
+    if (!await db.userPhoneIdentity.findUnique({ where: { phone } })) {
+      await db.userPhoneIdentity.create({ data: { userId: user.id, phone, verifiedAt: new Date() } }); break;
     }
     if (attempt === 19) assert.fail("synthetic phone allocation exhausted");
   }
@@ -156,7 +156,7 @@ describe("customer SSO on guarded local PostgreSQL", { concurrency: false }, () 
     for (const change of ["identity", "role", "staff", "inactive", "deleted", "membership"] as const) {
       const p = await principal(); const issued = await ticketFor(p);
       await assert.rejects(service.issue({ ...issued.input, sourceSessionId: other.source.id }), CustomerSsoError);
-      if (change === "identity") await db.customerPhoneIdentity.delete({ where: { userId: p.user.id } });
+      if (change === "identity") await db.userPhoneIdentity.delete({ where: { userId: p.user.id } });
       if (change === "role") await db.user.update({ where: { id: p.user.id }, data: { role: "ADMIN" } });
       if (change === "staff") await db.user.update({ where: { id: p.user.id }, data: { isTeamMember: true } });
       if (change === "inactive") await db.user.update({ where: { id: p.user.id }, data: { isActive: false } });

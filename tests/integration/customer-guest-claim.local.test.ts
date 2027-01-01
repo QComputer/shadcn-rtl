@@ -57,7 +57,7 @@ after(async () => {
     await db.customerClubMembership.deleteMany({ where: { organizationId: { in: orgIds }, customerId: { in: users } } });
     await db.organizationMember.deleteMany({ where: { organizationId: { in: orgIds }, userId: { in: users } } });
     await db.customerPhoneSession.deleteMany({ where: { userId: { in: users } } });
-    await db.customerPhoneIdentity.deleteMany({ where: { userId: { in: users } } });
+    await db.userPhoneIdentity.deleteMany({ where: { userId: { in: users } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.organizationDomain.deleteMany({ where: { organizationId: { in: orgIds } } });
     await db.organization.deleteMany({ where: { id: { in: orgIds } } });
@@ -70,11 +70,11 @@ async function actor(org: Organization, verified = true) {
   let phone = "";
   for (let i = 0; i < 20; i++) {
     const candidate = `09${randomInt(100_000_000, 1_000_000_000)}`;
-    if (!await db.user.findFirst({ where: { OR: [{ phone: candidate }, { name: candidate }] } }) && !await db.customerPhoneIdentity.findUnique({ where: { phone: candidate } })) { phone = candidate; break; }
+    if (!await db.user.findFirst({ where: { OR: [{ phone: candidate }, { name: candidate }] } }) && !await db.userPhoneIdentity.findUnique({ where: { phone: candidate } })) { phone = candidate; break; }
   }
   assert.ok(phone); quotaKeys.add(`phone:${customerAuthDigest(phone, secret)}`);
   const user = await db.user.create({ data: { name: `${tag}-${randomUUID()}`, phone, password: "fixture-not-a-login-credential", role: "CUSTOMER" } }); users.push(user.id);
-  if (verified) await db.customerPhoneIdentity.create({ data: { phone, userId: user.id, verifiedAt: old() } });
+  if (verified) await db.userPhoneIdentity.create({ data: { phone, userId: user.id, verifiedAt: old() } });
   const session = await db.customerPhoneSession.create({ data: { userId: user.id, organizationId: org.id, expiresAt: new Date(Date.now() + 3600_000) } });
   return { userId: user.id, sessionId: session.id, organizationId: org.id, origin: origin(org), phone, guestSessionId: randomUUID(), claimConfirmed: true as const };
 }

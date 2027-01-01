@@ -31,7 +31,7 @@ const origin = (organization: Organization) => `https://${organization.slug}.exa
 async function freshPhone() {
   for (let attempt = 0; attempt < 20; attempt++) {
     const phone = `09${randomInt(100_000_000, 1_000_000_000)}`;
-    if (!phones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.customerPhoneIdentity.findUnique({ where: { phone } })) {
+    if (!phones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.userPhoneIdentity.findUnique({ where: { phone } })) {
       phones.add(phone);
       quotaKeys.add(`phone:${customerAuthDigest(phone, secret)}`);
       return phone;
@@ -68,7 +68,7 @@ async function issuePurpose(phone: string, purpose: CustomerVerificationPurpose,
 }
 
 async function assertNoIdentity(phone: string) {
-  assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 0);
+  assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 0);
   assert.equal(await db.user.count({ where: { OR: [{ name: phone }, { phone }] } }), 0);
 }
 
@@ -110,7 +110,7 @@ after(async () => {
   try {
     // Only IDs created by this run; never reset, broad prefix-match or touch seeded fixture data.
     // Recover an owned identity if a test was interrupted immediately after a successful DB commit.
-    const committedIdentities = await db.customerPhoneIdentity.findMany({ where: { phone: { in: [...phones] }, user: { customerPhoneSessions: { some: { organizationId: { in: ownedOrgIds } } } } }, select: { userId: true } });
+    const committedIdentities = await db.userPhoneIdentity.findMany({ where: { phone: { in: [...phones] }, user: { customerPhoneSessions: { some: { organizationId: { in: ownedOrgIds } } } } }, select: { userId: true } });
     for (const identity of committedIdentities) ownedUserIds.add(identity.userId);
     await db.organizationMember.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
     await db.organizationDomain.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
@@ -149,18 +149,18 @@ describe("customer phone authentication on explicitly guarded local PostgreSQL",
     }
     const quota = await db.customerPhoneAuthQuota.findUniqueOrThrow({ where: { key_windowStart: { key: `phone:${customerAuthDigest(phone, secret)}`, windowStart } } });
     assert.equal(quota.count, 3);
-    assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 0);
+    assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 0);
   });
 
   it("uses one verified phone identity across two tenants without club or staff enrollment", async () => {
     const phone = await freshPhone();
     const first = await issue(phone);
-    assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 0, "request cannot create identity");
+    assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 0, "request cannot create identity");
     const firstUser = await consumeOtp(first.link.phone, first.otp);
     const second = await issue(phone, organizations[1]);
     const secondUser = await consumeOtp(second.link.phone, second.otp, organizations[1]);
     assert.equal(firstUser.id, secondUser.id);
-    assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 1);
+    assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 1);
     assert.equal(await db.customerClubMembership.count({ where: { customerId: firstUser.id } }), 0);
     assert.equal(await db.organizationMember.count({ where: { userId: firstUser.id } }), 0);
     const user = await db.user.findUniqueOrThrow({ where: { id: firstUser.id } });
@@ -178,7 +178,7 @@ describe("customer phone authentication on explicitly guarded local PostgreSQL",
     const results = await Promise.allSettled([consumeOtp(link.phone, otp), consumeOtp(link.phone, otp)]);
     assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
     assert.equal(results.filter(result => result.status === "rejected").length, 1);
-    const identity = await db.customerPhoneIdentity.findUniqueOrThrow({ where: { phone } });
+    const identity = await db.userPhoneIdentity.findUniqueOrThrow({ where: { phone } });
     ownedUserIds.add(identity.userId);
     assert.equal(await db.customerPhoneSession.count({ where: { userId: identity.userId } }), 1);
     assert.ok((await db.customerAccessLink.findUniqueOrThrow({ where: { id: link.id } })).consumedAt);
@@ -199,7 +199,7 @@ describe("customer phone authentication on explicitly guarded local PostgreSQL",
     finally { await db.organization.update({ where: { id: organizations[0].id }, data: { isActive: true } }); }
     await db.customerAccessLink.update({ where: { id: link.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
     await assert.rejects(consumeOtp(link.phone, otp), CustomerPhoneAuthError);
-    assert.equal(await db.customerPhoneIdentity.count({ where: { phone: link.phone } }), 0);
+    assert.equal(await db.userPhoneIdentity.count({ where: { phone: link.phone } }), 0);
   });
 
   it("does not link a matching unverified legacy phone or username", async () => {
@@ -209,7 +209,7 @@ describe("customer phone authentication on explicitly guarded local PostgreSQL",
       ownedUserIds.add(legacy.id);
       const { otp, link } = await issue(phone);
       await assert.rejects(consumeOtp(link.phone, otp), CustomerPhoneAuthError);
-      assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 0);
+      assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 0);
       assert.equal(await db.customerPhoneSession.count({ where: { userId: legacy.id } }), 0);
     }
   });
@@ -281,7 +281,7 @@ describe("customer phone authentication on explicitly guarded local PostgreSQL",
     assert.ok(failures.every(result => result.status === "rejected" && result.reason instanceof CustomerPhoneAuthError));
     assert.equal((await db.customerAccessLink.findUniqueOrThrow({ where: { id: link.id } })).otpAttempts, 3, "concurrent wrong attempts commit exactly three increments");
     await assert.rejects(consumeOtp(phone, otp, organizations[0], clockService), CustomerPhoneAuthError);
-    assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 0);
+    assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 0);
     fixedNow = new Date(fixedNow.getTime() + 60_000);
     const { otp: good, link: goodLink } = await issue(phone, organizations[0], clockService);
     const user = await consumeOtp(phone, good, organizations[0], clockService);
@@ -304,7 +304,7 @@ describe("customer phone authentication on explicitly guarded local PostgreSQL",
     const results = await Promise.allSettled(Array.from({ length: 5 }, () => consumeOtp(phone, replacement.otp, organizations[0], clockService)));
     assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
     await assert.rejects(consumeOtp(phone, first.otp, organizations[0], clockService), CustomerPhoneAuthError);
-    const identity = await db.customerPhoneIdentity.findUniqueOrThrow({ where: { phone } });
+    const identity = await db.userPhoneIdentity.findUniqueOrThrow({ where: { phone } });
     ownedUserIds.add(identity.userId);
     assert.equal(await db.customerPhoneSession.count({ where: { userId: identity.userId } }), 1);
   });
@@ -392,7 +392,7 @@ describe("customer phone authentication on explicitly guarded local PostgreSQL",
     assert.ok(successful[0].status === "fulfilled");
     const enrolled = successful[0].value;
     ownedUserIds.add(enrolled.id);
-    assert.equal(await db.customerPhoneIdentity.count({ where: { phone, userId: enrolled.id } }), 1);
+    assert.equal(await db.userPhoneIdentity.count({ where: { phone, userId: enrolled.id } }), 1);
     assert.equal(await db.customerClubMembership.count({ where: { customerId: enrolled.id } }), 0);
     assert.equal(await db.organizationMember.count({ where: { userId: enrolled.id } }), 0);
     assert.equal(await db.customerPhoneSession.count({ where: { userId: enrolled.id } }), 1);
@@ -406,7 +406,7 @@ describe("customer phone authentication on explicitly guarded local PostgreSQL",
     ownedUserIds.add(legacy.id);
     const input = await issuePurpose(phone, "ACCOUNT_ENROLL");
     await assert.rejects(service.enrollVerified({ ...input, enrollmentConfirmed: true }), CustomerPhoneAuthError);
-    assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 0);
+    assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 0);
     assert.equal(await db.customerPhoneSession.count({ where: { userId: legacy.id } }), 0);
     assert.equal((await db.user.findUniqueOrThrow({ where: { id: legacy.id } })).phone, `+98${phone.slice(1)}`);
   });
@@ -427,7 +427,7 @@ describe("customer phone authentication on explicitly guarded local PostgreSQL",
     const signedIn = await service.signInVerified(input);
     assert.equal(signedIn.id, enrolled.id);
     assert.notEqual(signedIn.phoneSessionId, enrolled.phoneSessionId);
-    assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 1);
+    assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 1);
     assert.equal(await db.customerClubMembership.count({ where: { customerId: enrolled.id } }), 0);
   });
 });

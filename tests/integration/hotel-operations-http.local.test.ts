@@ -426,7 +426,7 @@ after(async () => {
       if (lifecycleCustomerUserId) {
         await db.customerAccessLink.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
         await db.customerPhoneSession.deleteMany({ where: { userId: lifecycleCustomerUserId } });
-        await db.customerPhoneIdentity.deleteMany({ where: { userId: lifecycleCustomerUserId } });
+        await db.userPhoneIdentity.deleteMany({ where: { userId: lifecycleCustomerUserId } });
         await db.customerIdentity.deleteMany({ where: { organizationId: { in: ownedOrgIds }, userId: lifecycleCustomerUserId } });
         await db.guestCustomer.deleteMany({ where: { sessionId: `hotel-operational:${ownedOrgIds[0]}:${lifecycleCustomerUserId}` } });
         await db.user.deleteMany({ where: { id: lifecycleCustomerUserId } });

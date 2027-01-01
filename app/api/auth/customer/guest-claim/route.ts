@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     // Per-process authenticated defense in depth; distributed ingress limits remain an activation gate.
     const limit = input.action === "LIST" ? 20 : input.action === "REQUEST" ? 10 : 12;
     if (!checkRateLimit({ key: `guest-claim:${context.organizationId}:${session.user.id}:${input.action}`, limit, windowMs: 60_000 }).allowed) return unavailable(429);
-    const identity = await prisma.customerPhoneIdentity.findUnique({ where: { userId: session.user.id }, select: { phone: true, verifiedAt: true } });
+    const identity = await prisma.userPhoneIdentity.findUnique({ where: { userId: session.user.id }, select: { phone: true, verifiedAt: true } });
     if (!identity || identity.verifiedAt > new Date()) return unavailable(403);
     const scope = { kind: input.kind, userId: session.user.id, sessionId: session.user.phoneSessionId, organizationId: context.organizationId, origin: context.origin, phone: identity.phone, guestSessionId: browser, ...(input.recoveryCredential ? { recovery: true as const } : {}), claimConfirmed: true as const };
     if (input.action === "LIST") return reply({ items: await prisma.$transaction(tx => listGuestClaimCandidates(tx, scope, new Date(), input.kind === "HOTEL" ? input.reference : undefined), { isolationLevel: "RepeatableRead" }) }, 200);
@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
     const session = await requireAuthSession(request);
     const context = session.customerContext;
     if (session.user.role !== "CUSTOMER" || session.user.isTeamMember || !context || !session.user.phoneSessionId) return unavailable(403);
-    const identity = await prisma.customerPhoneIdentity.findUnique({ where: { userId: session.user.id }, select: { phone: true, verifiedAt: true } });
+    const identity = await prisma.userPhoneIdentity.findUnique({ where: { userId: session.user.id }, select: { phone: true, verifiedAt: true } });
     if (!identity || identity.verifiedAt > new Date()) return unavailable(403);
     const scope = { kind: "HOTEL" as const, recordId: "history", userId: session.user.id, sessionId: session.user.phoneSessionId, organizationId: context.organizationId, origin: context.origin, phone: identity.phone, guestSessionId: "", claimConfirmed: true as const };
     const items = await prisma.$transaction(async tx => {

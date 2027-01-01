@@ -326,7 +326,7 @@ export class CustomerPhoneAuthService {
   }
 
   private async completeAccount(tx: Prisma.TransactionClient, link: ChallengeScope, now: Date, purpose: Exclude<ChallengePurpose, "PHONE_PROOF" | "GUEST_RECORD_CLAIM">, targetOrgId?: string) {
-    const identity = await tx.customerPhoneIdentity.findUnique({ where: { phone: link.phone } });
+    const identity = await tx.userPhoneIdentity.findUnique({ where: { phone: link.phone } });
     let user;
     if (identity) {
       if (purpose === "ACCOUNT_ENROLL") throw new CustomerPhoneAuthError();
@@ -347,7 +347,7 @@ export class CustomerPhoneAuthService {
       } else {
         user = await tx.user.create({ data: { name: link.phone, phone: link.phone, password: await bcrypt.hash(createCustomerAccessToken(), 12), role: "CUSTOMER", isTeamMember: false } });
       }
-      await tx.customerPhoneIdentity.create({ data: { phone: link.phone, userId: user.id, verifiedAt: now } });
+      await tx.userPhoneIdentity.create({ data: { phone: link.phone, userId: user.id, verifiedAt: now } });
     }
     // Signing in is not club consent. Absence of membership is valid; existing
     // explicit non-active restrictions remain fail-closed until a separate access policy exists.

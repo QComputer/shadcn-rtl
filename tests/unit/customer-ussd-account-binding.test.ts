@@ -21,7 +21,7 @@ function fixture() {
         Object.assign(link, data); return { count: 1 };
       },
     },
-    customerPhoneIdentity: {
+    userPhoneIdentity: {
       findMany: async ({ where }: { where: { OR: Array<{ phone?: string; userId?: string }> } }) =>
         identities.filter(i => where.OR.some(q => q.phone === i.phone || q.userId === i.userId)),
       create: async ({ data }: { data: { phone: string; userId: string; verifiedAt: Date } }) => { identities.push(data); return data; },

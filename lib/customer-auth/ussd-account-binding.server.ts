@@ -90,11 +90,11 @@ export class CustomerUssdAccountBinding {
           link.expiresAt <= now || !link.otpCodeHash || !equal(link.otpCodeHash, binding(this.secret, actor, link.id, phone))) {
           throw new CustomerUssdBindingError();
         }
-        const identities = await tx.customerPhoneIdentity.findMany({ where: { OR: [{ phone }, { userId: actor.userId }] } });
+        const identities = await tx.userPhoneIdentity.findMany({ where: { OR: [{ phone }, { userId: actor.userId }] } });
         if (identities.some(identity => identity.phone !== phone || identity.userId !== actor.userId)) throw new CustomerUssdBindingError();
         const consumed = await tx.customerAccessLink.updateMany({ where: { id: link.id, consumedAt: null, expiresAt: { gt: now } }, data: { consumedAt: now } });
         if (consumed.count !== 1) throw new CustomerUssdBindingError();
-        if (!identities.length) await tx.customerPhoneIdentity.create({ data: { phone, userId: actor.userId, verifiedAt: now } });
+        if (!identities.length) await tx.userPhoneIdentity.create({ data: { phone, userId: actor.userId, verifiedAt: now } });
         return { verified: true as const };
       }, { maxWait: 5000, timeout: 10000 });
     } catch { throw new CustomerUssdBindingError(); }

@@ -125,7 +125,7 @@ after(async () => {
 async function freshPhone() {
   for (let attempt = 0; attempt < 20; attempt++) {
     const phone = `09${randomInt(100_000_000, 1_000_000_000)}`;
-    if (!ownedPhones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.customerPhoneIdentity.findUnique({ where: { phone } })) { ownedPhones.add(phone); return phone; }
+    if (!ownedPhones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.userPhoneIdentity.findUnique({ where: { phone } })) { ownedPhones.add(phone); return phone; }
   }
   throw new Error("Could not allocate synthetic phone");
 }
@@ -157,7 +157,7 @@ async function notConsumed(challengeId: string) {
 }
 function assertNoSession(session: Awaited<ReturnType<typeof callback>>) { assert.equal(session?.user, undefined); }
 async function noAccount(phone: string) {
-  assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 0);
+  assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 0);
   assert.equal(await db.user.count({ where: { OR: [{ name: phone }, { phone }] } }), 0);
 }
 async function postRequest(body: unknown, origin: string | null = tenantUrl, host = tenantHost) {

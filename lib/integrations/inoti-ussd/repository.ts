@@ -283,7 +283,7 @@ export class PrismaUssdIntegrationRepository implements UssdIntegrationRepositor
         customerId: true,
         guestCustomerId: true,
         guestCustomer: { select: { phone: true } },
-        customer: { select: { phone: true, customerPhoneIdentity: { select: { phone: true, verifiedAt: true } } } },
+        customer: { select: { phone: true, userPhoneIdentity: { select: { phone: true, verifiedAt: true } } } },
       },
       take: 100,
     });
@@ -358,7 +358,7 @@ export class PrismaUssdIntegrationRepository implements UssdIntegrationRepositor
           data: { name: normalizedPhone, phone: normalizedPhone, password: await (await import("bcryptjs")).hash(Math.random().toString(36), 12), role: "CUSTOMER", isTeamMember: false },
         });
         created = true;
-        await tx.customerPhoneIdentity.create({ data: { phone: normalizedPhone, userId: user.id, verifiedAt: new Date() } });
+        await tx.userPhoneIdentity.create({ data: { phone: normalizedPhone, userId: user.id, verifiedAt: new Date() } });
       }
       const existing = await tx.customerClubMembership.findUnique({
         where: { organizationId_customerId: { organizationId: input.organizationId, customerId: user.id } },

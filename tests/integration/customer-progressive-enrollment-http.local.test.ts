@@ -115,7 +115,7 @@ before(async () => {
 after(async () => {
   try {
     if (server && server.exitCode === null) { server.kill(); await Promise.race([new Promise<void>(resolve => server?.once("exit", () => resolve())), delay(10_000)]); }
-    const ids = await db.customerPhoneIdentity.findMany({ where: { phone: { in: [...ownedPhones] } }, select: { userId: true } });
+    const ids = await db.userPhoneIdentity.findMany({ where: { phone: { in: [...ownedPhones] } }, select: { userId: true } });
     await db.auditLog.deleteMany({ where: { organizationId: { in: ownedOrgIds }, entityType: { in: ["GuestOrderClaim", "GuestAppointmentClaim"] } } });
     await db.payment.deleteMany({ where: { orderId: { in: claimOrders } } });
     await db.order.deleteMany({ where: { id: { in: claimOrders } } });
@@ -134,7 +134,7 @@ after(async () => {
 async function freshPhone() {
   for (let attempt = 0; attempt < 20; attempt++) {
     const phone = `09${randomInt(100_000_000, 1_000_000_000)}`;
-    if (!ownedPhones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.customerPhoneIdentity.findUnique({ where: { phone } })) { ownedPhones.add(phone); return phone; }
+    if (!ownedPhones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.userPhoneIdentity.findUnique({ where: { phone } })) { ownedPhones.add(phone); return phone; }
   }
   throw new Error("Could not allocate synthetic phone");
 }
@@ -166,7 +166,7 @@ async function notConsumed(challengeId: string) {
 }
 function assertNoSession(session: Awaited<ReturnType<typeof callback>>) { assert.equal(session?.user, undefined); }
 async function noAccount(phone: string) {
-  assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 0);
+  assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 0);
   assert.equal(await db.user.count({ where: { OR: [{ name: phone }, { phone }] } }), 0);
 }
 async function postRequest(body: unknown, origin: string | null = tenantUrl, host = tenantHost) {
@@ -201,7 +201,7 @@ describe("progressive enrollment isolated HTTP and browser", { concurrency: fals
     await notConsumed(data.challengeId); await noAccount(phone);
     const success = await callback({ ...data, purpose: "ACCOUNT_ENROLL", enrollmentConfirmed: "true" });
     assert.equal(success?.user?.role, "CUSTOMER"); assert.equal(success?.user?.organizationId, organization.id);
-    const identity = await db.customerPhoneIdentity.findUniqueOrThrow({ where: { phone } }); assert.equal(success?.user?.id, identity.userId);
+    const identity = await db.userPhoneIdentity.findUniqueOrThrow({ where: { phone } }); assert.equal(success?.user?.id, identity.userId);
     assert.equal(await db.customerClubMembership.count({ where: { customerId: identity.userId } }), 0);
     assertNoSession(await callback({ ...data, purpose: "ACCOUNT_ENROLL", enrollmentConfirmed: "true" }));
   });
@@ -210,7 +210,7 @@ describe("progressive enrollment isolated HTTP and browser", { concurrency: fals
     const enrolled = await callback({ ...first, purpose: "ACCOUNT_ENROLL", enrollmentConfirmed: "true" }); assert.ok(enrolled?.user?.id);
     const second = await issue(phone, "ACCOUNT_SIGN_IN");
     const signed = await callback({ ...second, purpose: "ACCOUNT_SIGN_IN" }); assert.equal(signed?.user?.id, enrolled.user.id);
-    assert.equal(await db.customerPhoneIdentity.count({ where: { phone } }), 1);
+    assert.equal(await db.userPhoneIdentity.count({ where: { phone } }), 1);
     assert.equal(await db.customerClubMembership.count({ where: { customerId: enrolled.user.id } }), 0);
   });
   it("legacy and proof-only challenges cannot create a browser session at cutover", async () => {
@@ -394,7 +394,7 @@ describe("progressive enrollment isolated HTTP and browser", { concurrency: fals
       assert.equal((await db.appointment.findUniqueOrThrow({ where: { id: appointment.id } })).customerId, userId);
       assert.equal(await db.auditLog.count({ where: { entityType: "GuestAppointmentClaim", entityId: appointment.id, userId } }), 1);
       assert.equal(await db.customerClubMembership.count({ where: { customerId: userId } }), 0);
-      assert.equal(await db.customerPhoneIdentity.count({ where: { userId } }), 1);
+      assert.equal(await db.userPhoneIdentity.count({ where: { userId } }), 1);
       stage = "account-owned-projection";
       await ctx.clearCookies({ name: "guest_session_id" }); await ctx.clearCookies({ name: "guest_session_id_local" });
       const appointmentHistory = await page.evaluate(async slug => { const response = await fetch("/api/public/appointments/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationSlug: slug }) }); return { status: response.status, body: await response.json() }; }, prefix);

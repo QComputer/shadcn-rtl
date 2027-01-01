@@ -19,7 +19,7 @@ export async function currentClaimActor(tx: Prisma.TransactionClient, scope: Gue
   return tx.customerPhoneSession.findFirst({ where: {
     id: scope.sessionId, userId: scope.userId, organizationId: scope.organizationId, revokedAt: null, expiresAt: { gt: now },
     user: { role: "CUSTOMER", isActive: true, isTeamMember: false, deletedAt: null,
-      customerPhoneIdentity: { is: { phone, verifiedAt: { lte: now } } },
+      userPhoneIdentity: { is: { phone, verifiedAt: { lte: now } } },
       memberOf: { none: { isActive: true, role: { in: [...privileged] } } },
       customerClubMemberships: { none: { organizationId: scope.organizationId, status: { not: "ACTIVE" } } },
     }, organization: { isActive: true, deletedAt: null, isPlatformOwner: false },

@@ -34,7 +34,7 @@ const service = new CustomerPhoneAuthService(db, { enabled: true, secret, sender
 async function freshPhone() {
   for (let attempt = 0; attempt < 20; attempt++) {
     const phone = `09${randomInt(100_000_000, 1_000_000_000)}`;
-    if (!phones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.customerPhoneIdentity.findUnique({ where: { phone } })) {
+    if (!phones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.userPhoneIdentity.findUnique({ where: { phone } })) {
       phones.add(phone);
       quotaKeys.add(`phone:${customerAuthDigest(phone, secret)}`);
       return phone;

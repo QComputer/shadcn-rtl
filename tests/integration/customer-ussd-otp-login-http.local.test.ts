@@ -139,10 +139,10 @@ after(async () => {
   try {
     if (server && server.exitCode === null) { server.kill(); await Promise.race([new Promise<void>(resolve => server?.once("exit", () => resolve())), delay(10_000)]); }
     const userIds = new Set<string>(ownedUserIds);
-    for (const identity of await db.customerPhoneIdentity.findMany({ where: { phone: { in: [...ownedPhones] } }, select: { userId: true } })) userIds.add(identity.userId);
+    for (const identity of await db.userPhoneIdentity.findMany({ where: { phone: { in: [...ownedPhones] } }, select: { userId: true } })) userIds.add(identity.userId);
     await db.customerPhoneSession.deleteMany({ where: { userId: { in: [...userIds] } } });
     await db.customerClubMembership.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
-    await db.customerPhoneIdentity.deleteMany({ where: { phone: { in: [...ownedPhones] } } });
+    await db.userPhoneIdentity.deleteMany({ where: { phone: { in: [...ownedPhones] } } });
     await db.customerAccessLink.deleteMany({ where: { phone: { in: [...ownedPhones] } } });
     await db.customerPhoneAuthQuota.deleteMany({ where: { key: { in: [...ownedQuotaKeys] } } });
     await db.organizationDomain.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
@@ -155,7 +155,7 @@ after(async () => {
 async function freshPhone() {
   for (let attempt = 0; attempt < 20; attempt++) {
     const phone = `09${randomInt(100_000_000, 1_000_000_000)}`;
-    if (!ownedPhones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.customerPhoneIdentity.findUnique({ where: { phone } })) { ownedPhones.add(phone); return phone; }
+    if (!ownedPhones.has(phone) && !await db.user.findFirst({ where: { OR: [{ name: phone }, { phone }] }, select: { id: true } }) && !await db.userPhoneIdentity.findUnique({ where: { phone } })) { ownedPhones.add(phone); return phone; }
   }
   throw new Error("Could not allocate synthetic phone");
 }
@@ -204,7 +204,7 @@ describe("USSD OTP customer login isolated HTTP and browser", { concurrency: fal
 
     const link = await db.customerAccessLink.findUniqueOrThrow({ where: { id: linkId } });
     assert.ok(link.consumedAt, "OTP was consumed");
-    const identity = await db.customerPhoneIdentity.findUniqueOrThrow({ where: { phone } });
+    const identity = await db.userPhoneIdentity.findUniqueOrThrow({ where: { phone } });
     assert.equal(identity.userId, session!.user!.id);
     const membership = await db.customerClubMembership.findUniqueOrThrow({ where: { organizationId_customerId: { organizationId: organization.id, customerId: identity.userId } } });
     assert.equal(membership.status, "ACTIVE", "auto-follow membership is created for the target org");

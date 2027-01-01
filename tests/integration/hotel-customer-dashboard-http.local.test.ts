@@ -390,10 +390,10 @@ test("Hotel customer dashboard guest journey in an isolated tenant fixture", { s
       await database.organizationDomain.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
       await database.organization.deleteMany({ where: { id: { in: ownedOrgIds } } });
     }
-    const identifiedUsers = syntheticPhone ? await database.customerPhoneIdentity.findMany({ where: { phone: syntheticPhone }, select: { userId: true } }) : [];
+    const identifiedUsers = syntheticPhone ? await database.userPhoneIdentity.findMany({ where: { phone: syntheticPhone }, select: { userId: true } }) : [];
     const userIds = [...new Set([...ownedUserIds, ...identifiedUsers.map(row => row.userId)])];
     if (userIds.length) {
-      await database.customerPhoneIdentity.deleteMany({ where: { userId: { in: userIds } } });
+      await database.userPhoneIdentity.deleteMany({ where: { userId: { in: userIds } } });
       await database.user.deleteMany({ where: { id: { in: userIds } } });
     }
     if (ownedPhoneQuotaKeys.size) await database.customerPhoneAuthQuota.deleteMany({ where: { key: { in: [...ownedPhoneQuotaKeys] } } });

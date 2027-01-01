@@ -19,7 +19,7 @@ const privilegedRoles = ["SUPER_ADMIN", "ADMIN", "MANAGER", "STAFF", "DRIVER"] a
 const safeCustomer = {
   role: "CUSTOMER" as const, isActive: true, isTeamMember: false, deletedAt: null,
   memberOf: { none: { isActive: true, role: { in: [...privilegedRoles] } } },
-  customerPhoneIdentity: { isNot: null },
+  userPhoneIdentity: { isNot: null },
 };
 function configuredSecret() { return process.env.CUSTOMER_SSO_SECRET ?? process.env.NEXTAUTH_SECRET ?? ""; }
 export function customerSsoAvailable() { return process.env.CUSTOMER_SSO_ENABLED === "1" && configuredSecret().length >= 32; }
@@ -63,8 +63,8 @@ export class CustomerSsoService {
     await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${input.sourceOrganizationId} FOR SHARE`;
     await tx.$queryRaw`SELECT id FROM "CustomerClubMembership" WHERE "customerId" = ${input.userId} AND "organizationId" IN (${input.sourceOrganizationId}, ${input.targetOrganizationId}) ORDER BY id FOR SHARE`;
     now = this.now();
-    const user = await tx.user.findFirst({ where: { id: input.userId, ...safeCustomer }, select: { id: true, name: true, password: true, locale: true, theme: true, customerPhoneIdentity: { select: { verifiedAt: true } } } });
-    if (!user?.customerPhoneIdentity || user.customerPhoneIdentity.verifiedAt > now) throw new CustomerSsoError();
+    const user = await tx.user.findFirst({ where: { id: input.userId, ...safeCustomer }, select: { id: true, name: true, password: true, locale: true, theme: true, userPhoneIdentity: { select: { verifiedAt: true } } } });
+    if (!user?.userPhoneIdentity || user.userPhoneIdentity.verifiedAt > now) throw new CustomerSsoError();
     const source = await tx.customerPhoneSession.findFirst({ where: {
       id: input.sourceSessionId, userId: input.userId, organizationId: input.sourceOrganizationId,
       revokedAt: null, expiresAt: { gt: now }, organization: { isActive: true, deletedAt: null, isPlatformOwner: false },

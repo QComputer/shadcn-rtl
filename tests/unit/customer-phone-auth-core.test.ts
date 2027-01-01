@@ -121,7 +121,7 @@ test("consume rejects LEFT, BLOCKED and PAUSED club memberships without reactiva
         findUnique: async () => ({ id: "link-a", organizationId: "org-a", origin, phone: "09123456789", consumedAt: null, expiresAt: new Date(now.getTime() + 1000) }),
         updateMany: async () => ({ count: 1 }),
       },
-      customerPhoneIdentity: { findUnique: async () => ({ userId: "user-a" }) },
+      userPhoneIdentity: { findUnique: async () => ({ userId: "user-a" }) },
       user: { findFirst: async () => ({ id: "user-a", name: "09123456789" }) },
       customerClubMembership: { findUnique: async () => ({ status }) },
       customerPhoneSession: { create: async () => { sessions++; return { id: "session-a" }; } },

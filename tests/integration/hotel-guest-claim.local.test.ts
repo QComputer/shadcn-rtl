@@ -25,7 +25,7 @@ before(async () => {
   const host = `${tag}.example.test`, origin = `https://${host}`;
   await db.organizationDomain.create({ data: { organizationId: org.id, domain: host, normalizedDomain: host, status: "ACTIVE", providerVerified: true, dnsConfigured: true, sslReady: true } });
   const user = await db.user.create({ data: { name: tag, role: "CUSTOMER", password: "fixture", phone } });
-  await db.customerPhoneIdentity.create({ data: { userId: user.id, phone, verifiedAt: new Date(Date.now()-10000) } });
+  await db.userPhoneIdentity.create({ data: { userId: user.id, phone, verifiedAt: new Date(Date.now()-10000) } });
   const session = await db.customerPhoneSession.create({ data: { userId: user.id, organizationId: org.id, expiresAt: new Date(Date.now()+3600000) } });
   const property = await db.hotelProperty.create({ data: { organizationId: org.id, organizationSlug: org.slug, slug: "hotel", name: "Hotel" } });
   const room = await db.hotelRoomType.create({ data: { organizationId: org.id, propertyId: property.id, slug: "room", name: "Room", maxAdults: 2, maxChildren: 0, maxOccupancy: 2, beds: [] } });

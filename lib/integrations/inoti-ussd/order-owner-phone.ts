@@ -16,7 +16,7 @@ export type OrderOwnerPhoneRecord = {
   guestCustomer?: { phone?: string | null } | null;
   customer?: {
     phone?: string | null;
-    customerPhoneIdentity?: { phone?: string | null; verifiedAt?: Date | string | null } | null;
+    userPhoneIdentity?: { phone?: string | null; verifiedAt?: Date | string | null } | null;
   } | null;
 };
 
@@ -26,7 +26,7 @@ export type OrderOwnerPhoneRecord = {
  * no candidate instead of a fallback guess.
  */
 export function resolveOrderOwnerPhones(record: OrderOwnerPhoneRecord) {
-  const identity = record.customer?.customerPhoneIdentity;
+  const identity = record.customer?.userPhoneIdentity;
   const verifiedIdentityPhone = identity?.verifiedAt ? identity.phone : null;
   return normalizeOrderOwnerPhones([
     record.guestCustomer?.phone,

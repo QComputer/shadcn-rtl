@@ -114,7 +114,7 @@ after(async () => {
       return;
     }
     if (server && server.exitCode === null) { server.kill(); await Promise.race([new Promise<void>((resolve) => server?.once("exit", () => resolve())), delay(10_000)]); }
-    const identities = await db.customerPhoneIdentity.findMany({ where: { phone: { in: [...ownedPhones] } }, select: { userId: true } });
+    const identities = await db.userPhoneIdentity.findMany({ where: { phone: { in: [...ownedPhones] } }, select: { userId: true } });
     for (const identity of identities) ownedUserIds.add(identity.userId);
     const retailOrders = await db.order.findMany({ where: { organizationSlug: prefix }, select: { id: true, guestCustomerId: true } });
     const retailOrderIds = retailOrders.map(o => o.id);
@@ -173,7 +173,7 @@ describe("customer phone auth through isolated local HTTP", { concurrency: false
       for (let attempt = 0; attempt < 20; attempt++) {
         const candidate = `09${randomInt(100_000_000, 1_000_000_000)}`;
         if (!await db.user.findFirst({ where: { OR: [{ name: candidate }, { phone: candidate }] }, select: { id: true } })
-          && !await db.customerPhoneIdentity.findUnique({ where: { phone: candidate } })) { phone = candidate; break; }
+          && !await db.userPhoneIdentity.findUnique({ where: { phone: candidate } })) { phone = candidate; break; }
       }
       assert.ok(phone);
       ownedPhones.add(phone);
@@ -224,7 +224,7 @@ describe("customer phone auth through isolated local HTTP", { concurrency: false
     let phone = "";
     for (let attempt = 0; attempt < 20; attempt++) {
       const candidate = `09${randomInt(100_000_000, 1_000_000_000)}`;
-      if (!await db.user.findFirst({ where: { OR: [{ name: candidate }, { phone: candidate }] }, select: { id: true } }) && !await db.customerPhoneIdentity.findUnique({ where: { phone: candidate } })) { phone = candidate; break; }
+      if (!await db.user.findFirst({ where: { OR: [{ name: candidate }, { phone: candidate }] }, select: { id: true } }) && !await db.userPhoneIdentity.findUnique({ where: { phone: candidate } })) { phone = candidate; break; }
     }
     assert.ok(phone);
     ownedPhones.add(phone);
@@ -259,7 +259,7 @@ describe("customer phone auth through isolated local HTTP", { concurrency: false
     assert.equal(session.user?.role, "CUSTOMER");
     assert.ok(session.user?.organizationId === organization.id);
     assert.ok(persisted.consumedAt);
-    const identityRow = await db.customerPhoneIdentity.findUniqueOrThrow({ where: { phone } });
+    const identityRow = await db.userPhoneIdentity.findUniqueOrThrow({ where: { phone } });
     ownedUserIds.add(identityRow.userId);
     assert.equal(await db.customerClubMembership.count({ where: { customerId: identityRow.userId } }), 0, "OTP login must not enroll in the club");
     const persistedSession = await db.customerPhoneSession.findFirstOrThrow({ where: { userId: identityRow.userId, organizationId: organization.id } });

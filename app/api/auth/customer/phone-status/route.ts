@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     if (session.user.role !== "CUSTOMER" || session.user.isTeamMember || !session.customerContext) {
       return Response.json({ error: "Unauthorized" }, { status: 403, headers });
     }
-    const identity = await prisma.customerPhoneIdentity.findUnique({
+    const identity = await prisma.userPhoneIdentity.findUnique({
       where: { userId: session.user.id },
       select: { phone: true, verifiedAt: true },
     });

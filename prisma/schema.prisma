@@ -1936,7 +1936,7 @@ model Notification {
 model User {
   hotelReservationOwnerships HotelReservationOwnership[]
   customerSsoTickets CustomerSsoTicket[]
-  customerPhoneIdentity CustomerPhoneIdentity?
+  userPhoneIdentity UserPhoneIdentity?
   customerPhoneSessions CustomerPhoneSession[]
   id           String   @id @default(cuid())
   password     String
@@ -2104,13 +2104,15 @@ model BusinessHour {
 }
 
 // Customer phone authentication is separate from legacy profile phones and password resets.
-model CustomerPhoneIdentity {
+model UserPhoneIdentity {
   id String @id @default(cuid())
   phone String @unique
   userId String @unique
   verifiedAt DateTime
   createdAt DateTime @default(now())
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("CustomerPhoneIdentity")
 }
 
 // Hashed identifiers only. Shared across instances to reject secure USSD webhook replays.

@@ -21,17 +21,17 @@ test("order owner phone resolution fails closed and rejects unverified identity 
   assert.equal(callerOwnsPhone(["invalid"], "09123456789"), false);
 
   assert.deepEqual(resolveOrderOwnerPhones({
-    customer: { customerPhoneIdentity: { phone: "09121111111", verifiedAt: null } },
+    customer: { userPhoneIdentity: { phone: "09121111111", verifiedAt: null } },
   }), []);
   assert.equal(callerOwnsPhone(resolveOrderOwnerPhones({
-    customer: { customerPhoneIdentity: { phone: "09121111111", verifiedAt: null } },
+    customer: { userPhoneIdentity: { phone: "09121111111", verifiedAt: null } },
   }), "09121111111"), false);
 
   assert.deepEqual(resolveOrderOwnerPhones({
-    customer: { customerPhoneIdentity: { phone: "09121111111", verifiedAt: new Date("2026-12-01T00:00:00Z") } },
+    customer: { userPhoneIdentity: { phone: "09121111111", verifiedAt: new Date("2026-12-01T00:00:00Z") } },
   }), ["09121111111"]);
   assert.equal(callerOwnsPhone(resolveOrderOwnerPhones({
-    customer: { customerPhoneIdentity: { phone: "09121111111", verifiedAt: new Date("2026-12-01T00:00:00Z") } },
+    customer: { userPhoneIdentity: { phone: "09121111111", verifiedAt: new Date("2026-12-01T00:00:00Z") } },
   }), "09121111111"), true);
 
   assert.deepEqual(resolveOrderOwnerPhones({

@@ -126,7 +126,7 @@ after(async () => {
       server.kill();
       await Promise.race([new Promise<void>(resolve => server?.once("exit", () => resolve())), delay(10_000)]);
     }
-    const identities = await db.customerPhoneIdentity.findMany({ where: { phone: { in: [...ownedPhones] } }, select: { userId: true } });
+    const identities = await db.userPhoneIdentity.findMany({ where: { phone: { in: [...ownedPhones] } }, select: { userId: true } });
     for (const row of identities) ownedUserIds.add(row.userId);
     await db.customerSsoTicket.deleteMany({ where: { targetOrganizationId: { in: ownedOrgIds } } });
     await db.customerPhoneSession.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
@@ -134,7 +134,7 @@ after(async () => {
     await db.organizationDomain.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
     await db.organization.deleteMany({ where: { id: { in: ownedOrgIds } } });
     await db.customerAccessLink.deleteMany({ where: { organizationId: { in: ownedOrgIds } } });
-    await db.customerPhoneIdentity.deleteMany({ where: { userId: { in: [...ownedUserIds] } } });
+    await db.userPhoneIdentity.deleteMany({ where: { userId: { in: [...ownedUserIds] } } });
     await db.user.deleteMany({ where: { id: { in: [...ownedUserIds] } } });
     await db.customerPhoneAuthQuota.deleteMany({ where: { key: { in: [...ownedQuotaKeys] } } });
     assert.equal(await db.organization.count({ where: { id: { in: ownedOrgIds } } }), 0);
@@ -152,7 +152,7 @@ describe("cross-domain customer SSO through isolated local HTTP", { concurrency:
     let phone = "";
     for (let attempt = 0; attempt < 20; attempt++) {
       const candidate = `09${randomInt(100_000_000, 1_000_000_000)}`;
-      if (!await db.user.findFirst({ where: { OR: [{ name: candidate }, { phone: candidate }] }, select: { id: true } }) && !await db.customerPhoneIdentity.findUnique({ where: { phone: candidate } })) { phone = candidate; break; }
+      if (!await db.user.findFirst({ where: { OR: [{ name: candidate }, { phone: candidate }] }, select: { id: true } }) && !await db.userPhoneIdentity.findUnique({ where: { phone: candidate } })) { phone = candidate; break; }
     }
     assert.ok(phone);
     ownedPhones.add(phone);
